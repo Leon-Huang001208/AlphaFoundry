@@ -40,6 +40,22 @@ ProviderBinding 的 capability_id、source_id、datasets、implemented 和 seman
 研究台查询的 completed 只表示执行流程结束。数据结果自身可能为 complete、partial 或其他状态。
 经 MCP 查询时还要检查 data_success。冻结快照记录一次查询的真实结果，不自动修正缺口或授予回测资格。
 
+## 声明式路由与跨源等价边界
+
+DataHub 路由层（`app/research_web/datahub/broker.py`）通过声明式规则约束候选过滤与容灾边界，避免不同公共源因字段、单位或复权口径不一致导致静默错配：
+
+| 声明式规则 | 作用与边界 |
+| --- | --- |
+| `FINANCIAL_DATASET_FILTERS` | 将 `income_statement`、`profitability`、`cash_flow` 精确限定到已实现对应 dataset 的绑定，防止在失败时回退到字段形状不同的摘要表。 |
+| `RAW_DAILY_BAR_EQUIVALENT_SOURCES` | 仅对已核验股/元口径的沪深 A 股日频不复权 K 线源（`wind`、`akshare`、`baostock`、`ext_finance_mcp`）开放运行时 failover；复权与历史回测口径不静默切源。 |
+| `DIRECT_CAPABILITY_ROUTES` | 集中声明每个来源支持按需直连的 capability 集合，未声明组合明确拒绝。 |
+
+## 近期已接入的可选与外部来源边界
+
+- **金融数据 MCP（`ext_finance_mcp`）**：除原始外部信封外，已提供 `market_bars / gangtise_raw_daily` 正式绑定（单只沪深 A 股、单次最多 367 自然日、日频不复权、拒绝 PIT/backtest）。
+- **OpenBB 可选适配器（`openbb`）**：通过 `RWB_OPENBB_PYTHON` 指向独立解释器执行，默认未配置；当前在 `external_data` 下提供 `equity_daily`、`equity_income`、`equity_balance`、`equity_cash`、`equity_ratios` 五个美股封闭数据集（`provider` 限 `nasdaq`/`cboe`/`tmx`），币种、金额尺度与历史 PIT 保持未认证。
+- **财联社电报（`cls`）**：作为 `financial_docs` 域 `get_financial_news` 的默认公开源，输出标准文档字段字典（`id`、`content`、`published_at`、`source_url`、`doc_type="news_flash"`、`source="cls"`）。
+
 ## 数据字段字典的范围
 
 本页先定义当前目录与快照的阅读口径。各业务域字段表在 [API 参考](../../../outputs/research-web-architecture/reference-api.html) 中；未登记的响应结构明确缺失。
