@@ -1400,3 +1400,6 @@ FinGPT 聊天退役按真实 `Store.files()` 的 `file_id -> 相对路径字符�
 FinGPT 显式切换时的旧聊天封存资源由既有 Store 清理只读目录；实际共享文件保持，安装依赖与公开安装入口不变。
 
 原联合升级的网关启动直接使用同一 `gateway_configuration`：前向发布 FinGPT 原生登录参数，回滚沿原配置，不改变安装依赖或公开入口。
+
+<!-- 2026-11-30 DataHub Phase 1 边界复核 -->
+2026-11-30 DataHub Phase 1 仅在既有 Wind 七域业务目录中为 `financial_docs` 注册 `get_financial_news`（路由至既有 `search_news` → `cls` 财联社电报并补齐标准字段字典），并将 `broker.py` 既有路由白名单抽离为声明式常量；未改变既有存储、快照、权限、安装或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-canonical-phase1.md`。

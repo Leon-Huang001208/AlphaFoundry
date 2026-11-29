@@ -78,8 +78,8 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="financial_docs",
         name="公告、新闻与研究文档",
-        description="新闻与公告检索；当前无可用绑定，暂不注册占位工具。",
-        tools=(),
+        description="财经电报快讯快照；后续按已验证来源扩展公告与研报检索。",
+        tools=("get_financial_news",),
         status="available",
     ),
     BusinessDomain(

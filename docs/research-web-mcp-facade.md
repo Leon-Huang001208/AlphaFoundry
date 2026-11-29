@@ -146,3 +146,6 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 这两步忽略已有登录 Cookie，登录和选材同意仍走 RWB 的同源页面。
 令牌、MCP、写入和其他路由继续执行原跨站拒绝规则。
 既有同一客户端登记的回调更改需要独立处理和重新授权。
+
+<!-- 2026-11-30 DataHub Phase 1 边界复核 -->
+2026-11-30 DataHub Phase 1 仅在既有 Wind 七域业务目录中为 `financial_docs` 注册 `get_financial_news`（路由至既有 `search_news` → `cls` 财联社电报并补齐标准字段字典），并将 `broker.py` 既有路由白名单抽离为声明式常量；未改变既有存储、快照、权限、安装或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-canonical-phase1.md`。

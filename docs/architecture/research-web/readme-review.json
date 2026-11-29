@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核 OpenBB 日线与基本面 Provider、DataHub 九业务工具真实取数修复；根 README 无需更改。",
-  "reason": "OpenBB 是可选、默认未配置的来源，需显式设置 RWB_OPENBB_PYTHON 指向独立解释器；其五类数据集是既有 external_data 契约内的封闭扩展。另一组改动只修 Provider 到业务行的映射与执行短路（天软中文名检索、交易日历展开、index_data 最新快照、股东最新报告期前十、未探测 Wind 在 market_activity 下后移并执行前短路、akshare 资金流代理旁路与 guest 字段顺序）。均未新增 Web 安装命令、锁定依赖、账号、凭据流程、配置项或默认运行拓扑，根 README 的安装与入口说明保持不变。"
+  "summary": "复核 DataHub Phase 1 演进（financial_docs 注册 get_financial_news、cls_telegraph 补齐标准字段字典、broker.py 声明式路由表抽离）；根 README 无需更改。",
+  "reason": "本次改动仅在既有 Wind 七域业务目录与 DataHub 内部路由层进行：将已实现的财联社电报 search_news 投影为 financial_docs 域的 get_financial_news 业务工具，补齐规范字段字典，并将 broker.py 的硬编码路由规则抽离为声明式常量。未新增 Web 安装命令、锁定依赖、账号、凭据流程、外部服务或默认运行拓扑，根 README 的安装与入口说明保持不变。"
 }
