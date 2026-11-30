@@ -26744,6 +26744,7 @@ Module docstring:
 
 Imports:
 - `__future__`
+- `base64`
 - `documentation_markdown`
 - `html`
 - `json`
@@ -26752,8 +26753,11 @@ Imports:
 - `re`
 - `sys`
 - `urllib.parse`
+- `zlib`
 
 Functions:
+- `split_skill_reference`
+  - Build category pages and replace source catalogue rows with index links.
 - `split_mcp_reference`
   - Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages.
 - `plain`

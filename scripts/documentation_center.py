@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import posixpath
 import re
 import sys
+import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -129,8 +131,19 @@ themeSelect.addEventListener('change',()=>{
  try{history.replaceState(null,'',url.href);}catch{location.replace(url.href);}
 });
 const search=document.getElementById('doc-search'), results=document.getElementById('search-results');
-const entries=JSON.parse(document.getElementById('search-data').textContent);
-search.disabled=false;
+async function readSearchIndex(){
+ const encoded=document.getElementById('search-data').textContent;
+ const compressed=Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
+ const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
+ return new Response(stream).json();
+}
+let entries=[];
+readSearchIndex().then(index=>{
+ entries=index;
+ search.disabled=false;
+}).catch(()=>{
+ search.placeholder='搜索索引不可用';
+});
 search.addEventListener('input',()=>{
  const query=search.value.trim().toLowerCase();results.replaceChildren();
  if(!query)return;
@@ -181,6 +194,81 @@ CHEVRON_SVG = (
     'stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>'
     "</span>"
 )
+
+SKILL_CATEGORY_SLUGS = {
+    "资料研究": "document-research",
+    "公司": "company",
+    "行业": "industry",
+    "基金": "fund",
+    "市场": "market",
+    "因子研究": "factor-research",
+    "研报与资料": "reports-and-materials",
+    "事件与政策": "events-and-policy",
+    "行业与主题": "industries-and-themes",
+    "公司与业绩": "corporate-earnings",
+    "宏观与资产": "macro-and-assets",
+    "研究框架": "research-frameworks",
+    "市场监控": "market-monitoring",
+    "组合": "portfolio",
+    "量化研究": "quantitative-research",
+    "投资大师 · 国外": "investors-international",
+    "投资大师 · 国内": "investors-domestic",
+    "研究组合包": "research-packs",
+    "研究流程": "workflows",
+    "推理方法": "methods",
+}
+
+
+def split_skill_reference(markdown, parent):
+    """Build category pages and replace source catalogue rows with index links."""
+    subpages = []
+    seen = set()
+    overview = []
+    for line in markdown.splitlines():
+        if line in {"| 分类 | 内置 Skill |", "| 分类 | 条目 |"}:
+            overview.append("| 分类 | 条目数 |")
+            continue
+        row = re.fullmatch(r"\| ([^|]+?) \| (.+) \|", line)
+        if not row or row[1] not in SKILL_CATEGORY_SLUGS:
+            overview.append(line)
+            continue
+        title, entries = row.groups()
+        if title in seen:
+            raise ValueError(f"Duplicate Skill category: {title}")
+        seen.add(title)
+        slug = "reference-skills-" + SKILL_CATEGORY_SLUGS[title]
+        names = entries.split("、")
+        overview.append(f"| [{title}]({slug}.html) | {len(names)} 项 |")
+        scope = {
+            "研究流程": "本页收录研究步骤模板（Workflow）。实际执行需要准备资料并检查关联技能、数据和工具。",
+            "推理方法": "本页收录推理方法（Method），供研究任务选择相应的分析方式。",
+        }.get(title, "")
+        body = "\n".join(
+            [
+                scope,
+                "",
+                "查阅[使用条件](reference-skills.html#使用条件)，并在能力中心核对当前账号的版本、依赖和准入状态。",
+                "",
+                "## 分类条目",
+                "",
+                *(f"- {name}" for name in names),
+            ]
+        )
+        subpages.append(
+            {
+                "slug": slug,
+                "title": title,
+                "group": parent["group"],
+                "summary": f"{title}分类的内置条目。",
+                "parent_crumbs": [(parent["slug"], parent["title"])],
+                "body": render(body),
+            }
+        )
+    missing = SKILL_CATEGORY_SLUGS.keys() - seen
+    if missing:
+        raise ValueError(f"Missing Skill categories: {', '.join(sorted(missing))}")
+    return "\n".join(overview), subpages
+
 
 MCP_DOMAIN_SPECS = (
     ("stock_data", "stock", "stock_data · 股票数据"),
@@ -295,6 +383,7 @@ def build(root, legacy):
     navigation = json.loads(read(root, "docs/manual/navigation.json"))
     api = json.loads(read(root, "docs/manual/api-reference.json"))
     pages = navigation["pages"]
+    skill_subpages = []
     mcp_domains = []
     mcp_subpages = []
     for page in pages:
@@ -340,9 +429,15 @@ def build(root, legacy):
                 'href="../../../outputs/research-web-architecture/', 'href="'
             )
             continue
+        if page["slug"] == "reference-skills":
+            raw_md, skill_subpages = split_skill_reference(raw_md, page)
         page["body"] = render(raw_md).replace(
             'href="../../../outputs/research-web-architecture/', 'href="'
         )
+    skill_parent_index = next(
+        index for index, page in enumerate(pages) if page["slug"] == "reference-skills"
+    )
+    pages[skill_parent_index + 1 : skill_parent_index + 1] = skill_subpages
     pages.extend(mcp_subpages)
     for domain in api["domains"]:
         pages.append(
@@ -411,7 +506,8 @@ def build(root, legacy):
         brand = '<img alt="" src="' + brand_match.group(1) + '">'
     groups = navigation["groups"]
     version = html.escape(navigation["version"])
-    encoded_search = json.dumps(search, ensure_ascii=False).replace("<", "\\u003c")
+    search_json = json.dumps(search, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    encoded_search = base64.b64encode(zlib.compress(search_json, level=9)).decode("ascii")
     legacy_fragments = [
         value
         for value in re.findall(
@@ -431,7 +527,7 @@ def build(root, legacy):
                 if (
                     item["group"] != group
                     or slug in {"glossary", "api-manual"}
-                    or slug.startswith(("reference-api-", "reference-mcp-"))
+                    or slug.startswith(("reference-api-", "reference-mcp-", "reference-skills-"))
                 ):
                     continue
                 current = ' aria-current="page"' if slug == page["slug"] else ""
@@ -466,8 +562,9 @@ def build(root, legacy):
                 item
                 for item in pages
                 if item["group"] == group
-                and not item["slug"].startswith("reference-api-")
-                and not item["slug"].startswith("reference-mcp-")
+                and not item["slug"].startswith(
+                    ("reference-api-", "reference-mcp-", "reference-skills-")
+                )
                 and item["slug"] not in {"api-manual", "glossary"}
             ]
             sidebar += "<details open" + "><summary>" + html.escape(group) + "</summary>"
@@ -502,6 +599,26 @@ def build(root, legacy):
                             + domain_slug
                             + '.html">'
                             + html.escape(domain["title"])
+                            + "</a>"
+                        )
+                    sidebar += "</div></details>"
+                elif item["slug"] == "reference-skills":
+                    skills_open = (
+                        " open"
+                        if slug == "reference-skills" or slug.startswith("reference-skills-")
+                        else ""
+                    )
+                    sidebar += (
+                        f'<details class="nav-branch"{skills_open}>'
+                        f"<summary>{link_html}{CHEVRON_SVG}</summary>"
+                        '<div class="nav-children">'
+                    )
+                    for child in skill_subpages:
+                        child_slug = child["slug"]
+                        current = ' aria-current="page"' if slug == child_slug else ""
+                        sidebar += (
+                            f'<a class="nav-child"{current} href="{child_slug}.html">'
+                            + html.escape(child["title"])
                             + "</a>"
                         )
                     sidebar += "</div></details>"
@@ -643,7 +760,7 @@ def build(root, legacy):
             '<nav class="page-toc" aria-label="本页目录"><strong>本页目录</strong>'
             + "".join(toc[:30])
             + "</nav></div>"
-            '<script type="application/json" id="search-data">'
+            '<script type="application/octet-stream" id="search-data">'
             + encoded_search
             + "</script><script>"
             + SCRIPT.replace(
@@ -666,7 +783,7 @@ def build(root, legacy):
         for page in pages:
             if (
                 page["group"] == group
-                and not page["slug"].startswith("reference-api-")
+                and not page["slug"].startswith(("reference-api-", "reference-skills-"))
                 and page["slug"] != "api-manual"
             ):
                 content += (
