@@ -126,6 +126,43 @@ class BusinessContractTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 business_query("get_financial_news", invalid)
 
+    def test_economic_series_routes_us_fred_and_enforces_window(self):
+        import json
+
+        for series, expected_fred in (
+            ("us_dff", "DFF"),
+            ("us_dgs10", "DGS10"),
+            ("us_cpi", "CPIAUCSL"),
+            ("us_unrate", "UNRATE"),
+        ):
+            with self.subTest(series=series):
+                key, q = business_query(
+                    "get_economic_series",
+                    {
+                        "request_id": f"macro-{series}",
+                        "series": series,
+                        "start_date": "2024-01-02",
+                        "end_date": "2024-01-08",
+                    },
+                )
+                self.assertEqual(key, f"macro-{series}")
+                self.assertEqual(q.capability, "external_data")
+                self.assertEqual(q.source, "ext_fred")
+                self.assertEqual(q.parameters["dataset"], "series")
+                args = json.loads(q.parameters["arguments_json"])
+                self.assertEqual(args["params"]["series"], expected_fred)
+                self.assertEqual(args["query"], {"cosd": "2024-01-02", "coed": "2024-01-08"})
+        with self.assertRaises(ValueError):
+            business_query(
+                "get_economic_series",
+                {
+                    "request_id": "macro-too-long",
+                    "series": "us_dff",
+                    "start_date": "2024-01-01",
+                    "end_date": "2025-06-01",
+                },
+            )
+
     def test_reversed_dates_are_rejected(self):
         with self.assertRaises(ValueError):
             business_query(

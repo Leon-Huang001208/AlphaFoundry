@@ -10,9 +10,24 @@ from core.observability import get_logger
 
 from ..datahub.contracts import BusinessQuery, stock_kline_query, stock_quote_query
 from ..datahub.providers import ProviderError, cn_stock_identity
+from .backend import public_data_query
 from .domains import DOMAINS, domain, domain_of, validate_domains
 
 log = get_logger(__name__)
+
+# Declarative macro series routing registry (Phase 2): CN AKShare + US official FRED.
+CN_MACRO_SERIES: dict[str, str] = {
+    "cn_cpi": "cpi",
+    "cn_gdp": "gdp",
+    "cn_pmi": "pmi",
+    "cn_m2": "m2",
+}
+US_FRED_MACRO_SERIES: dict[str, str] = {
+    "us_dff": "DFF",
+    "us_dgs10": "DGS10",
+    "us_cpi": "CPIAUCSL",
+    "us_unrate": "UNRATE",
+}
 
 
 def stock_identity(value):
@@ -77,8 +92,14 @@ class IndexQuote(TaskArguments):
 
 
 class EconomicSeries(TaskArguments):
-    series: Literal["cn_cpi", "cn_gdp", "cn_pmi", "cn_m2"] = Field(
-        description="CPI当月同比NATIONAL_SAME/GDP累计同比SUM_SAME/制造业PMI MAKE_INDEX/M2同比BASIC_CURRENCY_SAME；返回原生列及字段字典。"
+    series: Literal[
+        "cn_cpi", "cn_gdp", "cn_pmi", "cn_m2", "us_dff", "us_dgs10", "us_cpi", "us_unrate"
+    ] = Field(
+        description=(
+            "中国宏观（CPI当月同比NATIONAL_SAME/GDP累计同比SUM_SAME/制造业PMI MAKE_INDEX/"
+            "M2同比BASIC_CURRENCY_SAME）或美国官方FRED（us_dff联邦基金利率/us_dgs10十年期美债/"
+            "us_cpi城市CPI/us_unrate失业率，区间最多366天）；返回原生列及字段字典。"
+        )
     )
     start_date: str
     end_date: str
@@ -196,7 +217,7 @@ TASKS = {
             "get_economic_series",
             "factor_macro",
             EconomicSeries,
-            "获取中国CPI全国当月同比、GDP累计同比、制造业PMI或M2同比；必填起止日期，返回原生列及字段字典。",
+            "获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方利率、美债、CPI 与失业率序列；必填起止日期，返回原生列及字段字典。",
         ),
         (
             "search_assets",
@@ -323,12 +344,22 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     if capability == "index_data":
         values["dataset"] = "quotes"
     if capability == "factor_macro":
-        values["series"] = {
-            "cn_cpi": "cpi",
-            "cn_gdp": "gdp",
-            "cn_pmi": "pmi",
-            "cn_m2": "m2",
-        }[values["series"]]
+        series_key = values["series"]
+        if series_key in US_FRED_MACRO_SERIES:
+            query = public_data_query(
+                "ext_fred",
+                US_FRED_MACRO_SERIES[series_key],
+                values["start_date"],
+                values["end_date"],
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
+        values["series"] = CN_MACRO_SERIES[series_key]
     source = "auto"
     if capability == "market_activity":
         if values["dataset"] in {"fund_flow", "margin_trading"}:
