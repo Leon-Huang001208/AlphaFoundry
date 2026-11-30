@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "updated",
-  "summary": "README 增加 Phase 6 的公告、资讯、研报和跨市场财经日历入口。",
-  "reason": "四个新工具复用原 OAuth、Host、DataHub 和冻结快照。"
+  "summary": "在根 README 链接能力中心技能分类和使用说明。",
+  "reason": "技能目录新增国内国外投资大师类别，并按当前就绪状态筛选可选版本。"
 }
