@@ -1102,3 +1102,58 @@ def test_business_overseas_quote_uses_configured_tool_and_frozen_status(gateway)
     ]
     assert completed(env, token, submitted["id"])["result"] == result["result"]
     assert calls == ["https://qt.gtimg.cn/q=hk00700"]
+
+
+def test_business_us_adjusted_daily_keeps_explicit_mode_and_both_originals(gateway, monkeypatch):
+    from app.research_web.datahub import providers_sina_daily
+
+    token = grant(gateway.store, gateway.user, [*SCOPES, "rwb.data.configured"]).access_token
+    raw = b'var KLC_K2_AAPL="ABC123";'
+    factors = b'var AAPL_qfq={"total":1,"data":[{"d":"2020-08-01","f":"0.25","c":"-6.02"}]}'
+    calls = []
+
+    async def decode(encoded, start, end):
+        assert (encoded, start, end) == (b"ABC123", "2020-08-28", "2020-08-28")
+        return [
+            {
+                "date": start,
+                "open": 504.05,
+                "high": 505.77,
+                "low": 498.31,
+                "close": 499.23,
+                "volume": 46907479,
+            }
+        ]
+
+    def provider(request):
+        assert request.url.host == "finance.sina.com.cn"
+        calls.append(request.url.path)
+        return httpx.Response(
+            200, content=raw if request.url.path.startswith("/staticdata/") else factors
+        )
+
+    monkeypatch.setattr(providers_sina_daily, "_decode", decode)
+    gateway.service.datahub.transport = httpx.MockTransport(provider)
+    submitted = content(
+        mcp(
+            gateway,
+            token,
+            "get_stock_kline",
+            request_id="sina-us-qfq-1",
+            asset="AAPL.US",
+            start_date="2020-08-28",
+            end_date="2020-08-28",
+            adjustment="qfq",
+        )
+    )
+    result = completed(gateway, token, submitted["id"])
+    assert result["data_success"] is True
+    manifest = result["result"]["manifest"]
+    assert manifest["provider"] == "ext_sina"
+    assert manifest["provider_metadata"]["adjustment"] == "qfq"
+    assert not manifest["provider_metadata"]["historical_point_in_time"]
+    assert [f["sha256"] for f in manifest["raw_files"]] == [
+        hashlib.sha256(item).hexdigest() for item in (raw, factors)
+    ]
+    assert result["result"]["items"][0]["close"] == pytest.approx(118.7875)
+    assert calls == ["/staticdata/us/AAPL", "/us_stock/company/reinstatement/AAPL_qfq.js"]

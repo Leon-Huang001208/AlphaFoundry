@@ -51,6 +51,9 @@ Research Bot 的 Radar 来源兼容修补沿既有安装入口。真实模型、
 已接受 Research Bot 后的生产升级，使用[常驻存储身份固定升级](research-web-gateway-upgrade.md#常驻存储身份固定升级)。既有控制器保持固定，正式 APFS 恢复工件单独登记。
 
 已安装的 Mac mini 经 [Research Bot 受管升级](research-web-gateway-upgrade.md#research-bot-常驻升级) 切换。三条公开安装命令仍使用现有 Web 锁及固定 DSH；干净安装验证与实际常驻版本及入口检查分开记录。
+
+2026-11-30 港美股票日线沿现有 Web 安装入口交付。新浪静态包使用 `requirements/web.lock` 已锁定的 AKShare 与平台 JavaScript 解码依赖，通过 Web Python 独立子进程执行。解码器的输入仅为数据字面量。无新增依赖或配置，干净安装仍以候选 macOS Bootstrap 的固定 DSH、3081／8088 和 Doctor 结果为准。详见[港美日线来源记录](DATA_SOURCES.md#腾讯港股与新浪美股日线2026-11-30)。
+
 ## AlphaDesk 问答组件
 
 三个公开安装入口共用原 Python、Node 24、固定 DSH 与 CJPY 安装合同。Native 安装用

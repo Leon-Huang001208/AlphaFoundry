@@ -2,13 +2,25 @@
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 _MATRIX = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
 CANONICAL_DAILY = _MATRIX["canonical_daily"]
+HK_DAILY = _MATRIX["hk_daily"]
 US_DAILY = _MATRIX["us_daily"]
+SINA_US_DAILY = _MATRIX["sina_us_daily"]
+US_SYMBOL_PATTERN = SINA_US_DAILY["symbol_pattern"]
 OVERSEAS_QUOTE = _MATRIX["overseas_quote"]
 FINANCIALS = _MATRIX["financials"]
+
+
+def validate_daily_window(start: str, end: str, max_days: int | None = None) -> None:
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if first.isoformat() != start or last.isoformat() != end:
+        raise ValueError("invalid_date_range")
+    if last < first or (max_days is not None and (last - first).days >= max_days):
+        raise ValueError("invalid_date_range")
 
 
 def quote_symbol(asset: str) -> str:
