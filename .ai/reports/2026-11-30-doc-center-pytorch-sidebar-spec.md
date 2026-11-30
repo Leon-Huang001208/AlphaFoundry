@@ -1,6 +1,7 @@
 # 文档中心 PyTorch 风格侧栏收起与编写维护规范（2026-11-30）
 
 <!-- architecture-review {"group":"documentation","structure":"unchanged","reason":"将 MCP 工具参考拆分为总览→业务域→工具详情三级 PyTorch 风格静态子页，并在白名单 DOCUMENT_NAMES 中同步登记对应只读 HTML；侧栏改用固定宽度（scrollbar-gutter: stable）与内联 SVG 箭头，核心文档路由机制、目录隔离与 opaque CSP 边界不变。","diagrams":[]} -->
+<!-- architecture-review {"group":"verification-workflow","structure":"unchanged","reason":"仅在 scripts/documentation_ci_scope.py 中同步登记新增的 16 个 MCP 静态子页文件名以匹配 gateway_documentation_only 快速门禁集合，未改变 CI 拓扑、平台路由或任何检查项。","diagrams":[]} -->
 
 ## 宿主平台与验收范围
 
