@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核 DataHub Phase 1 演进（financial_docs 注册 get_financial_news、cls_telegraph 补齐标准字段字典、broker.py 声明式路由表抽离）；根 README 无需更改。",
-  "reason": "本次改动仅在既有 Wind 七域业务目录与 DataHub 内部路由层进行：将已实现的财联社电报 search_news 投影为 financial_docs 域的 get_financial_news 业务工具，补齐规范字段字典，并将 broker.py 的硬编码路由规则抽离为声明式常量。未新增 Web 安装命令、锁定依赖、账号、凭据流程、外部服务或默认运行拓扑，根 README 的安装与入口说明保持不变。"
+  "summary": "复核 DataHub Phase 2（economic_data 域 get_economic_series 扩展接入官方 FRED 美债/利率/通胀/就业序列）；根 README 无需更改。",
+  "reason": "本次改动仅扩展既有 Wind 七域业务工具 get_economic_series 的宏观序列路由注册表，复用既有 ext_fred 官方公开 CSV 入口与 366 天区间上限保护。未新增 Web 安装命令、锁定依赖、账号、凭据流程、外部服务或默认运行拓扑，根 README 的安装与入口说明保持不变。"
 }

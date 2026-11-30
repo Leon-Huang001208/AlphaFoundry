@@ -85,7 +85,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="economic_data",
         name="宏观与行业数据",
-        description="中国 CPI、GDP、PMI 与 M2 等宏观序列。",
+        description="中国 CPI/GDP/PMI/M2 与美国 FRED 官方利率、通胀及就业等宏观序列。",
         tools=("get_economic_series",),
         status="available",
     ),
