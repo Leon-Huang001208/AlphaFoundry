@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import posixpath
 import re
 import sys
+import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -129,8 +131,19 @@ themeSelect.addEventListener('change',()=>{
  try{history.replaceState(null,'',url.href);}catch{location.replace(url.href);}
 });
 const search=document.getElementById('doc-search'), results=document.getElementById('search-results');
-const entries=JSON.parse(document.getElementById('search-data').textContent);
-search.disabled=false;
+async function readSearchIndex(){
+ const encoded=document.getElementById('search-data').textContent;
+ const compressed=Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
+ const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
+ return new Response(stream).json();
+}
+let entries=[];
+readSearchIndex().then(index=>{
+ entries=index;
+ search.disabled=false;
+}).catch(()=>{
+ search.placeholder='搜索索引不可用';
+});
 search.addEventListener('input',()=>{
  const query=search.value.trim().toLowerCase();results.replaceChildren();
  if(!query)return;
@@ -493,7 +506,8 @@ def build(root, legacy):
         brand = '<img alt="" src="' + brand_match.group(1) + '">'
     groups = navigation["groups"]
     version = html.escape(navigation["version"])
-    encoded_search = json.dumps(search, ensure_ascii=False).replace("<", "\\u003c")
+    search_json = json.dumps(search, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    encoded_search = base64.b64encode(zlib.compress(search_json, level=9)).decode("ascii")
     legacy_fragments = [
         value
         for value in re.findall(
@@ -746,7 +760,7 @@ def build(root, legacy):
             '<nav class="page-toc" aria-label="本页目录"><strong>本页目录</strong>'
             + "".join(toc[:30])
             + "</nav></div>"
-            '<script type="application/json" id="search-data">'
+            '<script type="application/octet-stream" id="search-data">'
             + encoded_search
             + "</script><script>"
             + SCRIPT.replace(

@@ -26675,6 +26675,7 @@ Module docstring:
 
 Imports:
 - `__future__`
+- `base64`
 - `documentation_markdown`
 - `html`
 - `json`
@@ -26683,6 +26684,7 @@ Imports:
 - `re`
 - `sys`
 - `urllib.parse`
+- `zlib`
 
 Functions:
 - `split_skill_reference`

@@ -1,10 +1,12 @@
 """Content, compatibility and offline lookup contracts for the static docs."""
 
 import ast
+import base64
 import json
 import re
 import subprocess
 import sys
+import zlib
 from collections import defaultdict
 from html import unescape
 from html.parser import HTMLParser
@@ -13,6 +15,15 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "outputs/research-web-architecture"
+
+
+def search_entries(content):
+    match = re.search(
+        r'<script type="application/octet-stream" id="search-data">([A-Za-z0-9+/=]+)</script>',
+        content,
+    )
+    assert match
+    return json.loads(zlib.decompress(base64.b64decode(match.group(1), validate=True)))
 
 
 class Document(HTMLParser):
@@ -178,8 +189,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     rows = dict(re.findall(r'<td><a href="(reference-skills-[^"]+)">([^<]+)</a></td>', main))
     assert rows.keys() == skill_category_names()
     assert len(rows) == len(expected) and set(rows.values()) == expected.keys()
-    search = json.loads(index.split('id="search-data">', 1)[1].split("</script>", 1)[0])
-    by_href = {entry["href"]: entry["text"] for entry in search}
+    by_href = {entry["href"]: entry["text"] for entry in search_entries(index)}
     client = TestClient(create_app())
     for filename, title in rows.items():
         response = client.get(f"/api/research/documentation/{filename}")
@@ -264,11 +274,7 @@ def test_design_contains_business_domains_tools_and_source_status():
 
 def test_search_is_inline_and_includes_body_fields_and_tools():
     content = (ARTIFACTS / "index.html").read_text()
-    match = re.search(
-        r'<script type="application/json" id="search-data">(.*?)</script>', content, re.DOTALL
-    )
-    assert match and "</script" not in match.group(1)
-    entries = json.loads(match.group(1))
+    entries = search_entries(content)
     for query in ("rwb_dataset_read", "idempotency-key", "query_id", "callable"):
         assert any(query in entry["text"].lower() for entry in entries), query
     assert all(urlsplit(entry["href"]).path in center_names() for entry in entries)

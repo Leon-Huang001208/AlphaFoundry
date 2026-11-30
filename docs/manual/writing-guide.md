@@ -16,7 +16,7 @@
    - Skill 参考的父页 `reference-skills.html` 保留分类索引和通用参考。`reference-skills-<category>.html` 每页收录一个类别，分类名和条目维护在 `docs/manual/pages/reference-skills.md`。增删类别时同步生成器的分类和产物清单、只读路由白名单及 `scripts/documentation_ci_scope.py`。研究流程和推理方法分别按 Workflow、Method 维护条目。
 3. **深色模式品牌图标纯白**：深色模式（含 `@media(prefers-color-scheme:dark)` 与 `:root[data-theme=dark]`）下，左上角品牌图标必须使用 `filter: brightness(0) invert(1)` 渲染为纯白，禁止仅用 `invert(1)` 导致蓝标变黄。
 4. **表格标识绝不乱折行**：表格中的代码标识（`td code`）必须 `white-space: nowrap`，由外层 `.tw` 容器提供横向滚动，禁止把 `get_stock_kline` 或 `available` 拆断换行。
-5. **零外部运行时依赖与严格 CSP**：保持纯静态 HTML + 内联搜索索引（`#search-data`），不引入 Sphinx 或浏览器端网络请求。
+5. **零外部运行时依赖与严格 CSP**：保持纯静态 HTML 和页内压缩搜索索引（`#search-data`），由浏览器原生 `DecompressionStream` 解码，无需浏览器端网络请求。
 
 ---
 
