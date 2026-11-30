@@ -27759,6 +27759,8 @@ Functions:
 - `_load`
 - `_owner`
 - `_evidence`
+- `_subtest_totals_match`
+- `_expanded_cases_match`
 - `_junit_passed`
 - `_batch_result`
 - `_has_open_files`

@@ -177,7 +177,58 @@ def _evidence(path: Path, proof_root: Path, *, failed: bool = False) -> dict:
     return {"path": str(path), "sha256": digest, "bytes": info.st_size}
 
 
-def _junit_passed(path: Path) -> dict:
+def _subtest_totals_match(stdout: Path, *, cases: int, skipped: int, missing: int) -> bool:
+    if missing < 1:
+        return False
+    with stdout.open("rb") as stream:
+        stream.seek(max(0, stream.seek(0, os.SEEK_END) - 4096))
+        lines = re.sub(rb"\x1b\[[0-9;]*m", b"", stream.read()).rstrip().splitlines()
+    summary = (
+        re.fullmatch(rb"(?:=+ )?(.+) in [0-9.]+s(?: \([^)]*\))?(?: =+)?", lines[-1])
+        if lines
+        else None
+    )
+    if summary is None:
+        return False
+    totals = {}
+    for item in summary[1].split(b", "):
+        entry = re.fullmatch(
+            rb"([1-9][0-9]*) (passed|skipped|xfailed|xpassed|warnings?|subtests passed)", item
+        )
+        if entry is None or entry[2] in totals:
+            return False
+        totals[entry[2]] = int(entry[1])
+    return (
+        totals.get(b"subtests passed") == missing
+        and totals.get(b"passed", 0) + totals.get(b"xpassed", 0) == cases - skipped
+        and totals.get(b"skipped", 0) + totals.get(b"xfailed", 0) == skipped
+    )
+
+
+def _expanded_cases_match(cases: list, node_ids: list[str]) -> bool:
+    identities = [(case.get("classname", ""), case.get("name", "")) for case in cases]
+    if len(set(identities)) != len(cases):
+        return False
+    covered = set()
+    for node_id in node_ids:
+        address, bracket, params = node_id.partition("[")
+        path, *parents, name = address.split("::")
+        classname = ".".join([path.removesuffix(".py").replace("/", "."), *parents])
+        pattern = (
+            re.escape(name + bracket + params) if bracket else re.escape(name) + r"(?:\[.*\])?"
+        )
+        matched = {
+            identity
+            for identity in identities
+            if identity[0] == classname and re.fullmatch(pattern, identity[1], re.DOTALL)
+        }
+        if not matched:
+            return False
+        covered.update(matched)
+    return len(covered) == len(cases)
+
+
+def _junit_passed(path: Path, stdout: Path, node_ids: list[str]) -> dict:
     try:
         xml = ElementTree.parse(path).getroot()
         suites = list(xml.iter("testsuite"))
@@ -185,24 +236,32 @@ def _junit_passed(path: Path) -> dict:
             name: sum(int(suite.attrib.get(name, "0")) for suite in suites)
             for name in ("tests", "failures", "errors", "skipped")
         }
-        cases = sum(1 for _ in xml.iter("testcase"))
+        cases = list(xml.iter("testcase"))
         embedded_failures = any(node.tag in {"failure", "error"} for node in xml.iter())
+        missing = counts["tests"] - len(cases)
+        if (
+            not cases
+            or counts["failures"]
+            or counts["errors"]
+            or embedded_failures
+            or (
+                missing
+                and not _subtest_totals_match(
+                    stdout, cases=len(cases), skipped=counts["skipped"], missing=missing
+                )
+            )
+            or (
+                (missing or len(cases) != len(node_ids))
+                and not _expanded_cases_match(cases, node_ids)
+            )
+        ):
+            raise RetentionError("junit_not_passed")
     except (OSError, ValueError, ElementTree.ParseError) as error:
         raise RetentionError("junit_invalid") from error
-    if (
-        counts["tests"] < 1
-        or counts["tests"] != cases
-        or counts["failures"]
-        or counts["errors"]
-        or embedded_failures
-    ):
-        raise RetentionError("junit_not_passed")
     return counts
 
 
-def _batch_result(
-    path: Path, proof_root: Path, record: dict, files: dict, counts: dict | None, *, failed=False
-) -> dict:
+def _batch_result(path: Path, proof_root: Path, record: dict, files: dict, *, failed=False) -> dict:
     identity = _evidence(path, proof_root, failed=failed)
     try:
         value = json.loads(Path(identity["path"]).read_text(encoding="utf-8"))
@@ -229,7 +288,6 @@ def _batch_result(
         or value["rootNonce"] != record["nonce"]
         or value["batchId"] != record["batchId"]
         or value["nodeIds"] != record["nodeIds"]
-        or (not failed and (counts is None or len(record["nodeIds"]) != counts["tests"]))
         or type(value["exitCode"]) is not int
         or (not failed and value["exitCode"] != 0)
         or value["junitSha256"] != files["junit"]["sha256"]
@@ -786,8 +844,12 @@ def _retire_root_under_lock(
             raise RetentionError("junit_required")
         else:
             files[name] = _evidence(Path(filename), proof_root, failed=failed)
-    counts = None if failed else _junit_passed(Path(files["junit"]["path"]))
-    batch = _batch_result(result, proof_root, record, files, counts, failed=failed)
+    batch = _batch_result(result, proof_root, record, files, failed=failed)
+    counts = None
+    if not failed:
+        counts = _junit_passed(
+            Path(files["junit"]["path"]), Path(files["stdout"]["path"]), record["nodeIds"]
+        )
     if record["status"] in {"active", "failed", "retained", "source_changed"}:
         _owner(record, root)
         record["evidence"] = files
