@@ -58,6 +58,14 @@ MCP_SUBPAGES = (
     "get-stock-research-data",
     "get-industry-snapshot",
     "get-stock-disclosure",
+    "get-stock-market-snapshot",
+    "get-stock-limit-up-pool",
+    "get-stock-billboard",
+    "get-stock-company-profile",
+    "get-stock-equity-holders",
+    "get-stock-fund-flow",
+    "get-stock-margin-trading",
+    "get-industry-classification-snapshot",
     "search-assets",
     "get-trading-calendar",
     "get-fund-detail",
@@ -120,8 +128,17 @@ def test_header_owns_global_sections_and_shortcuts():
     assert 'href="glossary.html" aria-current="page">术语表</a>' in glossary
 
 
-def test_phase6_mcp_pages_publish_complete_tool_contracts():
+def test_mcp_pages_publish_complete_tool_contracts():
     for slug in (
+        "get-stock-disclosure",
+        "get-stock-market-snapshot",
+        "get-stock-limit-up-pool",
+        "get-stock-billboard",
+        "get-stock-company-profile",
+        "get-stock-equity-holders",
+        "get-stock-fund-flow",
+        "get-stock-margin-trading",
+        "get-industry-classification-snapshot",
         "search-announcements",
         "get-stock-news",
         "search-research-reports",
@@ -137,6 +154,21 @@ def test_phase6_mcp_pages_publish_complete_tool_contracts():
             for header in re.findall(r"<table>\s*<tr>(.*?)</tr>", content, re.DOTALL)
         ]
         assert columns == [5, 4, 6], slug
+
+
+def test_legacy_mcp_pages_link_to_canonical_tools():
+    stock = document("reference-mcp-stock.html").links
+    index = document("reference-mcp-index.html").links
+    for legacy, canonical in (
+        ("get-stock-market-sample", "get-stock-market-snapshot"),
+        ("get-stock-research-data", "get-stock-company-profile"),
+        ("get-stock-activity", "get-stock-equity-holders"),
+        ("get-industry-snapshot", "get-industry-classification-snapshot"),
+    ):
+        legacy_page = f"reference-mcp-{legacy}.html"
+        assert legacy_page not in stock and legacy_page not in index
+        assert f"reference-mcp-{canonical}.html" in document(legacy_page).links
+        assert legacy_page in document("reference-mcp.html").links
 
 
 def test_center_links_and_legacy_fragments_have_destinations():
@@ -236,14 +268,19 @@ def test_guide_routes_match_registered_http_operations():
 def test_a_share_source_table_links_to_the_business_tool_pages():
     artifact = (ARTIFACTS / "reference-data.html").read_text()
     for slug in (
-        "get-stock-market-sample",
-        "get-stock-research-data",
-        "get-stock-activity",
-        "get-industry-snapshot",
+        "get-stock-market-snapshot",
+        "get-stock-kline",
+        "get-stock-quote",
+        "get-stock-limit-up-pool",
+        "get-stock-financials",
+        "get-stock-company-profile",
+        "get-stock-equity-holders",
+        "get-stock-billboard",
+        "get-industry-classification-snapshot",
         "get-stock-disclosure",
     ):
         assert f'href="reference-mcp-{slug}.html"' in artifact
-    for text in ("market_page", "holder_count_history", "东财 F10 经营分析", "微信文章"):
+    for text in ("view=sina_recent", "dataset=count_history", "东财 F10 经营分析", "微信文章"):
         assert text in artifact
 
 

@@ -204,6 +204,29 @@ def split_mcp_reference(markdown):
     for section in sections:
         first_line = section.splitlines()[0]
         match = re.match(r"^## `([a-z_]+)`", first_line)
+        if first_line == "## 旧工具迁移":
+            migration_intro, *legacy_tools = re.split(r"(?m)^(?=### )", section)
+            overview_tail.append(migration_intro.strip())
+            links = []
+            for legacy_tool in legacy_tools:
+                header, _, body = legacy_tool.partition("\n")
+                name = header.removeprefix("### ").strip()
+                slug = "reference-mcp-" + name.replace("_", "-")
+                links.append(f"- [`{name}`]({slug}.html)")
+                subpages.append(
+                    {
+                        "slug": slug,
+                        "title": name,
+                        "group": "参考手册",
+                        "summary": f"旧版 {name} 调用的迁移说明。",
+                        "parent_crumbs": [("reference-mcp", "MCP 工具参考")],
+                        "body": render(body.strip()).replace(
+                            'href="../../../outputs/research-web-architecture/', 'href="'
+                        ),
+                    }
+                )
+            overview_tail.append("\n".join(links))
+            continue
         if not match or match.group(1) not in domain_lookup:
             overview_tail.append(section.strip())
             continue

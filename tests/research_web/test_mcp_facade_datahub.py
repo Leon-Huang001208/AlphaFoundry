@@ -23,6 +23,7 @@ from app.research_web.datahub.routes import router as data_router
 from app.research_web.main import create_app
 from app.research_web.mcp_facade.authorization_store import AuthorizationStore
 from app.research_web.mcp_facade.oauth import OAuthProvider, create_oauth_routes
+from app.research_web.mcp_facade.task_contracts import LEGACY_TASKS, TASKS
 from app.research_web.multiuser.accounts import AccountError, AccountStore
 from app.research_web.multiuser.gateway import create_gateway
 from app.research_web.multiuser.runtime import RuntimeConfig, RuntimePool
@@ -608,7 +609,7 @@ def test_configured_scope_needs_fresh_explicit_authorization(gateway):
 def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    assert len(mcp(env, token)["tools"]) == 26
+    assert len(mcp(env, token)["tools"]) == 30
     catalog = content(mcp(env, token, "rwb_datahub_catalog"))
     sources = {item["id"] for item in catalog["sources"]}
     assert "ext_worldbank" in sources
@@ -627,7 +628,9 @@ def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
         "analytics_data",
     ]
     assert catalog["business_directory_format"] == "rwb.business_directory.v1"
-    assert sum(len(item["tools"]) for item in catalog["business_domains"]) == 19
+    assert {
+        tool["name"] for domain in catalog["business_domains"] for tool in domain["tools"]
+    } == set(TASKS)
     assert env.state.calls == []
 
 
@@ -636,7 +639,8 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     listed = mcp(env, token)
     tools = {tool["name"]: tool for tool in listed["tools"]}
-    assert len(tools) == 26
+    assert len(tools) == 30
+    assert set(tools).isdisjoint(LEGACY_TASKS)
     assert "rwb_datahub_query" not in tools
     assert "rwb_datahub_business_query" not in tools
     assert {"rwb_datahub_status", "rwb_datahub_cancel", "rwb_datahub_catalog"} <= set(tools)
@@ -661,10 +665,14 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
         "get_stock_kline",
         "get_stock_quote",
         "get_stock_financials",
-        "get_stock_activity",
-        "get_stock_market_sample",
-        "get_stock_research_data",
-        "get_industry_snapshot",
+        "get_stock_equity_holders",
+        "get_stock_fund_flow",
+        "get_stock_margin_trading",
+        "get_stock_market_snapshot",
+        "get_stock_limit_up_pool",
+        "get_stock_billboard",
+        "get_stock_company_profile",
+        "get_industry_classification_snapshot",
         "get_stock_disclosure",
         "search_assets",
         "get_trading_calendar",
@@ -678,9 +686,9 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
         "get_stock_news",
         "get_economic_calendar",
     }
-    assert grouped["get_stock_market_sample"] == "stock_data"
-    assert grouped["get_stock_research_data"] == "stock_data"
-    assert grouped["get_industry_snapshot"] == "index_data"
+    assert grouped["get_stock_market_snapshot"] == "stock_data"
+    assert grouped["get_stock_company_profile"] == "stock_data"
+    assert grouped["get_industry_classification_snapshot"] == "index_data"
     assert grouped["get_stock_disclosure"] == "financial_docs"
     assert grouped["search_assets"] == "stock_data"
     assert next(item for item in groups if item["id"] == "bond_data")["tools"] == []
@@ -694,6 +702,101 @@ def test_old_readonly_listing_has_no_business_directory(gateway):
     listed = mcp(env, token)
     assert len(listed["tools"]) == 4
     assert "_meta" not in listed or "rwb.business_domains" not in listed["_meta"]
+
+
+def test_legacy_stock_tool_accepts_direct_calls_only_with_configured_scope(gateway, monkeypatch):
+    env = gateway
+    calls = []
+
+    async def record_query(record, request_id, query):
+        calls.append((record.grant_id, request_id, query.model_dump_json()))
+        return {"id": "stock-market-fixture"}
+
+    monkeypatch.setattr(env.datahub, "_submit_business_query", record_query)
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    legacy = mcp(
+        env, token, "get_stock_market_sample", request_id="migration", dataset="market_page"
+    )
+    canonical = mcp(env, token, "get_stock_market_snapshot", request_id="migration")
+    assert content(legacy) == content(canonical) == {"id": "stock-market-fixture"}
+    assert len(calls) == 2 and calls[0] == calls[1]
+
+    ordinary_token = grant(env.store, env.user).access_token
+    denied = mcp(
+        env,
+        ordinary_token,
+        "get_stock_market_sample",
+        request_id="migration",
+        dataset="market_page",
+    )
+    assert denied.get("isError") is True
+    assert len(calls) == 2
+
+
+def test_stock_source_views_preserve_omission_through_mcp_sdk(gateway, monkeypatch):
+    env = gateway
+    calls = []
+
+    async def record_query(record, request_id, query):
+        calls.append((record.grant_id, request_id, query.model_dump_json()))
+        return {"id": "stock-source-view-fixture"}
+
+    monkeypatch.setattr(env.datahub, "_submit_business_query", record_query)
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    asset = "002242.SZ"
+    cases = (
+        (
+            "get_stock_quote",
+            {"assets": [asset], "view": "sina_source"},
+            {"fields": ["price"]},
+            "get_stock_market_sample",
+            {"asset": asset, "dataset": "sina_quote"},
+        ),
+        (
+            "get_stock_kline",
+            {"asset": asset, "view": "sina_recent"},
+            {"adjustment": "none"},
+            "get_stock_market_sample",
+            {"asset": asset, "dataset": "daily_sample"},
+        ),
+        (
+            "get_stock_kline",
+            {"asset": asset, "view": "tencent_qfq_recent"},
+            {"adjustment": "none"},
+            "get_stock_market_sample",
+            {"asset": asset, "dataset": "tencent_daily"},
+        ),
+        (
+            "get_stock_financials",
+            {"asset": asset, "dataset": "financial_highlights"},
+            {"period": "annual"},
+            "get_stock_research_data",
+            {"asset": asset, "dataset": "financial_highlights"},
+        ),
+    )
+    for index, (name, arguments, forbidden, legacy_name, legacy_arguments) in enumerate(cases):
+        request_id = f"view-migration-{index}"
+        legacy = mcp(env, token, legacy_name, request_id=request_id, **legacy_arguments)
+        current = mcp(env, token, name, request_id=request_id, **arguments)
+        assert content(current) == content(legacy) == {"id": "stock-source-view-fixture"}
+        assert calls[-1] == calls[-2]
+        assert mcp(env, token, name, request_id=request_id, **arguments, **forbidden)["isError"]
+
+    for name, arguments in (
+        ("get_stock_quote", {"assets": [asset], "fields": None}),
+        (
+            "get_stock_kline",
+            {
+                "asset": asset,
+                "start_date": "2025-01-01",
+                "end_date": "2025-01-03",
+                "adjustment": None,
+            },
+        ),
+        ("get_stock_financials", {"asset": asset, "dataset": "summary", "period": None}),
+    ):
+        assert mcp(env, token, name, request_id="invalid-null", **arguments)["isError"]
+    assert len(calls) == 2 * len(cases)
 
 
 def test_configured_scope_rejects_direct_calls_to_hidden_raw_tools(gateway):

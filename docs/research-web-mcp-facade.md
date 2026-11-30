@@ -158,3 +158,7 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+## A 股工具迁移
+
+`tools/list` 和 `rwb_datahub_catalog` 列出按用途命名的 A 股工具。已有 `rwb.data.configured` 调用方可直接使用四个旧名称和原参数。旧名称与对应的新入口构造相同的 DataHub 查询，沿用授权、`request_id` 和冻结结果读取。旧 raw 查询入口继续按原 scope 规则处理。迁移表见 [MCP 工具参考](manual/pages/reference-mcp.md#旧工具迁移)。

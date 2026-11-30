@@ -9,9 +9,13 @@
 | `get_stock_kline` | 获取单只沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
 | `get_stock_quote` | 获取 1–20 只沪深 A 股最新可得行情快照 |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
-| `get_stock_market_sample` | 沪深快照分页、单股日线、实时快照和涨停池。 |
-| `get_stock_research_data` | 东财主要财务、龙虎榜、流通股东、公司概况和经营要点。 |
-| `get_stock_activity` | 获取单只沪深 A 股资金流、两融或股东数据 |
+| `get_stock_market_snapshot` | 新浪沪深 A 股全市场行情快照分页。 |
+| `get_stock_limit_up_pool` | 东财指定交易日的涨停池。 |
+| `get_stock_billboard` | 东财个股龙虎榜。 |
+| `get_stock_company_profile` | 东财 F10 公司概况和经营要点。 |
+| `get_stock_equity_holders` | 股东户数、最新前十大股东、历史前十大流通股东。 |
+| `get_stock_fund_flow` | 个股资金流。 |
+| `get_stock_margin_trading` | 个股融资融券。 |
 | `search_assets` | 按代码或中文名检索 CN A 股身份 |
 | `get_trading_calendar` | 查询 CN 权威开闭市交易日历 |
 
@@ -21,14 +25,24 @@
 get_stock_kline(
     request_id: str,
     asset: str,
-    start_date: str,
-    end_date: str,
+    start_date: str | None = None,
+    end_date: str | None = None,
     frequency: Literal["daily"] = "daily",
-    adjustment: Literal["none"] = "none",
+    adjustment: Literal["none"] | None = None,
+    view: Literal["history", "sina_recent", "tencent_qfq_recent"] = "history",
+    count: int | None = None,
 ) -> dict
 ```
 
 获取单只沪深 A 股截至昨日的不复权日 K 线，或美股（显式 `.US` 后缀）历史日 K 线。当日实时/盘中行情请改用 `get_stock_quote`。
+
+`view=history` 是默认日期窗口，要求 `start_date`、`end_date`，并继续使用下述历史口径。
+若要读取字段未经归一的来源样本，可明确选择另一个 `view`，与日期窗口、`adjustment` 互斥：
+
+| view | 输入 | 返回 |
+| --- | --- | --- |
+| `sina_recent` | 沪深 `asset`，`count` 默认 20，范围 1–999 | 新浪近端日线，成交量为股，复权口径未认证。 |
+| `tencent_qfq_recent` | 沪深 `asset`，源端固定申请 320 条 | 腾讯 `qfqday` 前复权日线；顺序为日期、开、收、高、低、量（手），实际条数以源端响应为准。缺少 `qfqday` 时失败。 |
 
 #### 输入参数（get_stock_kline）
 
@@ -36,10 +50,12 @@ get_stock_kline(
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
 | `asset` | `string` | 必填 | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `^[A-Z][A-Z0-9.\-]{0,15}\.US$` | 证券代码，如 `600519.SH`、`000001.SZ`、`AAPL.US`、`BRK.B.US`；北交所暂不走本共享合同。 |
-| `start_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，必须满足 `start_date <= end_date`。 |
-| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；A 股须严格早于上海当前自然日（截至昨日）。 |
+| `start_date` | `string` | `history` 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，必须满足 `start_date <= end_date`。 |
+| `end_date` | `string` | `history` 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；A 股须严格早于上海当前自然日（截至昨日）。 |
 | `frequency` | `string` | 可选，默认 `"daily"` | 仅接受 `"daily"` | K 线周期；周/月/分钟 K 暂未开放。 |
-| `adjustment` | `string` | 可选，默认 `"none"` | 仅接受 `"none"` | 复权方式；未验证跨源复权锚点前拒绝 `qfq`/`hfq`。 |
+| `adjustment` | `string` | 可选，默认 `"none"` | 仅接受 `"none"` | 仅 `history` 接受。未验证跨源复权锚点前拒绝 `qfq`/`hfq`。 |
+| `view` | `string` | 默认 `history` | `history`、`sina_recent`、`tencent_qfq_recent` | 两个近端视图走 `external_data`。 |
+| `count` | `integer` | `sina_recent` 默认 20 | 1–999 | 仅用于新浪近端样本。 |
 
 #### 返回字段（get_stock_kline）
 
@@ -77,6 +93,8 @@ get_stock_kline(
 | 4（A 股） | `akshare` | 免费 + `akshare` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 底层经新浪/东财公开口，受上游限流影响。 |
 | 5（A 股） | `baostock` | 免费 + `baostock` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 偶发连接超时（12s 预算）。 |
 | 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` 独立 venv | 美股 `.US` 历史日 K（`cboe`） | `date`, `open`, `high`, `low`, `close`, `volume`（及源原生列） | 独立子进程执行（约 8–10s）；币种与 PIT 未认证。 |
+| 专用 | `ext_sina` | 公开接口 | `sina_recent` | `day`, `open`, `high`, `low`, `close`, `volume` | 复权口径未认证，成交量为股。 |
+| 专用 | `ext_tencent` | 公开接口 | `tencent_qfq_recent` | `qfqday` 中的日期、开、收、高、低、量 | 量为手，固定申请 320 条。 |
 
 ---
 
@@ -86,11 +104,14 @@ get_stock_kline(
 get_stock_quote(
     request_id: str,
     assets: list[str],
-    fields: list[Literal["price", "change_pct", "volume", "turnover", "pe_ttm", "pb", "total_shares"]] = ["price"],
+    fields: list[Literal["price", "change_pct", "volume", "turnover", "pe_ttm", "pb", "total_shares"]] | None = None,
+    view: Literal["snapshot", "sina_source"] = "snapshot",
 ) -> dict
 ```
 
 获取 1–20 只沪深 A 股最新可得行情快照；未请求字段不强行拉取，源缺失所选字段时自动跳过该源或拒绝。
+
+`view=snapshot` 为默认，使用下述标准字段。`view=sina_source` 要求 `assets` 恰好包含一只沪深股票，禁止传 `fields`。状态查询返回原生新浪报价 `text` 及原始响应，源文本使用 GBK 系编码。
 
 #### 输入参数（get_stock_quote）
 
@@ -98,7 +119,8 @@ get_stock_quote(
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
 | `assets` | `list[string]` | 必填 | 长度 `1..20`，元素不重复，格式 `^[0-9]{6}\.(SH\|SZ)$` | 待查沪深 A 股代码列表。 |
-| `fields` | `list[string]` | 可选，默认 `["price"]` | 枚举子集：`price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | 所需快照字段；`turnover` 明确指成交额，不与换手率混淆。 |
+| `fields` | `list[string]` | 可选，默认 `["price"]` | 枚举子集：`price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | 仅 `snapshot` 接受，`turnover` 指成交额。 |
+| `view` | `string` | 默认 `snapshot` | `snapshot`、`sina_source` | 新浪原文视图走 `external_data`，仅单股。 |
 
 #### 返回字段（get_stock_quote）
 
@@ -132,6 +154,7 @@ get_stock_quote(
 | 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 单只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | **仅支持单股**；多股请求自动跳过天软。 |
 | 2 | `wind` | 本机 Wind Excel | 1–20 只沪深 A 股 | `price`（映射 `close`）, `pe_ttm`, `pb`, `total_shares` | 不提供成交额 `turnover` 与部分量价字段；请求未提供字段时自动跳过。 |
 | 3 | `akshare` | 免费 + `akshare` SDK | 1–20 只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover` | 底层取最近一条日线报价，属日频而非逐笔实时。 |
+| 专用 | `ext_sina` | 公开接口 | `sina_source` | `text` | 单股原生报价文本。 |
 
 ---
 
@@ -141,13 +164,16 @@ get_stock_quote(
 get_stock_financials(
     request_id: str,
     asset: str,
-    dataset: Literal["summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios"],
+    dataset: Literal["summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios", "financial_highlights"],
     periods: list[str] | int | None = None,
-    period: Literal["annual", "quarter"] = "annual",
+    period: Literal["annual", "quarter"] | None = None,
+    page: int | None = None,
 ) -> dict
 ```
 
 获取单只沪深 A 股或美股（`.US`）的财务摘要、三大报表或财务比率。不同 `dataset` 保留各自真实字段形状，不将比率冒充完整报表。
+
+A 股 `dataset=financial_highlights` 使用东财主要财务指标原生字段，包含 `REPORTDATE`、营收、归母净利和加权 ROE。只接受沪深 `asset` 和 `page`（默认 1，范围 1–9999，每页最多 20 条）。通过 `provider_metadata.next_page` 与 `provider_total` 判断后续覆盖。报表分支继续使用下表的期间参数，主要财务指标分支禁止传 `period`、`periods`。
 
 #### 输入参数（get_stock_financials）
 
@@ -155,9 +181,10 @@ get_stock_financials(
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
 | `asset` | `string` | 必填 | 沪深 `.SH`/`.SZ` 或美股 `.US` | 股票代码。 |
-| `dataset` | `string` | 必填 | A 股限 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 限 `income_statement`/`balance_sheet`/`cash_flow`/`ratios` | 财务数据集类别；跨市场传不支持项显式拒绝。 |
+| `dataset` | `string` | 必填 | A 股限 `summary`/`income_statement`/`profitability`/`cash_flow`/`financial_highlights`；美股 `.US` 限 `income_statement`/`balance_sheet`/`cash_flow`/`ratios` | 财务数据集类别；跨市场传不支持项显式拒绝。 |
 | `periods` | `list[str] \| int \| null` | 可选，默认 `None` | A 股 `profitability`/`cash_flow` 必填单元素季末 `["YYYY-MM-DD"]`（2017 起）；A 股 `income_statement` 限 `1..8` 期；美股限整数 `1..20`（默认 `4`） | 报告期或返回期数上限。 |
-| `period` | `string` | 可选，默认 `"annual"` | `"annual"` 或 `"quarter"` | 美股 OpenBB 财报周期（年报/季报）；A 股忽略此参数。 |
+| `period` | `string` | 可选，默认 `"annual"` | `"annual"` 或 `"quarter"` | 美股 OpenBB 财报周期（年报/季报）；A 股的其他财务分支忽略此参数。 |
+| `page` | `integer` | `financial_highlights` 默认 1 | 1–9999 | 仅供东财主要财务指标分页。 |
 
 #### 返回字段（get_stock_financials）
 
@@ -188,105 +215,310 @@ get_stock_financials(
 | 专用（A 股 `profitability`） | `baostock` | 免费 + `baostock` SDK | 单季末盈利能力 | `roeAvg`, `npMargin`, `gpMargin`, `netProfit`, `epsTTM`, `MBRevenue`, `totalShare`, `liqaShare` | 必传单个季末日期（2017 起）；除 `netProfit`/`MBRevenue` 外其余单位保持 `null`。 |
 | 专用（A 股 `cash_flow`） | `baostock` | 免费 + `baostock` SDK | 单季末现金流比率 | `CAToAsset`, `NCAToAsset`, `tangibleAssetToAsset`, `ebitToInterest`, `CFOToOR`, `CFOToNP`, `CFOToGr` | **仅为原生比率**，禁止当作元或完整现金流量表。 |
 | 独立（美股 `.US`） | `openbb` | `RWB_OPENBB_PYTHON` | 美股四类基本面（`nasdaq`） | `equity_income`（`revenue`, `gross_profit`, `net_income` 等）、`equity_balance`（`total_assets`, `total_liabilities` 等）、`equity_cash`、`equity_ratios`（`current_ratio`, `net_profit_margin` 等） | 币种、金额尺度（美元/千元）与历史 PIT 均未认证；单次约 8–10s。 |
+| 专用 | `ext_eastmoney` | 公开接口 | `financial_highlights` | `REPORTDATE`、营收、归母净利、加权 ROE 等原生列 | 单页最多 20 行；历史 PIT 未认证。 |
 
 ---
 
-### get_stock_activity
+### get_stock_market_snapshot
 
 ```python
-get_stock_activity(
+get_stock_market_snapshot(
+    request_id: str,
+    page: int = 1,
+) -> dict
+```
+
+必填 `request_id`，可传 `page`（默认 1，范围 1–9999）。返回新浪沪深 A 股全市场快照原生字段，每页最多 100 条；`nmc` 和 `mktcap` 为万元。用 `rwb_datahub_status` 读取该页快照和原件。
+
+#### 输入参数（get_stock_market_snapshot）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `page` | `integer` | 默认 1 | 1–9999 | 供应商页码；换页使用新的 `request_id`。 |
+
+#### 返回字段（get_stock_market_snapshot）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `nmc` | 源原值 | 万元 | 流通市值。 |
+| `mktcap` | 源原值 | 万元 | 总市值。 |
+
+#### 调用示例（get_stock_market_snapshot）
+
+```json
+{"name":"get_stock_market_snapshot","arguments":{"request_id":"market-001","page":1}}
+```
+
+#### 底层已接入数据源（get_stock_market_snapshot）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 固定 | `ext_sina` | 公开接口 | 沪深 A 股市场列表 | `symbol`, `name`, `trade`, `nmc`, `mktcap` 等 | 单页最多 100 行，使用源端观测时间。 |
+
+### get_stock_limit_up_pool
+
+```python
+get_stock_limit_up_pool(
+    request_id: str,
+    date: str,
+) -> dict
+```
+
+必填 `request_id` 和交易日 `date`（`YYYY-MM-DD`）。返回东财涨停池单页最多 400 条，`p` 单位为元 ×1000，`lbc` 为连板数。通过 `rwb_datahub_status` 对照返回行数与上游总数。
+
+#### 输入参数（get_stock_limit_up_pool）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `date` | `string` | 必填 | `YYYY-MM-DD` | 要查询的交易日。 |
+
+#### 返回字段（get_stock_limit_up_pool）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `p` | 源原值 | 元 ×1000 | 当前价格。 |
+| `lbc` | 源原值 | 次数 | 连续涨停次数。 |
+
+#### 调用示例（get_stock_limit_up_pool）
+
+```json
+{"name":"get_stock_limit_up_pool","arguments":{"request_id":"pool-001","date":"2026-11-30"}}
+```
+
+#### 底层已接入数据源（get_stock_limit_up_pool）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 固定 | `ext_eastmoney` | 公开接口 | 指定交易日涨停池 | `p`, `lbc` 等 | 单页最多 400 行。 |
+
+### get_stock_billboard
+
+```python
+get_stock_billboard(
     request_id: str,
     asset: str,
-    dataset: Literal["fund_flow", "margin_trading", "holder_count", "holder_count_history", "holder_data", "holder_details"],
-    start_date: str | None = None,
-    end_date: str | None = None,
+    page: int = 1,
+) -> dict
+```
+
+必填 `request_id` 和沪深 `asset`，可传 `page`（默认 1，范围 1–9999，每页最多 20 条）。返回东财个股龙虎榜原生字段，包括交易日、上榜原因和净买入金额。由 `rwb_datahub_status` 读取，通过 `provider_metadata.next_page` 和 `provider_total` 判断下一页。
+
+#### 输入参数（get_stock_billboard）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股代码。 |
+| `page` | `integer` | 默认 1 | 1–9999 | 供应商页码；换页使用新的 `request_id`。 |
+
+#### 返回字段（get_stock_billboard）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `TRADE_DATE` | 源原值 | 交易日期 | 上榜交易日期。 |
+| `EXPLANATION` | 源原值 | Eastmoney 原文 | 上榜原因。 |
+| `BILLBOARD_NET_AMT` | 源原值 | 源尺度 | 净买入额。 |
+
+#### 调用示例（get_stock_billboard）
+
+```json
+{"name":"get_stock_billboard","arguments":{"request_id":"billboard-001","asset":"002292.SZ"}}
+```
+
+#### 底层已接入数据源（get_stock_billboard）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 固定 | `ext_eastmoney` | 公开接口 | 沪深单股龙虎榜 | `TRADE_DATE`, `EXPLANATION`, `BILLBOARD_NET_AMT` | 每页最多 20 行。 |
+
+### get_stock_company_profile
+
+```python
+get_stock_company_profile(
+    request_id: str,
+    asset: str,
+    dataset: Literal["profile", "operations"],
+) -> dict
+```
+
+必填 `request_id`、沪深 `asset` 和 `dataset`。`profile` 返回东财 F10 公司概况（如 `ORG_PROFILE`），`operations` 返回经营要点（如 `KEYWORD`、`MAINPOINT`、`MAINPOINT_CONTENT`），均保留原生字段。经营要点是东财归纳，引用时和公司原始披露互证。通过 `rwb_datahub_status` 读取。
+
+#### 输入参数（get_stock_company_profile）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股代码。 |
+| `dataset` | `string` | 必填 | `profile` 或 `operations` | 分别选择公司概况或经营要点。 |
+
+#### 返回字段（get_stock_company_profile）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `ORG_PROFILE` | 源原值 | 东财原文 | 公司概况中的公司简介。 |
+| `MAINPOINT_CONTENT` | 源原值 | 东财原文 | 东财提供的经营要点正文。 |
+
+#### 调用示例（get_stock_company_profile）
+
+```json
+{"name":"get_stock_company_profile","arguments":{"request_id":"profile-001","asset":"002292.SZ","dataset":"operations"}}
+```
+
+#### 底层已接入数据源（get_stock_company_profile）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 固定 | `ext_eastmoney` | 公开接口 | 沪深公司 F10 | 公司概况和经营要点原生字段 | 当前页面快照；历史 PIT 未认证。 |
+
+### get_stock_equity_holders
+
+```python
+get_stock_equity_holders(
+    request_id: str,
+    asset: str,
+    dataset: Literal["latest_count", "count_history", "latest_top10_summary", "latest_top10_details", "historical_top10_free_float"],
     page: int | None = None,
 ) -> dict
 ```
 
-获取单只沪深 A 股的资金流、融资融券、股东户数或前十名股东数据。
+必填 `request_id`、沪深 `asset` 和 `dataset`。通过 `rwb_datahub_status` 读取字段、来源及快照。
 
-#### 输入参数（get_stock_activity）
+- `latest_count` 读取 Wind 本机 Excel 最新股东户数。
+- `count_history` 读取东财历史股东户数，保留报告期、披露日、户数和较上期变化。
+- `latest_top10_summary` 读取天软最新报告期的前十名股东合计持仓与比例。
+- `latest_top10_details` 读取同口径下的股东名称、排名、持股数量及比例。
+- `historical_top10_free_float` 读取东财历史前十大流通股东，单页可能跨报告期。
+
+`count_history` 和 `historical_top10_free_float` 走 `external_data` 并接受 `page`（默认 1，范围 1–9999，每页最多 20 条）。换页使用新的 `request_id`，以 `provider_metadata.next_page` 与 `provider_total` 判断后续覆盖。
+
+#### 输入参数（get_stock_equity_holders）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
-| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
-| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股规范代码。 |
-| `dataset` | `string` | 必填 | 限 `fund_flow`, `margin_trading`, `holder_count`, `holder_count_history`, `holder_data`, `holder_details` | `holder_count` 为最新户数，`holder_count_history` 为历史户数；`holder_data` 和 `holder_details` 分别为前十名股东合计和明细。 |
-| `start_date` | `string \| null` | 条件必填 | ISO 日期 `YYYY-MM-DD` | `fund_flow`/`margin_trading` 必填；股东类禁止传。 |
-| `end_date` | `string \| null` | 条件必填 | ISO 日期 `YYYY-MM-DD`，与 `start_date` 相差 `< 60` 天 | `fund_flow`/`margin_trading` 必填；股东类禁止传。 |
-| `page` | `integer \| null` | 可选，历史户数默认 1 | 1–9999 | 仅用于 `holder_count_history`，单页最多 20 行。 |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股代码。 |
+| `dataset` | `string` | 必填 | 见上方枚举和说明 | 选择报告期口径和股东范围。 |
+| `page` | `integer` | 两项历史数据默认 1 | 1–9999 | 仅历史户数和历史十大流通股东接收页码。 |
 
-#### 返回字段（get_stock_activity）
+#### 返回字段（get_stock_equity_holders）
 
-字段随 `dataset` 变化，均写入 `manifest.fields`，逐源字段明细见下表。
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `HOLDER_NUM` | 源原值 | 户 | 东财历史户数。 |
+| `END_DATE` | 源原值 | 报告期日期 | 东财两项历史数据的期末日。 |
+| `hold_shares` | 源原值 | 股 | 天软明细的持股数量。 |
+| `HOLD_NUM` | 源原值 | 源尺度 | 东财历史十大流通股东持股量。 |
 
-#### 调用示例（get_stock_activity）
+#### 调用示例（get_stock_equity_holders）
 
 ```json
-{
-  "name": "get_stock_activity",
-  "arguments": {
-    "request_id": "act-holder-001",
-    "asset": "600519.SH",
-    "dataset": "holder_details"
-  }
-}
+{"name":"get_stock_equity_holders","arguments":{"request_id":"holders-001","asset":"600519.SH","dataset":"count_history","page":1}}
 ```
 
-#### 底层已接入数据源（get_stock_activity）
+#### 底层已接入数据源（get_stock_equity_holders）
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 专用（`holder_data`/`holder_details`） | `tinysoft` | `CJ_KEY` + `cjpy` | 最新报告期前十股东 | `report_date`, `rank`, `holder_name`, `hold_shares`, `hold_ratio`（及合计比例） | 仅最新报告期前 10 名；不接受历史日期。 |
-| 1（`margin_trading`） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深两融余额 | `date`, 融资余额/买入额、融券余额/卖出量等两融明细列 | 区间 `< 60` 自然日。 |
-| 1（`fund_flow`） | `akshare` | 免费 + `akshare` SDK | 东财个股资金流 | `date`, 主力净流入及超大单/大单/中单/小单净流入额与占比（15 字段） | 偶发东财上游限流断连。 |
-| 专用（`holder_count_history`） | `ext_eastmoney` | 公开 | 按报告期倒序的历史户数 | `END_DATE`、`HOLD_NOTICE_DATE`、`HOLDER_NUM`、`HOLDER_NUM_RATIO` | 每次一页，`provider_total` 是上游总数，`provider_metadata.next_page` 指示下一页。 |
-| 专用（`holder_count`）/ 兜底 | `wind` | 本机 Wind Excel | 股东户数 / 资金流 / 两融 | 股东户数、资金流及两融指标 | 未探测 Wind 自动后移并执行前短路，避免触发 Excel 超时。 |
+| 专用 | `wind` | 本机 Wind Excel | 最新股东户数 | 股东户数 | 仅最新快照。 |
+| 专用 | `tinysoft` | `CJ_KEY` + `cjpy` | 最新前十名股东 | `report_date`, `rank`, `holder_name`, `hold_shares`, `hold_ratio` 及合计 | 仅最新报告期。 |
+| 专用 | `ext_eastmoney` | 公开接口 | 历史股东户数及流通前十名 | `HOLDER_NUM`, `HOLD_NOTICE_DATE`, `HOLDER_NAME`, `HOLD_NUM`, `HOLDER_RANK` | 每页最多 20 行，明细可跨报告期。 |
+
+### get_stock_fund_flow
+
+```python
+get_stock_fund_flow(
+    request_id: str,
+    asset: str,
+    start_date: str,
+    end_date: str,
+) -> dict
+```
+
+必填 `request_id`、沪深 `asset`、`start_date`、`end_date`（`YYYY-MM-DD`，首尾相差少于 60 天）。通过 `rwb_datahub_status` 读取交易日期、主力和分档净流入额及占比等。现有路径可由 AKShare 读取东财数据，具体来源以快照为准。
+
+#### 输入参数（get_stock_fund_flow）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股代码。 |
+| `start_date` | `string` | 必填 | `YYYY-MM-DD` | 起始交易日期。 |
+| `end_date` | `string` | 必填 | `YYYY-MM-DD` | 须不早于起始日，首尾相差少于 60 个自然日。 |
+
+#### 返回字段（get_stock_fund_flow）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `date` | 日期 | 交易日 | 逐交易日观测。 |
+| 主力净流入额 | number | 以 `manifest.fields` 为准 | 主力资金净流入。 |
+| 主力净流入占比 | number | 以 `manifest.fields` 为准 | 资金流占比。 |
+
+#### 调用示例（get_stock_fund_flow）
+
+```json
+{"name":"get_stock_fund_flow","arguments":{"request_id":"flow-001","asset":"600519.SH","start_date":"2026-11-10","end_date":"2026-11-20"}}
+```
+
+#### 底层已接入数据源（get_stock_fund_flow）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `akshare` | `akshare` SDK | 东财个股资金流 | 日期及主力、各档净流入量与占比 | 受上游限流影响。 |
+| 后备 | `wind` | 本机 Wind Excel | 沪深资金流 | 资金流指标 | 受 Excel 会话和区间约束。 |
+
+### get_stock_margin_trading
+
+```python
+get_stock_margin_trading(
+    request_id: str,
+    asset: str,
+    start_date: str,
+    end_date: str,
+) -> dict
+```
+
+必填 `request_id`、沪深 `asset`、`start_date`、`end_date`（`YYYY-MM-DD`，首尾相差少于 60 天）。通过 `rwb_datahub_status` 读取交易日期、融资余额及买入额、融券余额及卖出量等。现有路径优先使用可用的天软绑定，具体来源以快照为准。
+
+#### 输入参数（get_stock_margin_trading）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股代码。 |
+| `start_date` | `string` | 必填 | `YYYY-MM-DD` | 起始交易日期。 |
+| `end_date` | `string` | 必填 | `YYYY-MM-DD` | 须不早于起始日，首尾相差少于 60 个自然日。 |
+
+#### 返回字段（get_stock_margin_trading）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `date` | 日期 | 交易日 | 逐交易日观测。 |
+| 融资余额 | number | 以 `manifest.fields` 为准 | 融资期末余额。 |
+| 融券卖出量 | number | 以 `manifest.fields` 为准 | 融券卖出量。 |
+
+#### 调用示例（get_stock_margin_trading）
+
+```json
+{"name":"get_stock_margin_trading","arguments":{"request_id":"margin-001","asset":"600519.SH","start_date":"2026-11-10","end_date":"2026-11-20"}}
+```
+
+#### 底层已接入数据源（get_stock_margin_trading）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深两融 | 日期、融资余额／买入额、融券余额／卖出量 | 首尾相差少于 60 个自然日。 |
+| 后备 | `wind` | 本机 Wind Excel | 沪深两融 | 两融指标 | 受 Excel 会话和区间约束。 |
 
 ---
-
-### get_stock_market_sample
-
-按 `dataset` 查询一种沪深 A 股行情样本。结果保留来源字段，DataHub 单独冻结原始响应。
-标准化不复权历史使用 `get_stock_kline`。
-
-| dataset | 参数 | 来源与字段 |
-| --- | --- | --- |
-| `market_page` | `page` 默认 1，范围 1–9999 | 新浪股票快照，每页最多 100 条。市值 `nmc`、`mktcap` 单位万元。 |
-| `daily_sample` | 必填 `asset`；`count` 默认 20，范围 1–999 | 新浪近端日线，成交量为股，复权口径未认证。 |
-| `tencent_daily` | 必填 `asset` | 腾讯 `qfqday` 前复权日线。请求数量为 320，实际条数以源端响应为准。字段顺序为日期、开、收、高、低、量（手）。缺少 `qfqday` 时该查询失败。 |
-| `sina_quote` | 必填 `asset` | 新浪单股实时快照，原生 GBK 文本。 |
-| `limit_up` | 必填 `date`，格式 `YYYY-MM-DD` | 东财按交易日涨停池单页，最多 400 条，`p` 为元 ×1000，`lbc` 为连板数。 |
-
-`asset` 使用 `002242.SZ` 或 `600519.SH` 格式。每次须传 `request_id`，只接受当前数据集对应的参数。
-
-```json
-{"name":"get_stock_market_sample","arguments":{"request_id":"cn-pool-001","dataset":"limit_up","date":"2026-11-30"}}
-```
-
-调用返回查询 ID。通过 `rwb_datahub_status` 读取状态、结果与原始来源。按交易日查询时核对源端总数和实际行数。
-
-### get_stock_research_data
-
-读取单只沪深 A 股的东财研究数据，返回原生字段，DataHub 单独冻结原始响应。
-
-| dataset | 参数 | 返回字段及口径 |
-| --- | --- | --- |
-| `financial_highlights` | `asset`、可选 `page` | 主要财务指标，报告期 `REPORTDATE`、营收、归母净利和加权 ROE。 |
-| `billboard` | `asset`、可选 `page` | 个股龙虎榜，交易日、上榜原因和净买入金额等。 |
-| `free_float_holders` | `asset`、可选 `page` | 历史前十大流通股东，含报告期、排名、持股数量和比例，单页可能跨期。 |
-| `profile` | `asset` | F10 公司概况，含 `ORG_PROFILE` 等字段。 |
-| `operations` | `asset` | F10 经营要点，含 `KEYWORD`、`MAINPOINT` 和 `MAINPOINT_CONTENT`。东财归纳内容须与公司原始披露互证。 |
-
-`request_id` 必填。分页数据默认第 1 页，单页最多 20 条，支持 1–9999 页。以
-`provider_metadata.next_page` 和 `provider_total` 判断后续覆盖。
-
-```json
-{"name":"get_stock_research_data","arguments":{"request_id":"cn-ops-001","dataset":"operations","asset":"002292.SZ"}}
-```
-
-返回查询 ID，通过 `rwb_datahub_status` 读取。
 
 ### search_assets
 
@@ -466,20 +698,45 @@ get_fund_detail(
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_industry_snapshot` | 新浪行业分组原生列表快照。 |
+| `get_industry_classification_snapshot` | 新浪行业分组原生列表快照。 |
 | `get_index_quote` | 获取单只沪深指数最新可得快照 |
 | `get_index_kline` | 获取单只沪深指数不复权历史日 K 线 |
 
-### get_industry_snapshot
+### get_industry_classification_snapshot
+
+```python
+get_industry_classification_snapshot(
+    request_id: str,
+) -> dict
+```
 
 接收必填的 `request_id`。返回新浪行业分组原生快照，包含解码后的 `text`
 及原始响应。行业分类采用新浪口径。
 
+#### 输入参数（get_industry_classification_snapshot）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求 ID。 |
+
+#### 返回字段（get_industry_classification_snapshot）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 分页读取冻结数据、字段及来源。 |
+| `text` | `string` | 新浪原文 | 行业分组列表原生文本。 |
+
+#### 调用示例（get_industry_classification_snapshot）
+
 ```json
-{"name":"get_industry_snapshot","arguments":{"request_id":"cn-industry-001"}}
+{"name":"get_industry_classification_snapshot","arguments":{"request_id":"cn-industry-001"}}
 ```
 
-返回查询 ID，通过 `rwb_datahub_status` 读取。
+#### 底层已接入数据源（get_industry_classification_snapshot）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 固定 | `ext_sina` | 公开接口 | 新浪行业分组 | `text` | 采用新浪自己的分类口径，源文本为 GBK 系编码。 |
 
 ### get_index_quote
 
@@ -642,19 +899,49 @@ get_financial_news(
 
 ### get_stock_disclosure
 
-按 `dataset` 读取东财公告列表或正文首页，每次须传 `request_id`。
+```python
+get_stock_disclosure(
+    request_id: str,
+    dataset: Literal["list", "body"],
+    asset: str | None = None,
+    page: int | None = None,
+    article_id: str | None = None,
+) -> dict
+```
 
-| dataset | 参数 | 返回及限制 |
-| --- | --- | --- |
-| `list` | 必填 `asset`，可选 `page` 默认为 1，范围 1–9999 | 每页最多 20 条，含公告编号 `art_code`、标题与日期。 |
-| `body` | 必填 `article_id`，取自列表 | 正文首页 `notice_content` 为 HTML。附件保留来源引用。 |
+读取东财公告列表或正文首页 HTML。按日期区间检索公告可使用岗底斯 `search_announcements`。
+
+#### 输入参数（get_stock_disclosure）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `dataset` | `string` | 必填 | `list` 或 `body` | 公告列表或正文首页。 |
+| `asset` | `string` | `list` 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股代码；`body` 禁传。 |
+| `page` | `integer` | `list` 默认 1 | 1–9999 | 供应商页码；`body` 禁传。 |
+| `article_id` | `string` | `body` 必填 | `^[A-Z]{1,4}[0-9]{8,30}$` | 取列表的 `art_code`；`list` 禁传。 |
+
+#### 返回字段（get_stock_disclosure）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 用 `rwb_datahub_status` 读取冻结结果。 |
+| `art_code` | `string` | 东财公告编号 | 可作为正文请求的 `article_id`。 |
+| `notice_date` | 源原值 | 披露日期 | 公告列表字段。 |
+| `title` | `string` | 供应商原文 | 公告标题。 |
+| `notice_content` | `string` | HTML | 正文首页。附件保留来源引用。 |
+
+#### 调用示例（get_stock_disclosure）
 
 ```json
 {"name":"get_stock_disclosure","arguments":{"request_id":"cn-disclosure-001","dataset":"body","article_id":"AN202611251832034504"}}
 ```
 
-用 `rwb_datahub_status` 按查询 ID 读取。按日期区间检索公告仍使用 `search_announcements`，
-其数据源为岗底斯。
+#### 底层已接入数据源（get_stock_disclosure）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 固定 | `ext_eastmoney` | 公开接口 | 沪深公告列表与正文 | `art_code`, `notice_date`, `title`, `notice_content` 等原生字段 | 列表每页最多 20 条；正文只取首页 HTML。 |
 
 ### search_announcements
 
@@ -1044,3 +1331,39 @@ rwb_dataset_read(
 - [完成一次获准只读调用](../../../outputs/research-web-architecture/guide-mcp.html)
 - [查询结果与字段语义](../../../outputs/research-web-architecture/reference-data.html)
 - [Registry 和安装 API](../../../outputs/research-web-architecture/reference-api-mcp.html)
+
+
+## 旧工具迁移
+
+已有 `rwb.data.configured` 授权的调用方仍可用旧名称和原参数直接调用；主目录和目录接口展示下面的新入口。调用的查询 ID、冻结结果读取与幂等含义沿用原合同。
+
+### get_stock_market_sample
+
+| 旧 dataset | 新调用 |
+| --- | --- |
+| `market_page` | [`get_stock_market_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-snapshot.html)，保留 `page` |
+| `daily_sample` | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html)，`view=sina_recent`，保留 `asset`、`count` |
+| `tencent_daily` | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html)，`view=tencent_qfq_recent`，保留 `asset` |
+| `sina_quote` | [`get_stock_quote`](../../../outputs/research-web-architecture/reference-mcp-get-stock-quote.html)，`view=sina_source`，把 `asset` 装入 `assets` 列表 |
+| `limit_up` | [`get_stock_limit_up_pool`](../../../outputs/research-web-architecture/reference-mcp-get-stock-limit-up-pool.html)，保留 `date` |
+
+### get_stock_research_data
+
+| 旧 dataset | 新调用 |
+| --- | --- |
+| `financial_highlights` | [`get_stock_financials`](../../../outputs/research-web-architecture/reference-mcp-get-stock-financials.html)，保留 `dataset`、`asset`、`page` |
+| `billboard` | [`get_stock_billboard`](../../../outputs/research-web-architecture/reference-mcp-get-stock-billboard.html)，保留 `asset`、`page` |
+| `free_float_holders` | [`get_stock_equity_holders`](../../../outputs/research-web-architecture/reference-mcp-get-stock-equity-holders.html)，`dataset=historical_top10_free_float`，保留 `asset`、`page` |
+| `profile`、`operations` | [`get_stock_company_profile`](../../../outputs/research-web-architecture/reference-mcp-get-stock-company-profile.html)，保留 `dataset`、`asset` |
+
+### get_stock_activity
+
+| 旧 dataset | 新调用 |
+| --- | --- |
+| `fund_flow` | [`get_stock_fund_flow`](../../../outputs/research-web-architecture/reference-mcp-get-stock-fund-flow.html)，保留 `asset`、日期区间 |
+| `margin_trading` | [`get_stock_margin_trading`](../../../outputs/research-web-architecture/reference-mcp-get-stock-margin-trading.html)，保留 `asset`、日期区间 |
+| `holder_count`、`holder_count_history`、`holder_data`、`holder_details` | [`get_stock_equity_holders`](../../../outputs/research-web-architecture/reference-mcp-get-stock-equity-holders.html)，依次改用 `latest_count`、`count_history`、`latest_top10_summary`、`latest_top10_details`，保留 `asset`，历史户数继续支持 `page` |
+
+### get_industry_snapshot
+
+改用 [`get_industry_classification_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-industry-classification-snapshot.html)。继续只传 `request_id`，读取新浪行业分组原文。

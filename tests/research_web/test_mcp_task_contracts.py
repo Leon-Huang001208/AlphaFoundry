@@ -21,6 +21,7 @@ from app.research_web.mcp_facade.domains import (
     validate_domains,
 )
 from app.research_web.mcp_facade.task_contracts import (
+    LEGACY_TASKS,
     TASKS,
     business_directory,
     business_query,
@@ -298,7 +299,7 @@ class BusinessContractTests(unittest.TestCase):
 
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
-        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 19)
+        self.assertEqual(set(TASK_TOOL_ARGUMENTS), set(TASKS) | set(LEGACY_TASKS))
         self.assertTrue(all("request_id" in args for args in TASK_TOOL_ARGUMENTS.values()))
         self.assertEqual(
             {domain_of(name) for name in TASKS},
@@ -319,7 +320,11 @@ class BusinessContractTests(unittest.TestCase):
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
         listed = ListToolsResult(
-            tools=[tool for tool in asyncio.run(server.list_tools()) if tool.name in TASKS]
+            tools=[
+                tool
+                for tool in asyncio.run(server.list_tools())
+                if tool.name in TASKS or tool.name in LEGACY_TASKS
+            ]
         )
         token = SimpleNamespace(scopes=["rwb.read", "rwb.data.query", "rwb.data.configured"])
 
@@ -539,6 +544,144 @@ class ProviderContractTests(unittest.TestCase):
         _, top10 = business_query("get_stock_activity", {**base, "dataset": "holder_data"})
         self.assertEqual((count.source, count.parameters["dataset"]), ("wind", "holder_data"))
         self.assertEqual((top10.source, top10.parameters["dataset"]), ("tinysoft", "holder_data"))
+
+    def test_canonical_stock_tools_preserve_legacy_queries(self):
+        stock = {"asset": "002242.SZ"}
+        window = {**stock, "start_date": "2025-01-01", "end_date": "2025-01-21"}
+        cases = [
+            (
+                "get_stock_market_sample",
+                {"dataset": "market_page"},
+                "get_stock_market_snapshot",
+                {},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "market_page", "page": 2},
+                "get_stock_market_snapshot",
+                {"page": 2},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "limit_up", "date": "2025-01-02"},
+                "get_stock_limit_up_pool",
+                {"date": "2025-01-02"},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "daily_sample", **stock},
+                "get_stock_kline",
+                {"view": "sina_recent", **stock},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "daily_sample", "count": 40, **stock},
+                "get_stock_kline",
+                {"view": "sina_recent", "count": 40, **stock},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "tencent_daily", **stock},
+                "get_stock_kline",
+                {"view": "tencent_qfq_recent", **stock},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "sina_quote", **stock},
+                "get_stock_quote",
+                {"view": "sina_source", "assets": [stock["asset"]]},
+            ),
+            (
+                "get_stock_research_data",
+                {"dataset": "financial_highlights", **stock},
+                "get_stock_financials",
+                {"dataset": "financial_highlights", **stock},
+            ),
+            (
+                "get_stock_research_data",
+                {"dataset": "billboard", **stock},
+                "get_stock_billboard",
+                stock,
+            ),
+            (
+                "get_stock_research_data",
+                {"dataset": "free_float_holders", "page": 2, **stock},
+                "get_stock_equity_holders",
+                {"dataset": "historical_top10_free_float", "page": 2, **stock},
+            ),
+            ("get_industry_snapshot", {}, "get_industry_classification_snapshot", {}),
+            *[
+                (
+                    "get_stock_research_data",
+                    {"dataset": dataset, **stock},
+                    "get_stock_company_profile",
+                    {"dataset": dataset, **stock},
+                )
+                for dataset in ("profile", "operations")
+            ],
+            *[
+                (
+                    "get_stock_activity",
+                    {"dataset": legacy, **stock},
+                    "get_stock_equity_holders",
+                    {"dataset": canonical, **stock},
+                )
+                for legacy, canonical in (
+                    ("holder_count", "latest_count"),
+                    ("holder_count_history", "count_history"),
+                    ("holder_data", "latest_top10_summary"),
+                    ("holder_details", "latest_top10_details"),
+                )
+            ],
+            *[
+                (
+                    "get_stock_activity",
+                    {"dataset": dataset, **window},
+                    f"get_stock_{dataset}",
+                    window,
+                )
+                for dataset in ("fund_flow", "margin_trading")
+            ],
+        ]
+        request = {"request_id": "legacy-migration"}
+        for old, old_args, new, new_args in cases:
+            with self.subTest(old=old, new=new, new_args=new_args):
+                old_id, old_query = business_query(old, {**request, **old_args})
+                new_id, new_query = business_query(new, {**request, **new_args})
+                self.assertEqual(old_id, new_id)
+                self.assertEqual(old_query.model_dump_json(), new_query.model_dump_json())
+
+    def test_stock_view_parameters_follow_selected_dataset(self):
+        stock = {"asset": "600519.SH"}
+        cases = [
+            ("get_stock_kline", stock),
+            (
+                "get_stock_kline",
+                {**stock, "start_date": "2025-01-01", "end_date": "2025-01-03", "adjustment": None},
+            ),
+            ("get_stock_quote", {"assets": [stock["asset"]], "fields": None}),
+            ("get_stock_financials", {**stock, "dataset": "summary", "period": None}),
+            (
+                "get_stock_financials",
+                {**stock, "dataset": "financial_highlights", "periods": ["2024-12-31"]},
+            ),
+            ("get_stock_kline", {**stock, "view": "sina_recent", "start_date": "2025-01-01"}),
+            ("get_stock_kline", {**stock, "view": "tencent_qfq_recent", "count": 5}),
+            (
+                "get_stock_quote",
+                {"assets": [stock["asset"]], "view": "sina_source", "fields": ["price"]},
+            ),
+            ("get_stock_quote", {"assets": [stock["asset"], "002242.SZ"], "view": "sina_source"}),
+            (
+                "get_stock_financials",
+                {**stock, "dataset": "financial_highlights", "period": "annual"},
+            ),
+            ("get_stock_financials", {**stock, "dataset": "summary", "page": 1}),
+            ("get_stock_equity_holders", {**stock, "dataset": "latest_count", "page": 1}),
+        ]
+        for name, args in cases:
+            with self.subTest(name=name, args=args), self.assertRaises(ValueError):
+                business_query(name, {"request_id": "invalid-view", **args})
 
     def test_a_share_tools_route_to_fixed_datasets_and_reject_unrelated_options(self):
         stock = {"asset": "002242.SZ"}

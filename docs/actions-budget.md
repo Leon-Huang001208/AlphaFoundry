@@ -766,3 +766,5 @@ dispatch。域目录只改业务工具的目录骨架，MCP OAuth、DataHub 查�
 本机测试与同候选 Mac 安装分别取证，不连接供应商、模型或付费源。
 
 OpenBB 固定美股日线 Provider 只把新增源码、worker 与一个回归模块登记进原 `mcp_datahub_only` 清单，复用现有 Python 分片、JS 与 macOS Bootstrap，不新增 job、runner、依赖、权限或时限。
+
+A 股 MCP 工具迁移将八个新增参考页登记到既有 `documentation_paths()`，随原 MCP/DataHub Python 和文档合同验证分片执行。
