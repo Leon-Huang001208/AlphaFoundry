@@ -875,3 +875,38 @@ def test_business_financial_news_uses_cls_telegraph_and_canonical_fields(gateway
         "source",
     }
     assert len(calls) == 1
+
+
+def test_business_economic_series_routes_us_fred_through_frozen_snapshot(gateway):
+    env = gateway
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    calls = []
+
+    def provider(request):
+        calls.append(str(request.url))
+        return httpx.Response(
+            200,
+            text="observation_date,DFF\n2024-01-02,5.33\n2024-01-03,5.33\n",
+            headers={"content-type": "text/csv"},
+        )
+
+    env.service.datahub.transport = httpx.MockTransport(provider)
+    value = content(
+        mcp(
+            env,
+            token,
+            "get_economic_series",
+            request_id="business-fred-1",
+            series="us_dff",
+            start_date="2024-01-02",
+            end_date="2024-01-03",
+        )
+    )
+    result = completed(env, token, value["id"])
+    assert result["status"] == "completed"
+    assert result["data_success"] is True
+    assert result["result"]["manifest"]["provider"] == "ext_fred"
+    assert len(result["result"]["items"]) == 2
+    assert result["result"]["items"][0]["DFF"] == "5.33"
+    assert len(calls) == 1
+    assert "id=DFF" in calls[0]
