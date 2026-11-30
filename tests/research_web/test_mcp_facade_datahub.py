@@ -1055,3 +1055,50 @@ def test_business_economic_series_routes_us_fred_through_frozen_snapshot(gateway
     assert result["result"]["items"][0]["DFF"] == "5.33"
     assert len(calls) == 1
     assert "id=DFF" in calls[0]
+
+
+def test_business_overseas_quote_uses_configured_tool_and_frozen_status(gateway):
+    env = gateway
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    tools = {tool["name"] for tool in mcp(env, token)["tools"]}
+    assert {"get_stock_quote", "rwb_datahub_status"} <= tools
+    columns = [""] * 33
+    columns[0], columns[2], columns[3], columns[30], columns[32] = (
+        "100",
+        "00700",
+        "359.20",
+        "2026/11/30 16:08:22",
+        "-1.25",
+    )
+    raw = ('v_hk00700="' + "~".join(columns) + '";').encode("gb18030")
+    calls = []
+
+    def provider(request):
+        calls.append(str(request.url))
+        return httpx.Response(200, content=raw)
+
+    env.service.datahub.transport = httpx.MockTransport(provider)
+    submitted = content(
+        mcp(
+            env,
+            token,
+            "get_stock_quote",
+            request_id="business-hk-quote-1",
+            assets=["00700.HK"],
+            fields=["price", "change_pct"],
+        )
+    )
+    result = completed(env, token, submitted["id"])
+    assert result["status"] == "completed"
+    assert result["data_success"] is True
+    assert result["result"]["manifest"]["provider"] == "ext_tencent"
+    assert result["result"]["items"] == [
+        {
+            "asset": "00700.HK",
+            "price": 359.2,
+            "change_pct": -1.25,
+            "source_timestamp": "2026/11/30 16:08:22",
+        }
+    ]
+    assert completed(env, token, submitted["id"])["result"] == result["result"]
+    assert calls == ["https://qt.gtimg.cn/q=hk00700"]

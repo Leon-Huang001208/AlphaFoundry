@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "在根 README 链接能力中心技能分类和使用说明。",
-  "reason": "技能目录新增国内国外投资大师类别，并按当前就绪状态筛选可选版本。"
+  "disposition": "unchanged",
+  "summary": "复核 DataHub 股票能力矩阵、腾讯港美快照与财报参数兼容。",
+  "reason": "用户仍从现有文档中心和 MCP 股票域调用。矩阵随应用 wheel 安装，公开安装入口和依赖要求沿用现有说明。"
 }

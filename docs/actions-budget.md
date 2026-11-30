@@ -1,5 +1,7 @@
 # GitHub Actions 免费额度治理
 
+股票 Phase 7 的能力矩阵 JSON 和 Python 模块登记在现有 MCP/DataHub 检查路径。Mac Bootstrap 在原 smoke 步骤比较已安装 wheel 的矩阵 JSON 与源码字节，复用原安装和 CI 作业。
+
 Research Web Checks `46386863003` 在 45 分钟作业上限被取消，仍在全量 Python 阶段，未取得正常完成的用例清单。技能目录改动沿原分片调度使用精确范围，必须同时命中种子、目录和技能工作区三个源码入口。Python 覆盖完整能力、沙箱、协议和文档合同，混入其他源码或无法读取差异时走原全量。现有 Node、Mac Bootstrap、Project Constraints、runner、依赖和作业时限保持。
 
 投资大师 Skill 通过既有 Mac Bootstrap 作业检查已安装 wheel 中的 32 份指令和配套案例与引语文件。已有原生发现测试扩充同一目录测试。原作业、依赖、权限、runner 和超时保持。实际模型推理单独验收。
