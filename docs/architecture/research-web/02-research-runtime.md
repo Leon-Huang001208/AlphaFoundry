@@ -1,5 +1,7 @@
 # 研究协议、执行状态与恢复
 
+macOS 沙箱准备阶段为冷启动的 `otool` 链接检查预留最多 15 秒。Python 启动探测仍为 5 秒，链接检查超时会记日志并拒绝运行。DSH 监督时限单列准备和收尾时间，脚本执行时限和文件授权沿用现有约束。
+
 WeKnora 业务工具的 discovery 以 `mcp_facade/domains.py` 为七域骨架：域显式列出工具，
 `task_contracts.py` 派生归属并拒绝孤儿、重复或未知工具。`tools/list` 与
 `rwb_datahub_catalog` 只附加分组元数据；既有 OAuth、账号 Host、DataHub 查询、status

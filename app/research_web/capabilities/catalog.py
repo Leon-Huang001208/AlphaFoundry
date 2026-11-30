@@ -269,7 +269,8 @@ class CapabilityCatalog:
             self.data.setdefault("pack_read_equivalences", {})
             # Built-ins are additive so existing local catalogs receive newly
             # shipped reviewed capabilities without rewriting user packages.
-            for cid, draft in seed_packages():
+            builtins = dict(seed_packages())
+            for cid, draft in builtins.items():
                 if cid not in self.data["items"]:
                     try:
                         self._create(draft, "builtin", cid=cid)
@@ -284,11 +285,11 @@ class CapabilityCatalog:
                         )
                         continue
                     self.publish(cid, _status=builtin_initial_status(cid))
-            self._migrate_legacy_tool_ids(dict(seed_packages()))
-            self._migrate_stage2_builtins(dict(seed_packages()))
-            self._migrate_stage3_builtins(dict(seed_packages()))
-            self._migrate_data_scope_builtins(dict(seed_packages()))
-            self._migrate_pack_runtime_relocations(dict(seed_packages()))
+            self._migrate_legacy_tool_ids(builtins)
+            self._migrate_stage2_builtins(builtins)
+            self._migrate_stage3_builtins(builtins)
+            self._migrate_data_scope_builtins(builtins)
+            self._migrate_pack_runtime_relocations(builtins)
             self._audit_enabled_receipt_gates()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             log.error("capability_catalog_unreadable", error_type=type(exc).__name__)

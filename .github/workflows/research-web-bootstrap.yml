@@ -37,6 +37,8 @@ on:
       - "tests/javascript/research_web_multiuser_session.test.mjs"
       - "tests/javascript/research_web_mcp_login.test.mjs"
       - "app/research_web/capabilities/tools.py"
+      - "app/research_web/capabilities/seeds.py"
+      - "app/research_web/skills/investor-perspectives/**"
       - "app/research_web/knowledge_backend/current.py"
       - "app/research_web/knowledge_backend/routes.py"
       - "app/research_web/knowledge_backend/service.py"
@@ -168,6 +170,8 @@ on:
       - "tests/javascript/research_web_multiuser_session.test.mjs"
       - "tests/javascript/research_web_mcp_login.test.mjs"
       - "app/research_web/capabilities/tools.py"
+      - "app/research_web/capabilities/seeds.py"
+      - "app/research_web/skills/investor-perspectives/**"
       - "app/research_web/knowledge_backend/current.py"
       - "app/research_web/knowledge_backend/routes.py"
       - "app/research_web/knowledge_backend/service.py"
@@ -393,6 +397,11 @@ jobs:
           package = Path(wheel.locate_file('app/research_web'))
           assert qa_assets_root(package) == package / QA_ASSET_PATH
           assert (package / 'qa_worker/worker.mjs').is_file()
+          perspectives = package / 'skills/investor-perspectives'
+          entries = list(perspectives.glob('*/SKILL.md'))
+          assert len(entries) == 32
+          assert all((entry.parent / 'references/casebook.md').is_file() for entry in entries)
+          assert all((entry.parent / 'references/voice.md').is_file() for entry in entries)
           assert not (package / 'qa_frontend').exists()
           opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
           checks = []

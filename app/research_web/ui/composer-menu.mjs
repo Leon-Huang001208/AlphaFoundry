@@ -1,7 +1,7 @@
 import { escapeHTML as e } from './markdown.mjs';
 import { icon } from './icons.mjs';
 import { modelGroups } from './views.mjs';
-import { reportWorkflowEligibility } from './capabilities.mjs';
+import { capabilityUseEligibility, reportWorkflowEligibility } from './capabilities.mjs';
 
 const commands = [
   ['upload', '添加附件', 'PDF、图片、Markdown、Office 文件', 'folder'],
@@ -29,7 +29,7 @@ export function composerMenuRows(menu, context = {}) {
   const capabilityRows = (Array.isArray(skills) ? skills : []).filter(item => {
     if (!item || item.kind && !['skill', 'workflow', 'method'].includes(item.kind)) return false;
     const report = reportWorkflowEligibility(item);
-    return report.report ? report.eligible : item.enabled !== false;
+    return report.report || item.readiness ? capabilityUseEligibility(item).available : item.enabled !== false;
   }).map(item => ({ key: `cap:${item.id}`, action: item.kind === 'method' ? 'method' : 'capability', value: item.id, label: item.name || item.id, description: item.description || '', search: item.id, glyph: 'grid', group: '技能', ...(item.kind === 'method' ? { checked: methodIds.includes(item.id) } : {}), disabled: disabled || busy || (item.kind === 'method' && !methodIds.includes(item.id) && methodIds.length >= 3) || !item.version && !reportWorkflowEligibility(item).report })).sort((a, b) => a.group.localeCompare(b.group));
   let rows;
   if (menu.view === 'root') rows = [...commandRows, ...(menu.entry === 'slash' && menu.query.trim() ? capabilityRows : [])];

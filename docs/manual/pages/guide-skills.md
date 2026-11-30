@@ -17,15 +17,18 @@ const response = await fetch("/api/research/capabilities?kind=skill");
 if (!response.ok) throw new Error("HTTP " + response.status);
 const result = await response.json();
 console.table(result.items.map(item => ({
-  id: item.id, name: item.name, status: item.status
+  id: item.id, name: item.name, category: item.category,
+  status: item.status, readiness: item.readiness?.status
 })));
 ```
 
 选一项返回的 id 查看详情，不要自行编造技能标识：
 
 ```javascript
-const selected = result.items.find(item => item.status === "enabled");
-if (!selected) throw new Error("当前没有已启用技能，请先查看依赖与配置");
+const selected = result.items.find(item =>
+  item.category === "投资大师 · 国外" && item.readiness?.admitted === true
+);
+if (!selected) throw new Error("当前没有就绪的国外投资大师技能，请先查看模型工具配置");
 const detailResponse = await fetch(
   "/api/research/capabilities/" + encodeURIComponent(selected.id)
 );
@@ -36,16 +39,16 @@ console.log(detail);
 
 ## 使用路径
 
-1. 在能力中心查看该技能的说明、当前版本、输入、检查结果和依赖。
-2. 例如完整公司研究应选择公司研究方法；单一公告事件不应被写成全面公司研究。
+1. 打开「能力中心 → 技能」，选择分类，并将状态筛为「当前可用」。
+2. 打开快览，确认版本、所需工具和输入，点击「立即使用」将该版本加入研究草稿。
 3. 在研究会话中给出对象、时间范围、已有资料和明确的任务；让运行环境发现并使用相应技能。
 4. 确认需要的模型和数据操作后执行。检查实际使用的技能、来源和交付结果。
 
 示例任务：
 
-> 使用适合公司研究的已启用技能，分析我提供的资料。先列明还缺哪些财务与估值证据，不补齐未取得的数据；只在我要求时生成文件。
+> 使用 Warren Buffett 视角，按我附上的年报分析护城河与资本配置。结合一两个可核对的历史案例，并列出可能推翻判断的证据。
 
-这条任务说明研究目标，不保证任意实例都已配置公司研究所需的数据。
+也可以在「投资大师 · 国内」选择周金涛，给出观察截止日与已有资产数据，要求区分历史周期、当前证据和待验证推演。
 
 ## 预期结果
 

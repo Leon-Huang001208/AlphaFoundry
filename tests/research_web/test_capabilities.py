@@ -951,7 +951,11 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
     assert len([row for row in rows if row["kind"] == "method"]) == sum(
         draft["kind"] == "method" for _, draft in shipped
     )
-    assert {r["name"] for r in rows if r["kind"] == "skill"} == {
+    assert {
+        r["name"]
+        for r in rows
+        if r["kind"] == "skill" and not r["category"].startswith("投资大师 · ")
+    } == {
         "资料解读",
         "公司研究",
         "行业研究",

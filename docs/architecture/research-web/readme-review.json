@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "unchanged",
-  "summary": "复核证券来源的四个七域工具和文档直达入口，根 README 的文档地址及安装方式继续适用。",
-  "reason": "工具在现有 MCP 与 DataHub 中注册，详细入口与数据限制在文档中心维护。"
+  "disposition": "updated",
+  "summary": "在根 README 链接能力中心技能分类和使用说明。",
+  "reason": "技能目录新增国内国外投资大师类别，并按当前就绪状态筛选可选版本。"
 }

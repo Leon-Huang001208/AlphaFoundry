@@ -1,5 +1,7 @@
 # Research Web Native / Docker 安装与运行
 
+投资大师 Skill 的 Markdown 指令、案例与来源资料由现有 Web wheel 的 `app` 包随产品分发。三种安装入口沿用已锁定的 Python、Node 与 DSH 环境。选用后由现有模型工具准入和会话沙箱读取版本资源。参见[技能分类](manual/pages/reference-skills.md)。
+
 已审Native联合升级在新旧Host启动后的最终核验，遇活动/未知暂态最多等待30秒，
 仍须通过原完整健康、账号、模型与业务保全检查才能结束维护；到期不视为空闲。
 此修复只影响`apply-reviewed`的核验等待，不变更公开安装入口、依赖锁或固定DSH，

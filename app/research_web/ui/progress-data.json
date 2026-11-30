@@ -3,6 +3,25 @@
   "asOf": "2026-11-30",
   "features": [
     {
+      "id": "categorized-research-skills",
+      "module": "研究与报告",
+      "title": "按分类查找可用技能",
+      "summary": "技能库增加国内外 32 个投资大师视角，提供版本化方法、案例与来源资料。",
+      "scope": "能力中心按分类和当前就绪状态筛选。选择时锁定版本，执行时从会话内读取案例。",
+      "next": "完成候选验证与安装检查。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-capabilities.md",
+      "updated": "2026-11-30",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": false,
+      "activation": "unknown",
+      "limitations": "实际使用取决于当前账号、模型工具能力和会话准入。",
+      "evidence": []
+    },
+    {
       "id": "datahub-a-share-research-sources",
       "module": "数据与工具",
       "title": "A 股研究数据源与七域工具对照",

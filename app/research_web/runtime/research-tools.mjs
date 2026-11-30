@@ -515,7 +515,8 @@ export function apply(ctx, config, spawnProcess = spawn, admissionClient = defau
         };
         const onAbort = () => stop('research script cancelled');
         exec.signal.addEventListener('abort', onAbort, { once: true });
-        const deadline = setTimeout(() => stop('research supervisor deadline exceeded'), (timeoutSeconds + 8) * 1000);
+        // Allow the Python probe (5 s), otool scan (15 s), and teardown outside the script budget.
+        const deadline = setTimeout(() => stop('research supervisor deadline exceeded'), (timeoutSeconds + 28) * 1000);
         const cleanup = () => { clearTimeout(deadline); clearTimeout(forceStop); exec.signal.removeEventListener('abort', onAbort); };
         child.stdout.on('data', chunk => {
           bytes += chunk.length;
