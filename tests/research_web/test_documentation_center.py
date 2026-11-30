@@ -98,6 +98,20 @@ def test_center_pages_are_finite_readable_and_registered():
             assert len(ids) == len(set(ids)), name
 
 
+def test_phase6_mcp_pages_publish_complete_tool_contracts():
+    for slug in (
+        "search-announcements",
+        "get-stock-news",
+        "search-research-reports",
+        "get-economic-calendar",
+    ):
+        content = (ARTIFACTS / f"reference-mcp-{slug}.html").read_text()
+        for section in ("输入参数", "返回字段", "调用示例", "底层已接入数据源"):
+            assert section in content, (slug, section)
+        assert content.count("<table>") == 3, slug
+        assert content.count("<pre>") == 2, slug
+
+
 def test_center_links_and_legacy_fragments_have_destinations():
     failures = []
     for name in center_names():

@@ -582,22 +582,184 @@ get_financial_news(
 
 ### search_announcements
 
-岗底斯 A 股公告列表。必填 `request_id`、`asset`（如 `600519.SH`）、`start_date` 和
-`end_date`。日期按北京时间发布时间筛选，最多 31 天。`offset` 默认 0，`limit`
-默认 10、范围 1–50。返回公告 ID、标题、公告日期、发布时间与发布方。列表可能没有原件
-链接。通过 `provider_total` 和 `provider_metadata.next_offset` 翻页，每页使用新的请求 ID。
+```python
+search_announcements(
+    request_id: str,
+    asset: str,
+    start_date: str,
+    end_date: str,
+    offset: int = 0,
+    limit: int = 10,
+) -> dict
+```
+
+查询岗底斯沪深 A 股公告列表，按北京时间发布时间和证券筛选。
+
+#### 输入参数（search_announcements）
+
+| 参数名 | 类型 | 必填 / 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `request_id` | string | 必填 | 客户端幂等请求标识。 |
+| `asset` | string | 必填 | 沪深 A 股代码，如 `600519.SH`。 |
+| `start_date` | string | 必填 | 起始日期，格式为 `YYYY-MM-DD`。 |
+| `end_date` | string | 必填 | 截止日期，区间最多 31 个自然日。 |
+| `offset` | integer | 默认 0 | 单页起始位置，非负整数。 |
+| `limit` | integer | 默认 10 | 每次最多返回 50 条。 |
+
+#### 返回字段（search_announcements）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 上游文档标识。 |
+| `asset` | string | 沪深 A 股代码。 |
+| `title` | string | 文档标题。 |
+| `published_at` | string | 发布时间，按北京时间筛选。 |
+| `publication_timezone` | string | 固定为 `Asia/Shanghai`。 |
+| `publisher` | string 或 null | 上游发布方。 |
+| `url` | string 或 null | 上游给出的原件链接。 |
+| `document_date` | string | 公告日期。 |
+| `provider_total` | integer | 上游匹配总量，位于快照清单。 |
+| `provider_metadata.next_offset` | integer 或 null | 下一页偏移。翻页时使用新请求 ID。 |
+
+#### 调用示例（search_announcements）
+
+```json
+{
+  "name": "search_announcements",
+  "arguments": {
+    "request_id": "search_announcements-001",
+    "asset": "600519.SH",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30",
+    "limit": 3
+  }
+}
+```
+
+用查询返回的 ID 通过 `rwb_datahub_status` 读取冻结快照。调用需 `rwb.data.configured` 授权。
+
+#### 底层已接入数据源（search_announcements）
+
+| 来源 | 覆盖与限制 |
+| --- | --- |
+| 岗底斯 | 需金融 MCP 凭据。列表可能缺少原件链接。 |
 
 ### get_stock_news
 
-Golddata 个股关联资讯快照。必填 `request_id`、`asset`（如 `600519.SH`），
-`limit` 默认 10、范围 1–50。返回标题、发布时间、发布方和上游提供的正文或摘要与原文链接。
+```python
+get_stock_news(
+    request_id: str,
+    asset: str,
+    limit: int = 10,
+) -> dict
+```
+
+查询 Golddata 按证券代码关联的当前资讯快照。
+
+#### 输入参数（get_stock_news）
+
+| 参数名 | 类型 | 必填 / 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `request_id` | string | 必填 | 客户端幂等请求标识。 |
+| `asset` | string | 必填 | 沪深 A 股代码，如 `600519.SH`。 |
+| `limit` | integer | 默认 10 | 每次最多返回 50 条。 |
+
+#### 返回字段（get_stock_news）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `asset` | string | 沪深 A 股代码。 |
+| `title` | string | 资讯标题。 |
+| `published_at` | string 或 null | 上游原始发布时间。 |
+| `publisher` | string 或 null | 上游媒体。 |
+| `summary` | string 或 null | 上游提供的摘要或正文。 |
+| `url` | string 或 null | 上游来源链接。 |
+
+#### 调用示例（get_stock_news）
+
+```json
+{
+  "name": "get_stock_news",
+  "arguments": {
+    "request_id": "get_stock_news-001",
+    "asset": "600519.SH",
+    "limit": 10
+  }
+}
+```
+
+用查询返回的 ID 通过 `rwb_datahub_status` 读取冻结快照。调用需 `rwb.data.configured` 授权。
+
+#### 底层已接入数据源（get_stock_news）
+
+| 来源 | 覆盖与限制 |
+| --- | --- |
+| Golddata | 公开快照可能包含提及该证券的市场报道。 |
 
 ### search_research_reports
 
-岗底斯内资研报列表。必填 `request_id`、`asset`（如 `600519.SH`）、`start_date` 和
-`end_date`。日期按北京时间发布时间筛选，最多 31 天。`offset` 默认 0，`limit` 默认
-10、范围 1–50。返回研报 ID、标题、报告日期、发布时间、机构及上游提供的摘要。
-通过 `provider_total` 和 `provider_metadata.next_offset` 翻页，每页使用新的请求 ID。
+```python
+search_research_reports(
+    request_id: str,
+    asset: str,
+    start_date: str,
+    end_date: str,
+    offset: int = 0,
+    limit: int = 10,
+) -> dict
+```
+
+查询岗底斯沪深 A 股内资机构研报列表，按北京时间发布时间和证券筛选。
+
+#### 输入参数（search_research_reports）
+
+| 参数名 | 类型 | 必填 / 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `request_id` | string | 必填 | 客户端幂等请求标识。 |
+| `asset` | string | 必填 | 沪深 A 股代码，如 `600519.SH`。 |
+| `start_date` | string | 必填 | 起始日期，格式为 `YYYY-MM-DD`。 |
+| `end_date` | string | 必填 | 截止日期，区间最多 31 个自然日。 |
+| `offset` | integer | 默认 0 | 单页起始位置，非负整数。 |
+| `limit` | integer | 默认 10 | 每次最多返回 50 条。 |
+
+#### 返回字段（search_research_reports）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 上游文档标识。 |
+| `asset` | string | 沪深 A 股代码。 |
+| `title` | string | 文档标题。 |
+| `published_at` | string | 发布时间，按北京时间筛选。 |
+| `publication_timezone` | string | 固定为 `Asia/Shanghai`。 |
+| `publisher` | string 或 null | 上游发布方。 |
+| `url` | string 或 null | 上游给出的原件链接。 |
+| `document_date` | string | 报告日期。 |
+| `summary` | string 或 null | 上游提供的研报摘要。 |
+| `provider_total` | integer | 上游匹配总量，位于快照清单。 |
+| `provider_metadata.next_offset` | integer 或 null | 下一页偏移。翻页时使用新请求 ID。 |
+
+#### 调用示例（search_research_reports）
+
+```json
+{
+  "name": "search_research_reports",
+  "arguments": {
+    "request_id": "search_research_reports-001",
+    "asset": "600519.SH",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30",
+    "limit": 3
+  }
+}
+```
+
+用查询返回的 ID 通过 `rwb_datahub_status` 读取冻结快照。调用需 `rwb.data.configured` 授权。
+
+#### 底层已接入数据源（search_research_reports）
+
+| 来源 | 覆盖与限制 |
+| --- | --- |
+| 岗底斯 | 需金融 MCP 凭据。列表可能缺少报告原件链接。 |
 
 ---
 
@@ -674,9 +836,56 @@ get_economic_series(
 
 ### get_economic_calendar
 
-Forex Factory 本周跨市场财经排期。必填 `request_id`、`start_date` 和 `end_date`，
-查询区间最多 31 天。返回标题、币种、带源偏移的排期时间、影响级别、预期与前值。
-区间超出当前源可观察到的事件日期时，快照标记 `partial` 并保留命中条目。
+```python
+get_economic_calendar(
+    request_id: str,
+    start_date: str,
+    end_date: str,
+) -> dict
+```
+
+查询 Forex Factory 本周跨市场财经排期，按供应商时间戳的当地日期筛选。
+
+#### 输入参数（get_economic_calendar）
+
+| 参数名 | 类型 | 必填 / 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `request_id` | string | 必填 | 客户端幂等请求标识。 |
+| `start_date` | string | 必填 | 起始日期，格式为 `YYYY-MM-DD`。 |
+| `end_date` | string | 必填 | 截止日期，区间最多 31 个自然日。 |
+
+#### 返回字段（get_economic_calendar）
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| `date` | string | 上游当地日期。 |
+| `scheduled_at` | string | 带上游时区偏移的排期时间。 |
+| `title` | string | 事件标题。 |
+| `currency` | string | 币种或跨市场标记。 |
+| `impact` | string 或 null | 影响级别。 |
+| `forecast` | string 或 null | 预期值。 |
+| `previous` | string 或 null | 前值。 |
+
+#### 调用示例（get_economic_calendar）
+
+```json
+{
+  "name": "get_economic_calendar",
+  "arguments": {
+    "request_id": "get_economic_calendar-001",
+    "start_date": "2026-11-29",
+    "end_date": "2026-12-04"
+  }
+}
+```
+
+用查询返回的 ID 通过 `rwb_datahub_status` 读取冻结快照。调用需 `rwb.data.configured` 授权。
+
+#### 底层已接入数据源（get_economic_calendar）
+
+| 来源 | 覆盖与限制 |
+| --- | --- |
+| Forex Factory | 覆盖当周排期。区间超出源内首末事件日期时标记 `partial`，并保留命中条目。 |
 
 ---
 
