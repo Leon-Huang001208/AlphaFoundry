@@ -4583,7 +4583,6 @@ Imports:
 - `hashlib`
 - `json`
 - `pydantic`
-- `stock_capabilities`
 - `typing`
 - `zoneinfo`
 
