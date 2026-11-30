@@ -454,8 +454,15 @@ def test_native_auto_skill_resources_are_snapshotted_before_plain_send(api):
     owned = {"owned-company-evidence", "owned-news-evidence", "owned-research-prep"}
     assert len(original_nonpack) == 26
     actual_nonpack = {row["id"] for row in catalog if not row["id"].startswith("research-pack-")}
-    assert actual_nonpack == original_nonpack | owned
-    assert len(actual_nonpack) == 29
+    investors = {
+        row["id"]
+        for row in service.capabilities.list("skill")["items"]
+        if row["category"].startswith("投资大师 · ")
+    }
+    assert len(investors) == 32
+    assert actual_nonpack == original_nonpack | owned | investors
+    for cid in investors:
+        assert (root / "resources/capabilities" / cid / "1/references/casebook.md").is_file()
     for row in catalog:
         if row["id"] not in owned:
             continue
