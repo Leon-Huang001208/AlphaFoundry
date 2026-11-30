@@ -188,7 +188,7 @@ def test_connections_summary_has_safe_catalog_sources_and_platform_sections(tmp_
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"groups", "sources", "platform", "migration"}
-    assert len(body["sources"]) == 67
+    assert len(body["sources"]) == 68
     finance = next(item for item in body["sources"] if item["id"] == "ext_finance_mcp")
     assert finance["configuration_supported"] is True
     assert finance["configured"] is False
@@ -289,7 +289,7 @@ def test_corrupt_single_source_profile_does_not_break_connection_catalog(tmp_pat
         response = client.get("/api/research/data/connections")
     assert response.status_code == 200
     sources = {item["id"]: item for item in response.json()["sources"]}
-    assert len(sources) == 67
+    assert len(sources) == 68
     assert sources["ifind"]["configured"] is False
     assert "configuration_read_failed" in sources["ifind"]["warnings"]
     assert sources["mysql"]["warnings"] == []
@@ -940,7 +940,13 @@ async def test_tinysoft_provider_uses_saved_keyring_token_after_env_migration(
     )
     assert result.status == "complete"
     assert result.rows == [
-        {"asset": "600000.SH", "code": "600000", "exchange": "SH", "asset_type": "stock"}
+        {
+            "asset": "600000.SH",
+            "code": "600000",
+            "name": None,
+            "exchange": "SH",
+            "asset_type": "stock",
+        }
     ]
     assert "saved-cj-token" not in repr(result)
 

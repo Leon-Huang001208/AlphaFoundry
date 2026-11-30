@@ -159,6 +159,7 @@ def wind_workspace(tmp_path, monkeypatch):
     service = SimpleNamespace(store=Store(tmp_path), notify=lambda: None)
     service.datahub = DataHub(service.store)
     service.asset_workspace = AssetWorkspace(service)
+    monkeypatch.setattr(service.datahub, "_latest_probes", lambda: {"wind": {"health": "healthy"}})
     monkeypatch.setattr(
         service.datahub.connections,
         "statuses",

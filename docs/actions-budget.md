@@ -8,6 +8,8 @@ PR #374 的初始候选 `dcbb4040` 触发 Research Web Checks 运行 `4636478095
 该运行失败且未启动作业。Python 步骤的解码长度达 20,997 字符，将两个分支共用的三个
 历史对象读取命令合并为同一步骤内的函数。两个分支仍各读取一次相同的对象。
 MCP/DataHub 分支直接传递其测试脚本的退出结果。
+下一候选 `4906e2b9` 已运行原 MCP/DataHub 测试集，32 项断言失败。修订离线用例的
+目录计数、天软证券空名称及 Wind 已探测会话夹具，复用同一测试集。
 
 文档设计资料接入沿既有gateway_documentation_only闭包，只登记固定 `design-weknora-datahub.html`；
 复用文档/网关、架构与额度测试及原macOS安装CI，不加job、依赖、权限或超时。
