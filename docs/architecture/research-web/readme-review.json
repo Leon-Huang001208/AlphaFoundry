@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核资产观察分类和沪深个股共享快照接入。",
+  "summary": "复核资产观察的个股、指数、基金、债券入口和沪深个股共享快照接入。",
   "reason": "合入 Phase 6 后，README 已记录公告、资讯、研报和财经日历。资产观察复用现有 Web 和 DataHub 入口，快速开始和安装说明仍然适用。"
 }
