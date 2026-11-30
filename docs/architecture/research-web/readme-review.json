@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "updated",
-  "summary": "根 README 的 A 股 MCP 工具链接指向当前工具参考。",
-  "reason": "四个旧参考地址退役，README 继续指向正式工具参考。"
+  "summary": "根 README 链接到正式 A 股 MCP 工具参考和客户端迁移表。",
+  "reason": "四个旧工具名退役，静态绑定客户端按公开迁移表替换名称和参数。"
 }

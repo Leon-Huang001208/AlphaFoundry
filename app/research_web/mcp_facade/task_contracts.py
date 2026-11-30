@@ -145,39 +145,6 @@ class StockActivityWindow(TaskArguments):
     end_date: str
 
 
-class StockActivity(TaskArguments):
-    asset: str
-    dataset: Literal[
-        "fund_flow",
-        "margin_trading",
-        "holder_count",
-        "holder_count_history",
-        "holder_data",
-        "holder_details",
-    ] = Field(
-        description="holder_count=最新股东户数；holder_count_history=股东户数历史分页；holder_data=前十名股东合计；holder_details=前十名股东明细。"
-    )
-    start_date: str | None = None
-    end_date: str | None = None
-    page: int | None = Field(default=None, ge=1, le=9999)
-
-
-class StockMarketSample(TaskArguments):
-    dataset: Literal["market_page", "daily_sample", "tencent_daily", "sina_quote", "limit_up"]
-    asset: str | None = None
-    page: int | None = Field(default=None, ge=1, le=9999)
-    count: int | None = Field(default=None, ge=1, le=999)
-    date: str | None = None
-
-
-class StockResearchData(TaskArguments):
-    dataset: Literal[
-        "financial_highlights", "billboard", "free_float_holders", "profile", "operations"
-    ]
-    asset: str
-    page: int | None = Field(default=None, ge=1, le=9999)
-
-
 class StockDisclosure(TaskArguments):
     dataset: Literal["list", "body"]
     asset: str | None = None
@@ -464,17 +431,6 @@ TASKS = {
 
 validate_domains(tuple(TASKS))
 
-# Direct-call compatibility for existing configured clients. Public catalogs use TASKS.
-LEGACY_TASKS = {
-    name: TaskContract(name, capability, schema, "旧版业务工具，请使用当前业务目录。", owner)
-    for name, capability, schema, owner in (
-        ("get_stock_activity", "market_activity", StockActivity, "stock_data"),
-        ("get_stock_market_sample", "external_data", StockMarketSample, "stock_data"),
-        ("get_stock_research_data", "external_data", StockResearchData, "stock_data"),
-        ("get_industry_snapshot", "external_data", TaskArguments, "index_data"),
-    )
-}
-
 
 def _schema_document(schema: type[TaskArguments]) -> dict:
     document = schema.model_json_schema()
@@ -560,7 +516,7 @@ _STOCK_RESEARCH_DATASETS = {
 }
 
 
-def _stock_external_query(name: str, values: dict) -> BusinessQuery:
+def _stock_external_query(name: str, selected: str, values: dict) -> BusinessQuery:
     params: dict[str, str | int]
 
     def params_match(allowed: set[str], required: set[str]) -> None:
@@ -573,11 +529,10 @@ def _stock_external_query(name: str, values: dict) -> BusinessQuery:
         code, exchange = asset.split(".")
         return code, exchange
 
-    if name == "get_industry_snapshot":
+    if selected == "industry_classification":
         source, dataset, params = "ext_sina", "cn-stock-industry-raw", {}
     else:
-        selected = values.pop("dataset")
-        if name == "get_stock_market_sample":
+        if selected in _STOCK_SAMPLE_ROUTES:
             source, dataset, allowed, required = _STOCK_SAMPLE_ROUTES[selected]
             params_match(allowed, required)
             if selected == "market_page":
@@ -593,7 +548,7 @@ def _stock_external_query(name: str, values: dict) -> BusinessQuery:
                 params = {"symbol": symbol}
                 if selected == "daily_sample":
                     params["count"] = values.get("count", 20)
-        elif name == "get_stock_research_data":
+        elif selected in _STOCK_RESEARCH_DATASETS:
             source, dataset = "ext_eastmoney", _STOCK_RESEARCH_DATASETS[selected]
             code, exchange = stock_code()
             if selected in {"profile", "operations"}:
@@ -621,34 +576,26 @@ def _stock_external_query(name: str, values: dict) -> BusinessQuery:
 
 
 def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
-    task = TASKS.get(name) or LEGACY_TASKS.get(name)
+    task = TASKS.get(name)
     if task is None:
         raise ValueError("unknown_business_tool")
     _, capability, schema, _ = task
     values = schema.model_validate(arguments).model_dump(exclude_none=True)
     request_id = values.pop("request_id")
     if name == "get_stock_market_snapshot":
-        return request_id, _stock_external_query(
-            "get_stock_market_sample", {**values, "dataset": "market_page"}
-        )
+        return request_id, _stock_external_query(name, "market_page", values)
     if name == "get_stock_limit_up_pool":
-        return request_id, _stock_external_query(
-            "get_stock_market_sample", {**values, "dataset": "limit_up"}
-        )
+        return request_id, _stock_external_query(name, "limit_up", values)
     if name == "get_stock_billboard":
-        return request_id, _stock_external_query(
-            "get_stock_research_data", {**values, "dataset": "billboard"}
-        )
+        return request_id, _stock_external_query(name, "billboard", values)
     if name == "get_stock_company_profile":
-        return request_id, _stock_external_query("get_stock_research_data", values)
+        return request_id, _stock_external_query(name, values.pop("dataset"), values)
     if name == "get_industry_classification_snapshot":
-        return request_id, _stock_external_query("get_industry_snapshot", values)
+        return request_id, _stock_external_query(name, "industry_classification", values)
     if name == "get_stock_equity_holders":
-        selected = values["dataset"]
+        selected = values.pop("dataset")
         if selected == "historical_top10_free_float":
-            return request_id, _stock_external_query(
-                "get_stock_research_data", {**values, "dataset": "free_float_holders"}
-            )
+            return request_id, _stock_external_query(name, "free_float_holders", values)
         values["dataset"] = {
             "latest_count": "holder_count",
             "count_history": "holder_count_history",
@@ -661,13 +608,8 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             "dataset": name.removeprefix("get_stock_"),
             **values,
         }
-    if name in {
-        "get_stock_market_sample",
-        "get_stock_research_data",
-        "get_industry_snapshot",
-        "get_stock_disclosure",
-    }:
-        return request_id, _stock_external_query(name, values)
+    if name == "get_stock_disclosure":
+        return request_id, _stock_external_query(name, values.pop("dataset"), values)
     if name == "get_index_kline":
         for key in ("start_date", "end_date"):
             if date.fromisoformat(values[key]).isoformat() != values[key]:
@@ -695,8 +637,8 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                 raise ValueError("stock_tool_parameter_mismatch")
             values.pop("frequency")
             values.pop("adjustment")
-            values["dataset"] = "daily_sample" if view == "sina_recent" else "tencent_daily"
-            return request_id, _stock_external_query("get_stock_market_sample", values)
+            selected = "daily_sample" if view == "sina_recent" else "tencent_daily"
+            return request_id, _stock_external_query(name, selected, values)
         if "count" in values or not {"start_date", "end_date"} <= values.keys():
             raise ValueError("stock_tool_parameter_mismatch")
         us_ticker = us_stock_symbol(values["asset"])
@@ -740,7 +682,7 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             if len(values["assets"]) != 1 or "fields" in arguments:
                 raise ValueError("stock_tool_parameter_mismatch")
             return request_id, _stock_external_query(
-                "get_stock_market_sample", {"asset": values["assets"][0], "dataset": "sina_quote"}
+                name, "sina_quote", {"asset": values["assets"][0]}
             )
         # Same shared-contract path as ``get_stock_kline``: identity, count and
         # field membership are validated once, in ``datahub.contracts``.
@@ -798,7 +740,7 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             if "period" in arguments or "periods" in values:
                 raise ValueError("stock_tool_parameter_mismatch")
             values.pop("period")
-            return request_id, _stock_external_query("get_stock_research_data", values)
+            return request_id, _stock_external_query(name, values.pop("dataset"), values)
         if "page" in values:
             raise ValueError("stock_tool_parameter_mismatch")
         us_ticker = us_stock_symbol(values["asset"])

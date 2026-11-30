@@ -15,7 +15,7 @@ from ..multiuser.accounts import AccountError
 from .backend import ReadError, canonical_id
 from .config import RESPONSE_BYTES
 from .models import DATA_SCOPE, SCOPE
-from .task_contracts import LEGACY_TASKS, TASKS, business_directory, domain_metadata
+from .task_contracts import TASKS, business_directory, domain_metadata
 
 log = get_logger(__name__)
 # These defaults only apply to the standard view. Preserve omission across the
@@ -42,9 +42,7 @@ CONFIGURED_TOOL_ARGUMENTS = {
     "rwb_datahub_business_query": frozenset({"request_id", "query"}),
 }
 TOOL_ARGUMENTS.update(CONFIGURED_TOOL_ARGUMENTS)
-TASK_TOOL_ARGUMENTS = {
-    name: frozenset(task.schema.model_fields) for name, task in (TASKS | LEGACY_TASKS).items()
-}
+TASK_TOOL_ARGUMENTS = {name: frozenset(task.schema.model_fields) for name, task in TASKS.items()}
 CONFIGURED_TOOL_ARGUMENTS.update(TASK_TOOL_ARGUMENTS)
 TOOL_ARGUMENTS.update(TASK_TOOL_ARGUMENTS)
 UUIDArg = Annotated[
@@ -337,7 +335,7 @@ def register_tools(server, store, backend, datahub=None):
         return await data_operation(datahub.configured_query, request_id, query)
 
     if callable(getattr(datahub, "task_query", None)):
-        for name, (domain, _, schema, description) in (TASKS | LEGACY_TASKS).items():
+        for name, (domain, _, schema, description) in TASKS.items():
 
             def build_task(tool_name, argument_model, business_domain, text):
                 conditional_field = CONDITIONAL_DEFAULT_FIELDS.get(tool_name)
@@ -385,5 +383,5 @@ def register_tools(server, store, backend, datahub=None):
 
             server.tool(
                 annotations=execution,
-                meta=domain_metadata(name) if name in TASKS else None,
+                meta=domain_metadata(name),
             )(build_task(name, schema, domain, description))

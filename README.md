@@ -29,7 +29,7 @@ FinGPT 的 WeKnora 完整工作台、统一 RWB 登录与旧聊天删除边界�
 
 默认关闭的[私网入站 MCP](docs/research-web-mcp-facade.md)保留 `rwb.read`：只读操作员批准的公开或合成冻结材料，不调用 Provider。WeKnora 客户端可另行明确同意 [`rwb.data.query`](docs/research-web-mcp-datahub.md)，在所属账户内查询 FRED／BLS 公开序列、读取快照及取消请求；连接与发现本身不取数，新数据接口也不启动 DSH。RWB 保留来源权限、金融语义、原件、PIT和报告质量；FinGPT／Claw 名称及原入口保持。隔离样本通过不表示生产接管、专业付费源或正式报告已获授权，其他客户端与跨平台验收分别记录。
 
-已有 `rwb.data.configured` 授权的调用方可在 [MCP 工具参考](docs/manual/pages/reference-mcp.md) 查找 A 股行情、股东、资金流、两融及公告工具。
+已有 `rwb.data.configured` 授权的调用方可在 [MCP 工具参考](docs/manual/pages/reference-mcp.md) 查找 A 股行情、股东、资金流、两融及公告工具。 静态绑定的客户端可按 [A 股工具迁移表](docs/research-web-mcp-facade.md#a-股工具迁移) 更新工具名及参数。
 
 资产观察可在“更多 → 自选与最近观察”[离线导入股票 CSV](docs/research-web-watchlist-import.md)：完整预览、显式消歧/跳过、重新冻结并确认追加，保留原自选。首批仅本地已获准沪深北股票目录；不取数、不调用模型，其他资产类型逐项待支持。源码、本机与部署状态分别验收。
 

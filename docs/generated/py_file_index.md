@@ -9831,9 +9831,6 @@ Classes:
 - `StockCompanyProfile`
 - `StockEquityHolders`
 - `StockActivityWindow`
-- `StockActivity`
-- `StockMarketSample`
-- `StockResearchData`
 - `StockDisclosure`
 - `FundDetail`
 - `IndexQuote`

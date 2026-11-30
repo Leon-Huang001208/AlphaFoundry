@@ -25,7 +25,7 @@ from .backend import DataHubBackend, FrozenBackend
 from .http_policy import BoundedHTTP, BoundedMCPMethods
 from .models import CONFIGURED_DATA_SCOPE, DATA_SCOPE, SCOPE, WEKNORA_CLIENT_ID, client_scopes
 from .oauth import OAuthProvider, OAuthVerifier, create_oauth_routes
-from .task_contracts import LEGACY_TASKS, TASKS, business_directory
+from .task_contracts import TASKS, business_directory
 from .tools import CONFIGURED_TOOL_ARGUMENTS, DATA_TOOL_ARGUMENTS, TOOL_ARGUMENTS, register_tools
 
 # Configured DataHub clients use the business tools for all query submissions.
@@ -74,7 +74,6 @@ async def tools_only(ctx, call_next):
             for tool in listed.tools
             if data_enabled or tool.name not in DATA_TOOL_ARGUMENTS
             if configured_enabled or tool.name not in CONFIGURED_TOOL_ARGUMENTS
-            if tool.name not in LEGACY_TASKS
             if not (configured_enabled and tool.name in LEGACY_RAW_QUERY_TOOLS)
         ]
         business = [tool.name for tool in tools if tool.name in TASKS]
