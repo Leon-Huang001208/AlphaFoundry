@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core.observability import get_logger
 
+from .. import shell_assets
 from ..ai_news_routes import router as ai_news_router
 from ..ai_news_service import create_ai_news_service
 from ..aihot_routes import router as aihot_router
@@ -646,9 +647,15 @@ def create_gateway(
 
     from ..qa_assets import qa_assets_root
 
+    class _ProtectedUIStaticFiles(StaticFiles):
+        async def get_response(self, path: str, scope):
+            if shell_assets.is_shell_dist_static_path(path):
+                return error("not_found", 404)
+            return await super().get_response(path, scope)
+
     primary_ui = getattr(pool, "primary_ui", UI)
-    current_static = StaticFiles(directory=UI)
-    primary_static = StaticFiles(directory=primary_ui)
+    current_static = _ProtectedUIStaticFiles(directory=UI)
+    primary_static = _ProtectedUIStaticFiles(directory=primary_ui)
     current_qa = qa_assets_root(UI.parent)
     primary_qa = qa_assets_root(primary_ui.parent)
 
@@ -664,10 +671,6 @@ def create_gateway(
             return error("qa_assets_unavailable", 503)
         return FileResponse(root / name)
 
-    from ..shell_assets import SHELL_BUNDLE_FILES, SHELL_MANIFEST, shell_assets_root
-
-    current_shell = shell_assets_root(UI.parent)
-    primary_shell = shell_assets_root(primary_ui.parent)
     shell_media_types = {
         "shell.js": "application/javascript",
         "shell.css": "text/css",
@@ -677,18 +680,17 @@ def create_gateway(
 
     @app.get("/static/shell-dist/{name:path}")
     async def shell_static(name: str, request: Request):
-        if name not in {*SHELL_BUNDLE_FILES, SHELL_MANIFEST}:
+        if name not in {*shell_assets.SHELL_BUNDLE_FILES, shell_assets.SHELL_MANIFEST}:
             return error("not_found", 404)
         user = getattr(request.state, "user", None)
-        root = (
-            primary_shell
+        app_root = (
+            primary_ui.parent
             if user and user.id == getattr(pool, "primary_user_id", None)
-            else current_shell
+            else UI.parent
         )
-        if root is None:
-            return error("shell_assets_unavailable", 503)
-        target = root / name
-        if not target.is_file():
+        root = shell_assets.shell_assets_root(app_root)
+        target = shell_assets.verified_shell_asset_target(root, name)
+        if target is None:
             return error("shell_assets_unavailable", 503)
         return FileResponse(target, media_type=shell_media_types.get(name))
 
@@ -702,7 +704,11 @@ def create_gateway(
         await target(scope, receive, send)
 
     app.mount("/static", user_static, name="research-static")
-    app.mount("/server-static", StaticFiles(directory=UI / "server"), name="server-static")
+    app.mount(
+        "/server-static",
+        _ProtectedUIStaticFiles(directory=UI / "server"),
+        name="server-static",
+    )
 
     async def proxy(path: str, request: Request):
         path = request.url.path.lstrip("/")

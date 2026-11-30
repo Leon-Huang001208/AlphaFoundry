@@ -986,7 +986,7 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 
 ### 壳层前端静态资源接口（2026-11-30，M1）
 
-本机 Host（`app/research_web/main.py`）与私网多用户网关（`app/research_web/multiuser/gateway.py`）在 `/static` 挂载之前注册白名单路由 `GET /static/shell-dist/{name:path}`，仅允许读取 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json`（均受 `'self'` CSP 与 `nosniff` 约束）。非白名单或路径穿越请求返回 `404 not_found`，构建清单缺失或校验失败返回 `503 shell_assets_unavailable`；私网网关按 `primary_user_id` 区分主用户与普通用户资源根。
+本机 Host（`app/research_web/main.py`）与私网多用户网关（`app/research_web/multiuser/gateway.py`）在 `/static` 挂载之前注册白名单路由 `GET /static/shell-dist/{name:path}`，每次请求动态校验 `shell_assets_root` 并拒绝符号链接与非普通文件，仅允许读取 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json`（均受 `'self'` CSP 与 `nosniff` 约束）。`/static` 与 `/server-static` 静态挂载同步拦截归一化后指向 `shell-dist` 的路径返回 `404 not_found`；非白名单或路径穿越请求返回 `404 not_found`，构建清单缺失或校验失败返回 `503 shell_assets_unavailable`；私网网关按 `primary_user_id` 区分主用户与普通用户资源根。
 
 2026-11-26 列表键盘导航去重：`list-keynav.mjs` 统一了「Home/End 跳到两端、方向键步进并回卷」规则，能力类型 tab 与 MCP 子视图 tab 已迁移。各自原有的边缘语义（未知值钉在 0 的行为）保持不变，方向键、Home、End 的落点与原实现逐项等价。
 

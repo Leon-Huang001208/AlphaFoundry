@@ -14266,6 +14266,7 @@ Imports:
 - `json`
 - `os`
 - `pathlib`
+- `posixpath`
 - `stat`
 
 Functions:
@@ -14278,6 +14279,10 @@ Functions:
 - `shell_assets_root`
   - Find verified local shell bytes, or a wheel built from the same frontend source.
 - `shell_assets_diagnostic`
+- `is_shell_dist_static_path`
+  - Return True when a StaticFiles relative path targets shell-dist.
+- `verified_shell_asset_target`
+  - Resolve an allowlisted shell asset under a verified root without following symlinks.
 
 
 ## `app/research_web/skills/_shared/cpu_budget.py`

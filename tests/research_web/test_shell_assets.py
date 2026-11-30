@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import socket
+import threading
+import time
 from types import SimpleNamespace
 
 import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from app.research_web import main as main_module
@@ -197,3 +202,242 @@ def test_gateway_serves_shell_dist_with_allowlist_and_primary_user_routing(tmp_p
             assert resp.json()["error"]["code"] == "not_found"
         traversal = browser.get("/static/shell-dist/%2e%2e/index.html")
         assert traversal.status_code in {403, 404}
+
+
+def _serve_ephemeral(app):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 5.0
+    while not server.started:
+        if not thread.is_alive():
+            raise RuntimeError("ephemeral_uvicorn_failed")
+        if time.monotonic() > deadline:
+            server.should_exit = True
+            thread.join(timeout=2)
+            raise TimeoutError("ephemeral_uvicorn_timeout")
+        time.sleep(0.02)
+    return port, server, thread
+
+
+def _raw_http_get(port: int, path: str, *, host: str | None = None) -> tuple[int, bytes]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        headers = {"Host": host} if host else {}
+        conn.request("GET", path, headers=headers)
+        resp = conn.getresponse()
+        return resp.status, resp.read()
+    finally:
+        conn.close()
+
+
+def test_static_and_server_static_block_unnormalized_shell_dist_bypass(tmp_path, monkeypatch):
+    from app.research_web.multiuser import gateway as gateway_module
+
+    component = tmp_path / "app/research_web"
+    ui_dir = component / "ui"
+    (ui_dir / "server").mkdir(parents=True)
+    (ui_dir / "index.html").write_text(
+        "<html>Research Workbench · Research</html>", encoding="utf-8"
+    )
+    (ui_dir / "app.mjs").write_text("const defaultCatalogNames = [];\n", encoding="utf-8")
+    (ui_dir / "server" / "session.mjs").write_text("export const ok = true;\n", encoding="utf-8")
+    _source, assets, _manifest = _make_shell_bundle(component, marker="valid-before-tamper")
+    # Tamper shell.js and add an un-allowlisted file inside shell-dist/.
+    (assets / "shell.js").write_text("TAMPERED_ON_DISK", encoding="utf-8")
+    (assets / "extra.txt").write_text("UNVERIFIED_EXTRA", encoding="utf-8")
+    # Also place a decoy shell-dist inside ui/server to prove /server-static blocks it too.
+    (ui_dir / "server" / "shell-dist").mkdir()
+    (ui_dir / "server" / "shell-dist" / "shell.js").write_text("SERVER_DECOY", encoding="utf-8")
+
+    monkeypatch.setattr(main_module, "UI", ui_dir)
+    monkeypatch.setattr(main_module, "ROOT", tmp_path / "data_home")
+    monkeypatch.setattr(gateway_module, "UI", ui_dir)
+    monkeypatch.setattr(
+        shell_assets,
+        "distribution",
+        lambda _name: SimpleNamespace(locate_file=lambda _: tmp_path / "missing"),
+    )
+
+    assert shell_assets.is_shell_dist_static_path("shell-dist") is True
+    assert shell_assets.is_shell_dist_static_path("shell-dist/shell.js") is True
+    assert shell_assets.is_shell_dist_static_path("./shell-dist/shell.js") is True
+    assert shell_assets.is_shell_dist_static_path("//shell-dist/shell.js") is True
+    assert shell_assets.is_shell_dist_static_path("x/../shell-dist/shell.js") is True
+    assert shell_assets.is_shell_dist_static_path("..\\shell-dist\\shell.js") is True
+    assert shell_assets.is_shell_dist_static_path("shell.mjs") is False
+    assert shell_assets.is_shell_dist_static_path("app.mjs") is False
+
+    bypass_paths = (
+        "/static/./shell-dist/shell.js",
+        "/static//shell-dist/shell.js",
+        "/static/x/../shell-dist/shell.js",
+        "/static/%2e/shell-dist/shell.js",
+        "/static/./shell-dist/extra.txt",
+        "/static/shell-dist",
+    )
+
+    main_app = main_module.create_app()
+    client = TestClient(main_app)
+    assert client.get("/static/app.mjs").status_code == 200
+    for path in bypass_paths:
+        resp = client.get(path)
+        assert resp.status_code in {403, 404, 503}, (path, resp.status_code, resp.text)
+        assert b"TAMPERED_ON_DISK" not in resp.content
+        assert b"UNVERIFIED_EXTRA" not in resp.content
+
+    port, server, thread = _serve_ephemeral(main_app)
+    try:
+        status, _ = _raw_http_get(port, "/static/app.mjs")
+        assert status == 200
+        for path in bypass_paths:
+            status, body = _raw_http_get(port, path)
+            assert status in {403, 404}, (path, status, body)
+            assert b"TAMPERED_ON_DISK" not in body
+            assert b"UNVERIFIED_EXTRA" not in body
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+
+    store = AccountStore(tmp_path / "server")
+    admin = store.create_user("admin", "a safe admin password", role="admin")
+
+    class Pool:
+        primary_user_id = admin.id
+        primary_ui = ui_dir
+
+        async def backend_for(self, user_id):
+            return SimpleNamespace(url="http://127.0.0.1:19999", key=user_id)
+
+        async def stop(self, user_id):
+            pass
+
+        async def close(self):
+            pass
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200)))
+    gw_app = create_gateway(store, Pool(), origin="http://localhost", upstream=upstream)
+    gw_bypass_paths = (
+        *bypass_paths,
+        "/server-static/./shell-dist/shell.js",
+        "/server-static/../shell-dist/shell.js",
+    )
+
+    with TestClient(gw_app, base_url="http://localhost") as browser:
+        assert browser.get("/static/app.mjs").status_code == 200
+        assert browser.get("/server-static/session.mjs").status_code == 200
+        for path in gw_bypass_paths:
+            resp = browser.get(path)
+            assert resp.status_code in {401, 403, 404, 503}, (path, resp.status_code, resp.text)
+            assert b"TAMPERED_ON_DISK" not in resp.content
+            assert b"UNVERIFIED_EXTRA" not in resp.content
+            assert b"SERVER_DECOY" not in resp.content
+        # Login as primary admin and verify /static/shell-dist and bypasses stay blocked.
+        login = browser.post(
+            "/api/server/login",
+            json={"username": admin.username, "password": "a safe admin password"},
+            headers={"Origin": "http://localhost"},
+        )
+        assert login.status_code == 200
+        for path in gw_bypass_paths:
+            resp = browser.get(path)
+            assert resp.status_code in {403, 404, 503}, (path, resp.status_code, resp.text)
+            assert b"TAMPERED_ON_DISK" not in resp.content
+            assert b"SERVER_DECOY" not in resp.content
+
+    gw_port, gw_server, gw_thread = _serve_ephemeral(gw_app)
+    try:
+        for path in gw_bypass_paths:
+            status, body = _raw_http_get(gw_port, path, host="localhost")
+            assert status in {401, 403, 404}, (path, status, body)
+            assert b"TAMPERED_ON_DISK" not in body
+            assert b"UNVERIFIED_EXTRA" not in body
+            assert b"SERVER_DECOY" not in body
+    finally:
+        gw_server.should_exit = True
+        gw_thread.join(timeout=5)
+
+
+def test_shell_static_evaluates_dynamically_and_rejects_symlinks_post_startup(
+    tmp_path, monkeypatch
+):
+    from app.research_web.multiuser import gateway as gateway_module
+
+    component = tmp_path / "app/research_web"
+    ui_dir = component / "ui"
+    (ui_dir / "server").mkdir(parents=True)
+    (ui_dir / "index.html").write_text('<script src="/static/app.mjs"></script>', encoding="utf-8")
+    (ui_dir / "app.mjs").write_text("const defaultCatalogNames = [];\n", encoding="utf-8")
+
+    secret = tmp_path / "secret.txt"
+    secret.write_text("TOP_SECRET_FILE", encoding="utf-8")
+
+    monkeypatch.setattr(main_module, "UI", ui_dir)
+    monkeypatch.setattr(gateway_module, "UI", ui_dir)
+    monkeypatch.setattr(
+        shell_assets,
+        "distribution",
+        lambda _name: SimpleNamespace(locate_file=lambda _: tmp_path / "missing"),
+    )
+
+    store = AccountStore(tmp_path / "server")
+    admin = store.create_user("admin", "a safe admin password", role="admin")
+
+    class Pool:
+        primary_user_id = admin.id
+        primary_ui = ui_dir
+
+        async def backend_for(self, user_id):
+            return SimpleNamespace(url="http://127.0.0.1:19999", key=user_id)
+
+        async def stop(self, user_id):
+            pass
+
+        async def close(self):
+            pass
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200)))
+    main_client = TestClient(main_module.create_app())
+    gw_app = create_gateway(store, Pool(), origin="http://localhost", upstream=upstream)
+
+    with TestClient(gw_app, base_url="http://localhost") as gw_client:
+        # 1. Start before shell-dist exists -> 503.
+        assert main_client.get("/static/shell-dist/shell.js").status_code == 503
+        assert gw_client.get("/static/shell-dist/shell.js").status_code == 503
+
+        # 2. Build valid bundle after startup -> immediately serves 200 without restart.
+        _source, assets, _manifest = _make_shell_bundle(component, marker="late-built-v1")
+        r_main = main_client.get("/static/shell-dist/shell.js")
+        r_gw = gw_client.get("/static/shell-dist/shell.js")
+        assert r_main.status_code == 200 and "late-built-v1" in r_main.text
+        assert r_gw.status_code == 200 and "late-built-v1" in r_gw.text
+
+        # 3. Post-startup tampering -> immediately 503.
+        original_js = (assets / "shell.js").read_text(encoding="utf-8")
+        (assets / "shell.js").write_text("POST_STARTUP_TAMPERED", encoding="utf-8")
+        assert main_client.get("/static/shell-dist/shell.js").status_code == 503
+        assert gw_client.get("/static/shell-dist/shell.js").status_code == 503
+
+        # 4. Post-startup symlink replacement -> immediately 503 and never leaks target.
+        (assets / "shell.js").unlink()
+        (assets / "shell.js").symlink_to(secret)
+        sym_main = main_client.get("/static/shell-dist/shell.js")
+        sym_gw = gw_client.get("/static/shell-dist/shell.js")
+        assert sym_main.status_code == 503
+        assert sym_gw.status_code == 503
+        assert b"TOP_SECRET_FILE" not in sym_main.content + sym_gw.content
+
+        # 5. Even if shell_assets_root is mocked to return a root with a symlinked target
+        # or symlinked root, verified_shell_asset_target blocks it -> 503.
+        with monkeypatch.context() as m:
+            m.setattr(shell_assets, "shell_assets_root", lambda _root: assets)
+            assert main_client.get("/static/shell-dist/shell.js").status_code == 503
+            assert gw_client.get("/static/shell-dist/shell.js").status_code == 503
+        (assets / "shell.js").unlink()
+        (assets / "shell.js").write_text(original_js, encoding="utf-8")
+        assert main_client.get("/static/shell-dist/shell.js").status_code == 200

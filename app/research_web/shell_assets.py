@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import stat
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
@@ -124,3 +125,38 @@ def shell_assets_diagnostic(app_root: Path) -> dict[str, object]:
         "status": "assets_ready" if ready else "assets_missing_or_invalid",
         "assets_ready": ready,
     }
+
+
+def is_shell_dist_static_path(path: str) -> bool:
+    """Return True when a StaticFiles relative path targets shell-dist."""
+    normalized = posixpath.normpath("/" + path.replace("\\", "/")).lstrip("/")
+    return normalized == "shell-dist" or normalized.startswith("shell-dist/")
+
+
+def verified_shell_asset_target(root: Path | None, name: str) -> Path | None:
+    """Resolve an allowlisted shell asset under a verified root without following symlinks."""
+    if root is None or name not in {*SHELL_BUNDLE_FILES, SHELL_MANIFEST}:
+        return None
+    try:
+        if root.is_symlink():
+            return None
+        root_identity = root.lstat()
+        if (
+            not stat.S_ISDIR(root_identity.st_mode)
+            or getattr(root_identity, "st_file_attributes", 0) & _REPARSE
+        ):
+            return None
+        target = root / name
+        if target.is_symlink():
+            return None
+        target_identity = target.lstat()
+        if (
+            not stat.S_ISREG(target_identity.st_mode)
+            or getattr(target_identity, "st_file_attributes", 0) & _REPARSE
+        ):
+            return None
+        if target.parent.resolve() != root.resolve():
+            return None
+    except OSError:
+        return None
+    return target
