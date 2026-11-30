@@ -197,7 +197,8 @@ class Snapshots:
             "cache_hit": False,
             "fields": result.fields,
             "provider_metadata": result.metadata,
-            "requested_range": {
+            "requested_range": result.metadata.get("requested_range")
+            or {
                 "start_date": getattr(query, "start_date", None)
                 or getattr(query, "parameters", {}).get("start_date"),
                 "end_date": getattr(query, "end_date", None)

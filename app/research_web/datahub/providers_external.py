@@ -1553,9 +1553,7 @@ async def fetch(
         result.status = (
             "partial"
             if len(rows) > limit or complete_page is False
-            else "snapshot"
-            if rows
-            else "empty"
+            else "snapshot" if rows else "empty"
         )
         if (
             (source_id, dataset) == ("ext_ths", "cmd_history_quotation")
@@ -1633,6 +1631,7 @@ async def fetch(
             result.metadata = {
                 "upstream_id": "sina",
                 "schema_version": "sina-us-daily-v1",
+                "requested_range": {"start_date": sina_window[1], "end_date": sina_window[2]},
                 "frequency": SINA_US_DAILY["frequency"],
                 "adjustment": sina_adjustment,
                 "historical_point_in_time": SINA_US_DAILY["pit"],
@@ -1652,6 +1651,7 @@ async def fetch(
             result.metadata = {
                 "upstream_id": "tencent",
                 "schema_version": "tencent-hk-daily-v1",
+                "requested_range": {"start_date": hk_window[1], "end_date": hk_window[2]},
                 "frequency": HK_DAILY["frequency"],
                 "adjustment": hk_adjustment,
                 "historical_point_in_time": HK_DAILY["pit"],
@@ -1742,9 +1742,7 @@ async def fetch(
                 (
                     "date"
                     if source_id == "ext_worldbank"
-                    else "effectiveDate"
-                    if source_id == "ext_nyfed"
-                    else "record_date"
+                    else "effectiveDate" if source_id == "ext_nyfed" else "record_date"
                 )
             ] = {
                 "type": "date",
@@ -1772,9 +1770,7 @@ async def fetch(
                     unit = (
                         "percent_per_year"
                         if source_id == "ext_worldbank"
-                        else "USD_million"
-                        if source_id == "ext_treasury"
-                        else "provider_defined"
+                        else "USD_million" if source_id == "ext_treasury" else "provider_defined"
                     )
                     result.fields[field] = {"type": "number", "unit": unit}
             if source_id == "ext_nyfed":
