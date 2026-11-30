@@ -947,6 +947,17 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 
 2026-11-26 紧急修复：`focus-trap.mjs` 与导入曾在合并顺序下缺失，导致 master 上 `trapTabFocus` 未定义。已补回模块、导入与测试；发现抽屉的 Tab 焦点陷阱恢复为与能力预览、MCP 对话框同一实现。
 
-### 壳层前端构建管线（2026-11-30，M1）
+### React 工作台壳层与设置（2026-11-30）
 
-为后续组件化壳层重构新增 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。M1 阶段仅打通构建、签名校验、同源静态路由与 Doctor 就绪检查；既有 `index.html`、`app.mjs` 与 `ui/server/session.mjs` 运行入口保持原样，不自动挂载新壳层。
+壳层构建使用 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。`ui/app.mjs` 挂载 `createWorkbench()`。React 管理工作台布局、一级导航与通用设置外观卡片。二级导航、对话、行情、能力中心、报告和账号等继续走已有路由与事件委托，通过插槽渲染。壳层模块加载失败时记录 `workbench_shell_unavailable`，并显示兼容壳层。
+
+通用设置提供主题、玻璃质感、动效与界面密度。Tabbit 设置增强暂缓，沿用当前本机集成入口。
+
+#### 第一阶段后续项
+
+| 项目 | 待确认事项 |
+| --- | --- |
+| 报告交付渠道 | 如需在设置中集中编辑，请确认账号与渠道的管理权限以及配置接口。现有入口随报告流程提供。 |
+| 图表偏好 | 如需跨设备同步密度和默认指标，请确认账号级持久化及同步规则。 |
+| 运行与发现 | 现有状态入口供查看。如需增加修改动作，请确认权限、写接口和审计范围。 |
+| 历史工作台 | `app/web` 的模板与现役资源仍服务兼容 API、桌面 sidecar 或回归测试。确认各消费者迁移安排后评估整页退场。 |

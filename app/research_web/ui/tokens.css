@@ -124,3 +124,45 @@
   --color-wash-border: #c0d3f7;
   --color-selected-wash: #d9e6ff;
 }
+
+:root {
+  --glass-ink: oklch(.45 .13 247);
+  --glass-wash: color-mix(in oklab, var(--glass-ink) 11%, var(--canvas));
+  --glass-panel: color-mix(in oklab, var(--canvas) 91%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 92%, transparent);
+  --glass-edge: color-mix(in oklab, var(--glass-ink) 16%, var(--line));
+  --glass-highlight: inset 0 1px color-mix(in oklab, white 75%, transparent);
+  --glass-filter: blur(var(--space-3)) saturate(125%);
+  --glass-motion: var(--duration-base);
+  --glass-nav-size: var(--space-10);
+  --glass-setting-space: var(--space-4);
+}
+
+:root[data-theme='dark'] {
+  --glass-ink: oklch(.69 .12 238);
+  --glass-wash: color-mix(in oklab, var(--glass-ink) 14%, var(--canvas));
+  --glass-highlight: inset 0 1px color-mix(in oklab, white 12%, transparent);
+}
+
+:root[data-glass='clear'] {
+  --glass-panel: color-mix(in oklab, var(--canvas) 76%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 76%, transparent);
+  --glass-filter: blur(var(--space-4)) saturate(140%);
+}
+
+:root[data-glass='solid'] {
+  --glass-wash: var(--canvas);
+  --glass-panel: var(--canvas);
+  --glass-rail: var(--sidebar);
+  --glass-filter: none;
+}
+
+:root[data-density='compact'] {
+  --glass-nav-size: var(--space-9);
+  --glass-setting-space: var(--space-2);
+}
+
+:root[data-motion='reduced'] { --glass-motion: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --glass-motion: 0ms; }
+}

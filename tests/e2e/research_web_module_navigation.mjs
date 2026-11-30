@@ -61,24 +61,24 @@ try{
    return rail?.getBoundingClientRect().width===expected&&link&&getComputedStyle(link).flexDirection==='column';
   },null,{timeout:5000});
  }
- await check('market sidebar retains five visible clickable destinations under the actual full-shell CSS',async()=>{
-  const destinations=[['综合总览','#/market'],['行情分析','#/market?view=overview'],['沪深北行情','#/market?view=quotes'],['板块与资金','#/market?view=sectors'],['研究工作台','#/market?view=workbench']];
+ await check('market sidebar retains six visible clickable destinations under the actual full-shell CSS',async()=>{
+  const destinations=[['综合总览','#/market'],['行情分析','#/market?view=overview'],['沪深北行情','#/market?view=quotes'],['板块与资金','#/market?view=sectors'],['财经日历','#/market?view=calendar'],['研究工作台','#/market?view=workbench']];
   await go('#/market');
   const pane=page.getByLabel('全市场概览子页面',{exact:true});
-  assert.equal(await pane.getByRole('link').count(),5);
+  assert.equal(await pane.getByRole('link').count(),destinations.length);
   assert.equal(await page.locator('#main .market-tabs').evaluate(el=>getComputedStyle(el).display),'none','real module-navigation CSS hides the duplicate content tabs');
   for(const [label,href] of destinations){
    const link=pane.getByRole('link',{name:label,exact:true});assert(await link.isVisible(),label);assert.equal(await link.getAttribute('href'),href);
    await link.click();await page.waitForFunction(expected=>location.hash===expected&&document.querySelector('.module-links [aria-current="page"]')?.getAttribute('href')===expected,href);
    assert.equal(await pane.locator('[aria-current="page"]').textContent(),label);assert.equal(await page.locator('#main .market-tabs:visible').count(),0);
   }
-  await page.goBack();await page.waitForFunction(()=>location.hash==='#/market?view=sectors');assert.equal(await pane.locator('[aria-current="page"]').textContent(),'板块与资金');
-  await page.reload();await pane.waitFor();assert.equal(await pane.locator('[aria-current="page"]').textContent(),'板块与资金');
-  await page.screenshot({path:path.join(output,'market-five-destinations-desktop.png')});
+  await page.goBack();await page.waitForFunction(()=>location.hash==='#/market?view=calendar');assert.equal(await pane.locator('[aria-current="page"]').textContent(),'财经日历');
+  await page.reload();await pane.waitFor();assert.equal(await pane.locator('[aria-current="page"]').textContent(),'财经日历');
+  await page.screenshot({path:path.join(output,'market-six-destinations-desktop.png')});
   await pane.locator('[data-collapse-sidebar]').click();assert(!(await pane.isVisible()));await visiblePrimary();await page.locator('.sidebar-reopen').click();assert(await pane.isVisible());
   await page.setViewportSize({width:390,height:844});await page.locator('.menu-toggle').click();assert(await pane.isVisible());
   for(const [label] of destinations)assert(await pane.getByRole('link',{name:label,exact:true}).isVisible(),label);
-  await page.screenshot({path:path.join(output,'market-five-destinations-mobile.png')});
+  await page.screenshot({path:path.join(output,'market-six-destinations-mobile.png')});
   await pane.getByRole('link',{name:'沪深北行情',exact:true}).click();await page.waitForFunction(()=>location.hash==='#/market?view=quotes');assert(!(await pane.isVisible()));
   await page.locator('.menu-toggle').click();assert.equal(await pane.locator('[aria-current="page"]').textContent(),'沪深北行情');await page.keyboard.press('Escape');assert(!(await pane.isVisible()));assert(await page.locator('.menu-toggle').evaluate(el=>el===document.activeElement));
   await page.setViewportSize({width:1440,height:900});

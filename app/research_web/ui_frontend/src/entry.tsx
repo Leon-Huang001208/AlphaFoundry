@@ -2,6 +2,13 @@ import type { ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import './styles/shell.css';
 
+export { createWorkbench } from './workbench';
+
+export {
+  Badge, Button, Field, GlassCard, GlassModal, GlassSurface, SecretInput, SegmentedControl,
+  Select, StateView, StatusBanner, Tabs, ToggleSwitch,
+} from './components';
+
 export const SHELL_VERSION = '0.1.0';
 export const SHELL_HEALTH_MARKER = 'rwb-shell-ready';
 

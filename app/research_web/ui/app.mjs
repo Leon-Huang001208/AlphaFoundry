@@ -33,7 +33,7 @@ import { renderReportWorkspace, reportHref } from './report-workspace.mjs';
 import { createReportOperations } from './report-operations.mjs';
 import { researchRecipes, renderResearchRecipes } from './research-report.mjs';
 import { renderComposer, renderQuickSkills, removeTabbitMentionQuery, slashKey, skillMatches, tabbitKey, tabbitMentionQuery } from './composer.mjs';
-import { catalogLabel, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
+import { catalogLabel, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, primaryRailModel, renderAppearancePicker, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
 
 import { createCapabilityController, refreshProbedSourceDetail } from './capability-controller.mjs';
 import { capabilityTabKey, reportWorkflowEligibility, renderCreationArtifacts, creationArtifacts } from './capabilities.mjs';
@@ -69,7 +69,7 @@ import { createResearchBots } from './research-bots.mjs';
 import { canUseReportWorkflows } from './weekly-production.mjs';
 import { buildConfigurationPayload, confirmAutoProbeConsent, createExecutionEvidenceExpiry, createLocalIntegrationPollingGuard, createOfficeConsentQueue, invalidateLocalIntegrationSnapshot, nextLocalStatusExpiry, mergeIntegrationStatuses } from './connections.mjs';
 import { createModelSettings } from './model-settings.mjs';
-import { modelConfigurationPayload, syncModelForm, renderSettingsPage, resolveSettingsSection, settingsConnectionId, settingsRefreshCatalogs } from './settings.mjs';
+import { appearanceFields, modelConfigurationPayload, syncModelForm, renderSettingsPage, resolveSettingsSection, settingsConnectionId, settingsRefreshCatalogs } from './settings.mjs';
 import { renderFrameworks } from './frameworks.mjs';
 import { renderEmbeddedBot } from './frameworks/embedded.mjs';
 import { createEmbedBridge, createFrameworkLoadGuard, isNativeFramework } from './frameworks/embed-bridge.mjs';
@@ -95,6 +95,16 @@ const conversationNavigation = createConversationNavigation({ api, notify: () =>
 const clawWorkspace = { projects: [], detail: null, busy: false, error: '', newName: '', targetSession: '', renameEdits: new Map() };
 const clawDraftEdits = new Map();
 const root = document.querySelector('#app');
+const workbench = await import('/static/shell-dist/shell.js').then(({ createWorkbench }) => {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = '/static/shell-dist/shell.css';
+  document.head.append(css);
+  return createWorkbench(root);
+}, () => {
+  safeLog('workbench_shell_unavailable');
+  return null;
+});
 const qaMount = createQAMount({ document });
 const qaActive = () => qaEnabled(catalog.runtime);
 const visibleSessions = (sessions = catalog.sessions) => visibleResearchSessions(sessions, qaActive());
@@ -568,6 +578,7 @@ function researchPage() {
 
 function settingsPage() {
   return renderSettingsPage({
+    reactAppearance: Boolean(workbench),
     account: globalThis.__RWB_ACCOUNT__,
     route: state.route,
     runtime: catalog.runtime,
@@ -845,7 +856,36 @@ function render() {
   assetSearch?.dispose(); assetSearch = null;
   if (!persistentAssetTerminal) { assetMinuteK.dispose(); assetIntraday.dispose(); assetChart.dispose(); }
   assetCapitalFlow?.dispose(); assetCapitalFlow = null;
-  marketController.paint(state.route.page, () => { const markup = `<div class="app-shell ${state.route.page === 'claw' ? 'claw-shell' : ''} ${hasContext ? '' : 'wide-page'} ${!sidebarCollapsed ? 'has-secondary' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${sidebarOpen ? 'navigation-open' : ''} ${hasContext ? 'context-open' : ''}">${renderTopbar({ secondaryOpen: sidebarOpen, page: state.route.page, section: state.route.section, frameworkSlug: state.route.frameworkSlug, settingsSection: state.route.page === 'settings' ? currentSettingsSection() : '', detail: state.detail, runtimeLabel: runtimeLabel(catalog), runtime: catalog.runtime, models: catalog.models, busy: state.busy, search: globalSearch, sessions: visibleSessions(), skills: searchableCapabilities, searchOpen, nativeSearch: state.route.page === 'claw' ? nativeSessionSearch.state : null })}<div class="navigation-column">${renderPrimaryRail({ route: nativeFinGPT() && state.route.page === 'fingpt' ? { ...state.route, page: 'qa' } : state.route, account: globalThis.__RWB_ACCOUNT__, runtime: catalog.runtime, qaEnabled: qaActive() })}${sidebar()}</div><main id="main" tabindex="-1"><div class="page-content">${notice(state.error)}${visibleErrors.map(([name, error]) => notice(`${catalogLabel(name)}：${error}`)).join('')}${notice(success, 'success')}${mainPage()}</div></main>${hasContext || contextOpen ? contextPanel() : ''}</div>${sidebarOpen || contextOpen ? '<button class="mobile-backdrop" data-close-drawers aria-label="关闭面板"></button>' : ''}${sessionActionsLayer()}${renderScenarioPanel(scenarioController.state)}${documentEditor?.sessionId === state.detail?.id ? renderDocumentEditor(documentEditor) : ""}`; paintFinGPTShell(root, markup, isNativeFinGPTEntry(state.route)); });
+  marketController.paint(state.route.page, () => {
+    const className = ['app-shell', state.route.page === 'claw' && 'claw-shell', !hasContext && 'wide-page',
+      sidebarCollapsed ? 'sidebar-collapsed' : 'has-secondary', sidebarOpen && 'navigation-open',
+      hasContext && 'context-open'].filter(Boolean).join(' ');
+    const topbar = renderTopbar({
+      secondaryOpen: sidebarOpen, runtimeLabel: runtimeLabel(catalog), runtime: catalog.runtime,
+      search: globalSearch, sessions: visibleSessions(), skills: searchableCapabilities, searchOpen,
+      nativeSearch: state.route.page === 'claw' ? nativeSessionSearch.state : null,
+    });
+    const rail = {
+      route: nativeFinGPT() && state.route.page === 'fingpt' ? { ...state.route, page: 'qa' } : state.route,
+      account: globalThis.__RWB_ACCOUNT__, runtime: catalog.runtime, qaEnabled: qaActive(),
+    };
+    const secondary = sidebar();
+    const page = notice(state.error) + visibleErrors.map(([name, error]) => notice(`${catalogLabel(name)}：${error}`)).join('')
+      + notice(success, 'success') + mainPage();
+    const context = hasContext || contextOpen ? contextPanel() : '';
+    const backdrop = sidebarOpen || contextOpen ? '<button class="mobile-backdrop" data-close-drawers aria-label="关闭面板"></button>' : '';
+    const editor = documentEditor?.sessionId === state.detail?.id ? renderDocumentEditor(documentEditor) : '';
+    const overlays = backdrop + sessionActionsLayer() + renderScenarioPanel(scenarioController.state) + editor;
+    const preserveFinGPT = isNativeFinGPTEntry(state.route);
+    if (workbench) {
+      const appearance = state.route.page === 'settings' && currentSettingsSection() === 'general'
+        ? { picker: renderAppearancePicker(), fields: appearanceFields } : null;
+      workbench.paint({ className, topbar, rail: primaryRailModel(rail), sidebar: secondary, page, context, overlays, preserveFinGPT, appearance });
+      return;
+    }
+    const markup = `<div class="${className}">${topbar}<div class="navigation-column">${renderPrimaryRail(rail)}${secondary}</div><main id="main" tabindex="-1"><div class="page-content">${page}</div></main>${context}</div>${overlays}`;
+    paintFinGPTShell(root, markup, preserveFinGPT);
+  });
   paintQA();
   if (isNativeFinGPTEntry(state.route)) void mountFinGPT(root);
   if (active?.isConnected && active.closest('[data-qa-app]')) active.focus({ preventScroll: true });

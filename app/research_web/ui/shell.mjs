@@ -79,7 +79,7 @@ export function renderGlobalResults(query, sessions, skills, { native = null } =
 const catalogLabels = { runtime: '运行时', models: '模型目录', workspaces: '工作空间', sessions: '会话历史', deletedSessions: '已删除会话', capabilities: '能力目录', tools: '工具目录', reportWorkflows: '报告 Workflow', automations: '运行计划', automationRuns: 'Automation 运行', deliveryChannels: '交付渠道', dataCatalog: '数据目录', connections: '连接中心', localIntegrations: '本机集成诊断', connectionConfiguration: '来源配置', migration: '旧配置迁移' };
 export const catalogLabel = name => catalogLabels[name] || name;
 
-export function renderPrimaryRail({ route = null, page, section = '', capabilityView = '', secondaryOpen = false, account = null, runtime = null, qaEnabled = false } = {}) {
+export function primaryRailModel({ route = null, page, section = '', capabilityView = '', account = null, runtime = null, qaEnabled = false } = {}) {
   if (route) ({page, section = '', capabilityView = ''} = route);
   const primaryPage = moduleKey({ page, section, capabilityView });
   const researchBotDisabled = ['disabled_service_only', 'disabled_tenant', 'disabled_automation'].includes(runtime?.research_bot?.configuration);
@@ -88,13 +88,17 @@ export function renderPrimaryRail({ route = null, page, section = '', capability
     if (item.page === 'reports') return canUseReportWorkflows(globalThis.__RWB_USER_ID__ || account?.id, account);
     if (item.page === 'research-bots') return !account && !globalThis.__RWB_USER_ID__ && !researchBotDisabled;
     return true;
-  }).map((item) => {
-    const active = primaryPage === item.page;
-    return `<a href="${item.href}" class="rail-link ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${e(item.title)}"><span class="rail-icon" aria-hidden="true">${icon(item.glyph)}</span><span class="rail-label">${e(item.title)}</span></a>`;
-  }).join('');
-  const progress = `<a class="rail-link rail-progress ${page === 'progress' ? 'active' : ''}" href="#/progress" title="研发进展" ${page === 'progress' ? 'aria-current="page"' : ''}><span class="rail-icon" aria-hidden="true">${icon('milestones')}</span><span class="rail-label">研发进展</span></a>`;
-  const footer = progress + (account ? renderAccountTrigger(account) : `<a class="rail-link rail-settings ${page === 'settings' ? 'active' : ''}" href="#/settings/general" title="设置" ${page === 'settings' ? 'aria-current="page"' : ''}><span class="rail-icon" aria-hidden="true">${icon('settings')}</span><span class="rail-label">设置</span></a>`);
-  return `<nav class="primary-rail" aria-label="产品主导航"><a class="rail-brand" href="#/market" aria-label="Research Workbench 首页">${renderBrandMark()}<span class="brand-name">Research Workbench</span></a><button class="icon-button rail-mobile-close" data-toggle-sidebar aria-label="关闭导航">×</button><button class="search-trigger" data-toggle-search aria-label="搜索会话与能力">${icon('search')}<span>搜索</span></button><div class="primary-nav">${links}</div><div class="navigation-footer">${footer}</div></nav>`;
+  }).map(item => ({ href: item.href, title: item.title, glyph: icon(item.glyph), active: primaryPage === item.page }));
+  return { links, page, accountTrigger: account ? renderAccountTrigger(account) : '', searchIcon: icon('search'), progressIcon: icon('milestones'), settingsIcon: icon('settings') };
+}
+
+export function renderPrimaryRail(options) {
+  const { links, page, accountTrigger, searchIcon, progressIcon, settingsIcon } = primaryRailModel(options);
+  const moduleLinks = links.map(({ href, title, glyph, active }) =>
+    `<a href="${href}" class="rail-link ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${e(title)}"><span class="rail-icon" aria-hidden="true">${glyph}</span><span class="rail-label">${e(title)}</span></a>`).join('');
+  const progress = `<a class="rail-link rail-progress ${page === 'progress' ? 'active' : ''}" href="#/progress" title="研发进展" ${page === 'progress' ? 'aria-current="page"' : ''}><span class="rail-icon" aria-hidden="true">${progressIcon}</span><span class="rail-label">研发进展</span></a>`;
+  const footer = progress + (accountTrigger || `<a class="rail-link rail-settings ${page === 'settings' ? 'active' : ''}" href="#/settings/general" title="设置" ${page === 'settings' ? 'aria-current="page"' : ''}><span class="rail-icon" aria-hidden="true">${settingsIcon}</span><span class="rail-label">设置</span></a>`);
+  return `<nav class="primary-rail" aria-label="产品主导航"><a class="rail-brand" href="#/market" aria-label="Research Workbench 首页">${renderBrandMark()}<span class="brand-name">Research Workbench</span></a><button class="icon-button rail-mobile-close" data-toggle-sidebar aria-label="关闭导航">×</button><button class="search-trigger" data-toggle-search aria-label="搜索会话与能力">${searchIcon}<span>搜索</span></button><div class="primary-nav">${moduleLinks}</div><div class="navigation-footer">${footer}</div></nav>`;
 }
 
 function renderClawWorkspace(detail, workspaces, selectedWorkspace) {
