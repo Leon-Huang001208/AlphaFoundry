@@ -272,6 +272,7 @@ class DataHubExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.sid = self.store.create("claw", "runtime execution")["id"]
         self.hub = DataHub(self.store)
         self.hub.source_configuration_digest = lambda _: "a" * 64
+        self.hub._latest_probes = lambda: {"wind": {"health": "healthy"}}
 
         def authorize(sid, query, **kwargs):
             excluded = kwargs.get("excluded_sources", frozenset())

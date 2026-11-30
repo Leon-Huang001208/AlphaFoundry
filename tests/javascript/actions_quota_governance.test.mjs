@@ -1206,8 +1206,12 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
   const block=workflows.checks.split('      - name: Run Research Web Python contracts\n')[1]?.split('\n      - name:')[0];
   const script=block.split('        run: |\n')[1].split('\n').map(line=>line.slice(10)).join('\n');
   const record=path.join(root,'runner.json');
-  const result=spawnSync('/bin/bash',['-e','-c',script],{cwd:root,env:{...process.env,RWB_MCP_DATAHUB_ONLY:'true',RUNNER_TEMP:root,GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',CI_SCOPE_RECORD:record},encoding:'utf8'});
+  const env={...process.env,RWB_MCP_DATAHUB_ONLY:'true',RUNNER_TEMP:root,GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',CI_SCOPE_RECORD:record};
+  const result=spawnSync('/bin/bash',['-e','-c',script],{cwd:root,env,encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
   const argv=JSON.parse(fs.readFileSync(record,'utf8'));assert.equal(argv[0],'scripts/run_ci_pytest_partitions.py');
   assert.deepEqual(argv.slice(argv.indexOf('--')+1),[...selected,'--confcutdir=tests/research_web','-q']);
+  fs.writeFileSync(path.join(root,'.venv/bin/python'),'#!/bin/bash\nexit 17\n',{mode:0o700});
+  const failed=spawnSync('/bin/bash',['-e','-c',script],{cwd:root,env,encoding:'utf8'});
+  assert.equal(failed.status,17,failed.stderr);
 });

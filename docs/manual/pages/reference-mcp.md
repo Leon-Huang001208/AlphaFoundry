@@ -524,11 +524,14 @@ get_index_kline(
 
 ## `financial_docs` · 公告、新闻与研究文档
 
-状态：`available` · 当前已上线财经电报快讯，后续按已验证来源扩展公告、研报与纪要检索。
+状态：`available` · 提供财经电报快讯及沪深 A 股公告、资讯和内资研报。
 
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_financial_news` | 获取最近 1–100 条财经电报快讯快照 |
+| `search_announcements` | 按证券和日期查询岗底斯 A 股公告 |
+| `get_stock_news` | 按证券查询 Golddata 当前关联资讯 |
+| `search_research_reports` | 按证券和日期查询岗底斯内资研报 |
 
 ### get_financial_news
 
@@ -577,15 +580,35 @@ get_financial_news(
 | --- | --- | --- | --- | --- | --- |
 | 1 | `cls`（财联社电报） | 免费免配置 | 最近 1–100 条实时电报 | `id`, `content`, `published_at`, `source_url`, `doc_type`, `source` | 不支持关键词/日期过滤；非完整历史，不具备回测 PIT 资格。 |
 
+### search_announcements
+
+岗底斯 A 股公告列表。必填 `request_id`、`asset`（如 `600519.SH`）、`start_date` 和
+`end_date`。日期按北京时间发布时间筛选，最多 31 天。`offset` 默认 0，`limit`
+默认 10、范围 1–50。返回公告 ID、标题、公告日期、发布时间与发布方。列表可能没有原件
+链接。通过 `provider_total` 和 `provider_metadata.next_offset` 翻页，每页使用新的请求 ID。
+
+### get_stock_news
+
+Golddata 个股关联资讯快照。必填 `request_id`、`asset`（如 `600519.SH`），
+`limit` 默认 10、范围 1–50。返回标题、发布时间、发布方和上游提供的正文或摘要与原文链接。
+
+### search_research_reports
+
+岗底斯内资研报列表。必填 `request_id`、`asset`（如 `600519.SH`）、`start_date` 和
+`end_date`。日期按北京时间发布时间筛选，最多 31 天。`offset` 默认 0，`limit` 默认
+10、范围 1–50。返回研报 ID、标题、报告日期、发布时间、机构及上游提供的摘要。
+通过 `provider_total` 和 `provider_metadata.next_offset` 翻页，每页使用新的请求 ID。
+
 ---
 
 ## `economic_data` · 宏观与行业数据
 
-状态：`available` · 覆盖中国核心宏观指标与美国圣路易斯联储 FRED 官方利率、美债、通胀及就业序列。
+状态：`available` · 覆盖中国核心宏观指标、美国官方宏观序列、世界银行 CPI 和本周跨市场财经排期。
 
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_economic_series` | 获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方宏观序列 |
+| `get_economic_calendar` | 查询 Forex Factory 本周跨市场财经事件 |
 
 ### get_economic_series
 
@@ -649,6 +672,14 @@ get_economic_series(
 
 ---
 
+### get_economic_calendar
+
+Forex Factory 本周跨市场财经排期。必填 `request_id`、`start_date` 和 `end_date`，
+查询区间最多 31 天。返回标题、币种、带源偏移的排期时间、影响级别、预期与前值。
+区间超出当前源可观察到的事件日期时，快照标记 `partial` 并保留命中条目。
+
+---
+
 ## `bond_data` 与 `analytics_data`（保留域）
 
 - **`bond_data`（债券数据，`reserved`）**：尚未验收可交付工具，不注册占位工具。
@@ -664,7 +695,7 @@ get_economic_series(
 | --- | --- | --- | --- |
 | **Phase 4（已完成源码）** | 路由优先级与旧代码退场 | 1. 已上调 `ext_finance_mcp`（岗底斯）在 `market_bars` 中的优先级至 `3`（排在免费爬虫之前）；<br>2. 已对隐藏的旧 `rwb_datahub_query` / `rwb_datahub_business_query` 标注 `DEPRECATED`，待外部零调用后彻底删除代码。 | `catalog.py` 优先级调整、旧入口退场准备。 |
 | **Phase 5（已完成源码）** | `index_data` & `economic_data` | 1. `index_data` 已新增 `get_index_kline`（复用 `akshare` 指数日线）；<br>2. `economic_data` 已接入 `us_sofr`（`ext_nyfed`）、`us_tga`（`ext_treasury`）、`world_cpi`（`ext_worldbank`）；下一步统一窄表 `value` 列并补接 `bea_archive`。 | 指数日 K 工具、三大官方宏观源接入。 |
-| **Phase 6（中期）** | `financial_docs` | 1. 接入 `ext_finance_mcp`（岗底斯公告、研报、会议纪要，先解决 `code:200` 与 `code:"000000"` 信封差异）；<br>2. 接入 `ext_fed/news`（美联储官方 RSS）与华尔街见闻快讯；新增 `search_announcements`、`search_research_reports`。 | 完整公告/研报/新闻检索与 Canonical Document 契约。 |
+| **Phase 6（已完成源码）** | `financial_docs`、`economic_data` | 岗底斯公告与研报、Golddata 个股资讯和 Forex Factory 跨市场日历。 | 公告与研报列表、资讯快照及本周财经排期。 |
 | **Phase 7（中期）** | `stock_data` & 声明式能力矩阵 | 1. 将 `broker.py` 演进为完整声明式 Capability Matrix（市场×频率×复权×字段×PIT）+ YAML/JSON 字段映射；<br>2. `get_stock_financials` 去 `dataset` 泄漏、统一会计科目口径；补齐港股/美股实时快照与复权因子计算。 | 声明式能力矩阵路由、跨源财务规范化。 |
 | **Phase 8（长期）** | `bond_data` & 本地数据湖 | 1. 接入债券档案与收益率曲线工具（`get_bond_detail` / `get_yield_curve`）；<br>2. 在 DataHub 下层引入 `DuckDB + Parquet`（MIT）承接高频历史缓存、离线兜底与“付费源 vs 公开源”自动化对拍。 | 债券域点亮、本地列式缓存与跨源一致性审计。 |
 

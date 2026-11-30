@@ -55,7 +55,11 @@ def documentation_paths():
         "get-index-quote",
         "get-index-kline",
         "get-financial-news",
+        "search-announcements",
+        "get-stock-news",
+        "search-research-reports",
         "get-economic-series",
+        "get-economic-calendar",
     ]
     pages += ["reference-api-" + domain for domain in domains]
     pages += ["reference-mcp-" + subpage for subpage in mcp_subpages]

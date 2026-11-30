@@ -164,6 +164,7 @@ class DataHubWarehouseTests(unittest.IsolatedAsyncioTestCase):
             sid = store.create("claw", "incomplete gap")["id"]
             hub = DataHub(store, warehouse=fixture.bridge)
             hub.source_configuration_digest = lambda _: "a" * 64
+            hub._latest_probes = lambda: {"wind": {"health": "healthy"}}
             hub._authorize_query = lambda _sid, query, **_kwargs: Resolution("wind", query, [])
             requested = []
 
@@ -199,6 +200,7 @@ class DataHubWarehouseTests(unittest.IsolatedAsyncioTestCase):
             sid = store.create("claw", "warehouse")["id"]
             hub = DataHub(store, warehouse=fixture.bridge)
             hub.source_configuration_digest = lambda _: "a" * 64
+            hub._latest_probes = lambda: {"wind": {"health": "healthy"}}
             hub._authorize_query = lambda _sid, query, **kwargs: Resolution(
                 "wind",
                 query.model_copy(update={"source": "wind"}),

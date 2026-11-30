@@ -25,8 +25,8 @@ def query(source="ext_fred", dataset="series", **params):
 
 
 def test_inventory_preserves_all_sources_and_reference_boundary():
-    assert len(EXTERNAL_SOURCES) == 42
-    assert len(inventory_rows()) == 52
+    assert len(EXTERNAL_SOURCES) == 43
+    assert len(inventory_rows()) == 53
     assert len([row for row in inventory_rows() if row["status"] == "reference_only"]) == 10
     catalog = build_catalog(environ={}, connection_statuses={})
     by_id = {source["id"]: source for source in catalog["sources"]}
@@ -34,6 +34,18 @@ def test_inventory_preserves_all_sources_and_reference_boundary():
     assert not by_id["ext_daole"]["readiness"]["callable"]
     assert by_id["ext_fred"]["readiness"]["health"] == "untested"
     assert resolve(BusinessQuery(capability="external_data")).provider_id == "ext_registry"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [{"code": 503}, {"status": False}], ids=["code", "status"])
+async def test_golddata_stock_news_rejects_error_envelope_with_empty_data(failure):
+    result = await fetch(
+        query("ext_golddata", "stock-news", params={"code": "600519"}),
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={**failure, "data": []})),
+    )
+    assert result.status == "failed"
+    assert result.rows == []
+    assert result.limitations == ["stock_news_upstream_failed"]
 
 
 def test_registered_endpoints_avoid_retired_origins():
@@ -131,7 +143,7 @@ async def test_source_catalog_is_offline_and_does_not_fetch_credentials():
 
     result = await fetch(query("ext_registry", "catalog"), transport=httpx.MockTransport(reject))
     assert result.status == "snapshot"
-    assert len(result.rows) == 52
+    assert len(result.rows) == 53
 
 
 @pytest.mark.asyncio

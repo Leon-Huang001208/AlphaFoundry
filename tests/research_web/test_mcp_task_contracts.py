@@ -297,7 +297,7 @@ class BusinessContractTests(unittest.TestCase):
 
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
-        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 11)
+        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 15)
         self.assertTrue(all("request_id" in args for args in TASK_TOOL_ARGUMENTS.values()))
         self.assertEqual(
             {domain_of(name) for name in TASKS},
@@ -383,7 +383,18 @@ class BusinessDomainTests(unittest.TestCase):
         self.assertEqual(by_id["bond_data"].status, "reserved")
         self.assertEqual(by_id["analytics_data"].status, "reserved")
         self.assertEqual(by_id["financial_docs"].status, "available")
-        self.assertEqual(by_id["financial_docs"].tools, ("get_financial_news",))
+        self.assertEqual(
+            by_id["financial_docs"].tools,
+            (
+                "get_financial_news",
+                "search_announcements",
+                "get_stock_news",
+                "search_research_reports",
+            ),
+        )
+        self.assertEqual(
+            by_id["economic_data"].tools, ("get_economic_series", "get_economic_calendar")
+        )
 
     def test_each_registered_tool_belongs_to_exactly_one_domain(self):
         owners = {tool: item.id for item in domains() for tool in item.tools}

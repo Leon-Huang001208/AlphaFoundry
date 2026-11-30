@@ -91,6 +91,9 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 | Wind MCP · `financial_docs` | A 股公告、上市公司披露、招股书及定期报告检索；财经新闻、政策及政经动态检索 | 已有文本工具入口，需 Wind MCP 权限。用命中记录定位原文，按发布者和链接复核。见 [Wind MCP 工具](../.agents/skills/wind-mcp-skill/references/tool-contracts.md)。 |
 | 天软 CJPY · `market_activity/events` | A 股单股公告标题、事件类型及公布日 | 已适配有界事件索引，单股最长 60 日。公告正文从原站或其他获准入口取得。见 [天软事件适配](../app/research_web/datahub/providers_cjpy_assets.py)。 |
 | 财联社 · DataHub `search_news` → `cls/telegram` | 最近电报的内容、发布时间、ID 和原链接 | 已适配，已有小样例，无专业配置。调用读最近 1–100 条，不提供关键词或日期范围检索。见 [Provider](../app/research_web/datahub/providers.py)和[来源账本](research-web-source-repair-ledger.md)。 |
+| 岗底斯 · DataHub `ext_finance_mcp/gangtise_documents` | 沪深 A 股公告及内资研报列表，按发布时间和证券查询 | 2026-11-30 用 `600519.SH` 从七域工具实取。公告保留发布方及两个日期，研报保留机构与上游摘要；一页最多 50 条，账号权限决定覆盖，文件另取。见 [业务工具合同](research-web-business-tools.md#phase-6-文档与财经日历)。 |
+| Golddata · DataHub `ext_golddata/stock-news` | 按沪深 A 股代码返回关联资讯、来源及原文链接 | 2026-11-30 用 `600519.SH` 从七域工具取得 10 条。固定 HTTP 入口无需凭据，上游快照可能含仅提及该证券的报道。 |
+| Forex Factory / Fair Economy · DataHub `ext_forexfactory/economic-calendar` | 本周跨市场经济日历，保留时区、币种、预期与前值 | 2026-11-30 从七域工具取得 106 条，涵盖 9 个币种及跨市场事件。上游为聚合排期，未提供实际公布值或历史周。 |
 | Golddata / Vibe-Research · 研究情报、今日发现、资产资讯 | 财经资讯流、事件归档、第三方研判、市场及早餐焦点、按证券新闻与公告、上游研究报告记录及详情；情报页另有华尔街见闻及社交聚合入口 | 已接只读上游。关注缓存和覆盖，把聚合命中返回的原文链接、第三方研判和发布方报道分别引用。见 [今日发现](research-web-discovery.md)和 [Intel 路由](../app/research_web/intel_routes.py)。 |
 | Federal Reserve Board · DataHub `ext_fed/news` | 官方 RSS 公告标题、摘要、原始 `pubDate`、GUID 和文章链接 | 固定读取 `https://www.federalreserve.gov/feeds/press_all.xml`，保存原始 XML 与内容摘要。RSS 摘要与公告全文分别标识，未知发布时间不推算；既有 Discovery 跟踪按条目身份及内容差分，不使用 Golddata 计费端点。见 [来源实现](../app/research_web/discovery/fed.py)。 |
 | 东方财富、同花顺门户 · DataHub 外部端点 | 东财 `ext_eastmoney` 提供研报、新闻；同花顺门户 `ext_ths` 提供资讯、研报、期货研报 | 经 `datahub_get_external_data` 的 `ext_registry` 查各自 `reports`、`news`、`futures-reports` 等已登记端点。逐项核实响应和访问条件。见 [外部入口目录](../app/research_web/datahub/external_sources.json)。 |

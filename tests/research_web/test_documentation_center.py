@@ -60,7 +60,11 @@ MCP_SUBPAGES = (
     "get-index-quote",
     "get-index-kline",
     "get-financial-news",
+    "search-announcements",
+    "get-stock-news",
+    "search-research-reports",
     "get-economic-series",
+    "get-economic-calendar",
 )
 
 

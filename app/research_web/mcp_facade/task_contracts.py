@@ -157,6 +157,24 @@ class FinancialNews(TaskArguments):
     )
 
 
+class StockDocuments(TaskArguments):
+    asset: str = Field(description="带 .SH 或 .SZ 后缀的沪深 A 股代码")
+    start_date: str
+    end_date: str
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class StockNews(TaskArguments):
+    asset: str = Field(description="带 .SH 或 .SZ 后缀的沪深 A 股代码")
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class EconomicCalendar(TaskArguments):
+    start_date: str
+    end_date: str
+
+
 class SearchAssets(TaskArguments):
     query: str = Field(min_length=1, max_length=128)
     asset_type: Literal["stock"] = "stock"
@@ -267,6 +285,30 @@ TASKS = {
             "factor_macro",
             EconomicSeries,
             "获取中国 CPI/GDP/PMI/M2，美国 FRED/NYFed SOFR/财政部 TGA 或世界银行全球 CPI 序列；必填起止日期。",
+        ),
+        (
+            "search_announcements",
+            "external_data",
+            StockDocuments,
+            "按沪深 A 股与北京时间发布日查询岗底斯公告列表，范围最多31天，含公告日与发布方。",
+        ),
+        (
+            "search_research_reports",
+            "external_data",
+            StockDocuments,
+            "按沪深 A 股与北京时间发布日查询岗底斯内资研报，范围最多31天，含机构及来源摘要。",
+        ),
+        (
+            "get_stock_news",
+            "external_data",
+            StockNews,
+            "按沪深 A 股代码读取 Golddata 当前关联资讯快照，可能包含提及该股票的行业或市场报道。",
+        ),
+        (
+            "get_economic_calendar",
+            "external_data",
+            EconomicCalendar,
+            "按来源当地日期筛选 Forex Factory 本周跨市场经济事件，最多31天，仅有本周来源，含预期值与前值。",
         ),
         (
             "search_assets",
@@ -427,6 +469,48 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     start, end = values.get("start_date"), values.get("end_date")
     if start and end and start > end:
         raise ValueError("invalid_date_range")
+    if name in {
+        "search_announcements",
+        "search_research_reports",
+        "get_stock_news",
+        "get_economic_calendar",
+    }:
+        if start and end and (date.fromisoformat(end) - date.fromisoformat(start)).days >= 31:
+            raise ValueError("workload_too_large")
+        if "asset" in values:
+            stock_identity(values["asset"])
+        limit = values.get("limit", 500)
+        if name == "get_stock_news":
+            source, dataset = "ext_golddata", "stock-news"
+            arguments_obj = {"params": {"code": values["asset"].split(".")[0]}}
+        elif name == "get_economic_calendar":
+            source, dataset = "ext_forexfactory", "economic-calendar"
+            arguments_obj = {"query": {"start_date": start, "end_date": end}}
+        else:
+            source, dataset = "ext_finance_mcp", "gangtise_documents"
+            arguments_obj = {
+                "operation": (
+                    "查询A股公告列表" if name == "search_announcements" else "查询内资研报列表"
+                ),
+                "arguments": {
+                    "securityList": [values["asset"]],
+                    "startTime": f"{start} 00:00:00",
+                    "endTime": f"{end} 23:59:59",
+                    "from": values["offset"],
+                    "size": limit,
+                },
+            }
+        log.info("mcp_business_query_validated", tool=name, capability=capability, source=source)
+        return request_id, BusinessQuery(
+            capability=capability,
+            source=source,
+            allow_fallback=False,
+            parameters={
+                "dataset": dataset,
+                "arguments_json": json.dumps(arguments_obj),
+                "limit": limit,
+            },
+        )
     if capability == "financials":
         us_ticker = us_stock_symbol(values["asset"])
         if us_ticker is not None:

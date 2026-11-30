@@ -115,7 +115,7 @@ MCP_DOMAIN_SPECS = (
     ("stock_data", "stock", "stock_data · 股票数据"),
     ("fund_data", "fund", "fund_data · 基金数据"),
     ("index_data", "index", "index_data · 指数与板块"),
-    ("financial_docs", "docs", "financial_docs · 财经快讯"),
+    ("financial_docs", "docs", "financial_docs · 公告、资讯与研报"),
     ("economic_data", "economic", "economic_data · 宏观数据"),
 )
 

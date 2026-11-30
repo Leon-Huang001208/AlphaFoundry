@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核文档中心 MCP 七域子页面白名单登记（app/research_web/documentation.py）；根 README 无需更改。",
-  "reason": "本次仅向只读静态文档允许列表 DOCUMENT_NAMES 追加 Wind 七域业务域页与 11 个工具详情子页文件名，未改变 Web 安装命令、锁定依赖、接口路径结构、凭据流程或默认运行拓扑，根 README 保持不变。"
+  "summary": "文档中心渲染 Wind 七域中的 15 个工具详情页，包含 Phase 6 的四个工具。",
+  "reason": "根 README 已有 Phase 6 入口，文档中心沿用原有发布、安装与运行方式。"
 }

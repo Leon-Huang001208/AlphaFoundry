@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 export const API_DOMAINS = ['sessions','datahub','assets','capabilities','mcp','events','ai-news','report-workflows','legacy-reports','automation','hot','knowledge','frameworks','operations','integrations','local-integrations','strategy','documentation'];
-export const MCP_SUBPAGES = ['stock','fund','index','docs','economic','get-stock-kline','get-stock-quote','get-stock-financials','get-stock-activity','search-assets','get-trading-calendar','get-fund-detail','get-index-quote','get-index-kline','get-financial-news','get-economic-series'];
+export const MCP_SUBPAGES = ['stock','fund','index','docs','economic','get-stock-kline','get-stock-quote','get-stock-financials','get-stock-activity','search-assets','get-trading-calendar','get-fund-detail','get-index-quote','get-index-kline','get-financial-news','search-announcements','get-stock-news','search-research-reports','get-economic-series','get-economic-calendar'];
 export const CENTER_DOCUMENT_NAMES = ['architecture','getting-started','guide-data','guide-skills','guide-mcp','reference-data','reference-skills','reference-mcp','reference-api','architecture-guide','design-weknora-datahub','operations-guide','troubleshooting','glossary','documentation-version',...API_DOMAINS.map(name=>'reference-api-'+name),...MCP_SUBPAGES.map(name=>'reference-mcp-'+name)];
 
 export function renderDocumentationCenter(root, legacyArtifacts) {
