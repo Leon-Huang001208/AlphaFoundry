@@ -44,6 +44,20 @@ def _make_shell_bundle(component_root, *, marker: str = "shell-v1"):
     return source, assets, manifest
 
 
+@pytest.mark.parametrize(
+    ("path", "protected"),
+    [
+        ("shell-dist", True),
+        ("SHELL-DIST", True),
+        ("Shell-Dist/shell.css", True),
+        ("shell-dist-preview/shell.css", False),
+        ("styles/shell.css", False),
+    ],
+)
+def test_shell_static_path_reserves_directory_regardless_of_case(path, protected):
+    assert shell_assets.is_shell_dist_static_path(path) is protected
+
+
 def test_shell_assets_root_validates_manifest_and_wheel_fallback(tmp_path, monkeypatch):
     component = tmp_path / "checkout/app/research_web"
     source = component / shell_assets.SHELL_FRONTEND

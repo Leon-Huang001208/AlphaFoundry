@@ -128,9 +128,9 @@ def shell_assets_diagnostic(app_root: Path) -> dict[str, object]:
 
 
 def is_shell_dist_static_path(path: str) -> bool:
-    """Return True when a StaticFiles relative path targets shell-dist."""
+    """Reserve shell-dist even on case-insensitive filesystems."""
     normalized = posixpath.normpath("/" + path.replace("\\", "/")).lstrip("/")
-    return normalized == "shell-dist" or normalized.startswith("shell-dist/")
+    return normalized.partition("/")[0].casefold() == SHELL_ASSET_PATH.name
 
 
 def verified_shell_asset_target(root: Path | None, name: str) -> Path | None:
