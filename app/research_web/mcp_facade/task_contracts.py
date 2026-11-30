@@ -12,7 +12,15 @@ from core.observability import get_logger
 
 from ..datahub.contracts import BusinessQuery, stock_kline_query, stock_quote_query
 from ..datahub.providers import ProviderError, cn_stock_identity
-from ..datahub.stock_capabilities import FINANCIALS, OVERSEAS_QUOTE, US_DAILY, quote_symbol
+from ..datahub.stock_capabilities import (
+    FINANCIALS,
+    HK_DAILY,
+    OVERSEAS_QUOTE,
+    SINA_US_DAILY,
+    US_SYMBOL_PATTERN,
+    quote_symbol,
+    validate_daily_window,
+)
 from .backend import public_data_query
 from .domains import DOMAINS, domain, domain_of, validate_domains
 
@@ -32,7 +40,7 @@ US_FRED_MACRO_SERIES: dict[str, str] = {
     "us_unrate": "UNRATE",
 }
 OFFICIAL_EXTERNAL_MACRO_SERIES: frozenset[str] = frozenset({"us_sofr", "us_tga", "world_cpi"})
-_US_STOCK_ASSET = re.compile(r"^([A-Z][A-Z0-9.\-]{0,15})\." + US_DAILY["market"] + r"$")
+_US_STOCK_ASSET = re.compile(rf"({US_SYMBOL_PATTERN})\.{SINA_US_DAILY['market']}")
 
 
 def us_stock_symbol(value: str) -> str | None:
@@ -61,7 +69,7 @@ class StockKline(TaskArguments):
     start_date: str
     end_date: str
     frequency: Literal["daily"] = "daily"
-    adjustment: Literal["none"] = "none"
+    adjustment: Literal["none", "qfq", "hfq"] = "none"
 
 
 class StockQuote(TaskArguments):
@@ -275,7 +283,7 @@ TASKS = {
             "get_stock_kline",
             "market_bars",
             StockKline,
-            "获取沪深 A 股（截至昨日不复权日 K）或美股（如 AAPL.US，经 OpenBB Nasdaq 日 K，复权口径待认证）；复权参数尚未开放。",
+            "获取股票日 K。沪深 A 股支持 none，港股使用腾讯 none／qfq／hfq，美股使用新浪 none／qfq。",
         ),
         (
             "get_stock_quote",
@@ -569,43 +577,52 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
         log.info("mcp_business_query_validated", tool=name, capability=query.capability)
         return request_id, query
     if capability == "market_bars":
-        us_ticker = us_stock_symbol(values["asset"])
-        if us_ticker is not None:
-            if values["frequency"] != US_DAILY["frequency"]:
-                raise ValueError("invalid_frequency")
-            if values["adjustment"] != US_DAILY["request_adjustment"]:
-                raise ValueError("invalid_adjustment")
-            for key in ("start_date", "end_date"):
-                if date.fromisoformat(values[key]).isoformat() != values[key]:
-                    raise ValueError("invalid_date_range")
-            if values["start_date"] > values["end_date"]:
-                raise ValueError("invalid_date_range")
+        if values["asset"].endswith(".HK"):
+            symbol = quote_symbol(values["asset"])
+            start, end = values["start_date"], values["end_date"]
+            validate_daily_window(start, end, HK_DAILY["max_calendar_days"])
             query = BusinessQuery(
                 capability="external_data",
-                source=US_DAILY["source"],
+                source=HK_DAILY["source"],
                 allow_fallback=False,
                 parameters={
-                    "dataset": US_DAILY["dataset"],
+                    "dataset": HK_DAILY["adjustments"][values["adjustment"]]["dataset"],
+                    "arguments_json": json.dumps(
+                        {"params": {"symbol": symbol, "start_date": start, "end_date": end}}
+                    ),
+                },
+                purpose="research",
+                quality="strict",
+            )
+            log.info("mcp_business_query_validated", tool=name, source=query.source)
+            return request_id, query
+        us_ticker = us_stock_symbol(values["asset"])
+        if us_ticker is not None:
+            route = SINA_US_DAILY["adjustments"].get(values["adjustment"])
+            if route is None:
+                raise ValueError("invalid_adjustment")
+            start, end = values["start_date"], values["end_date"]
+            validate_daily_window(start, end)
+            query = BusinessQuery(
+                capability="external_data",
+                source=SINA_US_DAILY["source"],
+                allow_fallback=False,
+                parameters={
+                    "dataset": route["dataset"],
                     "arguments_json": json.dumps(
                         {
-                            "params": {"symbol": us_ticker, "provider": US_DAILY["provider"]},
-                            "query": {
-                                "start_date": values["start_date"],
-                                "end_date": values["end_date"],
-                            },
+                            "params": {"symbol": us_ticker},
+                            "query": {"start_date": start, "end_date": end},
                         }
                     ),
                 },
                 purpose="research",
                 quality="strict",
             )
-            log.info(
-                "mcp_business_query_validated",
-                tool=name,
-                capability=query.capability,
-                source=query.source,
-            )
+            log.info("mcp_business_query_validated", tool=name, source=query.source)
             return request_id, query
+        if values["adjustment"] != "none":
+            raise ValueError("invalid_adjustment")
         return request_id, stock_kline_query(
             values["asset"], values["start_date"], values["end_date"]
         )

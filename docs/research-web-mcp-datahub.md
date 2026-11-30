@@ -2,7 +2,7 @@
 
 ## 股票 Phase 7（2026-11-30）
 
-`get_stock_quote` 支持同批 `.HK`、`.US`，通过固定腾讯端点返回 `price`、`change_pct` 与原始 `source_timestamp`。`get_stock_financials` 接受 `statement`，按市场区分现金流量表与现金流比率，并兼容既有 `dataset`。授权、任务状态和冻结结果沿现有 MCP 接口。详见[工具参考](manual/pages/reference-mcp.md)。
+`get_stock_kline` 提供腾讯港股不复权、前复权和后复权，以及新浪美股不复权和前复权。港美日线为研究快照，新浪前复权同时保留当次因子和行情原件。`get_stock_quote` 支持同批 `.HK`、`.US`，通过固定腾讯端点返回 `price`、`change_pct` 与原始 `source_timestamp`。`get_stock_financials` 接受 `statement`，按市场区分现金流量表与现金流比率，并兼容既有 `dataset`。授权、任务状态和冻结结果沿现有 MCP 接口。详见[工具参考](manual/pages/reference-mcp.md)。
 
 get_stock_kline 的规范原始日线请求构造下沉至 DataHub contracts，供 MCP 与资产观察
 已覆盖的历史区块共用；MCP公共参数、原scope/grant、提交id和status读取保持不变。

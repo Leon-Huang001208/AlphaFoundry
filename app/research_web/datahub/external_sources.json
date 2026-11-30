@@ -420,6 +420,27 @@
           "businessDomain": "stock_data"
         },
         {
+          "id": "hk-stock-raw-daily",
+          "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,{start_date},{end_date},320,",
+          "method": "GET",
+          "purpose": "港股不复权日线（供应商 day）",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "hk-stock-qfq-daily",
+          "url": "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={symbol},day,{start_date},{end_date},320,qfq",
+          "method": "GET",
+          "purpose": "港股前复权日线（供应商 qfqday）",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "hk-stock-hfq-daily",
+          "url": "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={symbol},day,{start_date},{end_date},320,hfq",
+          "method": "GET",
+          "purpose": "港股后复权日线（供应商 hfqday）",
+          "businessDomain": "stock_data"
+        },
+        {
           "id": "cn-stock-qfq-daily",
           "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,,,320,qfq",
           "method": "GET",
@@ -441,6 +462,20 @@
       "purpose": "股票期货现货行情、黄金K线、基金估值、热点新闻",
       "status": "code_integrated_not_live_verified",
       "endpoints": [
+        {
+          "id": "us-stock-raw-daily",
+          "url": "https://finance.sina.com.cn/staticdata/us/{symbol}",
+          "method": "GET",
+          "purpose": "美股不复权日线，固定数据字面量解码后按日期投影",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "us-stock-qfq-daily",
+          "url": "https://finance.sina.com.cn/staticdata/us/{symbol}",
+          "method": "GET",
+          "purpose": "美股新浪前复权日线，原始日线与新浪供应商因子共同取证",
+          "businessDomain": "stock_data"
+        },
         {
           "id": "cn-stock-market-page",
           "url": "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page={page}&num=100&sort=symbol&asc=1&node=hs_a&symbol=&_s_r_a=page",

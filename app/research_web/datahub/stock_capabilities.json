@@ -8,6 +8,34 @@
     "fields": ["date", "open", "high", "low", "close", "volume"],
     "pit": false
   },
+  "hk_daily": {
+    "market": "HK",
+    "source": "ext_tencent",
+    "frequency": "daily",
+    "max_calendar_days": 366,
+    "max_source_rows": 320,
+    "pit": false,
+    "adjustments": {
+      "none": {"dataset": "hk-stock-raw-daily", "series": "day"},
+      "qfq": {"dataset": "hk-stock-qfq-daily", "series": "qfqday"},
+      "hfq": {"dataset": "hk-stock-hfq-daily", "series": "hfqday"}
+    },
+    "columns": {"open": 1, "close": 2, "high": 3, "low": 4, "volume": 5}
+  },
+  "sina_us_daily": {
+    "market": "US",
+    "source": "ext_sina",
+    "frequency": "daily",
+    "symbol_pattern": "[A-Z][A-Z0-9.\\-]{0,15}",
+    "pit": false,
+    "adjustments": {
+      "none": {"dataset": "us-stock-raw-daily"},
+      "qfq": {
+        "dataset": "us-stock-qfq-daily",
+        "factor_url": "https://finance.sina.com.cn/us_stock/company/reinstatement/{symbol}_qfq.js"
+      }
+    }
+  },
   "us_daily": {
     "market": "US",
     "frequency": "daily",

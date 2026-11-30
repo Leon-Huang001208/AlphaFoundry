@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核 DataHub 股票能力矩阵、腾讯港美快照与财报参数兼容。",
-  "reason": "用户仍从现有文档中心和 MCP 股票域调用。矩阵随应用 wheel 安装，公开安装入口和依赖要求沿用现有说明。"
+  "summary": "复核 DataHub 股票能力矩阵、腾讯港股日线和港美快照、新浪美股日线与财报参数兼容。",
+  "reason": "用户仍从现有文档中心和 MCP 股票域调用。矩阵与解码器随应用 wheel 安装。新浪解码使用现有 Web 锁定依赖，安装入口沿用现有说明。"
 }

@@ -104,14 +104,27 @@ provider 限定 `nasdaq`／`cboe`／`tmx`；日线参数为 `symbol`、`provider
 OpenBB 及其 217 个依赖不进入 RWB 运行环境，而是由 `RWB_OPENBB_PYTHON` 指向的独立解释器
 子进程执行；未配置该变量时来源为 `blocked_dependency`，绑定仍登记但不可调用。数据经第三方
 provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历史修订未认证，正式回测拒绝。
-公开美股日 K 路由使用 `nasdaq`。2026-11-27 实测返回 AAPL
+独立 `equity_daily` 仍可使用 `nasdaq`。2026-11-27 实测返回 AAPL
 2026-11-20 至 11-25 共 4 行；11-30 复测超时，旧路由 `cboe` 返回 403。早期取证的四类基本面各返回 AAPL 2025/2026 两个财年，单次约 8–10 秒。
 基本面金额单位与币种由 OpenBB 原样透传、未统一声明，`period_ending` 是期间截止日而非
 公告日；修订、重述与 PIT 未认证。
 
 ### 腾讯港美快照（2026-11-30）
 
-固定的 `ext_tencent / overseas-stock-quote` 投影提供最新可得 `price`、`change_pct` 和 `source_timestamp` 原文。样例为 `00700.HK`、`AAPL.US` 和 `MSFT.US`。时区、延迟、报价币种及成交量单位待验证。腾讯港美前复权样例只收到 `day`，缺少 `qfqday` 和因子，因此港美复权继续关闭。路由和快照字段映射见 [股票能力矩阵](../app/research_web/datahub/stock_capabilities.json)。
+固定的 `ext_tencent / overseas-stock-quote` 投影提供最新可得 `price`、`change_pct` 和 `source_timestamp` 原文。样例为 `00700.HK`、`AAPL.US` 和 `MSFT.US`。时区、延迟、报价币种及成交量单位待验证。路由和快照字段映射见 [股票能力矩阵](../app/research_web/datahub/stock_capabilities.json)。
+
+### 腾讯港股与新浪美股日线（2026-11-30）
+
+| 固定路由 | 实取及限制 |
+| --- | --- |
+| 腾讯 `ext_tencent/hk-stock-raw-daily`、`hk-stock-qfq-daily`、`hk-stock-hfq-daily` | 通用腾讯端点曾为复权请求返回 `day`。港股专用端点已实取正确的 `qfqday` 和 `hfqday`，与不复权 `day` 独立处理。`00700.HK` 2025-05-15 至 05-19 各得 3 行，05-19 后复权收盘 2822.43。每次查询最多 366 自然日，供应商最多回 320 行并可能带区间外日期。仅按指定序列入库并冻结原始响应，腾讯未随响应提供因子。 |
+| 新浪 `ext_sina/us-stock-raw-daily`、`us-stock-qfq-daily` | `AAPL.US` 2020-08-28 与 08-31 原价 499.23 → 129.04，前复权 118.7875 → 123.02，与东财对应样本的显示精度吻合。`BRK.B.US` 2026-11-23 至 11-27 两种口径均取 4 行。前复权按最近适用的日期使用 `原价 × f + c`，成交量保留原值。冻结静态解析包及当次因子响应，旧历史前复权可出现非正价格。美国后复权仍待稳定来源样本。 |
+
+来源日期与采集时间分开，价格及成交量保留供应商单位。历史 PIT、完整公司行动、持续覆盖及公开网页数据再分发权利待核。已观察的样本用于有界研究，正式回测继续拒绝这些来源。AAPL 拆股见[苹果公告](https://www.apple.com/newsroom/2020/07/apple-reports-third-quarter-results/)。
+
+### 国金研究数据 MCP 候选（2026-11-30 授权抽样）
+
+`gjresearch 1.30.0` 授权查询 `us_daily_quote`、`hk_eq_daily_price` 和 `hk_eq_corporate_action`。AAPL 拆股窗口 5 行，原价 499.23 → 129.04，与新浪一致。`00700.HK` 两窗共 11 行，原价单位 HKD/股、成交量单位股。`ADJ_CLOSE` 与 `CLOSE × ADJ_FACTOR` 的最大绝对差约 0.00000197，2024-05-17 除息时因子由 5.84229001 变为 5.89275695。公司行动按证券查询返回 27 条，经除权日核对有 2024-05-17 每股 HKD 3.4、05-31 派付和 2023-01-05 实物派发比率 0.1。近端样本 AAPL 4 行、腾讯 5 行，均截至 2026-11-27。美股字段未列调整价，字典亦未标明币种及成交量单位。国金为独立候选，DataHub 暂无该 Provider，授权凭据由现有用户授权环境持有。
 
 ## 文本数据
 

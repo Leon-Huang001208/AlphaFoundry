@@ -143,6 +143,126 @@ async def test_tencent_overseas_quotes_reject_backtest_and_unknown_fields_before
 
 
 @pytest.mark.asyncio
+async def test_tencent_hk_daily_requires_requested_series_and_keeps_original_bytes():
+    params = {"symbol": "hk00700", "start_date": "2025-05-15", "end_date": "2025-05-16"}
+    rows = [
+        ["2025-05-14", "502.2", "511.2", "511.2", "500.7", "244"],
+        ["2025-05-15", "521.7", "510.2", "522.2", "505.2", "32799956"],
+    ]
+    for name, mode, expected in (("qfqday", "qfq", "snapshot"), ("day", "qfq", "failed")):
+        raw = json.dumps({"code": 0, "data": {"hk00700": {name: rows}}}).encode()
+
+        def reply(request, raw=raw):
+            assert request.url.path == "/appstock/app/hkfqkline/get"
+            assert request.url.params["param"] == "hk00700,day,2025-05-15,2025-05-16,320,qfq"
+            return httpx.Response(200, content=raw)
+
+        result = await fetch(
+            query("ext_tencent", f"hk-stock-{mode}-daily", params=params),
+            transport=httpx.MockTransport(reply),
+        )
+        assert result.status == expected
+        if expected == "snapshot":
+            assert result.raw == [raw]
+            assert result.rows == [
+                {
+                    "asset": "00700.HK",
+                    "date": "2025-05-15",
+                    "open": 521.7,
+                    "close": 510.2,
+                    "high": 522.2,
+                    "low": 505.2,
+                    "volume": 32799956.0,
+                }
+            ]
+            assert result.metadata["adjustment"] == "qfq"
+            assert not result.metadata["historical_point_in_time"]
+        else:
+            assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["valid", "wrong_symbol", "executable_suffix", "missing_factor"])
+async def test_sina_us_qfq_binds_both_originals_and_rejects_invalid_factors(monkeypatch, case):
+    from app.research_web.datahub import providers_sina_daily
+
+    original = b'var KLC_K2_BRK$B="ABC123+/";\n'
+    factors = b'var BRK$B_qfq={"total":1,"data":[{"d":"2020-08-20","f":"0.25","c":"-6.02"}]} /* supplier */'
+    if case == "wrong_symbol":
+        original = original.replace(b"BRK$B", b"AAPL")
+    elif case == "executable_suffix":
+        factors += b";unexpected()"
+    elif case == "missing_factor":
+        factors = factors.replace(b"2020-08-20", b"2020-08-30")
+
+    async def decode(encoded, start, end):
+        assert encoded == b"ABC123+/"
+        assert (start, end) == ("2020-08-28", "2020-08-31")
+        return [
+            {
+                "date": "2020-08-28",
+                "open": 504.05,
+                "high": 505.77,
+                "low": 498.31,
+                "close": 499.23,
+                "volume": 46907479,
+            }
+        ]
+
+    monkeypatch.setattr(providers_sina_daily, "_decode", decode)
+    paths = []
+
+    def reply(request):
+        assert request.url.host == "finance.sina.com.cn"
+        assert not request.url.query
+        paths.append(request.url.path)
+        payload = original if request.url.path.startswith("/staticdata/") else factors
+        return httpx.Response(200, content=payload)
+
+    result = await fetch(
+        query(
+            "ext_sina",
+            "us-stock-qfq-daily",
+            params={"symbol": "BRK.B"},
+            query={"start_date": "2020-08-28", "end_date": "2020-08-31"},
+        ),
+        transport=httpx.MockTransport(reply),
+    )
+    assert paths == ["/staticdata/us/BRK.B", "/us_stock/company/reinstatement/BRK.B_qfq.js"]
+    if case == "valid":
+        assert result.status == "snapshot"
+        assert result.raw == [original, factors]
+        assert result.raw_bytes == len(original) + len(factors)
+        assert result.rows[0]["asset"] == "BRK.B.US"
+        assert result.rows[0]["close"] == pytest.approx(118.7875)
+        assert result.rows[0]["volume"] == 46907479
+        assert result.metadata["adjustment"] == "qfq"
+        assert not result.metadata["historical_point_in_time"]
+    else:
+        assert result.status == "failed"
+        assert result.limitations == ["stock_source_payload_invalid"]
+        assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
+async def test_sina_us_daily_rejects_query_parameter_override_before_network():
+    def reply(_request):
+        raise AssertionError("invalid request must not reach upstream")
+
+    result = await fetch(
+        query(
+            "ext_sina",
+            "us-stock-raw-daily",
+            params={"symbol": "AAPL"},
+            query={"start_date": "2020-08-28", "end_date": "2020-08-31", "symbol": "MSFT"},
+        ),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "failed"
+    assert result.limitations == ["stock_source_arguments_invalid"]
+
+
+@pytest.mark.asyncio
 async def test_eastmoney_holder_history_keeps_report_and_disclosure_dates():
     row = {
         "SECURITY_CODE": "002242",
