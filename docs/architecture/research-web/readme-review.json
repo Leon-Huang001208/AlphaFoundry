@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核新导航下的 A 股数据源、股东户数历史和七域工具入口，以及 Mac mini 常驻基线修复。",
-  "reason": "根 README 的文档地址与安装步骤继续适用。股东户数历史复用原有工具和快照，常驻修复沿原联合升级入口处理基线、网关冷启动和已有私网路由。"
+  "summary": "复核阶段一 M1 壳层前端构建管线（ui_frontend、shell_assets.py、/static/shell-dist/ 路由及打包同步）。",
+  "reason": "根 README 的产品定位、目录结构与公开安装命令 ./setup-web.sh、setup-web.cmd 和 rwb web 入口均保持有效，无需调整根 README。"
 }

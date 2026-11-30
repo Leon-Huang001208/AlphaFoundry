@@ -309,6 +309,7 @@ def _doctor(arguments: argparse.Namespace, root: Path) -> int:
     from ..mcp_facade.config import resident_execution
     from ..qa_assets import qa_assets_diagnostic
     from ..research_bot_diagnostics import configuration_status, diagnostic
+    from ..shell_assets import shell_assets_diagnostic
     from .fingpt_config import diagnostic as fingpt_diagnostic
 
     accounts = _inspect_accounts(root)
@@ -377,6 +378,7 @@ def _doctor(arguments: argparse.Namespace, root: Path) -> int:
         ),
         "model": "not_checked",
         "ai_qa": qa_assets_diagnostic(Path(__file__).resolve().parents[1]),
+        "shell_frontend": shell_assets_diagnostic(Path(__file__).resolve().parents[1]),
         "fingpt_workspace": fingpt_diagnostic(root),
         "mcp_readonly": mcp,
         "knowledge_backend": knowledge,

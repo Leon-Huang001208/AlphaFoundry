@@ -6154,3 +6154,48 @@ def test_lifecycle_guard_remains_held_after_parent_releases_with_live_child(tmp_
             child.wait(timeout=8)
     with LifecycleLock(path, lambda _pid: True) as lease:
         lease.assert_held()
+
+
+def test_doctor_reports_shell_frontend_readiness_and_preserves_web_markers(manager, monkeypatch):
+    from app.research_web import shell_assets
+
+    previous = {
+        "schema_version": 1,
+        "ok": True,
+        "issues": [],
+        **{key: {"ready": True} for key in ("python", "node", "cjpy", "dsh", "data")},
+    }
+    probes = tuple(
+        ServiceProbe(
+            role, port, "missing", "missing", "unknown", "closed", "not_run", False, None, ()
+        )
+        for role, port in (("runtime", 3081), ("web", 8088))
+    )
+    monkeypatch.setattr(manager, "_installation_diagnosis", lambda: previous)
+    monkeypatch.setattr(manager, "_service_probes", lambda: probes)
+
+    monkeypatch.setattr(
+        shell_assets,
+        "shell_assets_diagnostic",
+        lambda _root: {"status": "assets_ready", "assets_ready": True},
+    )
+    ready_report = manager.doctor()
+    assert ready_report["shell_frontend"] == {"status": "assets_ready", "assets_ready": True}
+    assert "Shell UI: assets_ready" in service_manager_module.format_doctor_status(ready_report)
+
+    monkeypatch.setattr(
+        shell_assets,
+        "shell_assets_diagnostic",
+        lambda _root: {"status": "assets_missing_or_invalid", "assets_ready": False},
+    )
+    missing_report = manager.doctor()
+    assert missing_report["shell_frontend"] == {
+        "status": "assets_missing_or_invalid",
+        "assets_ready": False,
+    }
+    assert "Shell UI: assets_missing_or_invalid" in service_manager_module.format_doctor_status(
+        missing_report
+    )
+    assert service_manager_module.WEB_TEXT_MAX_BYTES == 262144
+    assert service_manager_module.WEB_ROOT_MARKER == "Research Workbench · Research"
+    assert service_manager_module.WEB_STATIC_MARKER == "const defaultCatalogNames ="

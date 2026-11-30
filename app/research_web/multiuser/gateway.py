@@ -664,6 +664,34 @@ def create_gateway(
             return error("qa_assets_unavailable", 503)
         return FileResponse(root / name)
 
+    from ..shell_assets import SHELL_BUNDLE_FILES, SHELL_MANIFEST, shell_assets_root
+
+    current_shell = shell_assets_root(UI.parent)
+    primary_shell = shell_assets_root(primary_ui.parent)
+    shell_media_types = {
+        "shell.js": "application/javascript",
+        "shell.css": "text/css",
+        "THIRD_PARTY_LICENSES.md": "text/markdown; charset=utf-8",
+        "build.json": "application/json",
+    }
+
+    @app.get("/static/shell-dist/{name:path}")
+    async def shell_static(name: str, request: Request):
+        if name not in {*SHELL_BUNDLE_FILES, SHELL_MANIFEST}:
+            return error("not_found", 404)
+        user = getattr(request.state, "user", None)
+        root = (
+            primary_shell
+            if user and user.id == getattr(pool, "primary_user_id", None)
+            else current_shell
+        )
+        if root is None:
+            return error("shell_assets_unavailable", 503)
+        target = root / name
+        if not target.is_file():
+            return error("shell_assets_unavailable", 503)
+        return FileResponse(target, media_type=shell_media_types.get(name))
+
     async def user_static(scope, receive, send):
         user = scope.get("state", {}).get("user")
         target = (

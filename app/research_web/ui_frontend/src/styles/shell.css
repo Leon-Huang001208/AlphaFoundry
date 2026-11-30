@@ -1,0 +1,12 @@
+.rwb-shell-root {
+  color: var(--text);
+  min-width: 0;
+  transition: color var(--duration-base) var(--ease-standard);
+}
+
+.rwb-shell-surface {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}

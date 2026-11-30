@@ -160,7 +160,9 @@
     {
       "id": "ui",
       "sources": [
-        "app/research_web/ui/"
+        "app/research_web/shell_assets.py",
+        "app/research_web/ui/",
+        "app/research_web/ui_frontend/"
       ],
       "documents": [
         "docs/research-web-ui.md",
@@ -220,7 +222,9 @@
         "tests/javascript/research_web_asset_search.test.mjs",
         "tests/javascript/research_web_asset_tabs.test.mjs",
         "tests/javascript/research_web_asset_loading.test.mjs",
-        "tests/e2e/research_web_asset_interactions.mjs"
+        "tests/e2e/research_web_asset_interactions.mjs",
+        "tests/research_web/test_shell_assets.py",
+        "tests/javascript/research_web_shell_frontend.test.mjs"
       ]
     },
     {
@@ -6631,6 +6635,20 @@
       "path": "/static/qa-dist/{name}",
       "source": "app/research_web/multiuser/gateway.py",
       "declaredPath": "/static/qa-dist/{name}",
+      "prefix": ""
+    },
+    {
+      "method": "GET",
+      "path": "/static/shell-dist/{name:path}",
+      "source": "app/research_web/main.py",
+      "declaredPath": "/static/shell-dist/{name:path}",
+      "prefix": ""
+    },
+    {
+      "method": "GET",
+      "path": "/static/shell-dist/{name:path}",
+      "source": "app/research_web/multiuser/gateway.py",
+      "declaredPath": "/static/shell-dist/{name:path}",
       "prefix": ""
     },
     {

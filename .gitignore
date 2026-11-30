@@ -25,6 +25,8 @@ node_modules
 node_modules/
 /app/research_web/ui/qa-dist/
 /app/research_web/.qa-build-*/
+/app/research_web/ui/shell-dist/
+/app/research_web/.shell-build-*/
 vendor/deepseek-harness/
 .runtime/dsh-home/
 runtimes/dsh/plugin/lib/

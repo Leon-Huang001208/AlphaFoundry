@@ -946,3 +946,7 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 2026-11-26 列表键盘导航收尾：`asset-search.mjs` 的垂直导航改用 `nextListIndex({axis:'vertical'})`；发现抽屉的 Tab 陷阱改用 `trapTabFocus`，与能力预览、MCP 对话框统一。project 编辑器对话框因使用更窄的可聚焦选择器（仅 input/button），保持原样以免改变可聚焦集合。
 
 2026-11-26 紧急修复：`focus-trap.mjs` 与导入曾在合并顺序下缺失，导致 master 上 `trapTabFocus` 未定义。已补回模块、导入与测试；发现抽屉的 Tab 焦点陷阱恢复为与能力预览、MCP 对话框同一实现。
+
+### 壳层前端构建管线（2026-11-30，M1）
+
+为后续组件化壳层重构新增 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。M1 阶段仅打通构建、签名校验、同源静态路由与 Doctor 就绪检查；既有 `index.html`、`app.mjs` 与 `ui/server/session.mjs` 运行入口保持原样，不自动挂载新壳层。
