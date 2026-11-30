@@ -111,7 +111,8 @@ def test_phase6_mcp_pages_publish_complete_tool_contracts():
         assert content.count("<table>") == 3, slug
         assert content.count("<pre>") == 2, slug
         columns = [
-            header.count("<th>") for header in re.findall(r"<thead>.*?</thead>", content, re.DOTALL)
+            header.count("</th>")
+            for header in re.findall(r"<table>\s*<tr>(.*?)</tr>", content, re.DOTALL)
         ]
         assert columns == [5, 4, 6], slug
 
