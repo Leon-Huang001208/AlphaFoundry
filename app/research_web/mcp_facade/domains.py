@@ -64,8 +64,8 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="index_data",
         name="指数与板块数据",
-        description="指数最新行情快照；当前不包含历史 K 线或板块排名。",
-        tools=("get_index_quote",),
+        description="沪深指数最新行情快照与不复权历史日 K 线；当前不包含板块排名。",
+        tools=("get_index_quote", "get_index_kline"),
         status="available",
     ),
     BusinessDomain(
@@ -85,7 +85,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="economic_data",
         name="宏观与行业数据",
-        description="中国 CPI/GDP/PMI/M2 与美国 FRED 官方利率、通胀及就业等宏观序列。",
+        description="中国 CPI/GDP/PMI/M2，美国 FRED/NYFed/财政部与世界银行官方宏观序列。",
         tools=("get_economic_series",),
         status="available",
     ),

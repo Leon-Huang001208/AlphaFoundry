@@ -9795,6 +9795,7 @@ Classes:
 - `StockActivity`
 - `FundDetail`
 - `IndexQuote`
+- `IndexKline`
 - `EconomicSeries`
 - `FinancialNews`
 - `SearchAssets`

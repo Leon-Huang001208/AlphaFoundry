@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核 DataHub Phase 3（OpenBB 美股接入 stock_data 七域工具，并在 rwb.data.configured 下收口隐藏旧 raw 取数入口）；根 README 无需更改。",
-  "reason": "本次改动仅在既有 Wind 七域业务工具与入站 MCP tools/list 过滤层进行：将既有 OpenBB 美股日线与四类基本面数据集并入 get_stock_kline / get_stock_financials（显式 .US 后缀），并在启用七域业务工具的客户端视图中隐藏旧 rwb_datahub_query 与 rwb_datahub_business_query。未新增 Web 安装命令、锁定依赖、账号、凭据流程或默认运行拓扑，根 README 保持不变。"
+  "summary": "复核 DataHub Phase 4 & 5（上调岗底斯 market_bars 优先级、新增 index_data get_index_kline 及 economic_data 纽约联储/财政部/世界银行官方宏观序列）；根 README 无需更改。",
+  "reason": "本次改动仅调整 catalog.py 中既有 ext_finance_mcp 的 market_bars 优先级（排在免费爬虫 akshare/baostock 之前），并在既有 Wind 七域业务目录新增 get_index_kline（复用 akshare 指数日线）及扩展 get_economic_series 支持 us_sofr/us_tga/world_cpi（复用 ext_nyfed/ext_treasury/ext_worldbank）。未新增 Web 安装命令、锁定依赖、账号、凭据流程或默认运行拓扑，根 README 保持不变。"
 }

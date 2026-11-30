@@ -282,7 +282,7 @@ def register_tools(server, store, backend, datahub=None):
         start_date: str,
         end_date: str,
     ) -> dict:
-        """Submit a FRED/BLS public series query (at most 366 days), creating a frozen DataHub snapshot. Pass the returned id to rwb_datahub_status; reuse request_id only for identical inputs. No model or script execution."""
+        """[DEPRECATED: hidden when rwb.data.configured is active; use get_economic_series instead] Submit a FRED/BLS public series query (at most 366 days), creating a frozen DataHub snapshot. Pass the returned id to rwb_datahub_status; reuse request_id only for identical inputs. No model or script execution."""
         return await data_operation(
             datahub.query, request_id, source, series_id, start_date, end_date
         )
@@ -326,7 +326,7 @@ def register_tools(server, store, backend, datahub=None):
         request_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")],
         query: dict,
     ) -> dict:
-        """Submit a DataHub BusinessQuery for an explicit source/capability returned by rwb_datahub_catalog. query contains capability, source, parameters and optional purpose/quality/refresh; no credentials or arbitrary endpoints. Uses that account's configured provider without fallback. Read the returned id with rwb_datahub_status; check data_success, provenance, units, missing values and PIT separately."""
+        """[DEPRECATED: hidden from tools/list; use Wind 7-domain business tools instead] Submit a DataHub BusinessQuery for an explicit source/capability returned by rwb_datahub_catalog. query contains capability, source, parameters and optional purpose/quality/refresh; no credentials or arbitrary endpoints. Uses that account's configured provider without fallback. Read the returned id with rwb_datahub_status; check data_success, provenance, units, missing values and PIT separately."""
         return await data_operation(datahub.configured_query, request_id, query)
 
     if callable(getattr(datahub, "task_query", None)):
