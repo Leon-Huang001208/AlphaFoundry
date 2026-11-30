@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from core.observability import get_logger
 
 from .adjustment_contract import validate_adjustment_parameters
-from .stock_capabilities import CANONICAL_DAILY
 
 log = get_logger(__name__)
 
@@ -373,8 +372,8 @@ def stock_kline_query(
             "asset_type": "stock",
             "start_date": start_date,
             "end_date": end_date,
-            "frequency": CANONICAL_DAILY["default_frequency"],
-            "adjustment": CANONICAL_DAILY["adjustment"],
+            "frequency": "daily",
+            "adjustment": "none",
         },
     )
     log.info("stock_kline_contract_validated")
