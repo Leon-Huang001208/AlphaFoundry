@@ -20,6 +20,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
   tests/research_web/test_datahub_planning.py \
   tests/research_web/test_finance_market_contract.py \
   tests/research_web/test_mcp_task_contracts.py \
+  tests/research_web/test_documentation_center.py \
   tests/research_web/test_asset_loading.py \
   tests/research_web/test_asset_workspace.py \
   tests/research_web/test_asset_history.py \

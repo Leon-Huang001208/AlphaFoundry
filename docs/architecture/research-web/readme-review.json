@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核资产观察的个股、指数、基金、债券入口和沪深个股共享快照接入。",
-  "reason": "根 README 已链接资产观察、文档中心和数据说明。分类和快照沿现有 Web 与 DataHub 入口，常驻基线修复继续使用主线的联合升级入口，安装步骤仍适用。"
+  "summary": "复核资产观察四类入口、沪深个股共享快照，以及主线新增的证券来源工具。",
+  "reason": "资产观察沿现有 Web 入口，证券来源工具沿现有 MCP 与 DataHub 接口，根 README 中链接的文档与安装步骤仍然适用。"
 }
