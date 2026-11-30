@@ -119,6 +119,29 @@ async def test_eastmoney_holder_history_rejects_invalid_native_report(report):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("returned_code", ["002242", "600519"])
+async def test_eastmoney_operations_only_accepts_requested_company(returned_code):
+    row = {"SECURITY_CODE": returned_code, "MAINPOINT_CONTENT": "公司经营说明"}
+
+    def reply(request):
+        assert request.url.path.endswith("/OperationsRequired/PageAjax")
+        assert request.url.params["code"] == "SZ002242"
+        return httpx.Response(200, json={"hxtc": [row], "unrelated": [{"value": 1}]})
+
+    result = await fetch(
+        query("ext_eastmoney", "stock-company-operations", params={"symbol": "SZ002242"}),
+        transport=httpx.MockTransport(reply),
+    )
+    if returned_code == "002242":
+        assert result.status == "snapshot"
+        assert result.rows == [row]
+        assert result.raw and not result.metadata["historical_point_in_time"]
+    else:
+        assert result.status == "failed"
+        assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
 async def test_eastmoney_announcement_body_rejects_mismatched_page():
     def reply(request):
         assert request.url.params["page_index"] == "1"

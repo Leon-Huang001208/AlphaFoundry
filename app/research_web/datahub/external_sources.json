@@ -269,6 +269,16 @@
           }
         },
         {
+          "id": "stock-company-operations",
+          "url": "https://emweb.securities.eastmoney.com/PC_HSF10/OperationsRequired/PageAjax?code={symbol}",
+          "method": "GET",
+          "purpose": "F10 经营要点原生记录",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
           "id": "stock-company-profile",
           "url": "https://emweb.securities.eastmoney.com/PC_HSF10/CompanySurvey/PageAjax?code={symbol}",
           "method": "GET",

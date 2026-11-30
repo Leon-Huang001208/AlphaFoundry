@@ -9,6 +9,8 @@
 | `get_stock_kline` | 获取单只沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
 | `get_stock_quote` | 获取 1–20 只沪深 A 股最新可得行情快照 |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
+| `get_stock_market_sample` | 沪深快照分页、单股日线、实时快照和涨停池。 |
+| `get_stock_research_data` | 东财主要财务、龙虎榜、流通股东、公司概况和经营要点。 |
 | `get_stock_activity` | 获取单只沪深 A 股资金流、两融或股东数据 |
 | `search_assets` | 按代码或中文名检索 CN A 股身份 |
 | `get_trading_calendar` | 查询 CN 权威开闭市交易日历 |
@@ -244,6 +246,48 @@ get_stock_activity(
 
 ---
 
+### get_stock_market_sample
+
+按 `dataset` 查询一种沪深 A 股行情样本。结果保留来源字段和原始响应。
+标准化不复权历史使用 `get_stock_kline`。
+
+| dataset | 参数 | 来源与字段 |
+| --- | --- | --- |
+| `market_page` | `page` 默认 1，范围 1–9999 | 新浪股票快照，每页最多 100 条。市值 `nmc`、`mktcap` 单位万元。 |
+| `daily_sample` | 必填 `asset`；`count` 默认 20，范围 1–999 | 新浪近端日线，成交量为股，复权口径未认证。 |
+| `tencent_daily` | 必填 `asset` | 腾讯近 320 个前复权日线样本，原生字段顺序为日期、开、收、高、低、量（手）。 |
+| `sina_quote` | 必填 `asset` | 新浪单股实时快照，原生 GBK 文本。 |
+| `limit_up` | 必填 `date`，格式 `YYYY-MM-DD` | 东财按交易日涨停池单页，最多 400 条，`p` 为元 ×1000，`lbc` 为连板数。 |
+
+`asset` 使用 `002242.SZ` 或 `600519.SH` 格式。每次须传 `request_id`，只接受当前数据集对应的参数。
+
+```json
+{"name":"get_stock_market_sample","arguments":{"request_id":"cn-pool-001","dataset":"limit_up","date":"2026-11-30"}}
+```
+
+调用返回查询 ID。通过 `rwb_datahub_status` 读取状态、结果与原始来源。按交易日查询时核对源端总数和实际行数。
+
+### get_stock_research_data
+
+读取单只沪深 A 股的东财研究数据，返回原生字段和原始响应。
+
+| dataset | 参数 | 返回字段及口径 |
+| --- | --- | --- |
+| `financial_highlights` | `asset`、可选 `page` | 主要财务指标，报告期 `REPORTDATE`、营收、归母净利和加权 ROE。 |
+| `billboard` | `asset`、可选 `page` | 个股龙虎榜，交易日、上榜原因和净买入金额等。 |
+| `free_float_holders` | `asset`、可选 `page` | 历史前十大流通股东，含报告期、排名、持股数量和比例，单页可能跨期。 |
+| `profile` | `asset` | F10 公司概况，含 `ORG_PROFILE` 等字段。 |
+| `operations` | `asset` | F10 经营要点，含 `KEYWORD`、`MAINPOINT` 和 `MAINPOINT_CONTENT`。东财归纳内容须与公司原始披露互证。 |
+
+`request_id` 必填。分页数据默认第 1 页，单页最多 20 条，支持 1–9999 页。以
+`provider_metadata.next_page` 和 `provider_total` 判断后续覆盖。
+
+```json
+{"name":"get_stock_research_data","arguments":{"request_id":"cn-ops-001","dataset":"operations","asset":"002292.SZ"}}
+```
+
+返回查询 ID，通过 `rwb_datahub_status` 读取。
+
 ### search_assets
 
 ```python
@@ -422,8 +466,20 @@ get_fund_detail(
 
 | 工具 | 一句话用途 |
 | --- | --- |
+| `get_industry_snapshot` | 新浪行业分组原生列表快照。 |
 | `get_index_quote` | 获取单只沪深指数最新可得快照 |
 | `get_index_kline` | 获取单只沪深指数不复权历史日 K 线 |
+
+### get_industry_snapshot
+
+接收必填的 `request_id`。返回新浪行业分组原生快照，包含解码后的 `text`
+及原始响应。行业分类采用新浪口径。
+
+```json
+{"name":"get_industry_snapshot","arguments":{"request_id":"cn-industry-001"}}
+```
+
+返回查询 ID，通过 `rwb_datahub_status` 读取。
 
 ### get_index_quote
 
@@ -532,6 +588,7 @@ get_index_kline(
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_financial_news` | 获取最近 1–100 条财经电报快讯快照 |
+| `get_stock_disclosure` | 东财公告列表和正文首页。 |
 | `search_announcements` | 按证券和日期查询岗底斯 A 股公告 |
 | `get_stock_news` | 按证券查询 Golddata 当前关联资讯 |
 | `search_research_reports` | 按证券和日期查询岗底斯内资研报 |
@@ -582,6 +639,22 @@ get_financial_news(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `cls`（财联社电报） | 免费免配置 | 最近 1–100 条实时电报 | `id`, `content`, `published_at`, `source_url`, `doc_type`, `source` | 不支持关键词/日期过滤；非完整历史，不具备回测 PIT 资格。 |
+
+### get_stock_disclosure
+
+按 `dataset` 读取东财公告列表或正文首页，每次须传 `request_id`。
+
+| dataset | 参数 | 返回及限制 |
+| --- | --- | --- |
+| `list` | 必填 `asset`，可选 `page` 默认为 1，范围 1–9999 | 每页最多 20 条，含公告编号 `art_code`、标题与日期。 |
+| `body` | 必填 `article_id`，取自列表 | 正文首页 `notice_content` 为 HTML。附件保留来源引用。 |
+
+```json
+{"name":"get_stock_disclosure","arguments":{"request_id":"cn-disclosure-001","dataset":"body","article_id":"AN202611251832034504"}}
+```
+
+用 `rwb_datahub_status` 按查询 ID 读取。按日期区间检索公告仍使用 `search_announcements`，
+其数据源为岗底斯。
 
 ### search_announcements
 

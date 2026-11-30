@@ -608,7 +608,7 @@ def test_configured_scope_needs_fresh_explicit_authorization(gateway):
 def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    assert len(mcp(env, token)["tools"]) == 22
+    assert len(mcp(env, token)["tools"]) == 26
     catalog = content(mcp(env, token, "rwb_datahub_catalog"))
     sources = {item["id"] for item in catalog["sources"]}
     assert "ext_worldbank" in sources
@@ -627,7 +627,7 @@ def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
         "analytics_data",
     ]
     assert catalog["business_directory_format"] == "rwb.business_directory.v1"
-    assert sum(len(item["tools"]) for item in catalog["business_domains"]) == 15
+    assert sum(len(item["tools"]) for item in catalog["business_domains"]) == 19
     assert env.state.calls == []
 
 
@@ -636,7 +636,7 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     listed = mcp(env, token)
     tools = {tool["name"]: tool for tool in listed["tools"]}
-    assert len(tools) == 22
+    assert len(tools) == 26
     assert "rwb_datahub_query" not in tools
     assert "rwb_datahub_business_query" not in tools
     assert {"rwb_datahub_status", "rwb_datahub_cancel", "rwb_datahub_catalog"} <= set(tools)
@@ -662,6 +662,10 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
         "get_stock_quote",
         "get_stock_financials",
         "get_stock_activity",
+        "get_stock_market_sample",
+        "get_stock_research_data",
+        "get_industry_snapshot",
+        "get_stock_disclosure",
         "search_assets",
         "get_trading_calendar",
         "get_fund_detail",
@@ -674,6 +678,10 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
         "get_stock_news",
         "get_economic_calendar",
     }
+    assert grouped["get_stock_market_sample"] == "stock_data"
+    assert grouped["get_stock_research_data"] == "stock_data"
+    assert grouped["get_industry_snapshot"] == "index_data"
+    assert grouped["get_stock_disclosure"] == "financial_docs"
     assert grouped["search_assets"] == "stock_data"
     assert next(item for item in groups if item["id"] == "bond_data")["tools"] == []
     assert next(item for item in groups if item["id"] == "analytics_data")["tools"] == []

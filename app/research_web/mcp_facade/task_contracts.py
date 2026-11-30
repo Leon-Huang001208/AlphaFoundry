@@ -102,6 +102,29 @@ class StockActivity(TaskArguments):
     page: int | None = Field(default=None, ge=1, le=9999)
 
 
+class StockMarketSample(TaskArguments):
+    dataset: Literal["market_page", "daily_sample", "tencent_daily", "sina_quote", "limit_up"]
+    asset: str | None = None
+    page: int | None = Field(default=None, ge=1, le=9999)
+    count: int | None = Field(default=None, ge=1, le=999)
+    date: str | None = None
+
+
+class StockResearchData(TaskArguments):
+    dataset: Literal[
+        "financial_highlights", "billboard", "free_float_holders", "profile", "operations"
+    ]
+    asset: str
+    page: int | None = Field(default=None, ge=1, le=9999)
+
+
+class StockDisclosure(TaskArguments):
+    dataset: Literal["list", "body"]
+    asset: str | None = None
+    page: int | None = Field(default=None, ge=1, le=9999)
+    article_id: str | None = Field(default=None, pattern=r"^[A-Z]{1,4}[0-9]{8,30}$")
+
+
 class FundDetail(TaskArguments):
     code: str = Field(pattern=r"^[0-9]{6}$")
     dataset: Literal["nav", "profile", "distributions", "holdings"]
@@ -263,6 +286,30 @@ TASKS = {
             "获取个股资金流、两融或股东数据。资金流/两融须起止相差少于60天；holder_count_history 为东财股东户数历史，page 默认1，每页20行；其他股东数据仅最新报告期。",
         ),
         (
+            "get_stock_market_sample",
+            "external_data",
+            StockMarketSample,
+            "沪深 A 股市场快照分页、单股日线样本、腾讯前复权日线、单股实时快照或指定交易日涨停池。",
+        ),
+        (
+            "get_stock_research_data",
+            "external_data",
+            StockResearchData,
+            "获取单只沪深 A 股的东财主要财务指标、龙虎榜、历史前十大流通股东、公司概况或经营要点。",
+        ),
+        (
+            "get_industry_snapshot",
+            "external_data",
+            TaskArguments,
+            "读取新浪沪深行业分组原生列表快照。",
+        ),
+        (
+            "get_stock_disclosure",
+            "external_data",
+            StockDisclosure,
+            "按沪深 A 股代码分页读取东财公告列表，或按公告编号读取正文首页。",
+        ),
+        (
             "get_fund_detail",
             "fund_data",
             FundDetail,
@@ -402,12 +449,95 @@ def domain_metadata(tool: str) -> dict:
     }
 
 
+_STOCK_SAMPLE_ROUTES = {
+    "market_page": ("ext_sina", "cn-stock-market-page", {"page"}, set()),
+    "daily_sample": ("ext_sina", "cn-stock-daily-sample", {"asset", "count"}, {"asset"}),
+    "tencent_daily": ("ext_tencent", "history", {"asset"}, {"asset"}),
+    "sina_quote": ("ext_sina", "quote", {"asset"}, {"asset"}),
+    "limit_up": ("ext_eastmoney", "stock-limit-up-pool", {"date"}, {"date"}),
+}
+_STOCK_RESEARCH_DATASETS = {
+    "financial_highlights": "stock-financial-highlights",
+    "billboard": "stock-billboard",
+    "free_float_holders": "stock-free-float-holders",
+    "profile": "stock-company-profile",
+    "operations": "stock-company-operations",
+}
+
+
+def _stock_external_query(name: str, values: dict) -> BusinessQuery:
+    def params_match(allowed: set[str], required: set[str]) -> None:
+        if values.keys() - allowed or required - values.keys():
+            raise ValueError("stock_tool_parameter_mismatch")
+
+    def stock_code() -> tuple[str, str]:
+        asset = values["asset"]
+        stock_identity(asset)
+        code, exchange = asset.split(".")
+        return code, exchange
+
+    if name == "get_industry_snapshot":
+        source, dataset, params = "ext_sina", "cn-stock-industry-raw", {}
+    else:
+        selected = values.pop("dataset")
+        if name == "get_stock_market_sample":
+            source, dataset, allowed, required = _STOCK_SAMPLE_ROUTES[selected]
+            params_match(allowed, required)
+            if selected == "market_page":
+                params = {"page": values.get("page", 1)}
+            elif selected == "limit_up":
+                day = values["date"]
+                if date.fromisoformat(day).isoformat() != day:
+                    raise ValueError("invalid_date_range")
+                params = {"date": day.replace("-", "")}
+            else:
+                code, exchange = stock_code()
+                symbol = exchange.lower() + code
+                params = {
+                    "daily_sample": {"symbol": symbol, "count": values.get("count", 20)},
+                    "tencent_daily": {"code": symbol},
+                    "sina_quote": {"codes": symbol},
+                }[selected]
+        elif name == "get_stock_research_data":
+            source, dataset = "ext_eastmoney", _STOCK_RESEARCH_DATASETS[selected]
+            code, exchange = stock_code()
+            if selected in {"profile", "operations"}:
+                params_match({"asset"}, {"asset"})
+                params = {"symbol": exchange + code}
+            else:
+                params = {"code": code, "page": values.get("page", 1)}
+        elif selected == "list":
+            params_match({"asset", "page"}, {"asset"})
+            code, _ = stock_code()
+            source, dataset = "ext_eastmoney", "stock-announcement-list"
+            params = {"code": code, "page": values.get("page", 1)}
+        else:
+            params_match({"article_id"}, {"article_id"})
+            source, dataset = "ext_eastmoney", "stock-announcement-body"
+            params = {"article_id": values["article_id"]}
+
+    log.info("mcp_business_query_validated", tool=name, capability="external_data", source=source)
+    return BusinessQuery(
+        capability="external_data",
+        source=source,
+        allow_fallback=False,
+        parameters={"dataset": dataset, "arguments_json": json.dumps({"params": params})},
+    )
+
+
 def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     if name not in TASKS:
         raise ValueError("unknown_business_tool")
     _, capability, schema, _ = TASKS[name]
     values = schema.model_validate(arguments).model_dump(exclude_none=True)
     request_id = values.pop("request_id")
+    if name in {
+        "get_stock_market_sample",
+        "get_stock_research_data",
+        "get_industry_snapshot",
+        "get_stock_disclosure",
+    }:
+        return request_id, _stock_external_query(name, values)
     if name == "get_index_kline":
         for key in ("start_date", "end_date"):
             if date.fromisoformat(values[key]).isoformat() != values[key]:

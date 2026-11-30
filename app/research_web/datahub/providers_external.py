@@ -290,6 +290,7 @@ _STOCK_SOURCE_DATASETS = {
         *_EASTMONEY_STOCK_REPORTS,
         "stock-limit-up-pool",
         "stock-company-profile",
+        "stock-company-operations",
         "stock-announcement-list",
         "stock-announcement-body",
     },
@@ -388,6 +389,17 @@ def stock_source_projection(source, dataset, raw, args):
                 raise ValueError("unexpected_trade_date")
             rows, total, keys = data["pool"], _nonnegative(data["tc"]), ("c", "p", "lbc")
             page_size, page = 400, 1
+        elif dataset == "stock-company-operations":
+            rows = payload["hxtc"]
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict)
+                or row.get("SECURITY_CODE") != params["symbol"][2:]
+                or not isinstance(row.get("MAINPOINT_CONTENT"), str)
+                or not row["MAINPOINT_CONTENT"].strip()
+                for row in rows
+            ):
+                raise ValueError("unexpected_source")
+            return rows, None, None
         elif dataset == "stock-company-profile":
             rows = payload["jbzl"]
             if not isinstance(rows, list) or any(
