@@ -279,6 +279,170 @@ def endpoint_request(
     return endpoint, url
 
 
+_EASTMONEY_STOCK_REPORTS = {
+    "stock-holder-count-history": "END_DATE",
+    "stock-financial-highlights": "REPORTDATE",
+    "stock-free-float-holders": "END_DATE",
+    "stock-billboard": "TRADE_DATE",
+}
+_STOCK_SOURCE_DATASETS = {
+    "ext_eastmoney": {
+        *_EASTMONEY_STOCK_REPORTS,
+        "stock-limit-up-pool",
+        "stock-company-profile",
+        "stock-announcement-list",
+        "stock-announcement-body",
+    },
+    "ext_sina": {"cn-stock-market-page", "cn-stock-daily-sample", "cn-stock-industry-raw"},
+}
+
+
+def stock_source_request(args, query):
+    """Keep the case-study datasets bound to their named filters and source contracts."""
+    if query.as_of is not None or query.purpose == "backtest" or query.required_semantics:
+        raise ProviderError("stock_source_historical_semantics_unsupported")
+    if args.get("query") or args.get("body"):
+        raise ProviderError("stock_source_arguments_unsupported")
+    patterns = {
+        "code": r"(?:[036][0-9]{5})",
+        "page": r"[1-9][0-9]{0,3}",
+        "symbol": r"(?:sh6|sz[03])[0-9]{5}",
+        "article_id": r"[A-Z]{1,4}[0-9]{8,30}",
+        "date": r"[0-9]{8}",
+        "count": r"[1-9][0-9]{0,2}",
+    }
+    for key, value in args.get("params", {}).items():
+        if (
+            isinstance(value, bool)
+            or key not in patterns
+            or not re.fullmatch(patterns[key], str(value), re.IGNORECASE)
+        ):
+            raise ProviderError("stock_source_arguments_invalid")
+    if "date" in args.get("params", {}):
+        try:
+            datetime.strptime(str(args["params"]["date"]), "%Y%m%d")
+        except ValueError:
+            raise ProviderError("stock_source_arguments_invalid") from None
+
+
+def _eastmoney_report_row(dataset, row, code):
+    if row["SECURITY_CODE"] != code:
+        raise ValueError("unexpected_symbol")
+    datetime.fromisoformat(row[_EASTMONEY_STOCK_REPORTS[dataset]])
+    if dataset == "stock-holder-count-history":
+        _nonnegative(row["HOLDER_NUM"])
+        if row["HOLD_NOTICE_DATE"] is not None:
+            datetime.fromisoformat(row["HOLD_NOTICE_DATE"])
+        _number(row["HOLDER_NUM_RATIO"])
+    elif dataset == "stock-financial-highlights":
+        fields = ("TOTAL_OPERATE_INCOME", "PARENT_NETPROFIT", "WEIGHTAVG_ROE")
+        available = tuple(_number(row[field]) for field in fields)
+        if not any(available):
+            raise ValueError("financial_values_missing")
+    elif dataset == "stock-free-float-holders":
+        _positive(row["HOLDER_RANK"])
+        _nonnegative(row["HOLD_NUM"])
+        _number(row["FREE_HOLDNUM_RATIO"])
+        if not isinstance(row["HOLDER_NAME"], str) or not row["HOLDER_NAME"].strip():
+            raise ValueError("holder_name_missing")
+    elif not _number(row["BILLBOARD_NET_AMT"]):
+        raise ValueError("billboard_values_missing")
+
+
+def stock_source_projection(source, dataset, raw, args):
+    params = args.get("params", {})
+    try:
+        if dataset == "cn-stock-industry-raw":
+            text = raw.decode("gbk")
+            if not text.startswith("var S_Finance_bankuai_sinaindustry = {"):
+                raise ValueError("unexpected_source")
+            return [{"text": text, "format": "source_text"}], 1, True
+
+        payload = json.loads(raw)
+        if source == "ext_sina":
+            keys = ("code", "nmc") if dataset == "cn-stock-market-page" else ("day", "close")
+            if not isinstance(payload, list) or any(
+                not isinstance(row, dict) or any(key not in row for key in keys) for row in payload
+            ):
+                raise ValueError("unexpected_source")
+            return payload, None, None
+
+        if dataset in _EASTMONEY_STOCK_REPORTS:
+            if payload["success"] is not True or payload["code"] != 0:
+                raise ProviderError("stock_source_upstream_failed")
+            report = payload["result"]
+            if report is None:
+                raise ValueError("report_coverage_unreported")
+            rows, total = report["data"], _nonnegative(report["count"])
+            page_size, page = 20, int(params["page"])
+            keys = ("SECURITY_CODE", _EASTMONEY_STOCK_REPORTS[dataset])
+            for row in rows:
+                _eastmoney_report_row(dataset, row, str(params["code"]))
+        elif dataset == "stock-limit-up-pool":
+            if payload["rc"] != 0:
+                raise ProviderError("stock_source_upstream_failed")
+            data = payload["data"]
+            if data is None:
+                return [], None, None
+            if str(data["qdate"]) != str(params["date"]):
+                raise ValueError("unexpected_trade_date")
+            rows, total, keys = data["pool"], _nonnegative(data["tc"]), ("c", "p", "lbc")
+            page_size, page = 400, 1
+        elif dataset == "stock-company-profile":
+            rows = payload["jbzl"]
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict) or "ORG_PROFILE" not in row for row in rows
+            ):
+                raise ValueError("unexpected_source")
+            return rows, len(rows), True
+        elif dataset == "stock-announcement-list":
+            if payload["success"] != 1:
+                raise ProviderError("stock_source_upstream_failed")
+            data = payload["data"]
+            page, page_size = int(params["page"]), 20
+            if data["page_index"] != page or data["page_size"] != page_size:
+                raise ValueError("unexpected_page")
+            rows, total, keys = (
+                data["list"],
+                _nonnegative(data["total_hits"]),
+                (
+                    "art_code",
+                    "notice_date",
+                    "title",
+                ),
+            )
+            if any(
+                row.get("codes")
+                and not any(item["stock_code"] == str(params["code"]) for item in row["codes"])
+                for row in rows
+            ):
+                raise ValueError("unexpected_symbol")
+        else:
+            if payload["success"] != 1:
+                raise ProviderError("stock_source_upstream_failed")
+            data = payload["data"]
+            if (
+                data["art_code"] != params["article_id"]
+                or data.get("page_index", 1) != 1
+                or not isinstance(data["notice_content"], str)
+                or not data["notice_content"].strip()
+            ):
+                raise ValueError("unexpected_document")
+            # This is one HTML page; attachments are still references.
+            return [data], None, None
+
+        expected = max(0, min(page_size, total - (page - 1) * page_size))
+        if (
+            not isinstance(rows, list)
+            or len(rows) != expected
+            or any(not isinstance(row, dict) or any(key not in row for key in keys) for row in rows)
+        ):
+            raise ValueError("unexpected_page")
+        return rows, total, (page - 1) * page_size == 0 and len(rows) == total
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
+        raise ProviderError("stock_source_payload_invalid") from None
+
+
 def _day(value):
     if (
         not isinstance(value, str)
@@ -1048,6 +1212,9 @@ async def fetch(
         args = arguments(query.parameters.get("arguments_json"))
         args, phase6_filter = public_request(source_id, dataset, args)
         endpoint_key = (source_id, dataset)
+        stock_source = dataset in _STOCK_SOURCE_DATASETS.get(source_id, ())
+        if stock_source:
+            stock_source_request(args, query)
         if phase6_filter is not None and (
             query.as_of is not None or query.purpose == "backtest" or query.required_semantics
         ):
@@ -1133,7 +1300,9 @@ async def fetch(
                 if _rows_reflect_credentials(decoded, reflected):
                     raise ProviderError("credential_reflection")
         calendar_bounds = None
-        if endpoint_key == STOCK_NEWS:
+        if stock_source:
+            business = stock_source_projection(source_id, dataset, raw, args)
+        elif endpoint_key == STOCK_NEWS:
             projected = project_news(raw, phase6_filter)
             business = (projected, len(projected), True)
         elif endpoint_key == ECONOMIC_CALENDAR:
@@ -1212,6 +1381,31 @@ async def fetch(
                 "formal_backtest_eligible": False,
                 "units": dict(SPDR_METRIC_UNITS),
             }
+        if stock_source:
+            result.metadata = {
+                "upstream_id": source_id.removeprefix("ext_"),
+                "schema_version": "cn-stock-source-native-v1",
+                "historical_point_in_time": False,
+                "formal_backtest_eligible": False,
+            }
+            if complete_page is None:
+                result.limitations.append("provider_coverage_unreported")
+            if dataset in _EASTMONEY_STOCK_REPORTS or dataset == "stock-announcement-list":
+                page = int(args["params"]["page"])
+                result.metadata["page"] = page
+                result.metadata["next_page"] = (
+                    page + 1
+                    if len(rows) <= limit and provider_total > page * 20 and page < 9999
+                    else None
+                )
+                # A fully validated requested page is usable even when more pages exist.
+                if len(rows) <= limit:
+                    result.status = "snapshot" if rows else "empty"
+                    result.missing = [
+                        item for item in result.missing if item != "remaining_provider_pages"
+                    ]
+                    if result.metadata["next_page"] is not None:
+                        result.limitations.append("remaining_provider_pages")
         if endpoint_key == STOCK_NEWS:
             result.status = "snapshot" if result.rows else "empty"
             result.metadata = {

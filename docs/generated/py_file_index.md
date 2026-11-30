@@ -5143,6 +5143,10 @@ Functions:
 - `spdr_fields`
   - Fresh field metadata for the bounded source-native projection.
 - `endpoint_request`
+- `stock_source_request`
+  - Keep the case-study datasets bound to their named filters and source contracts.
+- `_eastmoney_report_row`
+- `stock_source_projection`
 - `_day`
 - `_positive`
 - `_nonnegative`

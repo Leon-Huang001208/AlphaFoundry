@@ -195,9 +195,10 @@ get_stock_financials(
 get_stock_activity(
     request_id: str,
     asset: str,
-    dataset: Literal["fund_flow", "margin_trading", "holder_count", "holder_data", "holder_details"],
+    dataset: Literal["fund_flow", "margin_trading", "holder_count", "holder_count_history", "holder_data", "holder_details"],
     start_date: str | None = None,
     end_date: str | None = None,
+    page: int | None = None,
 ) -> dict
 ```
 
@@ -209,9 +210,10 @@ get_stock_activity(
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
 | `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股规范代码。 |
-| `dataset` | `string` | 必填 | 限 `fund_flow`, `margin_trading`, `holder_count`, `holder_data`, `holder_details` | `holder_count`=股东户数；`holder_data`=前十合计；`holder_details`=前十明细，不可互替。 |
+| `dataset` | `string` | 必填 | 限 `fund_flow`, `margin_trading`, `holder_count`, `holder_count_history`, `holder_data`, `holder_details` | `holder_count` 为最新户数，`holder_count_history` 为历史户数；`holder_data` 和 `holder_details` 分别为前十名股东合计和明细。 |
 | `start_date` | `string \| null` | 条件必填 | ISO 日期 `YYYY-MM-DD` | `fund_flow`/`margin_trading` 必填；股东类禁止传。 |
 | `end_date` | `string \| null` | 条件必填 | ISO 日期 `YYYY-MM-DD`，与 `start_date` 相差 `< 60` 天 | `fund_flow`/`margin_trading` 必填；股东类禁止传。 |
+| `page` | `integer \| null` | 可选，历史户数默认 1 | 1–9999 | 仅用于 `holder_count_history`，单页最多 20 行。 |
 
 #### 返回字段（get_stock_activity）
 
@@ -237,6 +239,7 @@ get_stock_activity(
 | 专用（`holder_data`/`holder_details`） | `tinysoft` | `CJ_KEY` + `cjpy` | 最新报告期前十股东 | `report_date`, `rank`, `holder_name`, `hold_shares`, `hold_ratio`（及合计比例） | 仅最新报告期前 10 名；不接受历史日期。 |
 | 1（`margin_trading`） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深两融余额 | `date`, 融资余额/买入额、融券余额/卖出量等两融明细列 | 区间 `< 60` 自然日。 |
 | 1（`fund_flow`） | `akshare` | 免费 + `akshare` SDK | 东财个股资金流 | `date`, 主力净流入及超大单/大单/中单/小单净流入额与占比（15 字段） | 偶发东财上游限流断连。 |
+| 专用（`holder_count_history`） | `ext_eastmoney` | 公开 | 按报告期倒序的历史户数 | `END_DATE`、`HOLD_NOTICE_DATE`、`HOLDER_NUM`、`HOLDER_NUM_RATIO` | 每次一页，`provider_total` 是上游总数，`provider_metadata.next_page` 指示下一页。 |
 | 专用（`holder_count`）/ 兜底 | `wind` | 本机 Wind Excel | 股东户数 / 资金流 / 两融 | 股东户数、资金流及两融指标 | 未探测 Wind 自动后移并执行前短路，避免触发 Excel 超时。 |
 
 ---
