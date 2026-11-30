@@ -275,7 +275,7 @@ try {
       body: 'export function createWorkbench() { throw new Error("fixture init error"); }',
     }));
     try {
-      await page.goto(`${base}/#/settings/general`);
+      await page.goto(`${base}/?shell-init-fixture=1#/settings/general`);
       const light = page.locator('.appearance-option').filter({ hasText: '浅色' });
       await light.click();
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
