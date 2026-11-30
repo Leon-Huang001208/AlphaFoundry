@@ -2,128 +2,348 @@
 
 ## `stock_data` · 股票数据
 
-状态：`available` · 覆盖沪深 A 股（日 K、快照、财务、资金流/两融/股东、身份检索、交易日历）及经 OpenBB 接入的美股（`.US` 日 K 与三大报表/比率）。
+状态：`available` · 覆盖沪深 A 股（日 K、快照、财务、个股活动、身份检索、交易日历）及经 OpenBB 接入的美股（`.US` 日 K 与三大报表/财务比率）。
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_stock_kline` | 获取沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
-| `get_stock_quote` | 获取 1–20 只 A 股最新可得行情快照 |
+| `get_stock_kline` | 获取单只沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
+| `get_stock_quote` | 获取 1–20 只沪深 A 股最新可得行情快照 |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
-| `get_stock_activity` | 获取 A 股个股资金流、两融或股东数据 |
-| `search_assets` | 按名称或代码检索 CN A 股身份 |
+| `get_stock_activity` | 获取单只沪深 A 股资金流、两融或股东数据 |
+| `search_assets` | 按代码或中文名检索 CN A 股身份 |
 | `get_trading_calendar` | 查询 CN 权威开闭市交易日历 |
 
 ### get_stock_kline
 
 ```python
-get_stock_kline(request_id, asset, start_date, end_date, frequency="daily", adjustment="none") -> dict
+get_stock_kline(
+    request_id: str,
+    asset: str,
+    start_date: str,
+    end_date: str,
+    frequency: Literal["daily"] = "daily",
+    adjustment: Literal["none"] = "none",
+) -> dict
 ```
 
-获取单只沪深 A 股截至昨日的不复权日 K 线，或美股（显式 `.US` 后缀）历史日 K 线。
+获取单只沪深 A 股截至昨日的不复权日 K 线，或美股（显式 `.US` 后缀）历史日 K 线。当日实时/盘中行情请改用 `get_stock_quote`。
 
-- **底层已接入数据源**：
-  - **沪深 A 股（`market_bars`，自动按优先级路由并支持等价源容灾）**：`tinysoft`（天软 CJPY，需账户） → `wind`（Wind Excel，单次 ≤ 60 日，需本机登录） → `akshare`（新浪/东财，免费） → `baostock`（免费） → `ext_finance_mcp`（岗底斯 `gangtise_raw_daily`，单次 ≤ 367 日，需金融 MCP 令牌）。
-  - **美股 `.US`（`external_data` → `openbb`）**：`openbb`（`dataset="equity_daily"`，`provider="cboe"`，需配置 `RWB_OPENBB_PYTHON`）。
-- **参数**：
-  - `request_id` (`string`, 必填)：1–64 字符幂等键。
-  - `asset` (`string`, 必填)：沪深规范代码（如 `600519.SH`、`000001.SZ`）或美股 `.US` 代码（如 `AAPL.US`、`BRK.B.US`）。
-  - `start_date` / `end_date` (`string`, 必填)：ISO 日期 `YYYY-MM-DD`，`start_date <= end_date`；A 股截止日须早于上海今日。
-  - `frequency` (`"daily"`, 默认 `"daily"`)、`adjustment` (`"none"`, 默认 `"none"`)：未验证复权拒绝。
-- **返回与口径**：A 股统一股/元口径（`open`/`high`/`low`/`close`/`volume`/`turnover`）；美股透传 OpenBB 原始行，币种与 PIT 未认证。
+#### 输入参数（get_stock_kline）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
+| `asset` | `string` | 必填 | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `^[A-Z][A-Z0-9.\-]{0,15}\.US$` | 证券代码，如 `600519.SH`、`000001.SZ`、`AAPL.US`、`BRK.B.US`；北交所暂不走本共享合同。 |
+| `start_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，必须满足 `start_date <= end_date`。 |
+| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；A 股须严格早于上海当前自然日（截至昨日）。 |
+| `frequency` | `string` | 可选，默认 `"daily"` | 仅接受 `"daily"` | K 线周期；周/月/分钟 K 暂未开放。 |
+| `adjustment` | `string` | 可选，默认 `"none"` | 仅接受 `"none"` | 复权方式；未验证跨源复权锚点前拒绝 `qfq`/`hfq`。 |
+
+#### 返回字段（get_stock_kline）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `asset` | `string` | 规范代码 | 沪深 A 股规范代码（美股返回原 OpenBB ticker）。 |
+| `date` | `string` | `YYYY-MM-DD` | 交易日期。 |
+| `open` / `high` / `low` / `close` | `number` | A 股：`CNY/股`；美股：原值 | 开盘价、最高价、最低价、收盘价（不复权）。 |
+| `volume` | `number` | A 股：`股`；美股：原值 | 成交量。 |
+| `turnover` | `number` | A 股：`CNY（元）` | 成交额（美股 OpenBB 日线无此列）。 |
+| `turnover_rate_pct` | `number \| null` | `%` | 换手率；源未提供时为 `null`。 |
+| `adjustment` | `string` | `"none"` | 显式标注不复权。 |
+
+#### 调用示例（get_stock_kline）
 
 ```json
-{"name": "get_stock_kline", "arguments": {"request_id": "kline-aapl", "asset": "AAPL.US", "start_date": "2025-01-02", "end_date": "2025-01-10"}}
+{
+  "name": "get_stock_kline",
+  "arguments": {
+    "request_id": "kline-600519-001",
+    "asset": "600519.SH",
+    "start_date": "2026-11-10",
+    "end_date": "2026-11-13"
+  }
+}
 ```
+
+#### 底层已接入数据源（get_stock_kline）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1（A 股） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 需有效天软账户；复权限既有封闭定义。 |
+| 2（A 股） | `wind` | 本机已登录 Wind Excel + `xlwings` | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover` | 单次最多 60 自然日；依赖本机 Excel 会话。 |
+| 3（A 股） | `akshare` | 免费 + `akshare` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 底层经新浪/东财公开口，受上游限流影响。 |
+| 4（A 股） | `baostock` | 免费 + `baostock` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 偶发连接超时（12s 预算）。 |
+| 5（A 股） | `ext_finance_mcp`（岗底斯） | 金融 MCP Bearer 令牌 | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`（`turnover_rate_pct` 为 `null`） | 单次最多 367 自然日；仅 4 日样本对拍，复权与 PIT 未认证，当前排在既有源之后。 |
+| 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` 独立 venv | 美股 `.US` 历史日 K（`cboe`） | `date`, `open`, `high`, `low`, `close`, `volume`（及源原生列） | 独立子进程执行（约 8–10s）；币种与 PIT 未认证。 |
+
+---
 
 ### get_stock_quote
 
 ```python
-get_stock_quote(request_id, assets, fields=["price"]) -> dict
+get_stock_quote(
+    request_id: str,
+    assets: list[str],
+    fields: list[Literal["price", "change_pct", "volume", "turnover", "pe_ttm", "pb", "total_shares"]] = ["price"],
+) -> dict
 ```
 
-获取最多 20 只沪深 A 股最新可得行情快照。
+获取 1–20 只沪深 A 股最新可得行情快照；未请求字段不强行拉取，源缺失所选字段时自动跳过该源或拒绝。
 
-- **底层已接入数据源**：`tinysoft`（仅单股）、`wind`（支持 `price`→`close` 等字段子集，不提供成交额 `turnover`）、`akshare`（免费，最近日线报价属日频）。
-- **参数**：
-  - `request_id` (`string`, 必填)：幂等键。
-  - `assets` (`list[string]`, 必填)：1–20 只沪深 A 股规范代码，不允许重复。
-  - `fields` (`list[string]`, 默认 `["price"]`)：限 `price`、`change_pct`、`volume`、`turnover`、`pe_ttm`、`pb`、`total_shares`。源不支持所选字段时自动跳过或按准入拒绝。
+#### 输入参数（get_stock_quote）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `assets` | `list[string]` | 必填 | 长度 `1..20`，元素不重复，格式 `^[0-9]{6}\.(SH\|SZ)$` | 待查沪深 A 股代码列表。 |
+| `fields` | `list[string]` | 可选，默认 `["price"]` | 枚举子集：`price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | 所需快照字段；`turnover` 明确指成交额，不与换手率混淆。 |
+
+#### 返回字段（get_stock_quote）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `asset` | `string` | 规范代码 | 股票代码。 |
+| `price` | `number` | `CNY/股` | 最新价（Wind 侧映射自 `close`）。 |
+| `change_pct` | `number \| null` | `%` | 涨跌幅。 |
+| `volume` | `number \| null` | `股` | 成交量。 |
+| `turnover` | `number \| null` | `CNY（元）` | 成交额。 |
+| `pe_ttm` / `pb` | `number \| null` | 倍 | 市盈率 TTM、市净率。 |
+| `total_shares` | `number \| null` | `股` | 总股本。 |
+
+#### 调用示例（get_stock_quote）
 
 ```json
-{"name": "get_stock_quote", "arguments": {"request_id": "quote-1", "assets": ["600519.SH", "000001.SZ"], "fields": ["price", "change_pct"]}}
+{
+  "name": "get_stock_quote",
+  "arguments": {
+    "request_id": "quote-001",
+    "assets": ["600519.SH", "000001.SZ"],
+    "fields": ["price", "change_pct", "turnover"]
+  }
+}
 ```
+
+#### 底层已接入数据源（get_stock_quote）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 单只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | **仅支持单股**；多股请求自动跳过天软。 |
+| 2 | `wind` | 本机 Wind Excel | 1–20 只沪深 A 股 | `price`（映射 `close`）, `pe_ttm`, `pb`, `total_shares` | 不提供成交额 `turnover` 与部分量价字段；请求未提供字段时自动跳过。 |
+| 3 | `akshare` | 免费 + `akshare` SDK | 1–20 只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover` | 底层取最近一条日线报价，属日频而非逐笔实时。 |
+
+---
 
 ### get_stock_financials
 
 ```python
-get_stock_financials(request_id, asset, dataset, periods=None, period="annual") -> dict
+get_stock_financials(
+    request_id: str,
+    asset: str,
+    dataset: Literal["summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios"],
+    periods: list[str] | int | None = None,
+    period: Literal["annual", "quarter"] = "annual",
+) -> dict
 ```
 
-获取单只 A 股或美股（`.US`）财务数据。不同数据集字段形状与单位口径各自独立，不把比率冒充完整报表。
+获取单只沪深 A 股或美股（`.US`）的财务摘要、三大报表或财务比率。不同 `dataset` 保留各自真实字段形状，不将比率冒充完整报表。
 
-- **底层已接入数据源**：
-  - **A 股 `summary`**：`tinysoft`、`wind`（固定摘要 schema）。
-  - **A 股 `income_statement`**：`akshare`（新浪披露利润表，最多 8 期）。
-  - **A 股 `profitability` / `cash_flow`**：`baostock`（盈利能力 / 现金流比率，必须指定单个季末日期，2017 年起）。
-  - **美股 `.US`（`income_statement` / `balance_sheet` / `cash_flow` / `ratios`）**：`openbb`（分别映射 `equity_income` / `equity_balance` / `equity_cash` / `equity_ratios`，`provider="nasdaq"`，需 `RWB_OPENBB_PYTHON`）。
-- **参数**：
-  - `asset` (`string`, 必填)：沪深 A 股代码或美股 `.US` 代码。
-  - `dataset` (`string`, 必填)：A 股限 `summary`、`income_statement`、`profitability`、`cash_flow`；美股 `.US` 限 `income_statement`、`balance_sheet`、`cash_flow`、`ratios`。
-  - `periods` (`list[str] | int | null`, 默认 `None`)：A 股 `profitability`/`cash_flow` 必填单元素季末列表（如 `["2025-12-31"]`），`income_statement` 最多 8 期；美股传 `int`（1–20，默认 4）表示期数上限。
-  - `period` (`"annual" | "quarter"`, 默认 `"annual"`)：美股 OpenBB 财报周期。
+#### 输入参数（get_stock_financials）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset` | `string` | 必填 | 沪深 `.SH`/`.SZ` 或美股 `.US` | 股票代码。 |
+| `dataset` | `string` | 必填 | A 股限 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 限 `income_statement`/`balance_sheet`/`cash_flow`/`ratios` | 财务数据集类别；跨市场传不支持项显式拒绝。 |
+| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | A 股 `profitability`/`cash_flow` 必填单元素季末 `["YYYY-MM-DD"]`（2017 起）；A 股 `income_statement` 限 `1..8` 期；美股限整数 `1..20`（默认 `4`） | 报告期或返回期数上限。 |
+| `period` | `string` | 可选，默认 `"annual"` | `"annual"` 或 `"quarter"` | 美股 OpenBB 财报周期（年报/季报）；A 股忽略此参数。 |
+
+#### 返回字段（get_stock_financials）
+
+各 `dataset` 真实返回列由 `manifest.fields` 随响应声明，核心列见下表「底层已接入数据源」逐源明细。
+
+#### 调用示例（get_stock_financials）
 
 ```json
-{"name": "get_stock_financials", "arguments": {"request_id": "fin-aapl", "asset": "AAPL.US", "dataset": "income_statement", "periods": 2, "period": "annual"}}
+{
+  "name": "get_stock_financials",
+  "arguments": {
+    "request_id": "fin-aapl-001",
+    "asset": "AAPL.US",
+    "dataset": "income_statement",
+    "periods": 2,
+    "period": "annual"
+  }
+}
 ```
+
+#### 底层已接入数据源（get_stock_financials）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1（A 股 `summary`） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深 A 股摘要 | `report_period`, `revenue`, `net_profit`, `eps`, `roe` 等固定摘要字段 | 仅摘要，非完整三大表；不可与 Wind 猜等价。 |
+| 2（A 股 `summary`） | `wind` | 本机 Wind Excel | 沪深 A 股摘要 | `revenue`, `net_profit`, `eps`, `roe`（区分 CNY、CNY/股、percent） | 仅支持最新一期或显式单期。 |
+| 专用（A 股 `income_statement`） | `akshare` | 免费 + `akshare` SDK | 新浪披露利润表 | `report_period`, `publication_date`, `publication_precision`, `data[].item_title`, `data[].item_value` | 最多 8 期；保留原文与币种，未知单位不换算。 |
+| 专用（A 股 `profitability`） | `baostock` | 免费 + `baostock` SDK | 单季末盈利能力 | `roeAvg`, `npMargin`, `gpMargin`, `netProfit`, `epsTTM`, `MBRevenue`, `totalShare`, `liqaShare` | 必传单个季末日期（2017 起）；除 `netProfit`/`MBRevenue` 外其余单位保持 `null`。 |
+| 专用（A 股 `cash_flow`） | `baostock` | 免费 + `baostock` SDK | 单季末现金流比率 | `CAToAsset`, `NCAToAsset`, `tangibleAssetToAsset`, `ebitToInterest`, `CFOToOR`, `CFOToNP`, `CFOToGr` | **仅为原生比率**，禁止当作元或完整现金流量表。 |
+| 独立（美股 `.US`） | `openbb` | `RWB_OPENBB_PYTHON` | 美股四类基本面（`nasdaq`） | `equity_income`（`revenue`, `gross_profit`, `net_income` 等）、`equity_balance`（`total_assets`, `total_liabilities` 等）、`equity_cash`、`equity_ratios`（`current_ratio`, `net_profit_margin` 等） | 币种、金额尺度（美元/千元）与历史 PIT 均未认证；单次约 8–10s。 |
+
+---
 
 ### get_stock_activity
 
 ```python
-get_stock_activity(request_id, asset, dataset, start_date=None, end_date=None) -> dict
+get_stock_activity(
+    request_id: str,
+    asset: str,
+    dataset: Literal["fund_flow", "margin_trading", "holder_count", "holder_data", "holder_details"],
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict
 ```
 
-获取单只沪深 A 股资金流、两融或股东数据。
+获取单只沪深 A 股的资金流、融资融券、股东户数或前十名股东数据。
 
-- **底层已接入数据源**：
-  - `fund_flow`（资金流）：`akshare`（东财）、`wind`（未探测时后移短路）。
-  - `margin_trading`（两融）：`tinysoft`、`wind`。
-  - `holder_count`（股东户数）：固定路由 `wind`。
-  - `holder_data` / `holder_details`（前十名股东合计/明细）：固定路由 `tinysoft`（仅保留最新报告期前 10 名）。
-- **参数**：`fund_flow`/`margin_trading` 必填 `start_date`/`end_date` 且间隔 `< 60` 天；股东类仅取最新报告期，禁止传日期。
+#### 输入参数（get_stock_activity）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset` | `string` | 必填 | `^[0-9]{6}\.(SH\|SZ)$` | 沪深 A 股规范代码。 |
+| `dataset` | `string` | 必填 | 限 `fund_flow`, `margin_trading`, `holder_count`, `holder_data`, `holder_details` | `holder_count`=股东户数；`holder_data`=前十合计；`holder_details`=前十明细，不可互替。 |
+| `start_date` | `string \| null` | 条件必填 | ISO 日期 `YYYY-MM-DD` | `fund_flow`/`margin_trading` 必填；股东类禁止传。 |
+| `end_date` | `string \| null` | 条件必填 | ISO 日期 `YYYY-MM-DD`，与 `start_date` 相差 `< 60` 天 | `fund_flow`/`margin_trading` 必填；股东类禁止传。 |
+
+#### 返回字段（get_stock_activity）
+
+字段随 `dataset` 变化，均写入 `manifest.fields`，逐源字段明细见下表。
+
+#### 调用示例（get_stock_activity）
 
 ```json
-{"name": "get_stock_activity", "arguments": {"request_id": "act-1", "asset": "600519.SH", "dataset": "holder_data"}}
+{
+  "name": "get_stock_activity",
+  "arguments": {
+    "request_id": "act-holder-001",
+    "asset": "600519.SH",
+    "dataset": "holder_details"
+  }
+}
 ```
+
+#### 底层已接入数据源（get_stock_activity）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 专用（`holder_data`/`holder_details`） | `tinysoft` | `CJ_KEY` + `cjpy` | 最新报告期前十股东 | `report_date`, `rank`, `holder_name`, `hold_shares`, `hold_ratio`（及合计比例） | 仅最新报告期前 10 名；不接受历史日期。 |
+| 1（`margin_trading`） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深两融余额 | `date`, 融资余额/买入额、融券余额/卖出量等两融明细列 | 区间 `< 60` 自然日。 |
+| 1（`fund_flow`） | `akshare` | 免费 + `akshare` SDK | 东财个股资金流 | `date`, 主力净流入及超大单/大单/中单/小单净流入额与占比（15 字段） | 偶发东财上游限流断连。 |
+| 专用（`holder_count`）/ 兜底 | `wind` | 本机 Wind Excel | 股东户数 / 资金流 / 两融 | 股东户数、资金流及两融指标 | 未探测 Wind 自动后移并执行前短路，避免触发 Excel 超时。 |
+
+---
 
 ### search_assets
 
 ```python
-search_assets(request_id, query, asset_type="stock", market="CN") -> dict
+search_assets(
+    request_id: str,
+    query: str,
+    asset_type: Literal["stock"] = "stock",
+    market: Literal["CN"] = "CN",
+) -> dict
 ```
 
-按股票代码或中文名称检索 A 股身份（非条件选股，不支持基金/指数）。
+按股票代码或中文名称检索沪深 A 股证券身份（仅身份匹配，非条件选股，不支持基金或指数）。
 
-- **底层已接入数据源**：`tinysoft`（支持中文名称批量因子表匹配）、`akshare`、`baostock`。
-- **参数**：`query`（1–128 字符，必填）、`asset_type`（固定 `"stock"`）、`market`（固定 `"CN"`）。
+#### 输入参数（search_assets）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `query` | `string` | 必填 | 长度 `1..128` 非空字符串 | 股票代码片段或中文简称（如 `"600519"`、`"贵州茅台"`）。 |
+| `asset_type` | `string` | 可选，默认 `"stock"` | 仅接受 `"stock"` | 当前仅开放股票身份检索。 |
+| `market` | `string` | 可选，默认 `"CN"` | 仅接受 `"CN"` | 当前仅开放中国市场。 |
+
+#### 返回字段（search_assets）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `asset_id` / `code` | `string` | 规范代码 | 如 `600519.SH` / `600519`。 |
+| `name` | `string` | 文本 | 证券中文名称。 |
+| `market` / `asset_type` | `string` | 枚举 | 市场与资产类型。 |
+
+#### 调用示例（search_assets）
 
 ```json
-{"name": "search_assets", "arguments": {"request_id": "search-1", "query": "贵州茅台"}}
+{
+  "name": "search_assets",
+  "arguments": {
+    "request_id": "search-moutai",
+    "query": "贵州茅台"
+  }
+}
 ```
+
+#### 底层已接入数据源（search_assets）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深北 A 股目录 | `asset_id`, `code`, `name`, `market`, `asset_type` | 中文名经单次有界因子表批量匹配。 |
+| 2 | `akshare` | 免费 + `akshare` SDK | A 股目录 | `asset_id`, `code`, `name`, `market`, `asset_type` | 依赖公开列表接口可用性。 |
+| 3 | `baostock` | 免费 + `baostock` SDK | 沪深 A 股目录 | `asset_id`, `code`, `name`, `market`, `asset_type` | 仅沪深股票。 |
+
+---
 
 ### get_trading_calendar
 
 ```python
-get_trading_calendar(request_id, start_date, end_date, market="CN") -> dict
+get_trading_calendar(
+    request_id: str,
+    start_date: str,
+    end_date: str,
+    market: Literal["CN"] = "CN",
+) -> dict
 ```
 
-查询 CN 权威已发布的交易日历，输出区间内每日显式 `is_trading_day` 布尔标记。
+查询 CN 权威已发布的开市与休市日期，展开输出区间内每日显式 `is_trading_day` 标记（未知日历不推算）。
 
-- **底层已接入数据源**：`tinysoft`、`akshare`、`baostock`。
-- **参数**：`start_date` / `end_date`（ISO 日期，必填）、`market`（固定 `"CN"`）。
+#### 输入参数（get_trading_calendar）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `start_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，`start_date <= end_date`。 |
+| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期。 |
+| `market` | `string` | 可选，默认 `"CN"` | 仅接受 `"CN"` | 交易市场。 |
+
+#### 返回字段（get_trading_calendar）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `date` | `string` | `YYYY-MM-DD` | 区间内每一个自然日。 |
+| `is_trading_day` | `boolean` | `true \| false` | 当日是否开市交易。 |
+
+#### 调用示例（get_trading_calendar）
 
 ```json
-{"name": "get_trading_calendar", "arguments": {"request_id": "cal-1", "start_date": "2026-11-01", "end_date": "2026-11-30"}}
+{
+  "name": "get_trading_calendar",
+  "arguments": {
+    "request_id": "cal-202611",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30"
+  }
+}
 ```
+
+#### 底层已接入数据源（get_trading_calendar）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | CN 已发布交易日历 | `date`, `is_trading_day` | 仅覆盖交易所已公布年份。 |
+| 2 | `akshare` | 免费 + `akshare` SDK | CN 交易日历 | `date`, `is_trading_day` | 依赖新浪公开日历表。 |
+| 3 | `baostock` | 免费 + `baostock` SDK | CN 交易日历 | `date`, `is_trading_day` | 仅历史与当年已公布日历。 |
+
+---
 
 ## `fund_data` · 基金数据
 
@@ -136,24 +356,66 @@ get_trading_calendar(request_id, start_date, end_date, market="CN") -> dict
 ### get_fund_detail
 
 ```python
-get_fund_detail(request_id, code, dataset, start_date=None, end_date=None, year=None, limit=30) -> dict
+get_fund_detail(
+    request_id: str,
+    code: str,
+    dataset: Literal["nav", "profile", "distributions", "holdings"],
+    start_date: str | None = None,
+    end_date: str | None = None,
+    year: int | None = None,
+    limit: int = 30,
+) -> dict
 ```
 
-- **底层已接入数据源**：`eastmoney_fund`（东方财富基金，公开免配置）。
-- **参数**：
-  - `code` (`string`, 必填)：6 位数字基金代码（如 `"110022"`）。
-  - `dataset` (`"nav" | "profile" | "distributions" | "holdings"`, 必填)。
-  - `start_date` / `end_date` (`string | null`)：净值区间；不传时按 `limit`（1–100，默认 30）返回最近一页快照。
-  - `year` (`int | null`, `>= 1990`)：持仓/分红年份筛选。
-- **口径边界**：单位净值未复权、累计净值非总回报指数；持仓报告期与披露日分开记录。
+查询单只中国公募基金的历史净值、基本资料、分红记录或定期报告披露持仓。
+
+#### 输入参数（get_fund_detail）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `code` | `string` | 必填 | 正则 `^[0-9]{6}$` | 6 位纯数字基金代码（如 `"110022"`）。 |
+| `dataset` | `string` | 必填 | `"nav"` / `"profile"` / `"distributions"` / `"holdings"` | 查询的基金子数据集。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | ISO 日期 `YYYY-MM-DD` | 仅 `nav` 生效；不传时按 `limit` 返回最近一页快照。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | ISO 日期 `YYYY-MM-DD` | 仅 `nav` 生效，`start_date <= end_date`。 |
+| `year` | `integer \| null` | 可选，默认 `None` | `>= 1990` | `holdings`/`distributions` 年份筛选。 |
+| `limit` | `integer` | 可选，默认 `30` | `1..100` | 未传 `start_date` 时返回最近条数上限。 |
+
+#### 返回字段（get_fund_detail）
+
+| 字段名（以 `nav` 为例） | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `date` | `string` | `YYYY-MM-DD` | 净值日期。 |
+| `unit_nav` | `number` | `货币/份` | 单位净值（未复权）。 |
+| `cumulative_nav` | `number \| null` | `货币/份` | 累计净值（非总回报指数）。 |
+| `daily_change_pct` | `number \| null` | `%` | 日增长率。 |
+| `distribution_text` | `string \| null` | 原文 | 分红配送原始文本。 |
+
+#### 调用示例（get_fund_detail）
 
 ```json
-{"name": "get_fund_detail", "arguments": {"request_id": "fund-1", "code": "110022", "dataset": "nav", "limit": 20}}
+{
+  "name": "get_fund_detail",
+  "arguments": {
+    "request_id": "fund-110022-nav",
+    "code": "110022",
+    "dataset": "nav",
+    "limit": 20
+  }
+}
 ```
+
+#### 底层已接入数据源（get_fund_detail）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金 | `nav`（单位/累计净值、日涨跌、分红文本）、`profile`（16 项档案字段）、`distributions`（分红登记/除息/发放日）、`holdings`（季度披露重仓股及占比） | 净值未复权、币种未独立认证；持仓按披露报告期返回。 |
+
+---
 
 ## `index_data` · 指数与板块数据
 
-状态：`available` · 覆盖单只沪深指数最新可得行情快照。
+状态：`available` · 当前覆盖单只沪深指数最新可得快照。
 
 | 工具 | 一句话用途 |
 | --- | --- |
@@ -162,43 +424,106 @@ get_fund_detail(request_id, code, dataset, start_date=None, end_date=None, year=
 ### get_index_quote
 
 ```python
-get_index_quote(request_id, index) -> dict
+get_index_quote(
+    request_id: str,
+    index: str,
+) -> dict
 ```
 
-- **底层已接入数据源**：`tinysoft`（天软 CJPY）、`wind`（Wind Excel）。
-- **参数**：`index`（必填，限 `000`/`93` 开头 `.SH` 或 `399` 开头 `.SZ`，如 `"000300.SH"`、`399006.SZ`）；不接受历史日期或批量列表。
+获取单只沪深主要指数的最新可得行情快照（不接受历史日期或批量指数）。
+
+#### 输入参数（get_index_quote）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `index` | `string` | 必填 | 正则 `^(?:000[0-9]{3}\.SH\|93[0-9]{4}\.SH\|399[0-9]{3}\.SZ)$` | 沪深指数代码，如 `000300.SH`、`932000.SH`、`399006.SZ`。 |
+
+#### 返回字段（get_index_quote）
+
+返回指数代码、名称、最新点位/收盘价、涨跌幅及时间字段，以 `manifest.fields` 声明为准。
+
+#### 调用示例（get_index_quote）
 
 ```json
-{"name": "get_index_quote", "arguments": {"request_id": "idx-1", "index": "000300.SH"}}
+{
+  "name": "get_index_quote",
+  "arguments": {
+    "request_id": "idx-hs300",
+    "index": "000300.SH"
+  }
+}
 ```
+
+#### 底层已接入数据源（get_index_quote）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深指数最新快照 | 指数代码、名称、最新点位、涨跌幅、成交量/额等快照字段 | 仅最新快照，不含历史 K 线。 |
+| 2 | `wind` | 本机 Wind Excel | 沪深指数最新快照 | 指数最新点位与基础快照字段 | 依赖本机已登录 Excel 会话。 |
+
+---
 
 ## `financial_docs` · 公告、新闻与研究文档
 
-状态：`available` · 当前已注册首批财经快讯工具，后续按已验证来源扩展公告与研报检索。
+状态：`available` · 当前已上线财经电报快讯，后续按已验证来源扩展公告、研报与纪要检索。
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_financial_news` | 获取最近 1–100 条财联社电报快讯快照 |
+| `get_financial_news` | 获取最近 1–100 条财经电报快讯快照 |
 
 ### get_financial_news
 
 ```python
-get_financial_news(request_id, limit=30) -> dict
+get_financial_news(
+    request_id: str,
+    limit: int = 30,
+) -> dict
 ```
 
-- **底层已接入数据源**：`cls`（财联社公开电报，免配置）。
-- **参数**：
-  - `request_id` (`string`, 必填)：1–64 字符幂等键。
-  - `limit` (`integer`, 1–100，默认 `30`)：返回最近电报条数；不支持关键词或日期过滤。
-- **返回字段（`manifest.fields` 同步声明）**：`id`（电报编号）、`content`（去 HTML 纯文本）、`published_at`（ISO-8601 UTC）、`source_url`（原文链接）、`doc_type`（固定 `"news_flash"`）、`source`（固定 `"cls"`）。
+获取最近 1–100 条财经电报快讯快照，附原始详情链接、发布时间与标准文档字段字典。
+
+#### 输入参数（get_financial_news）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `limit` | `integer` | 可选，默认 `30` | 整数 `1..100` | 返回最近电报条数；不支持关键词或日期参数。 |
+
+#### 返回字段（get_financial_news）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | `provider_document_id` | 上游电报唯一编号。 |
+| `content` | `string` | `plain_text` | 去除 HTML 标签后的快讯正文。 |
+| `published_at` | `string` | `iso8601_utc` | UTC 发布时间。 |
+| `source_url` | `string` | `url` | 原始电报详情页链接。 |
+| `doc_type` | `string` | `canonical_document_type` | 固定为 `"news_flash"`。 |
+| `source` | `string` | `provider_id` | 固定为 `"cls"`。 |
+
+#### 调用示例（get_financial_news）
 
 ```json
-{"name": "get_financial_news", "arguments": {"request_id": "news-1", "limit": 10}}
+{
+  "name": "get_financial_news",
+  "arguments": {
+    "request_id": "news-cls-001",
+    "limit": 10
+  }
+}
 ```
+
+#### 底层已接入数据源（get_financial_news）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `cls`（财联社电报） | 免费免配置 | 最近 1–100 条实时电报 | `id`, `content`, `published_at`, `source_url`, `doc_type`, `source` | 不支持关键词/日期过滤；非完整历史，不具备回测 PIT 资格。 |
+
+---
 
 ## `economic_data` · 宏观与行业数据
 
-状态：`available` · 覆盖中国核心宏观指标与美国圣路易斯联储 FRED 官方利率/通胀/就业序列。
+状态：`available` · 覆盖中国核心宏观指标与美国圣路易斯联储 FRED 官方利率、美债、通胀及就业序列。
 
 | 工具 | 一句话用途 |
 | --- | --- |
@@ -207,22 +532,78 @@ get_financial_news(request_id, limit=30) -> dict
 ### get_economic_series
 
 ```python
-get_economic_series(request_id, series, start_date, end_date) -> dict
+get_economic_series(
+    request_id: str,
+    series: Literal["cn_cpi", "cn_gdp", "cn_pmi", "cn_m2", "us_dff", "us_dgs10", "us_cpi", "us_unrate"],
+    start_date: str,
+    end_date: str,
+) -> dict
 ```
 
-- **底层已接入数据源**：
-  - **中国宏观（`factor_macro` → `akshare`，免费）**：`cn_cpi`（当月同比 `NATIONAL_SAME`）、`cn_gdp`（累计同比 `SUM_SAME`）、`cn_pmi`（制造业 PMI `MAKE_INDEX`）、`cn_m2`（同比 `BASIC_CURRENCY_SAME`）。
-  - **美国官方宏观（`external_data` → `ext_fred`，圣路易斯联储 Graph CSV，免 Key，单次 ≤ 366 天）**：`us_dff`（联邦基金有效利率 `DFF`）、`us_dgs10`（10 年期美债收益率 `DGS10`）、`us_cpi`（城市 CPI `CPIAUCSL`）、`us_unrate`（失业率 `UNRATE`）。
-- **参数**：`series`（上述 8 项枚举，必填）、`start_date` / `end_date`（ISO 日期，必填）。返回原生列及字段字典，不声明历史 PIT。
+按统一序列标识获取中国或美国官方宏观时间序列；返回原生观测列及字段字典，不声明历史修订 PIT。
+
+#### 输入参数（get_economic_series）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `series` | `string` | 必填 | 枚举：`cn_cpi`, `cn_gdp`, `cn_pmi`, `cn_m2`, `us_dff`, `us_dgs10`, `us_cpi`, `us_unrate` | 目标宏观指标标识（中美各 4 项）。 |
+| `start_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，`start_date <= end_date`。 |
+| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；美国 FRED 序列区间最多 366 自然日。 |
+
+#### 返回字段（get_economic_series）
+
+| 序列 | 日期列 | 数值列（原生） | 说明 |
+| --- | --- | --- | --- |
+| `cn_cpi` | 报告期列 | `NATIONAL_SAME`（及原表附列） | 中国 CPI 全国当月同比（%）。 |
+| `cn_gdp` | 报告期列 | `SUM_SAME`（及原表附列） | 中国 GDP 累计同比（%）。 |
+| `cn_pmi` | 报告期列 | `MAKE_INDEX`（及原表附列） | 中国制造业 PMI。 |
+| `cn_m2` | 报告期列 | `BASIC_CURRENCY_SAME`（及原表附列） | 中国 M2 同比（%）。 |
+| `us_dff` / `us_dgs10` / `us_cpi` / `us_unrate` | `observation_date` | `DFF` / `DGS10` / `CPIAUCSL` / `UNRATE` | 美国官方 FRED 观测值（原 CSV 字符串保留）。 |
+
+#### 调用示例（get_economic_series）
 
 ```json
-{"name": "get_economic_series", "arguments": {"request_id": "macro-us-1", "series": "us_dff", "start_date": "2024-01-02", "end_date": "2024-01-08"}}
+{
+  "name": "get_economic_series",
+  "arguments": {
+    "request_id": "macro-us-dff",
+    "series": "us_dff",
+    "start_date": "2024-01-02",
+    "end_date": "2024-01-08"
+  }
+}
 ```
+
+#### 底层已接入数据源（get_economic_series）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 专用（`cn_*`） | `akshare` | 免费 + `akshare` SDK | 中国 CPI/GDP/PMI/M2 | `NATIONAL_SAME`、`SUM_SAME`、`MAKE_INDEX`、`BASIC_CURRENCY_SAME` 及各指标原生列 | 列名未归一为统一 `value` 列；不提供历史修订 PIT。 |
+| 专用（`us_*`） | `ext_fred` | 免费免 Key（FRED Graph CSV） | 美国联邦基金利率、10 年美债、CPI、失业率 | `observation_date` + 对应序列 ID 列（`DFF`/`DGS10`/`CPIAUCSL`/`UNRATE`） | 单次最多 366 自然日；未认证 vintage/PIT。 |
+
+---
 
 ## `bond_data` 与 `analytics_data`（保留域）
 
 - **`bond_data`（债券数据，`reserved`）**：尚未验收可交付工具，不注册占位工具。
 - **`analytics_data`（通用结构化取数，`reserved`）**：明确不开放自然语言通用取数兜底。
+
+---
+
+## 后续工具与数据源接入规划（Roadmap）
+
+以下为 DataHub 面向 Wind 七域统一底座的分阶段演进计划（**仅作路线图，未实现项不宣称可用**）：
+
+| 阶段 | 所属域 / 底座 | 规划目标与新增工具 / 数据源 | 核心交付物 |
+| --- | --- | --- | --- |
+| **Phase 4（近期）** | 路由优先级与旧代码退场 | 1. 复核并按需上调 `ext_finance_mcp`（岗底斯）在 `market_bars` 中的优先级；<br>2. 彻底移除已收口隐藏的旧 `rwb_datahub_query` 与 `rwb_datahub_business_query` 后端代码。 | `catalog.py` 优先级调整、旧 raw 入口代码退场。 |
+| **Phase 5（近期）** | `index_data` & `economic_data` | 1. `index_data` 新增 `get_index_kline`（接入仓库已有的东财/腾讯指数历史日线）；<br>2. `economic_data` 统一输出 Canonical 窄表字段（`series_id`/`obs_date`/`value`/`unit`）并补接 `ext_nyfed`（SOFR/SOFRAI）、`ext_treasury`（TGA）、`ext_worldbank`、`bea_archive`。 | 指数历史 K 线工具、宏观统一窄表与官方宏观扩源。 |
+| **Phase 6（中期）** | `financial_docs` | 1. 接入 `ext_finance_mcp`（岗底斯公告、研报、会议纪要，先解决 `code:200` 与 `code:"000000"` 信封差异）；<br>2. 接入 `ext_fed/news`（美联储官方 RSS）与华尔街见闻快讯；新增 `search_announcements`、`search_research_reports`。 | 完整公告/研报/新闻检索与 Canonical Document 契约。 |
+| **Phase 7（中期）** | `stock_data` & 声明式能力矩阵 | 1. 将 `broker.py` 演进为完整声明式 Capability Matrix（市场×频率×复权×字段×PIT）+ YAML/JSON 字段映射；<br>2. `get_stock_financials` 去 `dataset` 泄漏、统一会计科目口径；补齐港股/美股实时快照与复权因子计算。 | 声明式能力矩阵路由、跨源财务规范化。 |
+| **Phase 8（长期）** | `bond_data` & 本地数据湖 | 1. 接入债券档案与收益率曲线工具（`get_bond_detail` / `get_yield_curve`）；<br>2. 在 DataHub 下层引入 `DuckDB + Parquet`（MIT）承接高频历史缓存、离线兜底与“付费源 vs 公开源”自动化对拍。 | 债券域点亮、本地列式缓存与跨源一致性审计。 |
+
+---
 
 ## 异步任务控制与目录（配套工具）
 
@@ -250,13 +631,28 @@ get_economic_series(request_id, series, start_date, end_date) -> dict
 ### rwb_dataset_read
 
 ```python
-rwb_dataset_read(context_id, dataset_id, offset=0, limit=100, view="rows") -> dict
+rwb_dataset_read(
+    context_id: str,
+    dataset_id: str,
+    offset: int = 0,
+    limit: int = 100,
+    view: Literal["rows", "manifest"] = "rows",
+) -> dict
 ```
 
 读取一个已获准数据集的冻结行或 manifest；返回 `items`、`offset`、`limit`、`total`、`partial`（只要 `offset > 0` 即可能为 `true`，不等同于 `has_more`）、`manifest`、`manifest_sha256`、`rows_sha256`、`fragment_sha256`、`fragment_encoding`（`utf8_json_compact`）。原件损坏或变更时返回 `frozen_rows_changed` / `frozen_rows_invalid`，不降级。
 
 ```json
-{"name": "rwb_dataset_read", "arguments": {"context_id": "<context_id>", "dataset_id": "<object_id>", "offset": 0, "limit": 10, "view": "rows"}}
+{
+  "name": "rwb_dataset_read",
+  "arguments": {
+    "context_id": "<context_id>",
+    "dataset_id": "<object_id>",
+    "offset": 0,
+    "limit": 10,
+    "view": "rows"
+  }
+}
 ```
 
 ## 相关指南

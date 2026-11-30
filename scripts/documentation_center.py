@@ -292,6 +292,7 @@ def build(root, legacy):
                         ("financial_docs-公告新闻与研究文档", "financial_docs · 财经快讯"),
                         ("economic_data-宏观与行业数据", "economic_data · 宏观数据"),
                         ("bond_data-与-analytics_data保留域", "bond / analytics · 保留域"),
+                        ("后续工具与数据源接入规划roadmap", "接入规划 · Roadmap"),
                         ("异步任务控制与目录配套工具", "任务控制 · status/cancel"),
                         ("只读冻结档案共享工具rwbread-场景", "只读档案共享 · rwb.read"),
                     ):
