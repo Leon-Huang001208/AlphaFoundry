@@ -91,7 +91,7 @@ h2,h3,[id]{scroll-margin-top:calc(var(--doc-header-height,64px) + 22px)}
 <tr><th>dataset</th><th>参数</th><th>来源与字段</th></tr>
 <tr><td><code>market_page</code></td><td><code>page</code> 默认 1，范围 1–9999</td><td>新浪股票快照，每页最多 100 条。市值 <code>nmc</code>、<code>mktcap</code> 单位万元。</td></tr>
 <tr><td><code>daily_sample</code></td><td>必填 <code>asset</code>；<code>count</code> 默认 20，范围 1–999</td><td>新浪近端日线，成交量为股，复权口径未认证。</td></tr>
-<tr><td><code>tencent_daily</code></td><td>必填 <code>asset</code></td><td>腾讯近 320 个前复权日线样本，原生字段顺序为日期、开、收、高、低、量（手）。</td></tr>
+<tr><td><code>tencent_daily</code></td><td>必填 <code>asset</code></td><td>腾讯最多 320 条 <code>qfqday</code> 前复权日线。字段顺序为日期、开、收、高、低、量（手）。缺少 <code>qfqday</code> 时该查询失败。</td></tr>
 <tr><td><code>sina_quote</code></td><td>必填 <code>asset</code></td><td>新浪单股实时快照，原生 GBK 文本。</td></tr>
 <tr><td><code>limit_up</code></td><td>必填 <code>date</code>，格式 <code>YYYY-MM-DD</code></td><td>东财按交易日涨停池单页，最多 400 条，<code>p</code> 为元 ×1000，<code>lbc</code> 为连板数。</td></tr>
 </table></div>

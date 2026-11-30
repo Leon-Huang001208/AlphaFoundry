@@ -119,6 +119,41 @@ async def test_eastmoney_holder_history_rejects_invalid_native_report(report):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "code,key,success",
+    [("sz002242", "qfqday", True), ("sz002242", "day", False), ("sh600519", "qfqday", False)],
+)
+async def test_tencent_named_daily_read_requires_expected_symbol_and_qfq(code, key, success):
+    bars = [["2026-11-30", "40", "42", "43", "39", "100"]]
+    result = await fetch(
+        query("ext_tencent", "cn-stock-qfq-daily", params={"symbol": "sz002242"}),
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"code": 0, "data": {code: {key: bars}}})
+        ),
+    )
+    assert (result.status == "snapshot") is success
+    if success:
+        assert result.rows == [{"data": {code: {key: bars}}}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "quote,success",
+    [('var hq_str_sz002242="九阳股份,40,41,42,43,39";', True), ('var hq_str_sz002242="";', False)],
+)
+async def test_sina_named_quote_requires_nonempty_gb18030_quote(quote, success):
+    result = await fetch(
+        query("ext_sina", "cn-stock-quote", params={"symbol": "sz002242"}),
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, content=quote.encode("gb18030"))
+        ),
+    )
+    assert (result.status == "snapshot") is success
+    if success:
+        assert result.rows == [{"text": quote, "format": "source_text"}]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("returned_code", ["002242", "600519"])
 async def test_eastmoney_operations_only_accepts_requested_company(returned_code):
     row = {"SECURITY_CODE": returned_code, "MAINPOINT_CONTENT": "公司经营说明"}

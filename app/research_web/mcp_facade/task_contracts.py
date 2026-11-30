@@ -452,8 +452,8 @@ def domain_metadata(tool: str) -> dict:
 _STOCK_SAMPLE_ROUTES = {
     "market_page": ("ext_sina", "cn-stock-market-page", {"page"}, set()),
     "daily_sample": ("ext_sina", "cn-stock-daily-sample", {"asset", "count"}, {"asset"}),
-    "tencent_daily": ("ext_tencent", "history", {"asset"}, {"asset"}),
-    "sina_quote": ("ext_sina", "quote", {"asset"}, {"asset"}),
+    "tencent_daily": ("ext_tencent", "cn-stock-qfq-daily", {"asset"}, {"asset"}),
+    "sina_quote": ("ext_sina", "cn-stock-quote", {"asset"}, {"asset"}),
     "limit_up": ("ext_eastmoney", "stock-limit-up-pool", {"date"}, {"date"}),
 }
 _STOCK_RESEARCH_DATASETS = {
@@ -493,11 +493,9 @@ def _stock_external_query(name: str, values: dict) -> BusinessQuery:
             else:
                 code, exchange = stock_code()
                 symbol = exchange.lower() + code
-                params = {
-                    "daily_sample": {"symbol": symbol, "count": values.get("count", 20)},
-                    "tencent_daily": {"code": symbol},
-                    "sina_quote": {"codes": symbol},
-                }[selected]
+                params = {"symbol": symbol}
+                if selected == "daily_sample":
+                    params["count"] = values.get("count", 20)
         elif name == "get_stock_research_data":
             source, dataset = "ext_eastmoney", _STOCK_RESEARCH_DATASETS[selected]
             code, exchange = stock_code()
