@@ -389,6 +389,7 @@ class BusinessDomainTests(unittest.TestCase):
             (
                 "get_financial_news",
                 "search_announcements",
+                "get_stock_disclosure",
                 "get_stock_news",
                 "search_research_reports",
             ),
