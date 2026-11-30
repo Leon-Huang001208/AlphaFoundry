@@ -678,6 +678,15 @@ test('macOS bootstrap proves product readiness and browser assets', () => {
   assert.match(workflows.bootstrap, /report\['product_ready'\] is True/);
   assert.match(workflows.bootstrap, /http:\/\/127\.0\.0\.1:8088\/\s*>\s*root\.html/);
   assert.match(workflows.bootstrap, /http:\/\/127\.0\.0\.1:8088\/static\/app\.mjs\s*>\s*app\.mjs/);
+  for (const event of ['pull_request', 'push']) {
+    for (const file of ['app/research_web/asset_workspace.py', 'app/research_web/ui/workbench.mjs']) {
+      assert.equal(triggersForPath(workflows.bootstrap, event, file), true, `${event}: ${file}`);
+    }
+  }
+  for (const file of ['workbench.mjs', 'core.mjs']) {
+    assert.match(workflows.bootstrap, new RegExp(`for asset_file in [^\n]*${file.replace('.', '\\.')}\\b`));
+    assert.ok(workflows.bootstrap.includes(`"${file}"`));
+  }
 });
 
 test('workflow job parser detects unquoted and quoted extra job keys', () => {

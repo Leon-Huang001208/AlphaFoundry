@@ -1,5 +1,8 @@
 # GitHub Actions 免费额度治理
 
+资产观察分类的 `asset_workspace.py` 和 `ui/workbench.mjs` 纳入原 macOS Bootstrap 的 PR 和 master 路径。原静态资源校验增加实际提供给浏览器的 `workbench.mjs`、`core.mjs`，并与源码逐字节比较。沿用原 macos-15 runner、安装步骤和 3081／8088 健康检查。
+
+
 文档设计资料接入沿既有gateway_documentation_only闭包，只登记固定 `design-weknora-datahub.html`；
 复用文档/网关、架构与额度测试及原macOS安装CI，不加job、依赖、权限或超时。
 
