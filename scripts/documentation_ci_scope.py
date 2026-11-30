@@ -39,7 +39,26 @@ def documentation_paths():
         "strategy",
         "documentation",
     ]
+    mcp_subpages = [
+        "stock",
+        "fund",
+        "index",
+        "docs",
+        "economic",
+        "get-stock-kline",
+        "get-stock-quote",
+        "get-stock-financials",
+        "get-stock-activity",
+        "search-assets",
+        "get-trading-calendar",
+        "get-fund-detail",
+        "get-index-quote",
+        "get-index-kline",
+        "get-financial-news",
+        "get-economic-series",
+    ]
     pages += ["reference-api-" + domain for domain in domains]
+    pages += ["reference-mcp-" + subpage for subpage in mcp_subpages]
     return {"outputs/research-web-architecture/" + page + ".html" for page in pages} | {
         "scripts/build_documentation_center.mjs",
         "scripts/documentation_center.py",
