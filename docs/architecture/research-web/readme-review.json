@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "已复核根 README 的文档中心入口与现有安装说明，顶栏导航调整无需修改这些内容。",
-  "reason": "改动集中于已经发布的文档阅读器导航。仓库首页指向的文档地址及安装步骤无需调整。"
+  "summary": "已复核根 README 的 Phase 6 工具、文档中心及安装说明，常驻基线修复无需修改这些内容。",
+  "reason": "本次沿现有 Mac mini 联合升级入口修复基线、网关冷启动和现有私网路由兼容，公开安装入口和 DataHub 工具合同保持原样。"
 }
