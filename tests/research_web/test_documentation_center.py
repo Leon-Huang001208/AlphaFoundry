@@ -44,6 +44,30 @@ def approved_names():
     return {node.value + ".html" for node in declaration.value.args[0].generators[0].iter.elts}
 
 
+MCP_SUBPAGES = (
+    "stock",
+    "fund",
+    "index",
+    "docs",
+    "economic",
+    "get-stock-kline",
+    "get-stock-quote",
+    "get-stock-financials",
+    "get-stock-activity",
+    "search-assets",
+    "get-trading-calendar",
+    "get-fund-detail",
+    "get-index-quote",
+    "get-index-kline",
+    "get-financial-news",
+    "search-announcements",
+    "get-stock-news",
+    "search-research-reports",
+    "get-economic-series",
+    "get-economic-calendar",
+)
+
+
 def center_names():
     registry = json.loads((ROOT / "docs/manual/navigation.json").read_text())
     snapshot = json.loads((ROOT / "docs/manual/api-reference.json").read_text())
@@ -51,6 +75,7 @@ def center_names():
         {"index.html", "api-manual.html", "architecture.html"}
         | {page["slug"] + ".html" for page in registry["pages"]}
         | {"reference-api-" + domain["slug"] + ".html" for domain in snapshot["domains"]}
+        | {"reference-mcp-" + name + ".html" for name in MCP_SUBPAGES}
     )
 
 

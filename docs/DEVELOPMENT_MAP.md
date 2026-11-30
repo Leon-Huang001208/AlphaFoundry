@@ -957,3 +957,5 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 `scripts/mcp_datahub_ci.py` 只承载精确路径判断，分片入口与证据暂存保持原样。
 
 OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb.py` 只发起固定 `equity_daily` 查询，`public_worker.py` 以 `RWB_OPENBB_PYTHON` 独立解释器执行，子进程 Future 纳入 `worker_activity`。CI 仍走原 `mcp_datahub_only` 路径。
+
+2026-11-30：`scripts/documentation_ci_scope.py` 同步登记 MCP 三级文档子页（5 域 + 11 工具），保持 `gateway_documentation_only` 精确范围与既有 CI 拓扑不变。
