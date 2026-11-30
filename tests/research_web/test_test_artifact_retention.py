@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -85,7 +86,7 @@ def evidence(folder: Path, *, failed: bool = False) -> tuple[Path, Path, Path]:
     junit = folder / "batch.xml"
     junit.write_text(
         f'<testsuites><testsuite tests="1" failures="{int(failed)}" errors="0">'
-        '<testcase classname="test_fixture" name="test_safe"/></testsuite></testsuites>',
+        '<testcase classname="tests.test_fixture" name="test_safe"/></testsuite></testsuites>',
         encoding="utf-8",
     )
     stdout = folder / "stdout.log"
@@ -163,6 +164,7 @@ def test_external_hardlink_keeps_root_and_sealed_evidence(tmp_path):
     [
         ("test_safe[b]", 3, "2 passed, 1 subtests passed in 0.02s", None),
         ("test_safe[b]", 2, "2 passed in 0.02s", None),
+        ("test_safe[b]", 4, "2 passed, 1 skipped, 1 subtests passed in 0.02s", None),
         ("test_safe[b]", 4, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
         ("test_safe[b]", 3, "1 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
         ("test_other[b]", 3, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
@@ -177,9 +179,11 @@ def test_parameterized_junit_reconciles_subtest_totals(
         tmp_path / "test-temp", receipt, task_id="retention-test", candidate=CANDIDATE
     )
     junit, stdout, stderr = evidence(receipt.parent)
+    skipped = int(" skipped" in summary)
+    skip_detail = '<skipped type="pytest.skip"/>' if skipped else ""
     junit.write_text(
-        f'<testsuites><testsuite tests="{suite_tests}" failures="0" errors="0">'
-        '<testcase classname="tests.test_fixture" name="test_safe[a]"/>'
+        f'<testsuites><testsuite tests="{suite_tests}" failures="0" errors="0" skipped="{skipped}">'
+        f'<testcase classname="tests.test_fixture" name="test_safe[a]">{skip_detail}</testcase>'
         f'<testcase classname="tests.test_fixture" name="{second_case}"/>'
         "</testsuite></testsuites>",
         encoding="utf-8",
@@ -195,6 +199,59 @@ def test_parameterized_junit_reconciles_subtest_totals(
         assert result["status"] == "retired"
         assert json.loads(receipt.read_text())["junitCounts"]["tests"] == suite_tests
         assert not root.exists()
+
+
+def test_same_number_of_junit_cases_cannot_hide_a_missing_selection(tmp_path):
+    receipt = tmp_path / "proof" / "lease.json"
+    root = product_create_root(
+        tmp_path / "test-temp",
+        receipt,
+        task_id="retention-test",
+        candidate=CANDIDATE,
+        batch_id="batch-01",
+        node_ids=["tests/test_fixture.py::test_safe", "tests/test_fixture.py::test_other"],
+    )
+    junit, stdout, stderr = evidence(receipt.parent)
+    junit.write_text(
+        '<testsuites><testsuite tests="2" failures="0" errors="0">'
+        '<testcase classname="tests.test_fixture" name="test_safe[a]"/>'
+        '<testcase classname="tests.test_fixture" name="test_safe[b]"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RetentionError, match="junit_not_passed"):
+        retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+    assert root.exists()
+
+
+def test_managed_pytest_rejects_oversized_collection_before_running(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_fixture.py").write_text(
+        "import pytest\n\n"
+        '@pytest.mark.parametrize("value", range(21))\n'
+        "def test_safe(value):\n"
+        '    raise AssertionError("test was executed")\n',
+        encoding="utf-8",
+    )
+    process = subprocess.run(
+        [
+            sys.executable,
+            retention.__file__,
+            "--pytest-worker",
+            "-q",
+            "tests/test_fixture.py::test_safe",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert process.returncode == 4
+    assert "Managed batch collected more than 20 tests" in process.stdout + process.stderr
+    assert "test was executed" not in process.stdout + process.stderr
 
 
 def test_failed_junit_cannot_retire_root(tmp_path):

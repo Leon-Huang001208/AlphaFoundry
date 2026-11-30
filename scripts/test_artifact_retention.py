@@ -33,6 +33,7 @@ TASK_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,79}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 MAX_EVIDENCE_BYTES = 64 * 1024 * 1024
 MAX_ACTIVE_ROOT_BYTES = 512 * 1024 * 1024
+MAX_BATCH_CASES = 20
 FREE_FLOOR_BYTES = 3 * 1024**3
 
 
@@ -199,20 +200,24 @@ def _subtest_totals_match(stdout: Path, *, cases: int, skipped: int, missing: in
             return False
         totals[entry[2]] = int(entry[1])
     return (
-        totals.get(b"subtests passed") == missing
-        and totals.get(b"passed", 0) + totals.get(b"xpassed", 0) == cases - skipped
+        totals.get(b"subtests passed", 0)
+        + totals.get(b"passed", 0)
+        + totals.get(b"xpassed", 0)
+        + skipped
+        == cases + missing
         and totals.get(b"skipped", 0) + totals.get(b"xfailed", 0) == skipped
     )
 
 
-def _expanded_cases_match(cases: list, node_ids: list[str]) -> bool:
+def _junit_cases_match(cases: list[ElementTree.Element], node_ids: list[str]) -> bool:
     identities = [(case.get("classname", ""), case.get("name", "")) for case in cases]
     if len(set(identities)) != len(cases):
         return False
     covered = set()
     for node_id in node_ids:
-        address, bracket, params = node_id.partition("[")
-        path, *parents, name = address.split("::")
+        path, _, address = node_id.partition("::")
+        test, bracket, params = address.partition("[")
+        *parents, name = test.split("::")
         classname = ".".join([path.removesuffix(".py").replace("/", "."), *parents])
         pattern = (
             re.escape(name + bracket + params) if bracket else re.escape(name) + r"(?:\[.*\])?"
@@ -240,19 +245,17 @@ def _junit_passed(path: Path, stdout: Path, node_ids: list[str]) -> dict:
         embedded_failures = any(node.tag in {"failure", "error"} for node in xml.iter())
         missing = counts["tests"] - len(cases)
         if (
-            not cases
+            not 1 <= len(cases) <= MAX_BATCH_CASES
             or counts["failures"]
             or counts["errors"]
             or embedded_failures
+            or counts["skipped"] != sum(1 for case in cases for _ in case.iter("skipped"))
+            or not _junit_cases_match(cases, node_ids)
             or (
                 missing
                 and not _subtest_totals_match(
                     stdout, cases=len(cases), skipped=counts["skipped"], missing=missing
                 )
-            )
-            or (
-                (missing or len(cases) != len(node_ids))
-                and not _expanded_cases_match(cases, node_ids)
             )
         ):
             raise RetentionError("junit_not_passed")
@@ -430,7 +433,7 @@ def create_root(
     if (
         not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", batch_id)
         or not isinstance(node_ids, list)
-        or not 1 <= len(node_ids) <= 20
+        or not 1 <= len(node_ids) <= MAX_BATCH_CASES
         or any(
             not isinstance(node, str) or not node.startswith("tests/") or "::" not in node
             for node in node_ids
@@ -661,6 +664,22 @@ def _terminate_owned(process: subprocess.Popen) -> int:
     raise RetentionError("pytest_process_unstoppable")
 
 
+def pytest_collection_finish(session):
+    """Enforce the managed batch size after pytest expands selectors."""
+    if len(session.items) > MAX_BATCH_CASES:
+        import pytest
+
+        pytest.exit(f"Managed batch collected more than {MAX_BATCH_CASES} tests", returncode=4)
+
+
+def _run_pytest(args: list[str]) -> int:
+    # Preserve the checkout import path provided by `python -m pytest`.
+    sys.path.insert(0, str(Path.cwd()))
+    import pytest
+
+    return pytest.main(args, plugins=[sys.modules[__name__]])
+
+
 def run_batch(
     parent: Path,
     receipt: Path,
@@ -697,8 +716,8 @@ def run_batch(
     )
     command = [
         str(python),
-        "-m",
-        "pytest",
+        str(Path(__file__).resolve()),
+        "--pytest-worker",
         "-p",
         "no:cacheprovider",
         "--confcutdir=tests/research_web",
@@ -1060,4 +1079,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--pytest-worker"]:
+        raise SystemExit(_run_pytest(sys.argv[2:]))
     raise SystemExit(main())
