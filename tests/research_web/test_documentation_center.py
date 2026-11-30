@@ -1,16 +1,29 @@
 """Content, compatibility and offline lookup contracts for the static docs."""
 
 import ast
+import base64
 import json
 import re
 import subprocess
 import sys
+import zlib
+from collections import defaultdict
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "outputs/research-web-architecture"
+
+
+def search_entries(content):
+    match = re.search(
+        r'<script type="application/octet-stream" id="search-data">([A-Za-z0-9+/=]+)</script>',
+        content,
+    )
+    assert match
+    return json.loads(zlib.decompress(base64.b64decode(match.group(1), validate=True)))
 
 
 class Document(HTMLParser):
@@ -72,6 +85,16 @@ MCP_SUBPAGES = (
 )
 
 
+def skill_category_names():
+    from scripts.documentation_ci_scope import documentation_paths
+
+    return {
+        Path(path).name
+        for path in documentation_paths()
+        if Path(path).name.startswith("reference-skills-")
+    }
+
+
 def center_names():
     registry = json.loads((ROOT / "docs/manual/navigation.json").read_text())
     snapshot = json.loads((ROOT / "docs/manual/api-reference.json").read_text())
@@ -80,6 +103,7 @@ def center_names():
         | {page["slug"] + ".html" for page in registry["pages"]}
         | {"reference-api-" + domain["slug"] + ".html" for domain in snapshot["domains"]}
         | {"reference-mcp-" + name + ".html" for name in MCP_SUBPAGES}
+        | skill_category_names()
     )
 
 
@@ -137,6 +161,52 @@ def test_phase6_mcp_pages_publish_complete_tool_contracts():
             for header in re.findall(r"<table>\s*<tr>(.*?)</tr>", content, re.DOTALL)
         ]
         assert columns == [5, 4, 6], slug
+
+
+def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
+    from fastapi.testclient import TestClient
+
+    from app.research_web.capabilities.seeds import seed_packages
+    from app.research_web.main import create_app
+
+    expected = defaultdict(set)
+    for _, package in seed_packages():
+        metadata = package["metadata"]
+        expected[metadata["category"]].add(metadata["name"])
+
+    parent = "reference-skills.html"
+    index = (ARTIFACTS / parent).read_text()
+    assert "74 项" in index
+    assert {
+        "内置技能分类",
+        "skill-的输入与依赖",
+        "状态与版本",
+        "输出与质量判断",
+        "开发与管理入口",
+        "相关指南",
+    } <= set(document(parent).ids)
+    main = index.split('<main id="content">', 1)[1].split('</main>', 1)[0]
+    rows = dict(re.findall(r'<td><a href="(reference-skills-[^"]+)">([^<]+)</a></td>', main))
+    assert rows.keys() == skill_category_names()
+    assert len(rows) == len(expected) and set(rows.values()) == expected.keys()
+    by_href = {entry["href"]: entry["text"] for entry in search_entries(index)}
+    client = TestClient(create_app())
+    for filename, title in rows.items():
+        response = client.get(f"/api/research/documentation/{filename}")
+        assert response.status_code == 200, filename
+        assert "sandbox allow-scripts;" in response.headers["content-security-policy"]
+        content = response.text
+        assert f"<h1>{title}</h1>" in content
+        assert f'aria-current="page" href="{filename}">{title}</a>' in content
+        assert (
+            '<details class="nav-branch" open><summary><a href="reference-skills.html">'
+            in content
+        )
+        assert f'<a href="{parent}">Skill 参考</a> / {title}' in content
+        body = content.split('<h2 id="分类条目">', 1)[1].split('<nav class="pager"', 1)[0]
+        names = {unescape(value) for value in re.findall(r"<li>([^<]+)</li>", body)}
+        assert names == expected[title], filename
+        assert all(name in by_href[f"{filename}#分类条目"] for name in names)
 
 
 def test_center_links_and_legacy_fragments_have_destinations():
@@ -204,11 +274,7 @@ def test_design_contains_business_domains_tools_and_source_status():
 
 def test_search_is_inline_and_includes_body_fields_and_tools():
     content = (ARTIFACTS / "index.html").read_text()
-    match = re.search(
-        r'<script type="application/json" id="search-data">(.*?)</script>', content, re.DOTALL
-    )
-    assert match and "</script" not in match.group(1)
-    entries = json.loads(match.group(1))
+    entries = search_entries(content)
     for query in ("rwb_dataset_read", "idempotency-key", "query_id", "callable"):
         assert any(query in entry["text"].lower() for entry in entries), query
     assert all(urlsplit(entry["href"]).path in center_names() for entry in entries)
