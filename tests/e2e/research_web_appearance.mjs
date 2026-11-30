@@ -268,6 +268,24 @@ try {
     await page.locator('.context-close').click();
     assert.equal(await page.locator('.context-panel').count(), 0); check('real session readback; activity/data/files panel opens and closes');
   }
+  if (process.env.RESEARCH_WEB_REQUIRE_REACT_SHELL === '1') {
+    const shellModule = '**/static/shell-dist/shell.js';
+    await page.route(shellModule, route => route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export function createWorkbench() { throw new Error("fixture init error"); }',
+    }));
+    try {
+      await page.goto(`${base}/#/settings/general`);
+      const light = page.locator('.appearance-option').filter({ hasText: '浅色' });
+      await light.click();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      assert.equal(await page.locator('[data-shell-marker="rwb-shell-ready"]').count(), 0);
+      assert.equal(await page.locator('link[href="/static/shell-dist/shell.css"]').count(), 0);
+      check('a loaded Shell module with a failed initializer leaves legacy settings usable');
+    } finally {
+      await page.unroute(shellModule);
+    }
+  }
   assert.deepEqual(report.errors, []);
   assert.equal(report.blockedWrites, 0); check('zero model/mutation requests; zero browser runtime errors');
   report.status = 'passed';

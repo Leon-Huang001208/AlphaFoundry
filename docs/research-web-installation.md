@@ -67,6 +67,8 @@ HTTP 响应与构建摘要。私网网关、正式切换和真实业务验收另
 
 公开安装入口 `./setup-web.sh`、`setup-web.cmd` 与 `scripts/setup_web.py::build_shell_assets()` 在构建 `qa-dist` 后，沿用同一 Node 24 契约与 `app/research_web/ui_frontend/package-lock.json` 在临时目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，将 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 原子发布到 `app/research_web/ui/shell-dist/` 并随 wheel 打包（`ui_frontend/` 源码与 `.shell-build-*` 临时目录均不进入产品 wheel）。`rwb web doctor --json` 与 `rwb server doctor --json` 通过 `shell_frontend` 字段报告产物摘要与就绪状态。已安装 Web 入口从同源 `/static/shell-dist/` 加载 React 工作台壳层及样式。Docker 镜像与 `docker/Dockerfile.release` 同步新增 `shell-builder` 阶段并在最终非 root 导入冒烟中校验 `shell_assets_root`。
 
+受管 Native 更新从目标 Git 提交的隔离源码构建 wheel。包含 `ui_frontend/` 的候选必须构建并校验这四个 `shell-dist` 文件；旧提交按其包含的前端构建流程生成回滚 wheel。
+
 受管 Native 切换在停止服务前，从已核定的候选提交生成私有源码归档并构建带问答资源的 wheel。
 主实例和私网网关的 release checkout 仍保持干净，运行时按前端源码摘要匹配 wheel 中的静态资源。
 构建失败时保留原发布版本。
