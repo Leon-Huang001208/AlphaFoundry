@@ -26678,6 +26678,8 @@ Imports:
 - `urllib.parse`
 
 Functions:
+- `split_mcp_reference`
+  - Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages.
 - `plain`
 - `read`
 - `build`
