@@ -20,6 +20,48 @@ from .providers_wind_api import WindAPIQuery
 
 log = get_logger(__name__)
 
+# Declarative capability routing tables (Phase 1 baseline toward full capability matrix).
+FINANCIAL_DATASET_FILTERS: dict[str, str] = {
+    "income_statement": "income_statement",
+    "profitability": "quarterly_profitability",
+    "cash_flow": "quarterly_cash_flow_ratios",
+}
+RAW_DAILY_BAR_EQUIVALENT_SOURCES: frozenset[str] = frozenset(
+    {"wind", "akshare", "baostock", "ext_finance_mcp"}
+)
+DIRECT_CAPABILITY_ROUTES: dict[str, frozenset[str]] = {
+    "tinysoft": frozenset(
+        {
+            "search_assets",
+            "trading_calendar",
+            "market_bars",
+            "market_snapshot",
+            "index_data",
+            "factor_macro",
+            "financials",
+            "market_activity",
+        }
+    ),
+    "bea_archive": frozenset({"factor_macro"}),
+    "baostock": frozenset({"search_assets", "trading_calendar", "market_bars", "financials"}),
+    "akshare": frozenset(
+        {
+            "factor_macro",
+            "search_assets",
+            "trading_calendar",
+            "market_bars",
+            "market_snapshot",
+            "financials",
+            "market_activity",
+        }
+    ),
+    "wind": frozenset(
+        {"market_bars", "market_snapshot", "index_data", "financials", "market_activity"}
+    ),
+    "ext_finance_mcp": frozenset({"market_bars"}),
+    "mysql": frozenset({"database_schema", "table_query"}),
+}
+
 
 @dataclass(frozen=True)
 class Resolution:
@@ -167,20 +209,16 @@ def resolve(
     bindings = [
         binding for binding in catalog["bindings"] if binding["capability_id"] == query.capability
     ]
-    if query.capability == "financials" and query.parameters.get("statements") == [
-        "income_statement"
-    ]:
-        # A generic financial-summary binding is not this source-qualified
-        # statement contract; never substitute a lookalike summary on failure.
-        bindings = [binding for binding in bindings if "income_statement" in binding["datasets"]]
-    if query.capability == "financials" and query.parameters.get("statements") == ["profitability"]:
-        bindings = [
-            binding for binding in bindings if "quarterly_profitability" in binding["datasets"]
-        ]
-    if query.capability == "financials" and query.parameters.get("statements") == ["cash_flow"]:
-        bindings = [
-            binding for binding in bindings if "quarterly_cash_flow_ratios" in binding["datasets"]
-        ]
+    if query.capability == "financials":
+        statements = query.parameters.get("statements")
+        if isinstance(statements, list) and len(statements) == 1:
+            required_dataset = FINANCIAL_DATASET_FILTERS.get(statements[0])
+            if required_dataset is not None:
+                # A generic financial-summary binding is not this source-qualified
+                # statement contract; never substitute a lookalike summary on failure.
+                bindings = [
+                    binding for binding in bindings if required_dataset in binding["datasets"]
+                ]
     if query.capability == "market_activity" and query.parameters.get("dataset"):
         bindings = [
             binding
@@ -253,7 +291,7 @@ def resolve(
         if (
             reason is None
             and query.required_semantics is not None
-            and source_id not in {"wind", "akshare", "baostock", "ext_finance_mcp"}
+            and source_id not in RAW_DAILY_BAR_EQUIVALENT_SOURCES
         ):
             reason = "price_units_unverified"
             log.info(
@@ -270,7 +308,7 @@ def resolve(
             # a canonical merge proof exists, runtime failover is raw daily stock
             # data only; historical adjusted blocks use the warehouse contract.
             reviewed_raw_bars = (
-                source_id in {"wind", "akshare", "baostock", "ext_finance_mcp"}
+                source_id in RAW_DAILY_BAR_EQUIVALENT_SOURCES
                 and query.capability == "market_bars"
                 and query.parameters.get("asset_type") == "stock"
                 and query.parameters.get("adjustment") == "none"
@@ -438,43 +476,7 @@ def resolve(
             limit=_integer(parameters.get("limit"), "limit", 30),
             refresh=query.refresh,
         )
-    elif selected == "tinysoft" and query.capability in {
-        "search_assets",
-        "trading_calendar",
-        "market_bars",
-        "market_snapshot",
-        "index_data",
-        "factor_macro",
-        "financials",
-        "market_activity",
-    }:
-        legacy = query.model_copy(update={"source": "tinysoft"})
-    elif selected == "bea_archive" and query.capability == "factor_macro":
-        legacy = query.model_copy(update={"source": "bea_archive"})
-    elif selected == "baostock" and query.capability in {
-        "search_assets",
-        "trading_calendar",
-        "market_bars",
-        "financials",
-    }:
-        legacy = query.model_copy(update={"source": "baostock"})
-    elif selected == "akshare" and query.capability in {
-        "factor_macro",
-        "search_assets",
-        "trading_calendar",
-        "market_bars",
-        "market_snapshot",
-        "financials",
-        "market_activity",
-    }:
-        legacy = query.model_copy(update={"source": "akshare"})
-    elif selected == "wind" and query.capability in {
-        "market_bars",
-        "market_snapshot",
-        "index_data",
-        "financials",
-        "market_activity",
-    }:
+    elif selected == "wind" and query.capability in DIRECT_CAPABILITY_ROUTES["wind"]:
         legacy = (
             _wind_financial_query(query)
             if query.capability == "financials"
@@ -484,10 +486,8 @@ def resolve(
                 else query.model_copy(update={"source": "wind"})
             )
         )
-    elif selected == "ext_finance_mcp" and query.capability == "market_bars":
+    elif query.capability in DIRECT_CAPABILITY_ROUTES.get(selected, frozenset()):
         legacy = query.model_copy(update={"source": selected})
-    elif selected == "mysql" and query.capability in {"database_schema", "table_query"}:
-        legacy = query.model_copy(update={"source": "mysql"})
     else:
         raise StoreError("所选来源已登记但尚未实现按需查询适配")
     return Resolution(selected, legacy, attempts)

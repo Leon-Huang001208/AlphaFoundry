@@ -768,3 +768,6 @@ Provider、Broker 选源、仓库与快照拓扑未变；快照仍不参与 `pla
 真实公网实测 `lives` 取回 100 条、`articles` 取回 30 条，单次响应标记 `partial`；采集调度与常驻实例的定时任务未在本次重跑，登记状态继续保持 `code_integrated_not_live_verified`。完整证据见 [端点恢复报告](../.ai/reports/2026-11-26-wallstreetcn-endpoint-recovery.md)。
 
 2026-11-27 九业务工具真实取数复核：天软中文名检索改走目录因子表一次批量解析（全市场5581只约1.8秒），`trading_calendar`展开为区间每日开休市判定，新增`index_data`仅取最新指数快照并复核代码身份。天软十大股东只取最新报告期前10名，历史期第11–13名不再使整表失败。`market_activity`未探测的Wind在`auto`下后移并在执行前短路，避免可用性检查启动Excel耗尽预算。akshare资金流SDK旁路失效系统代理、失败后回退同源guest端点；guest 15字段顺序按真实响应校正。均只证明所列参数的单次真实调用。
+
+<!-- 2026-11-30 DataHub Phase 1 边界复核 -->
+2026-11-30 DataHub Phase 1 仅在既有 Wind 七域业务目录中为 `financial_docs` 注册 `get_financial_news`（路由至既有 `search_news` → `cls` 财联社电报并补齐标准字段字典），并将 `broker.py` 既有路由白名单抽离为声明式常量；未改变既有存储、快照、权限、安装或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-canonical-phase1.md`。

@@ -300,8 +300,18 @@ async def cls_telegraph(client, query, result):
                 "content": text,
                 "published_at": published,
                 "source_url": f"https://www.cls.cn/detail/{row['id']}",
+                "doc_type": "news_flash",
+                "source": "cls",
             }
         )
+    result.fields = {
+        "id": {"unit": "provider_document_id", "currency": None},
+        "content": {"unit": "plain_text", "currency": None},
+        "published_at": {"unit": "iso8601_utc", "currency": None},
+        "source_url": {"unit": "url", "currency": None},
+        "doc_type": {"unit": "canonical_document_type", "currency": None},
+        "source": {"unit": "provider_id", "currency": None},
+    }
     result.status = (
         "partial" if skipped_empty and result.rows else "snapshot" if result.rows else "empty"
     )

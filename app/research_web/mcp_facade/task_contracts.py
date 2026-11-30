@@ -84,6 +84,15 @@ class EconomicSeries(TaskArguments):
     end_date: str
 
 
+class FinancialNews(TaskArguments):
+    limit: int = Field(
+        default=30,
+        ge=1,
+        le=100,
+        description="返回最近电报条数（1–100）；当前财联社公开快讯不支持关键词或日期区间过滤。",
+    )
+
+
 class SearchAssets(TaskArguments):
     query: str = Field(min_length=1, max_length=128)
     asset_type: Literal["stock"] = "stock"
@@ -176,6 +185,12 @@ TASKS = {
             "index_data",
             IndexQuote,
             "获取单个沪深指数最新可得快照；不接受历史日期或区间 K 线。",
+        ),
+        (
+            "get_financial_news",
+            "search_news",
+            FinancialNews,
+            "获取最近 1–100 条财经电报快讯快照，附原始链接与发布时间；不含关键词检索或完整历史。",
         ),
         (
             "get_economic_series",
