@@ -1,6 +1,7 @@
 """Business tools preserve fixed semantics and the existing account submission."""
 
 import asyncio
+import json
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
@@ -537,6 +538,25 @@ class ProviderContractTests(unittest.TestCase):
         _, top10 = business_query("get_stock_activity", {**base, "dataset": "holder_data"})
         self.assertEqual((count.source, count.parameters["dataset"]), ("wind", "holder_data"))
         self.assertEqual((top10.source, top10.parameters["dataset"]), ("tinysoft", "holder_data"))
+
+    def test_holder_count_history_routes_to_fixed_eastmoney_report(self):
+        base = {"request_id": "history", "asset": "002242.SZ", "dataset": "holder_count_history"}
+        for args, page in [(base, 1), ({**base, "page": 2}, 2)]:
+            _, query = business_query("get_stock_activity", args)
+            self.assertEqual((query.capability, query.source), ("external_data", "ext_eastmoney"))
+            self.assertFalse(query.allow_fallback)
+            self.assertEqual(query.parameters["dataset"], "stock-holder-count-history")
+            self.assertEqual(
+                json.loads(query.parameters["arguments_json"]),
+                {"params": {"code": "002242", "page": page}},
+            )
+        for invalid in (
+            {**base, "start_date": "2026-09-01"},
+            {**base, "asset": "920001.BJ"},
+            {**base, "dataset": "holder_count", "page": 2},
+        ):
+            with self.assertRaises(ValueError):
+                business_query("get_stock_activity", invalid)
 
     def test_index_does_not_advertise_unsupported_historical_dates_or_stocks(self):
         for args in [{"index": "000300.SH", "date": "2025-12-31"}, {"index": "600519.SH"}]:

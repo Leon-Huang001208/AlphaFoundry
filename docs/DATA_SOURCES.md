@@ -7,6 +7,10 @@
 
 Research Workbench 查数据时先看本页。**2026-11-22** 在 `92ae4ae` 基线上增补了 FRED／BLS 的本次观测；其他条目保留 2026-11-15 按 `0ca0f4c0` 实现与已有记录核对的范围。表中状态描述具体入口的接入和验证范围；当前账号是否能取、能取到哪天，以请求当时的权限、响应和覆盖为准。
 
+公开维护主表是本页。机器可执行入口见 [DataHub 外部来源登记](../app/research_web/datahub/external_sources.json)，
+七域现有工具及缺口见[业务工具合同](research-web-business-tools.md#七域工具缺口)。
+AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/source-catalog/AlphaDesk.md` 中维护。
+
 ## 怎么选源
 
 1. 到[行情数据](#行情数据)找价格、成交、指数、财务数值、资金流与宏观序列；到[文本数据](#文本数据)找公告、政策、报告、新闻、日程及文档原件。同一供应商的不同接口按各自能力查找。
@@ -43,6 +47,38 @@ Research Workbench 查数据时先看本页。**2026-11-22** 在 `92ae4ae` 基�
 | 美国劳工统计局 BLS · `ext_bls/series` | 固定 Public Data API v2 统计序列入口 | 2026-11-22 经现有 Provider 查询 `CUUR0000SA0`、2024 年，实际 HTTP 403、0 行、`failed`；不伪报已连通，不与日历入口的历史超时混同。见[本次复用验证](../.ai/reports/2026-11-22-rwb-tool-reuse-validation.md)。 |
 | 用户授权数据库 / 文件 / RWB 快照 | 已有报价、因子、财务表或用户交付的任何可核实数值 | 按具体表和文件登记来源、单位及有效期。DataHub `mysql` 支持目录与只读单表；同口径会话快照和研究仓可复用已取得的原件与版本。见 [MySQL 合同](research-web-datahub.md#用户-mysql-边界)和 [研究仓合同](research-web-market-store.md)。 |
 | 其他目录项 | Tushare 的证券目录、日线、交易日历及财务指标；Fed、CFTC、LBMA、Cboe 等的经济序列、联储资产负债、持仓、定盘或衍生品数据；Yahoo／Nasdaq 历史行情、MOEX 指数日线、中证及其他指数估值 | 作为补源线索。逐端点区分已适配、已观测、仅登记、需独立连接器及不可调用。见 [外部入口目录](../app/research_web/datahub/external_sources.json)和[逐源记录](../.ai/reports/2026-10-23-datahub-source-verification.json)。 |
+
+### A 股形态扫描与股东数据（2026-11-30）
+
+通过原 `datahub_get_external_data`（`external_data`）按来源和数据集读取，`arguments_json.params`
+填写括号内参数。每次请求只读一页或一只证券。原值、原件和覆盖状态随快照保存。
+以下样例在 macOS 上通过实际 RWB Provider 读取，网页或终端专用入口单独注明。
+
+| 域 | 来源、接口及 RWB 入口 | 本轮样例与口径 |
+| --- | --- | --- |
+| 股票 | 新浪 `Market_Center.getHQNodeData` → `ext_sina/cn-stock-market-page`（`page`） | 第 1 页 100 只。沪深 A 股，`nmc` 和 `mktcap` 是万元，成交量为股，成交额为元。单页没有总数。 |
+| 股票 | 新浪 `CN_MarketDataService.getKLineData` → `ext_sina/cn-stock-daily-sample`（`symbol,count`） | `sz002242` 5 条日线。成交量为股，复权锚点未认证。标准不复权历史仍用 `get_stock_kline`。 |
+| 股票 | 新浪 `hq.sinajs.cn/list` → 已有 `ext_sina/quote`（`codes`） | 九阳股份 1 条原生 JS，GBK/GB18030，需新浪 Referer。 |
+| 指数与板块 | 新浪 `newSinaHy.php` → `ext_sina/cn-stock-industry-raw`（无参数） | 1 条 GBK 原生行业分组文本。新浪行业分类独立于东方财富行业及概念。 |
+| 股票 | 东财 `push2delay/api/qt/clist/get` → 已有市场页股票池 | 原扫描记录有样本，当前重取 HTTP 502。市场页已有独立分页Provider，七域尚无条件选股或全市场批量快照工具。原生 `f20/f21` 都是元。 |
+| 股票、指数与板块 | 东财 `push2delay/api/qt/stock/get` → 已有 `ext_eastmoney/legacy-6`（`secid`） | 九阳原扫描样本：`f43` 价格为元 ×100。当前调用失败。 |
+| 股票 | 东财 `push2his/api/qt/stock/kline/get` | 原扫描用 `klt=101,fqt=1` 前复权。当前连接中断，仍作为参考。 |
+| 股票 | 东财 `push2ex/getTopicZTPool` → `ext_eastmoney/stock-limit-up-pool`（`date`，`YYYYMMDD`） | 2026-11-30 观测 226 条、源总数 226。保留 `p`（元 ×1000）、连板数、封板时间和开板次数。单页上限 400；历史实际覆盖以响应为准。 |
+| 股票 | 东财 `RPT_HOLDERNUM_DET` → `ext_eastmoney/stock-holder-count-history`（`code,page`），或 `get_stock_activity(dataset=holder_count_history)` | 九阳第 1 页 20／65。报告期 `END_DATE` 与披露日 `HOLD_NOTICE_DATE` 分列。2025 年底、2026 年 6 月末及 9 月末为 46,043／41,195／48,107 户。 |
+| 股票 | 东财 `RPT_LICO_FN_CPD` → `ext_eastmoney/stock-financial-highlights`（`code,page`） | 九阳第 1 页 20／81。报告期字段为 `REPORTDATE`，含营业收入、归母净利和加权 ROE，保留此报表口径。 |
+| 股票 | 东财 `RPT_DAILYBILLBOARD_DETAILSNEW` → `ext_eastmoney/stock-billboard`（`code,page`） | 九阳第 1 页 20／66。含交易日、上榜原因和净买入（元）。按交易日查全榜仍需独立工具合同。 |
+| 股票 | 东财 `RPT_F10_EH_FREEHOLDERS` → `ext_eastmoney/stock-free-float-holders`（`code,page`） | 保龄宝第 1 页 20／697，可能跨多个报告期。保留排名和流通股持股比例；用前先按报告期分组。 |
+| 股票 | 东财 `PC_HSF10/CompanySurvey/PageAjax` → `ext_eastmoney/stock-company-profile`（`symbol`） | `SZ002242` 1 条，含简介、经营范围与行业。原扫描少量证券出现未声明压缩，不能据单样例推定全覆盖。 |
+| 股票 | 腾讯 `fqkline/get` → 已有 `ext_tencent/history`（`code`） | `sz002242` 返回一份前复权原生信封。原生列序为日期、开、收、高、低、量，成交量为手。保持与标准不复权工具隔离。 |
+
+历史接口只说明目前能查到历史记录。正式回测仍须建立当时可得证据。股东户数与流通股东明细
+只能描述已披露的持有人变化。涨停池区分交易日、上游承载范围与当次快照，空响应保留未知。
+
+| 本次未作为可调用来源纳入的入口 | 现象 |
+| --- | --- |
+| 东财 `push2.eastmoney.com/api/qt/clist`、`82.push2.eastmoney.com` | 原扫描记录分别见间歇 502、连接关闭。优先查现有市场页和实际取数状态。 |
+| 雪球 `/v5/stock/screener` | 原扫描记录 `400016`，需要登录 Cookie，RWB 没有该调用权限。 |
+| 东财 `RPT_NORTH_NET_INFLOW` | 原扫描返回报表配置不存在。当前可查北向字段以其他来源的独立合同为准。 |
 
 ### OpenBB Provider 试点（2026-11-23）
 
@@ -105,6 +141,14 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 | DSH 网页搜索及来源读取 · `web_search` / `research_read_source` | 搜索结果的标题、摘要和链接；经会话授权、已登记来源的公开 HTML 或纯文本正文 | 搜索服务用于发现，正文读取用于取证。付费、登录或 PDF 附件走合法可访问原件或显式上传。见 [工具登记](../app/research_web/capabilities/tools.py)和[来源读取](../app/research_web/research_web_sources.py)。 |
 | 用户上传文件／获准档案 | PDF 报告、图片证据、Markdown 和其他已支持文件；既有研究档案中的原件、摘录及冻结证据 | 按当前账号和会话授权使用，引用原文件名、版本、页码或分段。WeKnora 检索仍是独立候选，以其开关和验收记录为准。见 [文件合同](architecture/research-web/03-data-files.md)、[研究档案](research-web-dossiers.md)及 [WeKnora 资料候选](research-web-weknora.md)。 |
 | 知丘、中国证券网及其他目录项 | 知丘的研报、公众号、会议纪要；中国证券网新闻和快讯；旧 Yahoo／AKShare 新闻、Tavily／Bing 搜索等 | 知丘需账户且对应 DataHub 适配待接入。中国证券网属旧 Connector，默认只采列表；其他旧 Provider 或目录项按实际接入核对。可从原站或获准的独立入口核实。见 [来源登记](../app/research_web/datahub/catalog.py)和 [旧 Connector 归档](archive/legacy/data-sources-connectors.md)。 |
+
+### A 股公告与微信公众号（2026-11-30）
+
+| 域 | 来源、接口及 RWB 入口 | 本轮样例与口径 |
+| --- | --- | --- |
+| 公告、新闻与研究文档 | 东财 `np-anotice-stock/api/security/ann` → `ext_eastmoney/stock-announcement-list`（`code,page`） | 九阳第 1 页 20／1,686。保留公告日期、标题、公告编号及原有明细。七域按发布时间筛选的 `search_announcements` 仍走岗底斯。 |
+| 公告、新闻与研究文档 | 东财 `np-cnotice-stock/api/content/ann` → `ext_eastmoney/stock-announcement-body`（`article_id`） | 公告样例 `AN202611251832034504` 取到正文 HTML。入口固定读取首页，附件只保留上游引用；还没有七域公告正文工具。 |
+| 公告、新闻与研究文档 | 微信公众号 `https://mp.weixin.qq.com/s/<id>` | [《从金庸宇宙到西游宇宙》](https://mp.weixin.qq.com/s/2jFMkgpUSGrtjayNB-vXjg) 实取约 3.81 MB 的公开 HTML，识别到正文区域 `js_content`。该样本超过 RWB 通用正文读取 2 MB 和 DataHub 外部取数 1 MiB 的上限。目前可引用原链接或通过会话上传获准的正文摘录。公众号全文解析与发布时间提取尚未接入七域。 |
 
 ## 维护规则
 
