@@ -1829,6 +1829,7 @@ async def test_real_broker_wind_long_window_storage_and_actual_gap_capacity(
     sid = ws.observation(oid)["session_id"]
     statuses = {"wind": {"configured": True, "preferred_adapter": "excel"}}
     monkeypatch.setattr(hub.connections, "statuses", lambda: statuses)
+    monkeypatch.setattr(hub, "_latest_probes", lambda: {"wind": {"health": "healthy"}})
     import time
 
     import app.research_web.datahub as hub_module

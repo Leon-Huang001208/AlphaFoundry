@@ -12,6 +12,7 @@ from core.observability import get_logger
 from .connections import CredentialStoreError
 from .external_sources import inventory_rows
 from .providers import MAX_RESPONSE_BYTES, MAX_ROWS, ProviderError, Result
+from .providers_phase6 import DOCUMENT_OPERATIONS, document_request, project_documents
 
 log = get_logger(__name__)
 SOURCE = "ext_finance_mcp"
@@ -85,8 +86,9 @@ def projection(tool, value):
 
 async def fetch(query, *, transport=None, connections=None):
     result = Result(provider_id=SOURCE, source_url=ENDPOINT)
-    tool = query.parameters.get("dataset", "catalog")
-    if tool == "catalog":
+    dataset = query.parameters.get("dataset", "catalog")
+    tool = "gangtise_query" if dataset == "gangtise_documents" else dataset
+    if dataset == "catalog":
         result.rows = inventory_rows(SOURCE)
         result.status = "snapshot"
         result.limitations = ["catalog_not_live_data"]
@@ -102,6 +104,14 @@ async def fetch(query, *, transport=None, connections=None):
         limit = query.parameters.get("limit", 500)
         if type(limit) is not int or not 1 <= limit <= MAX_ROWS:
             raise ProviderError("finance_mcp_limit_invalid")
+        operation = arguments.get("operation")
+        document = None
+        if dataset == "gangtise_documents":
+            if not isinstance(operation, str) or operation not in DOCUMENT_OPERATIONS:
+                raise ProviderError("finance_document_operation_invalid")
+            document = document_request(arguments)
+            if limit != document[4]:
+                raise ProviderError("finance_document_limit_mismatch")
         if connections is None:
             raise ProviderError("finance_mcp_credential_missing")
         token = await asyncio.to_thread(connections.read_source_secret, SOURCE)
@@ -127,6 +137,29 @@ async def fetch(query, *, transport=None, connections=None):
         result.raw_bytes = len(raw)
         result.pages_fetched = 1
         value = tool_payload(response, tool=tool, arguments=arguments)
+        if document is not None:
+            rows, total = project_documents(value, operation, document)
+            offset = document[3]
+            result.rows = rows[:limit]
+            result.provider_total = total
+            result.pagination_complete = offset == 0 and len(result.rows) == total
+            result.status = "snapshot" if rows else "empty"
+            result.metadata = {
+                "schema_version": "finance-gangtise-documents-v1",
+                "upstream_tool": tool,
+                "upstream_service": operation,
+                "raw_format": "mcp_tool_result_json",
+                "offset": offset,
+                "next_offset": (
+                    offset + len(result.rows) if offset + len(result.rows) < total else None
+                ),
+                "historical_point_in_time": False,
+            }
+            result.limitations = ["list_metadata_and_summary_only", "vendor_account_coverage"]
+            if result.metadata["next_offset"] is not None:
+                result.limitations.append("remaining_provider_pages")
+            log.info("finance_mcp_documents_completed", operation=operation, rows=len(result.rows))
+            return result
         rows = projection(tool, value)
         result.rows = rows[:limit]
         result.provider_total = len(rows)

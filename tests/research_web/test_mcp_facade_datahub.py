@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
+from test_api import isolated_keyring  # noqa: F401 — shared autouse pytest fixture
 
 from app.research_web.client import ExternalExecutionClient
 from app.research_web.datahub.routes import router as data_router
@@ -607,7 +608,7 @@ def test_configured_scope_needs_fresh_explicit_authorization(gateway):
 def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    assert len(mcp(env, token)["tools"]) == 18
+    assert len(mcp(env, token)["tools"]) == 22
     catalog = content(mcp(env, token, "rwb_datahub_catalog"))
     sources = {item["id"] for item in catalog["sources"]}
     assert "ext_worldbank" in sources
@@ -626,7 +627,7 @@ def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
         "analytics_data",
     ]
     assert catalog["business_directory_format"] == "rwb.business_directory.v1"
-    assert sum(len(item["tools"]) for item in catalog["business_domains"]) == 11
+    assert sum(len(item["tools"]) for item in catalog["business_domains"]) == 15
     assert env.state.calls == []
 
 
@@ -635,7 +636,7 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     listed = mcp(env, token)
     tools = {tool["name"]: tool for tool in listed["tools"]}
-    assert len(tools) == 18
+    assert len(tools) == 22
     assert "rwb_datahub_query" not in tools
     assert "rwb_datahub_business_query" not in tools
     assert {"rwb_datahub_status", "rwb_datahub_cancel", "rwb_datahub_catalog"} <= set(tools)
@@ -668,6 +669,10 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
         "get_index_kline",
         "get_financial_news",
         "get_economic_series",
+        "search_announcements",
+        "search_research_reports",
+        "get_stock_news",
+        "get_economic_calendar",
     }
     assert grouped["search_assets"] == "stock_data"
     assert next(item for item in groups if item["id"] == "bond_data")["tools"] == []
@@ -880,6 +885,137 @@ def test_business_financial_news_uses_cls_telegraph_and_canonical_fields(gateway
         "source",
     }
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "tool,operation,id_key,date_key",
+    [
+        ("search_announcements", "查询A股公告列表", "announcementId", "announcementDate"),
+        ("search_research_reports", "查询内资研报列表", "reportId", "reportDate"),
+    ],
+)
+def test_phase6_documents_freeze_a_single_verified_page(gateway, tool, operation, id_key, date_key):
+    env = gateway
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    env.service.datahub.connections.save_source("ext_finance_mcp", {"api_key": "fixture"})
+    calls = []
+
+    def provider(request):
+        if request.method == "GET":
+            return httpx.Response(405)
+        body = json.loads(request.content)
+        if body["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        response = {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "serverInfo": {"name": "fixture", "version": "1"},
+        }
+        if body["method"] == "tools/list":
+            response = {
+                "tools": [
+                    {"name": "gangtise_query", "inputSchema": {"type": "object", "properties": {}}}
+                ]
+            }
+        if body["method"] == "tools/call":
+            calls.append(body["params"]["arguments"])
+            row = {
+                id_key: "123",
+                date_key: "2026-11-28",
+                "publishTime": "2026-11-27 17:50:51",
+                "title": "Fixture",
+                "securityCode": "600519.SH",
+                "securityList": [{"securityCode": "600519.SH"}],
+            }
+            response = {
+                "content": [],
+                "structuredContent": {
+                    "ok": True,
+                    "data": {"code": 200, "data": {"total": 5, "list": [row]}},
+                },
+            }
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": response})
+
+    env.service.datahub.transport = httpx.MockTransport(provider)
+    query = content(
+        mcp(
+            env,
+            token,
+            tool,
+            request_id="phase6-documents",
+            asset="600519.SH",
+            start_date="2026-11-27",
+            end_date="2026-11-27",
+            offset=1,
+            limit=1,
+        )
+    )
+    value = completed(env, token, query["id"])
+    manifest = value["result"]["manifest"]
+    assert value["data_success"] is True
+    assert manifest["provider_total"] == 5
+    assert manifest["pagination_complete"] is False
+    assert manifest["provider_metadata"]["next_offset"] == 2
+    assert value["result"]["items"][0]["document_date"] == "2026-11-28"
+    assert calls == [
+        {
+            "operation": operation,
+            "arguments": {
+                "securityList": ["600519.SH"],
+                "startTime": "2026-11-27 00:00:00",
+                "endTime": "2026-11-27 23:59:59",
+                "from": 1,
+                "size": 1,
+            },
+        }
+    ]
+
+
+def test_phase6_news_and_calendar_reuse_frozen_results(gateway):
+    env = gateway
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    responses = {
+        "http://47.92.168.126/vibe-research/api/news?code=600519": {
+            "data": [
+                {
+                    "关键词": "600519",
+                    "新闻标题": "Fixture news",
+                    "新闻链接": "https://example.com/news",
+                }
+            ]
+        },
+        "https://nfs.faireconomy.media/ff_calendar_thisweek.json": [
+            {"date": "2026-11-29T05:15:00-05:00", "country": "All", "title": "Fixture OPEC"},
+            {"date": "2026-12-04T10:30:00-05:00", "country": "EUR", "title": "Fixture speech"},
+        ],
+    }
+    env.service.datahub.transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json=responses[str(request.url)])
+    )
+    news = content(mcp(env, token, "get_stock_news", request_id="phase6-news", asset="600519.SH"))
+    news_value = completed(env, token, news["id"])
+    assert news_value["data_success"] is True
+    assert news_value["result"]["items"][0]["url"] == "https://example.com/news"
+    for start, end, expected_status, expected_count in (
+        ("2026-11-29", "2026-11-30", "snapshot", 1),
+        ("2026-12-04", "2026-12-06", "partial", 1),
+        ("2026-11-01", "2026-11-02", "partial", 0),
+    ):
+        calendar = content(
+            mcp(
+                env,
+                token,
+                "get_economic_calendar",
+                request_id="phase6-calendar-" + start,
+                start_date=start,
+                end_date=end,
+            )
+        )
+        result = completed(env, token, calendar["id"])["result"]
+        assert result["manifest"]["status"] == expected_status
+        assert len(result["items"]) == expected_count
+        if expected_count:
+            assert result["items"][0]["scheduled_at"].endswith("-05:00")
 
 
 def test_business_economic_series_routes_us_fred_through_frozen_snapshot(gateway):
