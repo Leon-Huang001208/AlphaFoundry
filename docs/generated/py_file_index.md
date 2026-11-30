@@ -4083,6 +4083,8 @@ Functions:
 - `builtin_initial_status`
   - Keep uncalibrated calculators discoverable but non-executable.
 - `_skill_package`
+- `_investor_packages`
+  - Publish the RWB editions of the investor perspectives bundled with the product.
 - `_workflow_package`
 - `seed_packages`
 - `_method_package`
@@ -9824,6 +9826,9 @@ Classes:
 - `StockQuote`
 - `StockFinancials`
 - `StockActivity`
+- `StockMarketSample`
+- `StockResearchData`
+- `StockDisclosure`
 - `FundDetail`
 - `IndexQuote`
 - `IndexKline`
@@ -9848,6 +9853,7 @@ Functions:
   - Return the seven-domain catalog with every registered tool and its metadata.
 - `domain_metadata`
   - Per-tool discovery metadata without changing the tool's input JSON Schema.
+- `_stock_external_query`
 - `business_query`
 
 
@@ -27583,6 +27589,20 @@ Functions:
 - `_maybe_reexec_native`
   - Enter the exact owned venv before any product-root creation/witness.
 - `main`
+
+
+## `scripts/skill_catalog_ci.py`
+
+Module docstring:
+> Select the reviewed Skill catalog change set for Research Web Python CI.
+
+Imports:
+- `re`
+- `scripts.documentation_ci_scope`
+
+Functions:
+- `selected`
+  - Keep unrelated sources, scripts in Skill packages, and unknown files on full CI.
 
 
 ## `scripts/smiley_face.py`

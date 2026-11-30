@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核阶段一 M1 壳层前端构建管线（ui_frontend、shell_assets.py、/static/shell-dist/ 路由及打包同步）。",
-  "reason": "根 README 的产品定位、目录结构与公开安装命令 ./setup-web.sh、setup-web.cmd 和 rwb web 入口均保持有效，无需调整根 README。"
+  "summary": "复核第一阶段 React 工作台、外观设置和前端构建管线对根 README 的影响。",
+  "reason": "根 README 现有产品入口、能力中心文档与公开安装命令仍然有效。工作台组件和外观偏好由 Research Web 专项文档说明。"
 }

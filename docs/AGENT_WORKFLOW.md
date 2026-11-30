@@ -1,5 +1,9 @@
 # Agent 任务路由指南
 
+技能目录的 Research Web Checks 根据 GitHub 的真实 base/head 差异选择范围。精确命中时复用原分片调度运行为能力目录、沙箱和文档登记的测试，固定 DSH 与实际 macOS 安装继续由 Bootstrap 验收。
+
+投资大师 Skill 沿既有 Web wheel 安装合同验证。Mac Bootstrap 核对已安装包中的指令、案例和引语资源，固定 DSH 的原生发现测试与模型推理验收分别记录。
+
 DataHub业务工具的CI沿既有mcp_datahub_only精确路径闭包：新增规划、来源适配、仓库桥和任务schema对应
 脚本纳入原lane，补充仓库管理/MarketStore/诊断合同；混入未知Provider或main.py仍走全量。
 Constraints与同候选macOS Bootstrap独立验收，源码通过不等于WeKnora部署完成。

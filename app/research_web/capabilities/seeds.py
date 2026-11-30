@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .methods import METHOD_SPECS
 from .pack_resources import pack_packages
-from .packages import encode_file
+from .packages import encode_file, frontmatter
 from .scenario_method_packages import scenario_method_packages
 
 QUESTION_INPUT = {
@@ -620,6 +620,47 @@ def _skill_package(root, spec, protocol):
     )
 
 
+DOMESTIC_INVESTOR_IDS = frozenset(
+    {
+        "dan-bin-perspective",
+        "deng-xiaofeng-perspective",
+        "duan-yongping-perspective",
+        "feng-liu-perspective",
+        "jiang-jinzhi-perspective",
+        "li-lu-perspective",
+        "qiu-guolu-perspective",
+        "zhang-lei-perspective",
+        "zhou-jintao-perspective",
+    }
+)
+
+
+def _investor_packages(root, protocol):
+    """Publish the RWB editions of the investor perspectives bundled with the product."""
+    library = root / "investor-perspectives"
+    for entry in sorted(library.glob("*/SKILL.md")):
+        slug = entry.parent.name
+        header, body = frontmatter(entry.read_text(encoding="utf-8"))
+        heading = next((line for line in body.splitlines() if line.startswith("# ")), "")
+        name = heading.removeprefix("# ").partition(" · ")[0]
+        yield _skill_package(
+            library,
+            {
+                "slug": slug,
+                "name": name,
+                "description": header.get("description", ""),
+                "category": (
+                    "投资大师 · 国内" if slug in DOMESTIC_INVESTOR_IDS else "投资大师 · 国外"
+                ),
+                "scenarios": [f"用{name}的公开投资方法分析指定问题"],
+                "default_formats": [],
+                "required_tools": ["research_run_script"],
+                "evidence_protocol": False,
+            },
+            protocol,
+        )
+
+
 def _workflow_package(spec):
     linked = spec["linked"]
     return (
@@ -684,6 +725,7 @@ def seed_packages():
     protocol = root / "_shared" / "evidence-protocol.md"
     return [
         *(_skill_package(root, spec, protocol) for spec in SKILL_SPECS),
+        *_investor_packages(root, protocol),
         *(_workflow_package(spec) for spec in WORKFLOW_SPECS),
         *(_method_package(spec) for spec in METHOD_SPECS),
         *pack_packages(),

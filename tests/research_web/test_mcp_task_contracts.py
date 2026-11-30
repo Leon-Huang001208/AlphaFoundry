@@ -298,7 +298,7 @@ class BusinessContractTests(unittest.TestCase):
 
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
-        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 15)
+        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 19)
         self.assertTrue(all("request_id" in args for args in TASK_TOOL_ARGUMENTS.values()))
         self.assertEqual(
             {domain_of(name) for name in TASKS},
@@ -389,6 +389,7 @@ class BusinessDomainTests(unittest.TestCase):
             (
                 "get_financial_news",
                 "search_announcements",
+                "get_stock_disclosure",
                 "get_stock_news",
                 "search_research_reports",
             ),
@@ -538,6 +539,95 @@ class ProviderContractTests(unittest.TestCase):
         _, top10 = business_query("get_stock_activity", {**base, "dataset": "holder_data"})
         self.assertEqual((count.source, count.parameters["dataset"]), ("wind", "holder_data"))
         self.assertEqual((top10.source, top10.parameters["dataset"]), ("tinysoft", "holder_data"))
+
+    def test_a_share_tools_route_to_fixed_datasets_and_reject_unrelated_options(self):
+        stock = {"asset": "002242.SZ"}
+        cases = [
+            (
+                "get_stock_market_sample",
+                {"dataset": "market_page"},
+                "ext_sina",
+                "cn-stock-market-page",
+                {"page": 1},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "daily_sample", **stock},
+                "ext_sina",
+                "cn-stock-daily-sample",
+                {"symbol": "sz002242", "count": 20},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "tencent_daily", **stock},
+                "ext_tencent",
+                "cn-stock-qfq-daily",
+                {"symbol": "sz002242"},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "sina_quote", **stock},
+                "ext_sina",
+                "cn-stock-quote",
+                {"symbol": "sz002242"},
+            ),
+            (
+                "get_stock_market_sample",
+                {"dataset": "limit_up", "date": "2026-11-30"},
+                "ext_eastmoney",
+                "stock-limit-up-pool",
+                {"date": "20261130"},
+            ),
+            (
+                "get_stock_research_data",
+                {"dataset": "operations", **stock},
+                "ext_eastmoney",
+                "stock-company-operations",
+                {"symbol": "SZ002242"},
+            ),
+            (
+                "get_stock_research_data",
+                {"dataset": "billboard", "page": 2, **stock},
+                "ext_eastmoney",
+                "stock-billboard",
+                {"code": "002242", "page": 2},
+            ),
+            ("get_industry_snapshot", {}, "ext_sina", "cn-stock-industry-raw", {}),
+            (
+                "get_stock_disclosure",
+                {"dataset": "list", **stock},
+                "ext_eastmoney",
+                "stock-announcement-list",
+                {"code": "002242", "page": 1},
+            ),
+            (
+                "get_stock_disclosure",
+                {"dataset": "body", "article_id": "AN202611251832034504"},
+                "ext_eastmoney",
+                "stock-announcement-body",
+                {"article_id": "AN202611251832034504"},
+            ),
+        ]
+        for name, args, source, dataset, params in cases:
+            request_id, query = business_query(name, {"request_id": "a-share", **args})
+            self.assertEqual(request_id, "a-share")
+            self.assertEqual((query.capability, query.source), ("external_data", source))
+            self.assertEqual(query.parameters["dataset"], dataset)
+            self.assertEqual(json.loads(query.parameters["arguments_json"]), {"params": params})
+            self.assertFalse(query.allow_fallback)
+        for name, args in [
+            ("get_stock_market_sample", {"dataset": "market_page", **stock}),
+            ("get_stock_market_sample", {"dataset": "limit_up", "date": "20261130"}),
+            ("get_stock_market_sample", {"dataset": "daily_sample"}),
+            ("get_stock_research_data", {"dataset": "profile", "page": 2, **stock}),
+            ("get_industry_snapshot", {"source": "ext_eastmoney"}),
+            (
+                "get_stock_disclosure",
+                {"dataset": "body", "article_id": "AN202611251832034504", "page": 2},
+            ),
+        ]:
+            with self.assertRaises(ValueError):
+                business_query(name, {"request_id": "a-share", **args})
 
     def test_holder_count_history_routes_to_fixed_eastmoney_report(self):
         base = {"request_id": "history", "asset": "002242.SZ", "dataset": "holder_count_history"}

@@ -28,8 +28,8 @@ from .oauth import OAuthProvider, OAuthVerifier, create_oauth_routes
 from .task_contracts import TASKS, business_directory
 from .tools import CONFIGURED_TOOL_ARGUMENTS, DATA_TOOL_ARGUMENTS, TOOL_ARGUMENTS, register_tools
 
-# Legacy raw query tools hidden from tools/list once the Wind 7-domain business
-# tools (rwb.data.configured) are active, converging callers onto the unified facade.
+# Configured DataHub clients use the business tools for all query submissions.
+# The earlier public-series scope keeps its existing source-limited tool.
 LEGACY_RAW_QUERY_TOOLS = frozenset({"rwb_datahub_query", "rwb_datahub_business_query"})
 
 
@@ -48,6 +48,10 @@ async def tools_only(ctx, call_next):
         params = CallToolRequestParams.model_validate(ctx.params or {}, by_name=False)
         if params.name not in TOOL_ARGUMENTS:
             raise MCPError(METHOD_NOT_FOUND, "tool_not_found")
+        if params.name in LEGACY_RAW_QUERY_TOOLS:
+            token = get_access_token()
+            if token is not None and CONFIGURED_DATA_SCOPE in token.scopes:
+                raise MCPError(METHOD_NOT_FOUND, "tool_not_found")
         if set(params.arguments or {}) - TOOL_ARGUMENTS[params.name]:
             raise MCPError(INVALID_PARAMS, "unsupported_tool_arguments")
     result = await call_next(ctx)

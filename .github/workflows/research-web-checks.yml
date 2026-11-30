@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - "scripts/run_mcp_datahub_ci.sh"
+      - "scripts/skill_catalog_ci.py"
+      - "scripts/run_skill_catalog_ci.sh"
       - "scripts/mcp_datahub_ci.py"
       - "deploy/weknora/patches/0004-retrieval-only-native-upload.patch"
       - "deploy/weknora/patches/native-upload-manifest.json"
@@ -49,6 +51,8 @@ on:
       - master
     paths:
       - "scripts/run_mcp_datahub_ci.sh"
+      - "scripts/skill_catalog_ci.py"
+      - "scripts/run_skill_catalog_ci.sh"
       - "scripts/mcp_datahub_ci.py"
       - "deploy/weknora/patches/0004-retrieval-only-native-upload.patch"
       - "deploy/weknora/patches/native-upload-manifest.json"
@@ -138,6 +142,8 @@ jobs:
                       files = [name for name in diff.stdout.decode().split("\0") if name]
           from scripts.mcp_datahub_ci import selected as selected_mcp
           mcp_datahub = selected_mcp(files)
+          from scripts.skill_catalog_ci import selected as selected_skills
+          skill_catalog = selected_skills(files)
           from scripts.fingpt_workspace_ci import selected
           fingpt_workspace = selected(files)
           tool = {"scripts/test_artifact_retention.py", "tests/research_web/test_test_artifact_retention.py"}
@@ -350,9 +356,10 @@ jobs:
               output.write("fingpt_source_only=" + str(fingpt_source).lower() + "\n")
               output.write("model_profiles_only=" + str(model_profiles).lower() + "\n")
               output.write("mcp_datahub_only=" + str(mcp_datahub).lower() + "\n")
+              output.write("skill_catalog_only=" + str(skill_catalog).lower() + "\n")
               output.write("gateway_documentation_only=" + str(gateway_documentation).lower() + "\n")
               output.write("api_doc_only=" + str(api_documentation).lower() + "\n")
-          print("Contract scope: " + ("MCP and configured DataHub" if mcp_datahub else "retention tool" if limited else "architecture checker" if architecture_only else "G2B release and Host admission" if release else "research packs and Host interfaces" if packs else "reviewed maintenance upgrade" if reviewed_upgrade else "gateway documentation navigation" if gateway_documentation else "API response docs" if api_documentation else "FinGPT source reports and Fed tracking" if fingpt_source else "model profile configuration" if model_profiles else "full Research Web"))
+          print("Contract scope: " + ("MCP and configured DataHub" if mcp_datahub else "retention tool" if limited else "architecture checker" if architecture_only else "G2B release and Host admission" if release else "research packs and Host interfaces" if packs else "reviewed maintenance upgrade" if reviewed_upgrade else "gateway documentation navigation" if gateway_documentation else "API response docs" if api_documentation else "FinGPT source reports and Fed tracking" if fingpt_source else "model profile configuration" if model_profiles else "investor skill catalog and sandbox" if skill_catalog else "full Research Web"))
           PY
 
       - name: Install declared test dependencies
@@ -470,6 +477,7 @@ jobs:
 
       - name: Run Research Web Python contracts
         env:
+          RWB_SKILL_CATALOG_ONLY: ${{ steps.contract-scope.outputs.skill_catalog_only }}
           RWB_MCP_DATAHUB_ONLY: ${{ steps.contract-scope.outputs.mcp_datahub_only }}
           RWB_API_DOC_ONLY: ${{ steps.contract-scope.outputs.api_doc_only }}
           RWB_GATEWAY_DOC_ONLY: ${{ steps.contract-scope.outputs.gateway_documentation_only }}
@@ -481,6 +489,10 @@ jobs:
               db2ae9a48ceca365852072e622aa6627aa7d0b83 \
               1529c3189b008b9861a2bee1511f051feefa76eb
           }
+          if [ "${RWB_SKILL_CATALOG_ONLY}" = true ]; then
+            bash scripts/run_skill_catalog_ci.sh
+            exit 0
+          fi
           if [ "${RWB_MCP_DATAHUB_ONLY}" = true ]; then
             bash scripts/run_mcp_datahub_ci.sh
             exit 0
