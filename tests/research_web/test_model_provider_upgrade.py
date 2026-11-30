@@ -642,12 +642,19 @@ def test_dynamic_fingpt_rejects_changed_independent_private_routes(monkeypatch, 
         upgrade.verify_serve("https://" + host, upgrade.FINGPT_MODE)
 
 
-def test_qa_candidate_wheel_uses_exact_git_source_and_keeps_checkout_clean(tmp_path, monkeypatch):
+@pytest.mark.parametrize("include_shell", (False, True), ids=("qa-only", "qa-and-shell"))
+def test_candidate_wheel_uses_exact_git_source_and_keeps_checkout_clean(
+    tmp_path, monkeypatch, include_shell
+):
     source = tmp_path / "candidate"
     source.mkdir()
     frontend = source / "app/research_web/qa_frontend"
     frontend.mkdir(parents=True)
     (frontend / "package-lock.json").write_text("reviewed lock", encoding="utf-8")
+    shell = source / "app/research_web/ui_frontend"
+    if include_shell:
+        shell.mkdir()
+        (shell / "package-lock.json").write_text("reviewed shell lock", encoding="utf-8")
     upgrade.c.git(source, "init", "-q")
     upgrade.c.git(source, "add", ".")
     upgrade.c.git(
@@ -663,6 +670,7 @@ def test_qa_candidate_wheel_uses_exact_git_source_and_keeps_checkout_clean(tmp_p
     output = tmp_path / "wheel"
     actual_run = upgrade.c.run
     build_steps = []
+    write_shell_assets = include_shell
 
     def fixture_command(argv, **kwargs):
         if argv[0] == "/usr/bin/git":
@@ -674,6 +682,10 @@ def test_qa_candidate_wheel_uses_exact_git_source_and_keeps_checkout_clean(tmp_p
             assert (
                 tree / frontend.relative_to(source) / "package-lock.json"
             ).read_text() == "reviewed lock"
+            assert "installer.build_qa_assets()" in argv[-2]
+            assert ("installer.build_shell_assets()" in argv[-2]) is include_shell
+            if include_shell:
+                assert (tree / shell.relative_to(source) / "package-lock.json").is_file()
             return ""
         staging = Path(argv[-2])
         with zipfile.ZipFile(staging / "research_workbench-0.1-py3-none-any.whl", "w") as wheel:
@@ -681,6 +693,9 @@ def test_qa_candidate_wheel_uses_exact_git_source_and_keeps_checkout_clean(tmp_p
             wheel.writestr("app/research_web/qa_worker/worker.mjs", "export {}")
             for name in ("qa.js", "qa.css", "THIRD_PARTY_LICENSES.md", "build.json"):
                 wheel.writestr(f"app/research_web/ui/qa-dist/{name}", name)
+            if write_shell_assets:
+                for name in ("shell.js", "shell.css", "THIRD_PARTY_LICENSES.md", "build.json"):
+                    wheel.writestr(f"app/research_web/ui/shell-dist/{name}", name)
         return ""
 
     monkeypatch.setattr(upgrade.c, "run", fixture_command)
@@ -693,6 +708,12 @@ def test_qa_candidate_wheel_uses_exact_git_source_and_keeps_checkout_clean(tmp_p
         "source": upgrade.c.git(source, "rev-parse", "HEAD"),
         "sha256": wheel["sha256"],
     }
+    if include_shell:
+        write_shell_assets = False
+        incomplete = tmp_path / "incomplete"
+        with pytest.raises(upgrade.UpdateBlocked, match="^resident_frontend_wheel_invalid$"):
+            upgrade.build_release_wheel(tmp_path / "current", source, incomplete)
+        assert not list(incomplete.glob("*.whl"))
     (frontend / "package-lock.json").write_text("unreviewed edit", encoding="utf-8")
     with pytest.raises(upgrade.UpdateBlocked, match="^resident_checkout_changed$"):
         upgrade.build_release_wheel(tmp_path / "current", source, output)

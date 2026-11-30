@@ -96,12 +96,13 @@ const clawWorkspace = { projects: [], detail: null, busy: false, error: '', newN
 const clawDraftEdits = new Map();
 const root = document.querySelector('#app');
 const workbench = await import('/static/shell-dist/shell.js').then(({ createWorkbench }) => {
+  const mounted = createWorkbench(root);
   const css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = '/static/shell-dist/shell.css';
   document.head.append(css);
-  return createWorkbench(root);
-}, () => {
+  return mounted;
+}).catch(() => {
   safeLog('workbench_shell_unavailable');
   return null;
 });
