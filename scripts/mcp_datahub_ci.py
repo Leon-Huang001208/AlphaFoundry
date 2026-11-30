@@ -45,6 +45,7 @@ MCP_PATHS = {
     "scripts/mcp_datahub_ci.py",
     "scripts/run_mcp_datahub_ci.sh",
     "tests/javascript/actions_quota_governance.test.mjs",
+    "tests/javascript/research_web_local_integrations_ui.test.mjs",
     "tests/javascript/verification_policy.test.mjs",
     "tests/research_web/test_asset_history.py",
     "tests/research_web/test_asset_loading.py",

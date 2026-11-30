@@ -11,6 +11,10 @@ MCP/DataHub 分支直接传递其测试脚本的退出结果。
 下一候选 `4906e2b9` 已运行原 MCP/DataHub 测试集，32 项断言失败。修订离线用例的
 目录计数、天软证券空名称及 Wind 已探测会话夹具，复用同一测试集。
 
+`0078c2dd` 的 Python 回归通过 1,879 项，跳过 3 项。JavaScript 的本机集成用例仍检查
+旧内联授权方法，改为检查点击事件是否正确交给来源连接控制器。控制器现有用例继续验证授权开关与
+取消确认。复用原 JavaScript 全量范围。
+
 文档设计资料接入沿既有gateway_documentation_only闭包，只登记固定 `design-weknora-datahub.html`；
 复用文档/网关、架构与额度测试及原macOS安装CI，不加job、依赖、权限或超时。
 
