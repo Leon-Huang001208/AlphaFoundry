@@ -592,6 +592,27 @@ def test_reviewed_upgrade_keeps_existing_private_service_routes(
     upgrade.verify_serve("https://" + host, mode)
 
 
+def test_resident_binding_imports_before_datahub_providers():
+    subprocess.run(
+        [sys.executable, "-B", "-c", "import app.research_web.multiuser.resident_binding"],
+        cwd=Path(__file__).resolve().parents[2],
+        check=True,
+        timeout=30,
+    )
+
+
+@pytest.mark.parametrize("mode", [upgrade.REVIEWED_MODE, upgrade.FINGPT_MODE])
+def test_reviewed_upgrade_preserves_t3_private_route(monkeypatch, mode):
+    value = local_knowledge_serve_routes()
+    value["Web"]["fixture.tail.ts.net:8443"]["Handlers"]["/"]["Proxy"] = "http://127.0.0.1:3773"
+    monkeypatch.setattr(upgrade.g, "run", lambda _args: json.dumps(value))
+    if mode == upgrade.REVIEWED_MODE:
+        upgrade.verify_serve("https://fixture.tail.ts.net", mode)
+    else:
+        with pytest.raises(upgrade.UpdateBlocked, match="model_upgrade_private_route_unknown"):
+            upgrade.verify_serve("https://fixture.tail.ts.net", mode)
+
+
 @pytest.mark.parametrize("bad", ["tcp_missing", "proxy", "http"])
 def test_dynamic_fingpt_rejects_changed_independent_private_routes(monkeypatch, bad):
     host = "fixture.tail.ts.net"

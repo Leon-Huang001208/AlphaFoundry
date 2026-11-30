@@ -1384,12 +1384,17 @@ def verify_serve(origin, mode=None):
     ):
         extra_web[host + ":9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:18181"}}}
         extra_tcp["9443"] = {"HTTPS": True}
-        # SuperAgent is independently managed. Its route may be absent, but
-        # when either half exists both Web and TCP must match the fixed service.
     if mode in {LOCAL_KNOWLEDGE_MODE, REVIEWED_MODE, FINGPT_MODE} and (
         host + ":8443" in web or "8443" in value.get("TCP", {})
     ):
-        extra_web[host + ":8443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8097"}}}
+        authority_8443 = host + ":8443"
+        t3_route = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3773"}}}
+        # RWB shares Serve with independently managed services on this host.
+        extra_web[authority_8443] = (
+            t3_route
+            if mode == REVIEWED_MODE and web.get(authority_8443) == t3_route
+            else {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8097"}}}
+        )
         extra_tcp["8443"] = {"HTTPS": True}
     # Existing /collections is a separate private service and is never changed.
     if (

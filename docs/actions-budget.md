@@ -1,5 +1,9 @@
 # GitHub Actions 免费额度治理
 
+常驻基线修复和 Phase 6 冷启动导入修复一并使用原 reviewed_upgrade_only 范围。仅在
+联合升级操作员改动同时出现时允许确切 Phase 6 Provider 路径，新增回归在原联合升级
+测试模块覆盖独立 Python 进程的网关导入。保留原三项 CI。
+
 Phase 6 的七域工具复用 MCP/DataHub 检查及 macOS 干净安装门。范围解析登记两份取数
 适配器和已有文档生成页面，只有实际差异命中 MCP/DataHub 源码且全差异在允许集内才走定点
 检查。离线回归用合成上游响应，真实数据演示在 Mac mini 隔离实例完成。
