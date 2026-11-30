@@ -290,10 +290,17 @@ _STOCK_SOURCE_DATASETS = {
         *_EASTMONEY_STOCK_REPORTS,
         "stock-limit-up-pool",
         "stock-company-profile",
+        "stock-company-operations",
         "stock-announcement-list",
         "stock-announcement-body",
     },
-    "ext_sina": {"cn-stock-market-page", "cn-stock-daily-sample", "cn-stock-industry-raw"},
+    "ext_sina": {
+        "cn-stock-market-page",
+        "cn-stock-daily-sample",
+        "cn-stock-industry-raw",
+        "cn-stock-quote",
+    },
+    "ext_tencent": {"cn-stock-qfq-daily"},
 }
 
 
@@ -358,7 +365,33 @@ def stock_source_projection(source, dataset, raw, args):
                 raise ValueError("unexpected_source")
             return [{"text": text, "format": "source_text"}], 1, True
 
+        if dataset == "cn-stock-quote":
+            text = raw.decode("gb18030").strip()
+            match = re.fullmatch(r'var hq_str_([a-z0-9]+)="([^"\r\n]*)";', text)
+            if match is None or match.group(1) != params["symbol"]:
+                raise ValueError("unexpected_symbol")
+            fields = match.group(2).split(",")
+            if len(fields) < 6 or not fields[0] or not _number(fields[3]):
+                raise ValueError("quote_fields_missing")
+            return [{"text": text, "format": "source_text"}], 1, True
+
         payload = json.loads(raw)
+        if dataset == "cn-stock-qfq-daily":
+            if payload["code"] != 0:
+                raise ProviderError("stock_source_upstream_failed")
+            rows = payload["data"][params["symbol"]]["qfqday"]
+            if (
+                not isinstance(rows, list)
+                or not rows
+                or any(not isinstance(row, list) or len(row) < 6 for row in rows)
+            ):
+                raise ValueError("qfq_rows_missing")
+            for row in rows:
+                _day(row[0])
+                if not all(_number(value) for value in row[1:6]):
+                    raise ValueError("qfq_values_missing")
+            return [{"data": {params["symbol"]: {"qfqday": rows}}}], None, None
+
         if source == "ext_sina":
             keys = ("code", "nmc") if dataset == "cn-stock-market-page" else ("day", "close")
             if not isinstance(payload, list) or any(
@@ -388,6 +421,17 @@ def stock_source_projection(source, dataset, raw, args):
                 raise ValueError("unexpected_trade_date")
             rows, total, keys = data["pool"], _nonnegative(data["tc"]), ("c", "p", "lbc")
             page_size, page = 400, 1
+        elif dataset == "stock-company-operations":
+            rows = payload["hxtc"]
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict)
+                or row.get("SECURITY_CODE") != params["symbol"][2:]
+                or not isinstance(row.get("MAINPOINT_CONTENT"), str)
+                or not row["MAINPOINT_CONTENT"].strip()
+                for row in rows
+            ):
+                raise ValueError("unexpected_source")
+            return rows, None, None
         elif dataset == "stock-company-profile":
             rows = payload["jbzl"]
             if not isinstance(rows, list) or any(

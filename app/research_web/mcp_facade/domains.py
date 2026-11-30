@@ -49,6 +49,8 @@ DOMAINS: tuple[BusinessDomain, ...] = (
             "get_stock_quote",
             "get_stock_financials",
             "get_stock_activity",
+            "get_stock_market_sample",
+            "get_stock_research_data",
             "search_assets",
             "get_trading_calendar",
         ),
@@ -65,7 +67,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
         id="index_data",
         name="指数与板块数据",
         description="沪深指数最新行情快照与不复权历史日 K 线；当前不包含板块排名。",
-        tools=("get_index_quote", "get_index_kline"),
+        tools=("get_index_quote", "get_index_kline", "get_industry_snapshot"),
         status="available",
     ),
     BusinessDomain(
@@ -82,6 +84,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
         tools=(
             "get_financial_news",
             "search_announcements",
+            "get_stock_disclosure",
             "get_stock_news",
             "search_research_reports",
         ),

@@ -54,6 +54,10 @@ MCP_SUBPAGES = (
     "get-stock-quote",
     "get-stock-financials",
     "get-stock-activity",
+    "get-stock-market-sample",
+    "get-stock-research-data",
+    "get-industry-snapshot",
+    "get-stock-disclosure",
     "search-assets",
     "get-trading-calendar",
     "get-fund-detail",
@@ -227,6 +231,20 @@ def test_guide_routes_match_registered_http_operations():
     skills = (ROOT / "docs/manual/pages/guide-skills.md").read_text()
     assert 'fetch("/api/research/data/catalog")' in data
     assert 'fetch("/api/research/capabilities?kind=skill")' in skills
+
+
+def test_a_share_source_table_links_to_the_business_tool_pages():
+    artifact = (ARTIFACTS / "reference-data.html").read_text()
+    for slug in (
+        "get-stock-market-sample",
+        "get-stock-research-data",
+        "get-stock-activity",
+        "get-industry-snapshot",
+        "get-stock-disclosure",
+    ):
+        assert f'href="reference-mcp-{slug}.html"' in artifact
+    for text in ("market_page", "holder_count_history", "东财 F10 经营分析", "微信文章"):
+        assert text in artifact
 
 
 def test_mcp_reference_names_match_the_released_tool_definitions():

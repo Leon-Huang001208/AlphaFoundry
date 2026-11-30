@@ -269,6 +269,16 @@
           }
         },
         {
+          "id": "stock-company-operations",
+          "url": "https://emweb.securities.eastmoney.com/PC_HSF10/OperationsRequired/PageAjax?code={symbol}",
+          "method": "GET",
+          "purpose": "F10 经营要点原生记录",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
           "id": "stock-company-profile",
           "url": "https://emweb.securities.eastmoney.com/PC_HSF10/CompanySurvey/PageAjax?code={symbol}",
           "method": "GET",
@@ -403,6 +413,13 @@
           "method": "GET"
         },
         {
+          "id": "cn-stock-qfq-daily",
+          "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,,,320,qfq",
+          "method": "GET",
+          "purpose": "沪深 A 股近端已标明前复权的日线",
+          "businessDomain": "stock_data"
+        },
+        {
           "id": "history",
           "businessDomain": "stock_data",
           "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,320,qfq",
@@ -443,6 +460,16 @@
           "method": "GET",
           "purpose": "新浪原生行业分组文本，编码 GBK",
           "businessDomain": "index_data",
+          "headers": {
+            "Referer": "https://finance.sina.com.cn/"
+          }
+        },
+        {
+          "id": "cn-stock-quote",
+          "url": "https://hq.sinajs.cn/list={symbol}",
+          "method": "GET",
+          "purpose": "有证券身份校验的沪深 A 股单股快照",
+          "businessDomain": "stock_data",
           "headers": {
             "Referer": "https://finance.sina.com.cn/"
           }
