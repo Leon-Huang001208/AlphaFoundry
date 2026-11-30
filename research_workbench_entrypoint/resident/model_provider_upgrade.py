@@ -1384,12 +1384,17 @@ def verify_serve(origin, mode=None):
     ):
         extra_web[host + ":9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:18181"}}}
         extra_tcp["9443"] = {"HTTPS": True}
-        # SuperAgent is independently managed. Its route may be absent, but
-        # when either half exists both Web and TCP must match the fixed service.
     if mode in {LOCAL_KNOWLEDGE_MODE, REVIEWED_MODE, FINGPT_MODE} and (
         host + ":8443" in web or "8443" in value.get("TCP", {})
     ):
-        extra_web[host + ":8443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8097"}}}
+        authority_8443 = host + ":8443"
+        t3_route = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3773"}}}
+        # RWB shares Serve with independently managed services on this host.
+        extra_web[authority_8443] = (
+            t3_route
+            if mode == REVIEWED_MODE and web.get(authority_8443) == t3_route
+            else {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8097"}}}
+        )
         extra_tcp["8443"] = {"HTTPS": True}
     # Existing /collections is a separate private service and is never changed.
     if (
@@ -1684,6 +1689,34 @@ def install_recovery(
     }
 
 
+def verify_baseline_drift(home, source, baseline, previous, accepted, candidate):
+    """Bind the older acceptance to its existing wheel and the live release ancestry."""
+    if (
+        not isinstance(baseline, str)
+        or not g.SHA.fullmatch(baseline)
+        or baseline == previous
+        or accepted.get("target") != baseline
+        or candidate != accepted
+    ):
+        raise UpdateBlocked("reviewed_upgrade_baseline_drift_changed")
+    wheel = accepted.get("new_wheel", {})
+    artifact_root = home / "resident/artifacts" / baseline
+    path = Path(wheel.get("path", ""))
+    if (
+        not path.is_relative_to(artifact_root)
+        or path.resolve() != path
+        or not path.is_file()
+        or c.digest(path) != wheel.get("sha256")
+    ):
+        raise UpdateBlocked("reviewed_upgrade_baseline_wheel_changed")
+    c.git(source, "merge-base", "--is-ancestor", baseline, previous)
+    for name in ("requirements/web.lock", "runtimes/research_web.json"):
+        if c.git(source, "rev-parse", f"{baseline}:{name}") != c.git(
+            source, "rev-parse", f"{previous}:{name}"
+        ):
+            raise UpdateBlocked("reviewed_upgrade_dependencies_changed")
+
+
 def validate_state(home, state, *, executor_source=None):
     if str(UUID(state.get("transaction", ""))) != state.get("transaction"):
         raise UpdateBlocked("model_upgrade_journal_invalid")
@@ -1702,12 +1735,15 @@ def validate_state(home, state, *, executor_source=None):
         != previous_for(state["mode"], state.get("previous") if dynamic_release(state) else None)
     ):
         raise UpdateBlocked("model_upgrade_journal_invalid")
+    acceptance = state.get("baseline_drift", state["previous"])
     if dynamic_release(state) and (
         state["previous"] != state.get("manifest", {}).get("code_commit")
-        or state["previous"] != state.get("accepted", {}).get("target")
-        or state["previous"] != state.get("config", {}).get("baseline")
+        or acceptance != state.get("accepted", {}).get("target")
+        or acceptance != state.get("config", {}).get("baseline")
     ):
         raise UpdateBlocked("reviewed_upgrade_previous_changed")
+    if "baseline_drift" in state and state["mode"] != REVIEWED_MODE:
+        raise UpdateBlocked("reviewed_upgrade_baseline_drift_forbidden")
     if not g.SHA.fullmatch(state.get("target", "")) or state.get("phase") not in (
         "prepared",
         "preparing",
@@ -1776,6 +1812,15 @@ def validate_state(home, state, *, executor_source=None):
         source, state["config"]["repository"]
     ) != state.get("source_repository"):
         raise UpdateBlocked("model_upgrade_source_changed")
+    if "baseline_drift" in state:
+        verify_baseline_drift(
+            home,
+            source,
+            acceptance,
+            state["previous"],
+            state["accepted"],
+            state["candidate_before"],
+        )
     if c.git(source, "rev-parse", "--path-format=absolute", "--git-common-dir") != (
         validate_trial_rebind(state)["source_common"]
         if state.get("mode") in TRIAL_MODES
@@ -3436,6 +3481,8 @@ class Operations:
                 "profile": state.get("mode", MODE),
                 "blobs": state["reviewed"],
             }
+            if "baseline_drift" in state:
+                candidate["compatibility_review"]["reconciled_baseline"] = state["baseline_drift"]
             if state.get("mode") == FINGPT_MODE:
                 capsule = fingpt_rollback_capsule(self.home, state["target"])
                 # Account and model witnesses belong to each maintenance window.
@@ -4255,8 +4302,11 @@ def operate(
     rollback_target=None,
     expected_previous=None,
     expected_target=None,
+    expected_baseline=None,
     discard_fingpt_history=False,
 ):
+    if expected_baseline is not None and (mode != REVIEWED_MODE or recovering):
+        raise UpdateBlocked("reviewed_upgrade_baseline_drift_forbidden")
     if discard_fingpt_history and (mode != REVIEWED_MODE or recovering):
         raise UpdateBlocked("fingpt_discard_requires_reviewed_upgrade")
     dynamic = mode == REVIEWED_MODE or (
@@ -4361,7 +4411,8 @@ def operate(
             )
             if source is None:
                 raise UpdateBlocked("model_upgrade_source_required")
-            if dynamic and config.get("baseline") != previous:
+            expected_acceptance = previous if expected_baseline is None else expected_baseline
+            if dynamic and config.get("baseline") != expected_acceptance:
                 raise UpdateBlocked("reviewed_upgrade_previous_changed")
             executor_revision = c.git(source, "rev-parse", "HEAD")
             target = TRIAL_PAYLOAD if mode in TRIAL_MODES else executor_revision
@@ -4423,13 +4474,22 @@ def operate(
                 verify_research_bot_execution(gateway)
             for project in (primary, Path(gateway["project"])):
                 c.clean(project, previous)
+            manifest = read_json(home / "install/manifest.json")
+            accepted = read_json(root / "accepted.json")
+            candidate_before = read_json(root / "candidate.json")
             if (
                 gateway["revision"] != previous
-                or read_json(home / "install/manifest.json").get("status") != "installed"
-                or read_json(home / "install/manifest.json").get("code_commit") != previous
-                or read_json(root / "accepted.json").get("target") != previous
+                or manifest.get("status") != "installed"
+                or manifest.get("code_commit") != previous
+                or accepted.get("target") != expected_acceptance
             ):
                 raise UpdateBlocked("model_upgrade_previous_changed")
+            if expected_baseline is not None:
+                if gateway.get("binding", {}).get("revision") != previous:
+                    raise UpdateBlocked("reviewed_upgrade_baseline_drift_changed")
+                verify_baseline_drift(
+                    home, source, expected_baseline, previous, accepted, candidate_before
+                )
             if mode == ETF_WEEKLY_ADMISSION_V2_MODE:
                 weekly_primary_identity_precheck(home, previous)
             elif mode not in TRIAL_MODES:
@@ -4490,10 +4550,11 @@ def operate(
                 "gateway_plist_sha256": c.digest(plist),
                 "primary_project": str(primary),
                 "gateway_project": gateway["project"],
-                "manifest": read_json(home / "install/manifest.json"),
+                "manifest": manifest,
                 "model_before": model_metadata(config),
-                "accepted": read_json(root / "accepted.json"),
-                "candidate_before": read_json(root / "candidate.json"),
+                "accepted": accepted,
+                "candidate_before": candidate_before,
+                **({"baseline_drift": expected_baseline} if expected_baseline is not None else {}),
                 **({"discard_fingpt_history": True} if discard_fingpt_history else {}),
                 "new_wheel": new_wheel,
                 "old_wheel": old_wheel,
@@ -4841,6 +4902,7 @@ def main(argv=None):
     parser.add_argument("--source", type=Path)
     parser.add_argument("--expected-previous")
     parser.add_argument("--expected-target")
+    parser.add_argument("--expected-baseline")
     parser.add_argument("--discard-fingpt-history", action="store_true")
     parser.add_argument("--rollback-target")
     parser.add_argument("--end-weekly-waiting", action="store_true")
@@ -4855,6 +4917,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     logging.basicConfig(filename=args.home / "logs/model-upgrade.log", level=logging.INFO)
     try:
+        if args.expected_baseline is not None and args.command != "apply-reviewed":
+            raise UpdateBlocked("reviewed_upgrade_baseline_drift_forbidden")
         explicit_versions = args.expected_previous is not None or args.expected_target is not None
         if args.command == "apply-reviewed" or (
             args.command == "apply-fingpt" and explicit_versions
@@ -4922,6 +4986,11 @@ def main(argv=None):
                     "expected_target": args.expected_target,
                 }
                 if args.command in {"apply-reviewed", "apply-fingpt"} and explicit_versions
+                else {}
+            ),
+            **(
+                {"expected_baseline": args.expected_baseline}
+                if args.expected_baseline is not None
                 else {}
             ),
             **({"rollback_target": args.rollback_target} if args.rollback_target else {}),

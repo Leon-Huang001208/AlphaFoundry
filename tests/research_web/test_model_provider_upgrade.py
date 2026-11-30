@@ -229,6 +229,91 @@ def test_reviewed_operate_binds_current_accepted_and_recovers_dynamic_versions(r
     assert system["executed"] == [False, True]
 
 
+@pytest.mark.parametrize("outcome", ["deployed", "rolled_back", "wheel_changed", "no_opt_in"])
+def test_reviewed_upgrade_reconciles_only_explicit_baseline_drift(
+    reviewed_operate, monkeypatch, outcome
+):
+    home, state, system, source = reviewed_operate
+    baseline = "19" * 20
+    live, target = state["previous"], state["target"]
+    root = home / "resident"
+    wheel = root / "artifacts" / baseline / "accepted.whl"
+    wheel.parent.mkdir(parents=True)
+    wheel.write_bytes(b"previous accepted wheel")
+    config = state["config"]
+    config["baseline"] = baseline
+    accepted = {
+        "target": baseline,
+        "new_wheel": {"path": str(wheel), "sha256": upgrade.c.digest(wheel)},
+    }
+    upgrade.c.atomic(root / "config.json", config)
+    for name in ("accepted.json", "candidate.json"):
+        upgrade.c.atomic(root / name, accepted)
+    if outcome == "wheel_changed":
+        wheel.write_bytes(b"changed")
+
+    git = upgrade.c.git
+
+    def git_with_baseline(project, *args, **kwargs):
+        if project == source and args == ("merge-base", "--is-ancestor", baseline, live):
+            return ""
+        if (
+            project == source
+            and args[0] == "rev-parse"
+            and args[1].endswith((":requirements/web.lock", ":runtimes/research_web.json"))
+        ):
+            return args[1].split(":", 1)[1]
+        return git(project, *args, **kwargs)
+
+    monkeypatch.setattr(upgrade.c, "git", git_with_baseline)
+
+    def apply():
+        return upgrade.operate(
+            home,
+            source,
+            mode=upgrade.REVIEWED_MODE,
+            expected_previous=live,
+            expected_target=target,
+            expected_baseline=None if outcome == "no_opt_in" else baseline,
+        )
+
+    if outcome in {"wheel_changed", "no_opt_in"}:
+        code = (
+            "reviewed_upgrade_baseline_wheel_changed"
+            if outcome == "wheel_changed"
+            else "reviewed_upgrade_previous_changed"
+        )
+        with pytest.raises(upgrade.UpdateBlocked, match=code):
+            apply()
+        assert system["fence_entries"] == 0
+        return
+
+    monkeypatch.setattr(upgrade.Operations, "verify", REAL_VERIFY)
+    monkeypatch.setattr(upgrade, "execute", REAL_EXECUTE)
+    if outcome == "rolled_back":
+        original_action = upgrade.Operations.action
+
+        def fail_gateway_start(ops, name, record):
+            if name == "start_gateway":
+                raise upgrade.UpdateBlocked("fixture_candidate_gateway_failed")
+            return original_action(ops, name, record)
+
+        monkeypatch.setattr(upgrade.Operations, "action", fail_gateway_start)
+    assert apply()["status"] == outcome
+    revision = target if outcome == "deployed" else live
+    assert system["primary"] == system["gateway"] == revision
+    assert upgrade.read_json(home / "install/manifest.json")["code_commit"] == revision
+    assert upgrade.read_json(home / "server/resident.json")["mcp_readonly_enabled"] is True
+    receipt = upgrade.read_json(root / "accepted.json")
+    if outcome == "deployed":
+        assert receipt["target"] == target
+        assert receipt["compatibility_review"]["reconciled_baseline"] == baseline
+        assert upgrade.read_json(root / "config.json")["baseline"] == target
+    else:
+        assert receipt == accepted
+        assert upgrade.read_json(root / "config.json")["baseline"] == baseline
+
+
 @pytest.mark.parametrize("bad", ["previous", "target", "qualification"])
 def test_reviewed_operate_rejects_changed_release_before_effects(
     reviewed_operate, monkeypatch, bad
@@ -512,6 +597,27 @@ def test_reviewed_upgrade_keeps_existing_private_service_routes(
             value["TCP"][port] = {"HTTPS": True}
     monkeypatch.setattr(upgrade.g, "run", lambda _argv: json.dumps(value))
     upgrade.verify_serve("https://" + host, mode)
+
+
+def test_resident_binding_imports_before_datahub_providers():
+    subprocess.run(
+        [sys.executable, "-B", "-c", "import app.research_web.multiuser.resident_binding"],
+        cwd=Path(__file__).resolve().parents[2],
+        check=True,
+        timeout=30,
+    )
+
+
+@pytest.mark.parametrize("mode", [upgrade.REVIEWED_MODE, upgrade.FINGPT_MODE])
+def test_reviewed_upgrade_preserves_t3_private_route(monkeypatch, mode):
+    value = local_knowledge_serve_routes()
+    value["Web"]["fixture.tail.ts.net:8443"]["Handlers"]["/"]["Proxy"] = "http://127.0.0.1:3773"
+    monkeypatch.setattr(upgrade.g, "run", lambda _args: json.dumps(value))
+    if mode == upgrade.REVIEWED_MODE:
+        upgrade.verify_serve("https://fixture.tail.ts.net", mode)
+    else:
+        with pytest.raises(upgrade.UpdateBlocked, match="model_upgrade_private_route_unknown"):
+            upgrade.verify_serve("https://fixture.tail.ts.net", mode)
 
 
 @pytest.mark.parametrize("bad", ["tcp_missing", "proxy", "http"])
