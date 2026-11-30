@@ -597,29 +597,31 @@ search_announcements(
 
 #### 输入参数（search_announcements）
 
-| 参数名 | 类型 | 必填 / 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `request_id` | string | 必填 | 客户端幂等请求标识。 |
-| `asset` | string | 必填 | 沪深 A 股代码，如 `600519.SH`。 |
-| `start_date` | string | 必填 | 起始日期，格式为 `YYYY-MM-DD`。 |
-| `end_date` | string | 必填 | 截止日期，区间最多 31 个自然日。 |
-| `offset` | integer | 默认 0 | 单页起始位置，非负整数。 |
-| `limit` | integer | 默认 10 | 每次最多返回 50 条。 |
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | string | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 客户端幂等请求标识。 |
+| `asset` | string | 必填 | `^(6[0-9]{5}\.SH\|(00\|30)[0-9]{4}\.SZ)$` | 沪深 A 股代码，如 `600519.SH`。 |
+| `start_date` | string | 必填 | `YYYY-MM-DD`；早于或等于截止日。 | 起始日期，格式为 `YYYY-MM-DD`。 |
+| `end_date` | string | 必填 | `YYYY-MM-DD`；含首尾最多 31 天。 | 截止日期，区间最多 31 个自然日。 |
+| `offset` | integer | 默认 0 | 整数，`>= 0`。 | 单页起始位置，非负整数。 |
+| `limit` | integer | 默认 10 | 整数，`1..50`。 | 每次最多返回 50 条。 |
 
 #### 返回字段（search_announcements）
 
-| 字段名 | 类型 | 说明 |
-| --- | --- | --- |
-| `id` | string | 上游文档标识。 |
-| `asset` | string | 沪深 A 股代码。 |
-| `title` | string | 文档标题。 |
-| `published_at` | string | 发布时间，按北京时间筛选。 |
-| `publication_timezone` | string | 固定为 `Asia/Shanghai`。 |
-| `publisher` | string 或 null | 上游发布方。 |
-| `url` | string 或 null | 上游给出的原件链接。 |
-| `document_date` | string | 公告日期。 |
-| `provider_total` | integer | 上游匹配总量，位于快照清单。 |
-| `provider_metadata.next_offset` | integer 或 null | 下一页偏移。翻页时使用新请求 ID。 |
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | — | 上游文档标识。 |
+| `asset` | string | — | 沪深 A 股代码。 |
+| `title` | string | — | 文档标题。 |
+| `published_at` | string | 来源时间戳 | 发布时间，按北京时间筛选。 |
+| `publication_timezone` | string | IANA 时区 | 固定为 `Asia/Shanghai`。 |
+| `publisher` | string 或 null | — | 上游发布方。 |
+| `url` | string 或 null | — | 上游给出的原件链接。 |
+| `summary` | string 或 null | — | 上游提供的摘要。 |
+| `document_date` | string | `YYYY-MM-DD` | 公告日期。 |
+| `provider_total` | integer | 条 | 上游匹配总量，位于快照清单。 |
+| `pagination_complete` | boolean | — | 当前取数是否覆盖上游列表，位于快照清单。 |
+| `provider_metadata.next_offset` | integer 或 null | 条 | 下一页偏移。翻页时使用新请求 ID。 |
 
 #### 调用示例（search_announcements）
 
@@ -640,9 +642,9 @@ search_announcements(
 
 #### 底层已接入数据源（search_announcements）
 
-| 来源 | 覆盖与限制 |
-| --- | --- |
-| 岗底斯 | 需金融 MCP 凭据。列表可能缺少原件链接。 |
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_finance_mcp`（岗底斯） | 金融 MCP 凭据 | 沪深 A 股公告 | `id`, `asset`, `title`, `document_date`, `published_at`, `publication_timezone`, `publisher`, `summary`, `url` | 账号权限影响覆盖；列表可能缺少摘要或原件链接；无历史时点保证。 |
 
 ### get_stock_news
 
@@ -658,22 +660,22 @@ get_stock_news(
 
 #### 输入参数（get_stock_news）
 
-| 参数名 | 类型 | 必填 / 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `request_id` | string | 必填 | 客户端幂等请求标识。 |
-| `asset` | string | 必填 | 沪深 A 股代码，如 `600519.SH`。 |
-| `limit` | integer | 默认 10 | 每次最多返回 50 条。 |
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | string | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 客户端幂等请求标识。 |
+| `asset` | string | 必填 | `^(6[0-9]{5}\.SH\|(00\|30)[0-9]{4}\.SZ)$` | 沪深 A 股代码，如 `600519.SH`。 |
+| `limit` | integer | 默认 10 | 整数，`1..50`。 | 每次最多返回 50 条。 |
 
 #### 返回字段（get_stock_news）
 
-| 字段名 | 类型 | 说明 |
-| --- | --- | --- |
-| `asset` | string | 沪深 A 股代码。 |
-| `title` | string | 资讯标题。 |
-| `published_at` | string 或 null | 上游原始发布时间。 |
-| `publisher` | string 或 null | 上游媒体。 |
-| `summary` | string 或 null | 上游提供的摘要或正文。 |
-| `url` | string 或 null | 上游来源链接。 |
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `asset` | string | — | 沪深 A 股代码。 |
+| `title` | string | — | 资讯标题。 |
+| `published_at` | string 或 null | 来源时间戳 | 上游原始发布时间。 |
+| `publisher` | string 或 null | — | 上游媒体。 |
+| `summary` | string 或 null | — | 上游提供的摘要或正文。 |
+| `url` | string 或 null | — | 上游来源链接。 |
 
 #### 调用示例（get_stock_news）
 
@@ -692,9 +694,9 @@ get_stock_news(
 
 #### 底层已接入数据源（get_stock_news）
 
-| 来源 | 覆盖与限制 |
-| --- | --- |
-| Golddata | 公开快照可能包含提及该证券的市场报道。 |
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_golddata`（Golddata） | 无 | 沪深 A 股关联资讯快照 | `asset`, `title`, `published_at`, `publisher`, `summary`, `url` | 公开 HTTP 快照，可能包括仅提及该证券的市场报道；无历史时点保证。 |
 
 ### search_research_reports
 
@@ -713,30 +715,31 @@ search_research_reports(
 
 #### 输入参数（search_research_reports）
 
-| 参数名 | 类型 | 必填 / 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `request_id` | string | 必填 | 客户端幂等请求标识。 |
-| `asset` | string | 必填 | 沪深 A 股代码，如 `600519.SH`。 |
-| `start_date` | string | 必填 | 起始日期，格式为 `YYYY-MM-DD`。 |
-| `end_date` | string | 必填 | 截止日期，区间最多 31 个自然日。 |
-| `offset` | integer | 默认 0 | 单页起始位置，非负整数。 |
-| `limit` | integer | 默认 10 | 每次最多返回 50 条。 |
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | string | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 客户端幂等请求标识。 |
+| `asset` | string | 必填 | `^(6[0-9]{5}\.SH\|(00\|30)[0-9]{4}\.SZ)$` | 沪深 A 股代码，如 `600519.SH`。 |
+| `start_date` | string | 必填 | `YYYY-MM-DD`；早于或等于截止日。 | 起始日期，格式为 `YYYY-MM-DD`。 |
+| `end_date` | string | 必填 | `YYYY-MM-DD`；含首尾最多 31 天。 | 截止日期，区间最多 31 个自然日。 |
+| `offset` | integer | 默认 0 | 整数，`>= 0`。 | 单页起始位置，非负整数。 |
+| `limit` | integer | 默认 10 | 整数，`1..50`。 | 每次最多返回 50 条。 |
 
 #### 返回字段（search_research_reports）
 
-| 字段名 | 类型 | 说明 |
-| --- | --- | --- |
-| `id` | string | 上游文档标识。 |
-| `asset` | string | 沪深 A 股代码。 |
-| `title` | string | 文档标题。 |
-| `published_at` | string | 发布时间，按北京时间筛选。 |
-| `publication_timezone` | string | 固定为 `Asia/Shanghai`。 |
-| `publisher` | string 或 null | 上游发布方。 |
-| `url` | string 或 null | 上游给出的原件链接。 |
-| `document_date` | string | 报告日期。 |
-| `summary` | string 或 null | 上游提供的研报摘要。 |
-| `provider_total` | integer | 上游匹配总量，位于快照清单。 |
-| `provider_metadata.next_offset` | integer 或 null | 下一页偏移。翻页时使用新请求 ID。 |
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | — | 上游文档标识。 |
+| `asset` | string | — | 沪深 A 股代码。 |
+| `title` | string | — | 文档标题。 |
+| `published_at` | string | 来源时间戳 | 发布时间，按北京时间筛选。 |
+| `publication_timezone` | string | IANA 时区 | 固定为 `Asia/Shanghai`。 |
+| `publisher` | string 或 null | — | 上游发布方。 |
+| `url` | string 或 null | — | 上游给出的原件链接。 |
+| `document_date` | string | `YYYY-MM-DD` | 报告日期。 |
+| `summary` | string 或 null | — | 上游提供的研报摘要。 |
+| `provider_total` | integer | 条 | 上游匹配总量，位于快照清单。 |
+| `pagination_complete` | boolean | — | 当前取数是否覆盖上游列表，位于快照清单。 |
+| `provider_metadata.next_offset` | integer 或 null | 条 | 下一页偏移。翻页时使用新请求 ID。 |
 
 #### 调用示例（search_research_reports）
 
@@ -757,9 +760,9 @@ search_research_reports(
 
 #### 底层已接入数据源（search_research_reports）
 
-| 来源 | 覆盖与限制 |
-| --- | --- |
-| 岗底斯 | 需金融 MCP 凭据。列表可能缺少报告原件链接。 |
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_finance_mcp`（岗底斯） | 金融 MCP 凭据 | 沪深 A 股内资研报 | `id`, `asset`, `title`, `document_date`, `published_at`, `publication_timezone`, `publisher`, `summary`, `url` | 账号权限影响覆盖；列表可能缺少摘要或原件链接；无历史时点保证。 |
 
 ---
 
@@ -848,23 +851,23 @@ get_economic_calendar(
 
 #### 输入参数（get_economic_calendar）
 
-| 参数名 | 类型 | 必填 / 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `request_id` | string | 必填 | 客户端幂等请求标识。 |
-| `start_date` | string | 必填 | 起始日期，格式为 `YYYY-MM-DD`。 |
-| `end_date` | string | 必填 | 截止日期，区间最多 31 个自然日。 |
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | string | 必填 | `^[A-Za-z0-9_.:-]{1,64}$` | 客户端幂等请求标识。 |
+| `start_date` | string | 必填 | `YYYY-MM-DD`；早于或等于截止日。 | 起始日期，格式为 `YYYY-MM-DD`。 |
+| `end_date` | string | 必填 | `YYYY-MM-DD`；含首尾最多 31 天。 | 截止日期，区间最多 31 个自然日。 |
 
 #### 返回字段（get_economic_calendar）
 
-| 字段名 | 类型 | 说明 |
-| --- | --- | --- |
-| `date` | string | 上游当地日期。 |
-| `scheduled_at` | string | 带上游时区偏移的排期时间。 |
-| `title` | string | 事件标题。 |
-| `currency` | string | 币种或跨市场标记。 |
-| `impact` | string 或 null | 影响级别。 |
-| `forecast` | string 或 null | 预期值。 |
-| `previous` | string 或 null | 前值。 |
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `date` | string | `YYYY-MM-DD` | 上游当地日期。 |
+| `scheduled_at` | string | ISO 8601，原始时区偏移 | 带上游时区偏移的排期时间。 |
+| `title` | string | — | 事件标题。 |
+| `currency` | string | — | 币种或跨市场标记。 |
+| `impact` | string 或 null | — | 影响级别。 |
+| `forecast` | string 或 null | 上游原始字符串 | 预期值。 |
+| `previous` | string 或 null | 上游原始字符串 | 前值。 |
 
 #### 调用示例（get_economic_calendar）
 
@@ -883,9 +886,9 @@ get_economic_calendar(
 
 #### 底层已接入数据源（get_economic_calendar）
 
-| 来源 | 覆盖与限制 |
-| --- | --- |
-| Forex Factory | 覆盖当周排期。区间超出源内首末事件日期时标记 `partial`，并保留命中条目。 |
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_forexfactory`（Forex Factory） | 无 | 本周跨市场经济事件 | `date`, `scheduled_at`, `title`, `currency`, `impact`, `forecast`, `previous` | 本周排期；暂无历史周或实际公布值。超出源内首末事件日期标记 partial。 |
 
 ---
 
