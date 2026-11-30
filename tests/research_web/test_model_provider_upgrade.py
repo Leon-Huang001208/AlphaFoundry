@@ -234,7 +234,7 @@ def test_reviewed_upgrade_reconciles_only_explicit_baseline_drift(
     reviewed_operate, monkeypatch, outcome
 ):
     home, state, system, source = reviewed_operate
-    baseline = "b" * 40
+    baseline = "19" * 20
     live, target = state["previous"], state["target"]
     root = home / "resident"
     wheel = root / "artifacts" / baseline / "accepted.whl"
