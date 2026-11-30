@@ -3,7 +3,7 @@ import { escapeHTML as e } from './markdown.mjs';
 import { icon } from './icons.mjs';
 import { renderCapabilityEditor, renderCreationForm, renderCopyForm } from './capability-editor.mjs';
 import { empty } from './views.mjs';
-import { capabilityStatus, reportWorkflowEligibility, renderCapabilityDetail, renderToolDetail } from './capabilities.mjs';
+import { capabilityUseEligibility, renderCapabilityDetail, renderToolDetail } from './capabilities.mjs';
 import { renderDataCatalog, renderDataCapabilityDetail, renderDataSourceDetail } from './data-catalog.mjs';
 import { renderMCPMarketplace, renderMCPServerDialog } from './mcp-marketplace.mjs';
 
@@ -44,14 +44,13 @@ export function capabilityWorkspaceHash(kind = 'skill', view = 'library') {
 }
 
 function capabilityEntry(item) {
-  const eligibility = reportWorkflowEligibility(item);
-  const available = eligibility.report ? eligibility.eligible : Boolean(item.enabled && item.version);
+  const { available, reason, statusLabel } = capabilityUseEligibility(item);
   return {
     raw: item, id: item.id, kind: item.kind, name: item.name, description: item.description || '', category: item.category || '未分类',
     source: item.builtin ? '内置' : '我的', sourceKey: item.builtin ? 'builtin' : 'mine', status: item.status || (available ? 'enabled' : 'disabled'),
-    statusLabel: capabilityStatus(item.status || (available ? 'enabled' : 'disabled')), available, version: item.version || null, formats: list(item.metadata?.default_formats),
+    statusLabel, available, version: item.version || null, formats: list(item.metadata?.default_formats),
     scenarios: list(item.metadata?.scenarios), inputs: list(item.metadata?.inputs), tools: list(item.metadata?.required_tools),
-    dependencies: list(item.metadata?.dependencies), linkedCapabilities: list(item.linked_capabilities), reason: eligibility.reason || (!item.version ? '尚未发布可调用版本' : item.enabled ? '' : '能力已停用'),
+    dependencies: list(item.metadata?.dependencies), linkedCapabilities: list(item.linked_capabilities), reason,
   };
 }
 
@@ -118,7 +117,7 @@ function filters(entries, state) {
     return `<div class="capability-workspace-filters tool-filters"><label class="search-box"><span aria-hidden="true">⌕</span><input id="cap-search" data-cap-query type="search" aria-label="搜索 Tool" value="${e(state.query)}" placeholder="搜索名称、简介或技术 ID"></label></div>`;
   }
   const source = ['skill', 'workflow'].includes(state.kind) && state.view === 'library' ? `<label><span>来源</span><select data-cap-source><option value="all" ${state.source === 'all' ? 'selected' : ''}>全部来源</option><option value="builtin" ${state.source === 'builtin' ? 'selected' : ''}>内置</option><option value="mine" ${state.source === 'mine' ? 'selected' : ''}>我的</option></select></label>` : '';
-  return `<div class="capability-workspace-filters"><label class="search-box"><span aria-hidden="true">⌕</span><input id="cap-search" data-cap-query type="search" aria-label="搜索 ${kindLabels[state.kind]}" value="${e(state.query)}" placeholder="搜索名称、简介或技术 ID"></label>${source}<label><span>分类</span><select data-cap-category><option value="">全部分类</option>${categories.map(value => `<option value="${e(value)}" ${state.category === value ? 'selected' : ''}>${e(value)}</option>`).join('')}</select></label><label><span>状态</span><select data-cap-status><option value="all" ${state.status === 'all' ? 'selected' : ''}>全部状态</option><option value="published" ${state.status === 'published' ? 'selected' : ''}>已有发布版本</option><option value="available" ${state.status === 'available' ? 'selected' : ''}>可加入草稿</option><option value="unavailable" ${state.status === 'unavailable' ? 'selected' : ''}>暂不可选</option></select></label></div>`;
+  return `<div class="capability-workspace-filters"><label class="search-box"><span aria-hidden="true">⌕</span><input id="cap-search" data-cap-query type="search" aria-label="搜索 ${kindLabels[state.kind]}" value="${e(state.query)}" placeholder="搜索名称、简介或技术 ID"></label>${source}<label><span>分类</span><select data-cap-category><option value="">全部分类</option>${categories.map(value => `<option value="${e(value)}" ${state.category === value ? 'selected' : ''}>${e(value)}</option>`).join('')}</select></label><label><span>状态</span><select data-cap-status><option value="all" ${state.status === 'all' ? 'selected' : ''}>全部状态</option><option value="published" ${state.status === 'published' ? 'selected' : ''}>已有发布版本</option><option value="available" ${state.status === 'available' ? 'selected' : ''}>当前可用</option><option value="unavailable" ${state.status === 'unavailable' ? 'selected' : ''}>暂不可选</option></select></label></div>`;
 }
 
 function detailAttribute(item) {
@@ -151,7 +150,7 @@ function catalogView(entries, state, busy, error) {
   const typeName = kindLabels[state.kind];
   const heading = owned
     ? [`我的 ${typeName}`, `集中管理你创建、复制和导入的 ${typeName}。`]
-    : [state.kind === 'tool' ? '工具目录' : state.kind === 'method' ? '方法能力库' : `${typeName} 能力库`, state.kind === 'tool' ? '只展示本机真实 Tool 声明、调用状态和授权原因，不与其他能力类型混排。' : '统一浏览技能、步骤模板与研究方法；选择后放入研究草稿。'];
+    : [state.kind === 'tool' ? '工具目录' : state.kind === 'method' ? '方法能力库' : `${typeName} 能力库`, state.kind === 'tool' ? '只展示本机真实 Tool 声明、调用状态和授权原因，不与其他能力类型混排。' : '按分类查找技能、步骤模板与研究方法。用「当前可用」筛选本账号可直接选择的版本。'];
   const actions = ['skill', 'workflow'].includes(state.kind) ? `<div class="button-row capability-create-actions"><button type="button" class="button primary" data-cap-create="conversation" ${busy ? 'disabled' : ''}>对话创建</button><button type="button" class="button" data-cap-create="manual" ${busy ? 'disabled' : ''}>手动新建</button><button type="button" class="button" data-cap-import ${busy ? 'disabled' : ''}>导入 ${typeName}</button><input id="cap-import-file" type="file" accept=".md,.zip" hidden></div>` : '';
   const scopedEntries = entries.filter(item => primaryKind(item.kind) === state.kind);
   return `<div class="capability-view-heading"><div><span class="eyebrow">${owned ? 'OWNED CAPABILITIES' : 'LOCAL CATALOG'}</span><h2>${heading[0]}</h2><p class="muted">${heading[1]}</p></div>${actions}</div>${filters(scopedEntries, state)}${error ? `<p class="notice error" role="alert">${e(error)}</p>` : ''}<p class="capability-result-count" role="status">${results.length} 项真实目录记录</p>${results.length ? `<div class="capability-workspace-grid">${results.map(item => capabilityCard(item, busy)).join('')}</div>` : empty(`没有匹配的 ${typeName}`, '调整搜索或筛选；目录不会补充演示内容。')}`;

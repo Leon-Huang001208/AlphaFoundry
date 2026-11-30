@@ -88,6 +88,11 @@ try {
   assert.equal(loaded.name,'company-research');
   assert.match(loaded.content,/resources\/capabilities\/company-research\/1\//);
   assert.equal(loaded.resourceBase.path,join(nativeRoot,'company-research'));
+  const investor=await provider.get(candidates.find(c=>c.name==='warren-buffett-perspective'),{cwd:root});
+  assert.match(investor.content,/Warren Buffett/);
+  assert.match(investor.content,/references\/casebook\.md/);
+  assert.match(investor.content,/resources\/capabilities\/warren-buffett-perspective\/1\//);
+
   const original=loaded.content;
   const workflow=await provider.get(candidates.find(c=>c.name==='fund-research-workflow'),{cwd:root});
   assert.match(workflow.content,/步骤模板（未执行）/);

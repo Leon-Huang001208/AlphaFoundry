@@ -4083,6 +4083,8 @@ Functions:
 - `builtin_initial_status`
   - Keep uncalibrated calculators discoverable but non-executable.
 - `_skill_package`
+- `_investor_packages`
+  - Publish the RWB editions of the investor perspectives bundled with the product.
 - `_workflow_package`
 - `seed_packages`
 - `_method_package`

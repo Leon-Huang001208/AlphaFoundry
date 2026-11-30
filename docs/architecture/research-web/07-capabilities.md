@@ -1,5 +1,7 @@
 # 能力包、版本与原生调用
 
+投资大师 Skill 从 `app/research_web/skills/investor-perspectives/` 进入既有种子发布。目录复用不可变版本、会话快照和 DSH 只读脚本范围。原稿第一人称内容作为方法资料，RWB 按具名公开视角开展研究。目录一次读取种子供初始化和历史迁移共用。
+
 Docker 发布属于管理员管理能力，经原 release 入口使用，不增加研究 Agent 工具授权或 Docker socket 权限。发布维护为现有执行链的生命周期门，不产生新 Skill、数据库或研究模型。
 
 Python工具目录同步既有原生输入元数据：DataHub用途／质量／历史时点及脚本 `code`／`report_plan` 二选一。固定DSH注册夹具包含实际ask-user与specialists插件，独立无DSH回归核对本地runtime参数；这些声明不创建grant、不升级质量，也不改变执行权限或研究拓扑。
