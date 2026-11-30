@@ -26,13 +26,16 @@ function queryForm(section, capability, catalog, draft = {}, indexAsset = '', bu
   if (!capability) return '';
   const parameters = draft?.parameters || {};
   const sourceIds = new Set((catalog.bindings || []).filter(binding => binding.capability_id === capability.id).map(binding => binding.source_id));
-  const indexSources = capability.id === 'market_bars' ? ['akshare'] : ['tinysoft', 'wind'];
+  const indexHistory = section === 'indexes' && capability.id === 'market_bars';
+  const indexSources = indexHistory ? ['akshare'] : ['tinysoft', 'wind'];
   const bindings = (catalog.sources || []).filter(source => sourceIds.has(source.id) && source.readiness?.callable && (section !== 'indexes' || indexSources.includes(source.id)));
   const callable = section === 'indexes' ? bindings.length > 0 : capability.callable_source_count > 0;
-  const requestedSource = draft?.source || 'auto';
-  const selectedSource = requestedSource === 'auto' || bindings.some(source => source.id === requestedSource) ? requestedSource : 'auto';
+  const requestedSource = indexHistory ? 'akshare' : draft?.source || 'auto';
+  const selectedSource = indexHistory || requestedSource === 'auto' || bindings.some(source => source.id === requestedSource) ? requestedSource : 'auto';
   const sourceOptions = [`<option value="auto" ${selectedSource === 'auto' ? 'selected' : ''}>自动选择</option>`, ...bindings.map(source => `<option value="${e(source.id)}" ${selectedSource === source.id ? 'selected' : ''}>${e(source.name)}</option>`)].join('');
-  const common = `<label>数据来源<select name="source">${sourceOptions}</select></label>`;
+  const common = indexHistory
+    ? '<input type="hidden" name="source" value="akshare"><span class="muted">数据来源：AKShare</span>'
+    : `<label>数据来源<select name="source">${sourceOptions}</select></label>`;
   const requiredDate = section === 'indexes' ? 'required' : '';
   const dates = `<label>开始日期<input type="date" ${requiredDate} name="start_date" value="${e(parameters.start_date || '')}"></label><label>结束日期<input type="date" ${requiredDate} name="end_date" value="${e(parameters.end_date || '')}"></label>`;
   let fields = '';
@@ -42,11 +45,10 @@ function queryForm(section, capability, catalog, draft = {}, indexAsset = '', bu
     fields = `<label>基金代码<input name="code" pattern="[0-9]{6}" value="${e(parameters.code ?? '000001')}" required></label><label>数据集<select name="dataset">${datasets.map(([id, label]) => `<option value="${id}" ${dataset === id ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${dates}`;
   }
   else if (section === 'indexes') {
-    const history = capability.id === 'market_bars';
-    const code = parameters[history ? 'asset' : 'index'] || indexAsset;
-    const codeField = history ? 'asset' : 'index';
+    const codeField = indexHistory ? 'asset' : 'index';
+    const code = parameters[codeField] || indexAsset;
     fields = `<label>指数代码<input name="${codeField}" pattern="(000[0-9]{3}\\.SH|93[0-9]{4}\\.SH|399[0-9]{3}\\.SZ)" value="${e(code)}" placeholder="例如 000300.SH" required></label>`;
-    fields += history
+    fields += indexHistory
       ? `<input type="hidden" name="asset_type" value="index"><input type="hidden" name="frequency" value="daily"><input type="hidden" name="adjustment" value="none">${dates}`
       : '<input type="hidden" name="dataset" value="quotes">';
   }

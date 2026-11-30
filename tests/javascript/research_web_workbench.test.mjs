@@ -135,7 +135,8 @@ test('index tabs expose scoped query fields and frozen rows; bonds stay pending'
   assert.doesNotMatch(quote, /name="start_date"/);
   assert.match(history, /data-capability="market_bars".*name="asset_type" value="index".*name="adjustment" value="none"/);
   assert.match(history, /type="date" required name="start_date"/);
-  assert.doesNotMatch(history, /baostock/);
+  assert.match(history, /name="source" value="akshare"/);
+  assert.doesNotMatch(history, /baostock|自动选择/);
   assert.match(html, /<td>3912\.5<\/td><td>0<\/td>/);
   assert.match(html, /<td>SH000300<\/td><td>沪深300<\/td><td>2026-11-27<\/td><td>3890\.06<\/td><td>—<\/td>/);
   assert.equal(secondaryEntries(parseRoute('#/assets?asset=000300.SH&asset_type=index')).find(item => item.active).id, 'indexes');
