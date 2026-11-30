@@ -17,6 +17,8 @@ macOS Mac mini Web 功能开发。股票能力矩阵驱动沪深原始日线等�
 | 新浪 `BRK.B.US`，2026-11-23 至 11-27 | 原价及前复权各 4 行，验证分类股符号和原因子变量绑定。 |
 | 审计边界 | 美股后复权、港股因子来源及跨源财务科目/币种/币值尺度仍待取证。历史 PIT 与正式回测资格未认证。 |
 
-初版 WIP 用受管 `scripts/test_artifact_retention.py run` 执行 11 个回归用例，pytest 退出 0，报告 11 个测试和 4 个通过的子测试。JUnit 声明 15 个测试但仅包含 11 个 `testcase`，回收以 `junit_not_passed` 拒绝，后续批次出现 `task_root_active`。失败证据和活跃租约原样保留。候选已移除触发该差异的子测试封装。独立 `python -B -m unittest tests.research_web.test_mcp_task_contracts` 执行 48 项通过，用于核对参数兼容和工具发现。受管本机 pytest 整体仍为 `BLOCKED`。
+初版 WIP 的 pytest 退出 0，报告 11 个用例与 4 个通过的子测试。JUnit 声明 15 个结果，含 11 个 `testcase`，旧版回收工具以 `junit_not_passed` 拒绝，后续批次遇到 `task_root_active`。修复后的工具使用原批结果正式回收该租约，回执为 `retired`、`passed`、`exactCheckout=false`。独立 `python -B -m unittest tests.research_web.test_mcp_task_contracts` 执行 48 项通过。
 
-港美日线八组实时样本通过 `business_query`、实际 DataHub 查询及快照回读，摘要与 11 份原始响应均一致。另取 AAPL 1984-09-07 前复权收盘 -10.755267857，保留供应商结果。港美行情的离线认证网关回归随现有 MCP/DataHub CI 收集，受本机 pytest 留存阻断，尚未执行。认证 MCP 客户端实测、GitHub 三项候选 CI、常驻部署及 Windows／Linux 原生验收均为 `NOT_RUN`。
+在干净候选 `daecf7f4ccd6d03c5072c267591a93edcd9183ba` 上，受管 `run` 完成两组股票定点回归，共 22 项通过；11 个路由、协议和网关模块分 20 批执行，380 项通过、1 项跳过，所有成功批次均已回收。第一次股票路由批次引用旧测试名，pytest 退出 4，已保留失败回执并用新批次重跑。另有 365 项 Node 检查、文档治理、Python 索引及完整差异的 Project Constraints 通过。这些结果绑定上述候选 SHA。
+
+港美日线八组实时样本通过 `business_query`、实际 DataHub 查询及快照回读，摘要与 11 份原始响应均一致。另取 AAPL 1984-09-07 前复权收盘 -10.755267857，保留供应商结果。港美行情认证网关的离线回归已执行。认证 MCP 客户端实测、GitHub 三项候选 CI、常驻部署、Windows／Linux 原生验收和 Docker 条件验收仍为 `NOT_RUN`。
