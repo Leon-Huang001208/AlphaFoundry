@@ -291,7 +291,14 @@ def test_reviewed_upgrade_reconciles_only_explicit_baseline_drift(
     monkeypatch.setattr(upgrade.Operations, "verify", REAL_VERIFY)
     monkeypatch.setattr(upgrade, "execute", REAL_EXECUTE)
     if outcome == "rolled_back":
-        system["fail"] = "start_gateway"
+        original_action = upgrade.Operations.action
+
+        def fail_gateway_start(ops, name, record):
+            if name == "start_gateway":
+                raise upgrade.UpdateBlocked("fixture_candidate_gateway_failed")
+            return original_action(ops, name, record)
+
+        monkeypatch.setattr(upgrade.Operations, "action", fail_gateway_start)
     assert apply()["status"] == outcome
     revision = target if outcome == "deployed" else live
     assert system["primary"] == system["gateway"] == revision
