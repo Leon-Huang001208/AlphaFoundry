@@ -14,7 +14,7 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 
 | 域 | 中文 | 状态 | 工具 | 本批范围 |
 | --- | --- | --- | --- | --- |
-| stock_data | 股票数据 | available | get_stock_kline | 沪深 A 股（截至昨日不复权日 K）或美股（`.US` 经 OpenBB `cboe` 日 K）；当日数据走快照，不开放未验证复权 |
+| stock_data | 股票数据 | available | get_stock_kline | 沪深 A 股截至昨日不复权日 K。腾讯港股 `.HK` 为不复权／前复权／后复权，新浪美股 `.US` 为不复权／前复权。 |
 | stock_data | 股票数据 | available | get_stock_quote | 1–20 股；默认 price，源不支持字段时沿原准入拒绝 |
 | stock_data | 股票数据 | available | get_stock_financials | A 股 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 经 OpenBB `income_statement`/`balance_sheet`/`cash_flow`/`ratios` |
 | stock_data | 股票数据 | available | get_stock_activity | 资金流、两融、Wind 最新股东户数、东财历史股东户数、天软前十名股东 |
@@ -57,7 +57,7 @@ RWB 源码当前 19 个业务工具。表内 Wind 名称用于对照职责。RWB
 | --- | --- | --- |
 | 股票 | `search_stocks` | 缺条件选股。市场页已有股票池，新浪快照已可按页读取，`search_assets` 查证券身份。 |
 | 股票 | `get_stock_price_indicators` | 部分由 `get_stock_quote` 覆盖，1–20 只、限定字段，以供应商覆盖为准。 |
-| 股票 | `get_stock_kline` | 同名工具已注册。沪深仅不复权历史日线。新浪近端、腾讯前复权使用 `get_stock_market_sample`，东财前复权仍为参考来源。 |
+| 股票 | `get_stock_kline` | 沪深标准日线仅不复权。沪深的新浪近端、腾讯前复权样本使用 `get_stock_market_sample`。港美日线模式见[工具参考](manual/pages/reference-mcp.md#get_stock_kline)。 |
 | 股票 | `get_stock_quote` | Wind 此处是分钟行情。RWB 同名工具提供快照，分钟行情已有资产观察专用入口，仍缺七域分钟工具。 |
 | 股票 | `get_stock_basicinfo` | 身份走 `search_assets`，东财 F10 使用 `get_stock_research_data(profile/operations)`。 |
 | 股票 | `get_stock_fundamentals` | 部分由 `get_stock_financials` 覆盖。东财主要财务指标使用 `get_stock_research_data(financial_highlights)`。 |
