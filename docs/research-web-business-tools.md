@@ -19,7 +19,7 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | stock_data | 股票数据 | available | get_stock_kline | 沪深 A 股（截至昨日不复权日 K）或美股（`.US` 经 OpenBB `cboe` 日 K）；当日数据走快照，不开放未验证复权 |
 | stock_data | 股票数据 | available | get_stock_quote | 1–20 股；默认 price，源不支持字段时沿原准入拒绝 |
 | stock_data | 股票数据 | available | get_stock_financials | A 股 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 经 OpenBB `income_statement`/`balance_sheet`/`cash_flow`/`ratios` |
-| stock_data | 股票数据 | available | get_stock_activity | 资金流、两融、股东户数与前十名股东；大宗/筹码本批不开放 |
+| stock_data | 股票数据 | available | get_stock_activity | 资金流、两融、Wind 最新股东户数、东财历史股东户数、天软前十名股东 |
 | stock_data | 股票数据 | available | search_assets | query/market；asset_type仅stock，不接受尚无映射的limit |
 | stock_data | 股票数据 | available | get_trading_calendar | 已发布的 CN 交易日历；为股票及后续金融域共用 |
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
@@ -44,6 +44,49 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
 启用 `rwb.data.configured` 时，`tools/list` 隐藏旧底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`），配套提供 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 22 个工具。
+
+## 七域工具缺口
+
+以下对照 [Wind 本地 34 工具](../.agents/skills/wind-mcp-skill/references/tool-manifest.json) 与
+RWB 源码当前 15 个业务工具。表内 Wind 名称用于对照职责。RWB 实际授权发现以
+`tools/list` 为准。逐端点来源、原生查询参数、失败记录与字段口径见[数据源清单](DATA_SOURCES.md)。
+
+| 域 | Wind 目标工具 | RWB 对应入口及缺口 |
+| --- | --- | --- |
+| 股票 | `search_stocks` | 缺条件选股。市场页已有股票池，新浪快照已可按页读取，`search_assets` 查证券身份。 |
+| 股票 | `get_stock_price_indicators` | 部分由 `get_stock_quote` 覆盖，1–20 只、限定字段，以供应商覆盖为准。 |
+| 股票 | `get_stock_kline` | 同名工具已注册。沪深仅不复权历史日线。新浪近端、腾讯前复权有原生入口，东财前复权仍为参考来源。 |
+| 股票 | `get_stock_quote` | Wind 此处是分钟行情。RWB 同名工具提供快照，分钟行情已有资产观察专用入口，仍缺七域分钟工具。 |
+| 股票 | `get_stock_basicinfo` | 缺公司档案工具。身份走 `search_assets`，东财 F10 原生接口可取概况。 |
+| 股票 | `get_stock_fundamentals` | 部分由 `get_stock_financials` 覆盖。东财原生财务指标可按页读取。 |
+| 股票 | `get_stock_equity_holders` | `get_stock_activity` 提供最新户数、历史户数和最新前十名股东。东财十大流通股东历史仍走原生入口。 |
+| 股票 | `get_stock_events` | 公告可用 `search_announcements`。缺统一的交易事件入口及涨停池工具，东财涨停池可按日原生读取。 |
+| 股票 | `get_stock_technicals` | `get_stock_activity` 覆盖两融。缺技术指标及龙虎榜七域工具，东财龙虎榜可按股原生读取。 |
+| 股票 | `get_risk_metrics` | 缺独立风险指标工具。 |
+| 基金 | `search_funds` | 缺七域基金检索，已有基金目录来源。 |
+| 基金 | `get_fund_price_indicators`、`get_fund_kline`、`get_fund_quote` | `get_fund_detail(nav)` 提供基金净值历史。缺 ETF 专用行情指标、交易 OHLC 和分钟工具。 |
+| 基金 | `get_fund_info`、`get_fund_financials`、`get_fund_holdings` | `get_fund_detail` 提供档案、净值、分红和已披露持仓。缺独立基金财务报表工具。 |
+| 基金 | `get_fund_performance`、`get_fund_holders`、`get_fund_company_info` | 缺正式总回报、基金持有人、基金公司资料工具。 |
+| 指数与板块 | `get_index_price_indicators`、`get_index_kline`、`get_index_quote` | RWB 有指数最新报价和沪深日 K。缺指数专用分钟工具与板块排行。市场页已有东财行业／概念排行，新浪行业分组提供原生文本。 |
+| 指数与板块 | `get_index_basicinfo`、`get_index_fundamentals`、`get_index_technicals` | 缺指数档案、指数基本面及技术指标七域工具。已有中证／国证原站成分和权重来源。 |
+| 债券 | `get_bond_basicinfo`、`get_bond_issuer_info`、`get_bond_market_data`、`get_bond_financial_data` | 保留域，四项均缺。Wind MCP 供应商工具是否可调以账号权限为准，本次扫描未涉及债券源。 |
+| 公告、新闻与研究文档 | `get_company_announcements`、`get_financial_news` | `search_announcements`、`get_financial_news` 已注册，另有 `get_stock_news`、`search_research_reports`。缺公告正文、附件、公众号全文和通用关键词／历史新闻检索。东财公告正文可按编号原生读取。 |
+| 宏观与行业 | `get_economic_data` | `get_economic_series` 提供限定中美与全球序列，另有 `get_economic_calendar`。缺通用行业统计及任意宏观序列。当前 A 股行业或概念报价归指数与板块域。 |
+| 通用结构化取数 | `get_financial_data` | 保留域，缺开放式结构化取数；条件选股归股票域。外部原生取数走现有 DataHub 入口。 |
+
+A 股交易日历和证券身份检索是 RWB 公共扩展。外部来源目录对本轮纳入的接口标注
+`business_domain`，来源按数据集归域，一个供应商可以覆盖多个域。
+例如东财股东数据归股票，公告归文档，基金接口已有各自独立绑定。债券、宏观与行业统计、
+通用结构化取数没有本轮新增来源。股票形态筛选和算分仍由研究技能消费有来源的快照。
+
+### 股东户数历史
+
+`get_stock_activity` 接受 `dataset=holder_count_history`，使用沪深规范代码，`page` 默认 1，
+每页最多 20 行。每页使用自己的请求 ID。当前按报告期倒序，不接受日期窗口。
+其他活动分支保持原请求参数和路由。`END_DATE` 表示报告期，`HOLD_NOTICE_DATE` 表示披露日；
+`HOLDER_NUM` 为户数，`HOLDER_NUM_RATIO` 为与上期相比的变化百分比。
+用 `provider_metadata.next_page` 和 `provider_total` 继续分页。当页通过时返回 `snapshot`，
+整段来源历史是否已取完由分页信息判断。无需 Wind 或天软凭据；上游响应及账号取数权限仍决定结果。
 
 ## Phase 6 文档与财经日历
 

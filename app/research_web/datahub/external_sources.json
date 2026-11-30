@@ -219,6 +219,80 @@
       "status": "code_integrated_not_live_verified",
       "endpoints": [
         {
+          "id": "stock-limit-up-pool",
+          "url": "https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=400&sort=fbt%3Aasc&date={date}",
+          "method": "GET",
+          "purpose": "指定交易日涨停池一页，价格按原始千倍整数保留",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://quote.eastmoney.com/"
+          }
+        },
+        {
+          "id": "stock-holder-count-history",
+          "url": "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_HOLDERNUM_DET&columns=SECURITY_CODE,END_DATE,HOLD_NOTICE_DATE,HOLDER_NUM,HOLDER_NUM_RATIO&filter=(SECURITY_CODE%3D%22{code}%22)&pageSize=20&pageNumber={page}&sortColumns=END_DATE&sortTypes=-1",
+          "method": "GET",
+          "purpose": "股东户数原生历史分页，报告期与披露日期分别保留",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
+          "id": "stock-financial-highlights",
+          "url": "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=SECURITY_CODE,REPORTDATE,TOTAL_OPERATE_INCOME,PARENT_NETPROFIT,WEIGHTAVG_ROE&filter=(SECURITY_CODE%3D%22{code}%22)&pageSize=20&pageNumber={page}&sortColumns=REPORTDATE&sortTypes=-1",
+          "method": "GET",
+          "purpose": "主要财务指标原生分页",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
+          "id": "stock-free-float-holders",
+          "url": "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_EH_FREEHOLDERS&columns=SECURITY_CODE,END_DATE,HOLDER_NAME,HOLD_NUM,FREE_HOLDNUM_RATIO,HOLDER_RANK&filter=(SECURITY_CODE%3D%22{code}%22)&pageSize=20&pageNumber={page}&sortColumns=END_DATE,HOLDER_RANK&sortTypes=-1,1",
+          "method": "GET",
+          "purpose": "十大流通股东原生历史分页，明细可跨报告期",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
+          "id": "stock-billboard",
+          "url": "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DAILYBILLBOARD_DETAILSNEW&columns=SECURITY_CODE,TRADE_DATE,CHANGE_RATE,BILLBOARD_NET_AMT,EXPLANATION,FREE_MARKET_CAP&filter=(SECURITY_CODE%3D%22{code}%22)&pageSize=20&pageNumber={page}&sortColumns=TRADE_DATE&sortTypes=-1",
+          "method": "GET",
+          "purpose": "单股龙虎榜明细原生分页",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
+          "id": "stock-company-profile",
+          "url": "https://emweb.securities.eastmoney.com/PC_HSF10/CompanySurvey/PageAjax?code={symbol}",
+          "method": "GET",
+          "purpose": "F10 公司概况原生字段",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://data.eastmoney.com/"
+          }
+        },
+        {
+          "id": "stock-announcement-list",
+          "url": "https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=20&page_index={page}&ann_type=A&client_source=web&stock_list={code}",
+          "method": "GET",
+          "purpose": "单股公告列表，取得公告编号后另查正文",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "stock-announcement-body",
+          "url": "https://np-cnotice-stock.eastmoney.com/api/content/ann?art_code={article_id}&client_source=web&page_index=1",
+          "method": "GET",
+          "purpose": "单条公告的首页原生内容；HTML 与附件原件语义分别保留",
+          "businessDomain": "financial_docs"
+        },
+        {
           "id": "legacy-0",
           "url": "https://fundgz.1234567.com.cn/js/{fundCode}.js?rt={timestamp}",
           "method": "GET",
@@ -256,6 +330,7 @@
         },
         {
           "id": "legacy-6",
+          "businessDomain": "stock_data",
           "url": "https://push2delay.eastmoney.com/api/qt/stock/get?secid={secid}",
           "method": "GET",
           "purpose": "板块/指数行情"
@@ -329,6 +404,7 @@
         },
         {
           "id": "history",
+          "businessDomain": "stock_data",
           "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,320,qfq",
           "method": "GET"
         }
@@ -342,7 +418,38 @@
       "status": "code_integrated_not_live_verified",
       "endpoints": [
         {
+          "id": "cn-stock-market-page",
+          "url": "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page={page}&num=100&sort=symbol&asc=1&node=hs_a&symbol=&_s_r_a=page",
+          "method": "GET",
+          "purpose": "沪深 A 股行情观察单页，原生市值万元",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://finance.sina.com.cn/"
+          }
+        },
+        {
+          "id": "cn-stock-daily-sample",
+          "url": "https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol={symbol}&scale=240&ma=no&datalen={count}",
+          "method": "GET",
+          "purpose": "单只沪深 A 股近端日线样本，复权口径未认证",
+          "businessDomain": "stock_data",
+          "headers": {
+            "Referer": "https://finance.sina.com.cn/"
+          }
+        },
+        {
+          "id": "cn-stock-industry-raw",
+          "url": "https://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php",
+          "method": "GET",
+          "purpose": "新浪原生行业分组文本，编码 GBK",
+          "businessDomain": "index_data",
+          "headers": {
+            "Referer": "https://finance.sina.com.cn/"
+          }
+        },
+        {
           "id": "quote",
+          "businessDomain": "stock_data",
           "url": "https://hq.sinajs.cn/list={codes}",
           "method": "GET",
           "headers": {

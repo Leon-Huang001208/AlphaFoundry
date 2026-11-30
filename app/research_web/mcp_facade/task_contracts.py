@@ -88,12 +88,18 @@ class StockFinancials(TaskArguments):
 class StockActivity(TaskArguments):
     asset: str
     dataset: Literal[
-        "fund_flow", "margin_trading", "holder_count", "holder_data", "holder_details"
+        "fund_flow",
+        "margin_trading",
+        "holder_count",
+        "holder_count_history",
+        "holder_data",
+        "holder_details",
     ] = Field(
-        description="holder_count=股东户数；holder_data=前十名股东合计；holder_details=前十名股东明细，不可互相替代。"
+        description="holder_count=最新股东户数；holder_count_history=股东户数历史分页；holder_data=前十名股东合计；holder_details=前十名股东明细。"
     )
     start_date: str | None = None
     end_date: str | None = None
+    page: int | None = Field(default=None, ge=1, le=9999)
 
 
 class FundDetail(TaskArguments):
@@ -254,7 +260,7 @@ TASKS = {
             "get_stock_activity",
             "market_activity",
             StockActivity,
-            "获取个股资金流、两融或股东数据。资金流/两融须起止日期且相差少于60天；holder_count是户数，holder_data/details是前十名股东，仅最新报告期。",
+            "获取个股资金流、两融或股东数据。资金流/两融须起止相差少于60天；holder_count_history 为东财股东户数历史，page 默认1，每页20行；其他股东数据仅最新报告期。",
         ),
         (
             "get_fund_detail",
@@ -644,6 +650,26 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
         values["series"] = CN_MACRO_SERIES[series_key]
     source = "auto"
     if capability == "market_activity":
+        page = values.pop("page", None)
+        if values["dataset"] == "holder_count_history":
+            stock_identity(values["asset"])
+            if start or end:
+                raise ValueError("holder_history_page_only")
+            query = BusinessQuery(
+                capability="external_data",
+                source="ext_eastmoney",
+                allow_fallback=False,
+                parameters={
+                    "dataset": "stock-holder-count-history",
+                    "arguments_json": json.dumps(
+                        {"params": {"code": values["asset"].split(".")[0], "page": page or 1}}
+                    ),
+                },
+            )
+            log.info("mcp_business_query_validated", tool=name, capability=query.capability)
+            return request_id, query
+        if page is not None:
+            raise ValueError("activity_page_unsupported")
         if values["dataset"] in {"fund_flow", "margin_trading"}:
             if not start or not end:
                 raise ValueError("activity_window_required")

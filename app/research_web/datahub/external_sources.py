@@ -47,6 +47,11 @@ def inventory_rows(source_id: str = "ext_registry") -> list[dict[str, Any]]:
                     {
                         "dataset": ep["id"],
                         "method": ep["method"],
+                        **(
+                            {"business_domain": ep["businessDomain"]}
+                            if "businessDomain" in ep
+                            else {}
+                        ),
                         "parameters": re.findall(r"\{(\w+)\}", ep["url"]),
                         "requires_credentials": bool(ep.get("auth") or ep.get("specialAuth")),
                         "transport_status": (

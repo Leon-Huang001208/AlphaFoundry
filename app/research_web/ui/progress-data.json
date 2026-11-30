@@ -22,6 +22,25 @@
       "evidence": []
     },
     {
+      "id": "datahub-a-share-research-sources",
+      "module": "数据与工具",
+      "title": "A 股研究数据源与七域工具对照",
+      "summary": "沿 DataHub 读取新浪行情和东财筹码、交易与公告资料，文档中心提供来源清单入口。",
+      "scope": "原生数据源、七域工具缺口、沪深 A 股股东户数历史分页。",
+      "next": "取得候选 CI，并在目标运行版本验证七域工具发现和查询。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md",
+      "updated": "2026-11-30",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": false,
+      "activation": "disabled",
+      "limitations": "已有公开来源样例。复权、完整历史、PIT 及常驻版本分别核验。",
+      "evidence": []
+    },
+    {
       "id": "mcp-configured-datahub-finance",
       "module": "数据与工具",
       "title": "WeKnora 复用 DataHub 已配置来源",
