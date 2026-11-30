@@ -15,3 +15,6 @@ Mac mini，macOS Web 功能开发。沿原 DataHub 外部来源目录、Provider
 <!-- architecture-review {"group":"datahub","structure":"unchanged","reason":"新增公开数据集和源字段校验，沿固定出站 Provider、Broker、快照及原件留存，无新服务或存储。","diagrams":[]} -->
 <!-- architecture-review {"group":"inbound-mcp-readonly","structure":"unchanged","reason":"原股票活动工具增加有界东财户数分页，沿原授权、查询和状态读取。","diagrams":[]} -->
 <!-- architecture-review {"group":"ui","structure":"unchanged","reason":"原研发进展页面读取新静态条目，文档中心复用现有参考页和链接。","diagrams":[]} -->
+
+独立评审后补充报表必需日期和值校验。缺少覆盖的报表响应不会记为零记录。
+东财公告正文固定读取首页，供应商显式返回其他页时拒绝。

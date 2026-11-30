@@ -325,6 +325,30 @@ def stock_source_request(args, query):
             raise ProviderError("stock_source_arguments_invalid") from None
 
 
+def _eastmoney_report_row(dataset, row, code):
+    if row["SECURITY_CODE"] != code:
+        raise ValueError("unexpected_symbol")
+    datetime.fromisoformat(row[_EASTMONEY_STOCK_REPORTS[dataset]])
+    if dataset == "stock-holder-count-history":
+        _nonnegative(row["HOLDER_NUM"])
+        if row["HOLD_NOTICE_DATE"] is not None:
+            datetime.fromisoformat(row["HOLD_NOTICE_DATE"])
+        _number(row["HOLDER_NUM_RATIO"])
+    elif dataset == "stock-financial-highlights":
+        fields = ("TOTAL_OPERATE_INCOME", "PARENT_NETPROFIT", "WEIGHTAVG_ROE")
+        available = tuple(_number(row[field]) for field in fields)
+        if not any(available):
+            raise ValueError("financial_values_missing")
+    elif dataset == "stock-free-float-holders":
+        _positive(row["HOLDER_RANK"])
+        _nonnegative(row["HOLD_NUM"])
+        _number(row["FREE_HOLDNUM_RATIO"])
+        if not isinstance(row["HOLDER_NAME"], str) or not row["HOLDER_NAME"].strip():
+            raise ValueError("holder_name_missing")
+    elif not _number(row["BILLBOARD_NET_AMT"]):
+        raise ValueError("billboard_values_missing")
+
+
 def stock_source_projection(source, dataset, raw, args):
     params = args.get("params", {})
     try:
@@ -348,12 +372,12 @@ def stock_source_projection(source, dataset, raw, args):
                 raise ProviderError("stock_source_upstream_failed")
             report = payload["result"]
             if report is None:
-                return [], 0, True
+                raise ValueError("report_coverage_unreported")
             rows, total = report["data"], _nonnegative(report["count"])
             page_size, page = 20, int(params["page"])
             keys = ("SECURITY_CODE", _EASTMONEY_STOCK_REPORTS[dataset])
-            if any(row.get("SECURITY_CODE") != str(params["code"]) for row in rows):
-                raise ValueError("unexpected_symbol")
+            for row in rows:
+                _eastmoney_report_row(dataset, row, str(params["code"]))
         elif dataset == "stock-limit-up-pool":
             if payload["rc"] != 0:
                 raise ProviderError("stock_source_upstream_failed")
@@ -387,12 +411,19 @@ def stock_source_projection(source, dataset, raw, args):
                     "title",
                 ),
             )
+            if any(
+                row.get("codes")
+                and not any(item["stock_code"] == str(params["code"]) for item in row["codes"])
+                for row in rows
+            ):
+                raise ValueError("unexpected_symbol")
         else:
             if payload["success"] != 1:
                 raise ProviderError("stock_source_upstream_failed")
             data = payload["data"]
             if (
                 data["art_code"] != params["article_id"]
+                or data.get("page_index", 1) != 1
                 or not isinstance(data["notice_content"], str)
                 or not data["notice_content"].strip()
             ):
@@ -408,7 +439,7 @@ def stock_source_projection(source, dataset, raw, args):
         ):
             raise ValueError("unexpected_page")
         return rows, total, (page - 1) * page_size == 0 and len(rows) == total
-    except (TypeError, ValueError, KeyError, AttributeError):
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError):
         raise ProviderError("stock_source_payload_invalid") from None
 
 
@@ -1363,7 +1394,9 @@ async def fetch(
                 page = int(args["params"]["page"])
                 result.metadata["page"] = page
                 result.metadata["next_page"] = (
-                    page + 1 if provider_total > page * 20 and page < 9999 else None
+                    page + 1
+                    if len(rows) <= limit and provider_total > page * 20 and page < 9999
+                    else None
                 )
                 # A fully validated requested page is usable even when more pages exist.
                 if len(rows) <= limit:

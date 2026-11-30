@@ -59,6 +59,7 @@ async def test_eastmoney_holder_history_keeps_report_and_disclosure_dates():
         "END_DATE": "2026-06-30 00:00:00",
         "HOLD_NOTICE_DATE": "2026-08-22 00:00:00",
         "HOLDER_NUM": 41195,
+        "HOLDER_NUM_RATIO": -10.53,
     }
 
     async def reply(request):
@@ -83,6 +84,66 @@ async def test_eastmoney_holder_history_keeps_report_and_disclosure_dates():
     assert result.metadata["next_page"] == 2
     assert not result.pagination_complete
     assert result.raw and not result.metadata["formal_backtest_eligible"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "report",
+    [
+        None,
+        {"count": 1, "data": [{"SECURITY_CODE": "002242", "END_DATE": None}]},
+        {
+            "count": 1,
+            "data": [
+                {
+                    "SECURITY_CODE": "002242",
+                    "END_DATE": "2026-06-30 00:00:00",
+                    "HOLD_NOTICE_DATE": "2026-08-22 00:00:00",
+                    "HOLDER_NUM": -1,
+                    "HOLDER_NUM_RATIO": 0,
+                }
+            ],
+        },
+    ],
+    ids=["unreported-coverage", "missing-fields", "negative-count"],
+)
+async def test_eastmoney_holder_history_rejects_invalid_native_report(report):
+    result = await fetch(
+        query("ext_eastmoney", "stock-holder-count-history", params={"code": "002242", "page": 1}),
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"code": 0, "success": True, "result": report})
+        ),
+    )
+    assert result.status == "failed"
+    assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
+async def test_eastmoney_announcement_body_rejects_mismatched_page():
+    def reply(request):
+        assert request.url.params["page_index"] == "1"
+        return httpx.Response(
+            200,
+            json={
+                "success": 1,
+                "data": {
+                    "art_code": "AN202611251832034504",
+                    "page_index": 2,
+                    "notice_content": "<p>Page two</p>",
+                },
+            },
+        )
+
+    result = await fetch(
+        query(
+            "ext_eastmoney",
+            "stock-announcement-body",
+            params={"article_id": "AN202611251832034504"},
+        ),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "failed"
+    assert not result.rows and not result.raw
 
 
 @pytest.mark.asyncio

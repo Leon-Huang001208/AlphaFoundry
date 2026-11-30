@@ -147,7 +147,7 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 | 域 | 来源、接口及 RWB 入口 | 本轮样例与口径 |
 | --- | --- | --- |
 | 公告、新闻与研究文档 | 东财 `np-anotice-stock/api/security/ann` → `ext_eastmoney/stock-announcement-list`（`code,page`） | 九阳第 1 页 20／1,686。保留公告日期、标题、公告编号及原有明细。七域按发布时间筛选的 `search_announcements` 仍走岗底斯。 |
-| 公告、新闻与研究文档 | 东财 `np-cnotice-stock/api/content/ann` → `ext_eastmoney/stock-announcement-body`（`article_id,page`） | 公告样例 `AN202611251832034504` 取到正文 HTML。返回一页，附件只保留上游引用；还没有七域公告正文工具。 |
+| 公告、新闻与研究文档 | 东财 `np-cnotice-stock/api/content/ann` → `ext_eastmoney/stock-announcement-body`（`article_id`） | 公告样例 `AN202611251832034504` 取到正文 HTML。入口固定读取首页，附件只保留上游引用；还没有七域公告正文工具。 |
 | 公告、新闻与研究文档 | 微信公众号 `https://mp.weixin.qq.com/s/<id>` | [《从金庸宇宙到西游宇宙》](https://mp.weixin.qq.com/s/2jFMkgpUSGrtjayNB-vXjg) 实取约 3.81 MB 的公开 HTML，识别到正文区域 `js_content`。该样本超过 RWB 通用正文读取 2 MB 和 DataHub 外部取数 1 MiB 的上限。目前可引用原链接或通过会话上传获准的正文摘录。公众号全文解析与发布时间提取尚未接入七域。 |
 
 ## 维护规则

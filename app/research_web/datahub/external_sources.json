@@ -287,9 +287,9 @@
         },
         {
           "id": "stock-announcement-body",
-          "url": "https://np-cnotice-stock.eastmoney.com/api/content/ann?art_code={article_id}&client_source=web&page_index={page}",
+          "url": "https://np-cnotice-stock.eastmoney.com/api/content/ann?art_code={article_id}&client_source=web&page_index=1",
           "method": "GET",
-          "purpose": "单条公告的一页原生内容；HTML 与附件原件语义分别保留",
+          "purpose": "单条公告的首页原生内容；HTML 与附件原件语义分别保留",
           "businessDomain": "financial_docs"
         },
         {
