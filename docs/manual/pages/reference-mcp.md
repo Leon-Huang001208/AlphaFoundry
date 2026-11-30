@@ -13,7 +13,7 @@
 | [`search_assets`](#search_assets) | 按名称或代码检索 CN A 股身份 |
 | [`get_trading_calendar`](#get_trading_calendar) | 查询 CN 权威开闭市交易日历 |
 
-### `get_stock_kline`
+### get_stock_kline
 
 ```python
 get_stock_kline(request_id, asset, start_date, end_date, frequency="daily", adjustment="none") -> dict
@@ -35,7 +35,7 @@ get_stock_kline(request_id, asset, start_date, end_date, frequency="daily", adju
 {"name": "get_stock_kline", "arguments": {"request_id": "kline-aapl", "asset": "AAPL.US", "start_date": "2025-01-02", "end_date": "2025-01-10"}}
 ```
 
-### `get_stock_quote`
+### get_stock_quote
 
 ```python
 get_stock_quote(request_id, assets, fields=["price"]) -> dict
@@ -53,7 +53,7 @@ get_stock_quote(request_id, assets, fields=["price"]) -> dict
 {"name": "get_stock_quote", "arguments": {"request_id": "quote-1", "assets": ["600519.SH", "000001.SZ"], "fields": ["price", "change_pct"]}}
 ```
 
-### `get_stock_financials`
+### get_stock_financials
 
 ```python
 get_stock_financials(request_id, asset, dataset, periods=None, period="annual") -> dict
@@ -76,7 +76,7 @@ get_stock_financials(request_id, asset, dataset, periods=None, period="annual") 
 {"name": "get_stock_financials", "arguments": {"request_id": "fin-aapl", "asset": "AAPL.US", "dataset": "income_statement", "periods": 2, "period": "annual"}}
 ```
 
-### `get_stock_activity`
+### get_stock_activity
 
 ```python
 get_stock_activity(request_id, asset, dataset, start_date=None, end_date=None) -> dict
@@ -95,7 +95,7 @@ get_stock_activity(request_id, asset, dataset, start_date=None, end_date=None) -
 {"name": "get_stock_activity", "arguments": {"request_id": "act-1", "asset": "600519.SH", "dataset": "holder_data"}}
 ```
 
-### `search_assets`
+### search_assets
 
 ```python
 search_assets(request_id, query, asset_type="stock", market="CN") -> dict
@@ -110,7 +110,7 @@ search_assets(request_id, query, asset_type="stock", market="CN") -> dict
 {"name": "search_assets", "arguments": {"request_id": "search-1", "query": "贵州茅台"}}
 ```
 
-### `get_trading_calendar`
+### get_trading_calendar
 
 ```python
 get_trading_calendar(request_id, start_date, end_date, market="CN") -> dict
@@ -133,7 +133,7 @@ get_trading_calendar(request_id, start_date, end_date, market="CN") -> dict
 | --- | --- |
 | [`get_fund_detail`](#get_fund_detail) | 获取单只公募基金净值、档案、分红或已披露持仓 |
 
-### `get_fund_detail`
+### get_fund_detail
 
 ```python
 get_fund_detail(request_id, code, dataset, start_date=None, end_date=None, year=None, limit=30) -> dict
@@ -159,7 +159,7 @@ get_fund_detail(request_id, code, dataset, start_date=None, end_date=None, year=
 | --- | --- |
 | [`get_index_quote`](#get_index_quote) | 获取单只沪深指数最新可得快照 |
 
-### `get_index_quote`
+### get_index_quote
 
 ```python
 get_index_quote(request_id, index) -> dict
@@ -180,7 +180,7 @@ get_index_quote(request_id, index) -> dict
 | --- | --- |
 | [`get_financial_news`](#get_financial_news) | 获取最近 1–100 条财联社电报快讯快照 |
 
-### `get_financial_news`
+### get_financial_news
 
 ```python
 get_financial_news(request_id, limit=30) -> dict
@@ -204,7 +204,7 @@ get_financial_news(request_id, limit=30) -> dict
 | --- | --- |
 | [`get_economic_series`](#get_economic_series) | 获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方宏观序列 |
 
-### `get_economic_series`
+### get_economic_series
 
 ```python
 get_economic_series(request_id, series, start_date, end_date) -> dict
@@ -247,7 +247,7 @@ get_economic_series(request_id, series, start_date, end_date) -> dict
 | `rwb_dataset_read` | `context_id`、`dataset_id`、`offset=0`、`limit=100`、`view="rows"` | 读取已冻结行或 manifest（`limit` 最多 500），读取前校验原件 SHA-256。 |
 | `rwb_source_read` | `context_id`、`file_id`（可选）、`offset=0`、`limit=12000` | 不给 `file_id` 列批准原文；给定时读取已冻结文本。 |
 
-### `rwb_dataset_read`
+### rwb_dataset_read
 
 ```python
 rwb_dataset_read(context_id, dataset_id, offset=0, limit=100, view="rows") -> dict
