@@ -1181,7 +1181,23 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     '.github/workflows/research-web-checks.yml','scripts/run_mcp_datahub_ci.sh','tests/javascript/actions_quota_governance.test.mjs',
     'docs/ARCHITECTURE.md','docs/DEVELOPMENT_MAP.md','docs/generated/py_file_index.md','docs/architecture/research-web/readme-review.json',
     'docs/research-web-asset-research.md','docs/research-web-business-tools.md','docs/research-web-datahub.md','docs/research-web-mcp-datahub.md','docs/actions-budget.md','.ai/reports/2026-11-25-asset-business-query.md'];
+  const observationCore = [
+    'app/research_web/asset_workspace.py', 'app/research_web/workbench.py', 'app/research_web/ui/workbench.mjs',
+  ];
+  const observationPaths = [...observationCore,
+    '.github/workflows/research-web-bootstrap.yml', 'app/research_web/schemas_responses.py',
+    ...['app.mjs','asset-navigation.mjs','core.mjs','dossiers.mjs','module-navigation.mjs','navigation-catalog.mjs','progress-data.json'].map(name=>`app/research_web/ui/${name}`),
+    'docs/architecture/research-web/readme-review.json', 'scripts/mcp_datahub_ci.py',
+    'tests/javascript/actions_quota_governance.test.mjs', 'tests/javascript/research_web_workbench.test.mjs',
+    'tests/research_web/test_asset_workspace.py', 'tests/research_web/test_workbench_operations.py',
+    'docs/research-web-ui.md',
+  ];
   for (const [paths,base,gitFailure,expected] of [[files,'a'.repeat(40),'',true],
+    [observationPaths,'a'.repeat(40),'',true],
+    [[...observationPaths,'app/research_web/main.py'],'a'.repeat(40),'',false],
+    [[...observationPaths,'app/research_web/ui/asset-controller.mjs'],'a'.repeat(40),'',false],
+    [[...observationPaths,'app/research_web/datahub/warehouse.py'],'a'.repeat(40),'',false],
+    ...observationCore.map(missing=>[observationPaths.filter(name=>name!==missing),'a'.repeat(40),'',false]),
     [['app/research_web/mcp_facade/domains.py'],'a'.repeat(40),'',true],
     [['app/research_web/mcp_facade/server.py'],'a'.repeat(40),'',true],
     [['app/research_web/mcp_facade/tools.py'],'a'.repeat(40),'',true],

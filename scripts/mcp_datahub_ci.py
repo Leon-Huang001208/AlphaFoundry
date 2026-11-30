@@ -79,9 +79,41 @@ ASSET_CONTRACT = {
     "app/research_web/asset_workspace.py",
 }
 
+ASSET_OBSERVATION_CORE = {
+    "app/research_web/asset_workspace.py",
+    "app/research_web/workbench.py",
+    "app/research_web/ui/workbench.mjs",
+}
+ASSET_OBSERVATION_PATHS = ASSET_OBSERVATION_CORE | {
+    ".github/workflows/research-web-bootstrap.yml",
+    "app/research_web/schemas_responses.py",
+    "app/research_web/ui/app.mjs",
+    "app/research_web/ui/asset-navigation.mjs",
+    "app/research_web/ui/core.mjs",
+    "app/research_web/ui/dossiers.mjs",
+    "app/research_web/ui/module-navigation.mjs",
+    "app/research_web/ui/navigation-catalog.mjs",
+    "app/research_web/ui/progress-data.json",
+    "docs/architecture/research-web/readme-review.json",
+    "scripts/mcp_datahub_ci.py",
+    "tests/javascript/actions_quota_governance.test.mjs",
+    "tests/javascript/research_web_workbench.test.mjs",
+    "tests/research_web/test_asset_workspace.py",
+    "tests/research_web/test_workbench_operations.py",
+}
+
+
+def _within_scope(files, paths):
+    return all(
+        name in paths or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/"))
+        for name in files
+    )
+
 
 def selected(files):
     files = set(files)
+    if ASSET_OBSERVATION_CORE.issubset(files) and _within_scope(files, ASSET_OBSERVATION_PATHS):
+        return True
     business_tools = bool(BUSINESS_TOOLS.intersection(files))
     asset_declared = {
         "app/research_web/datahub/contracts.py",
@@ -91,7 +123,4 @@ def selected(files):
         return False
     return (
         bool(CORE.intersection(files)) or business_tools or ASSET_CONTRACT.issubset(files)
-    ) and all(
-        name in MCP_PATHS or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/"))
-        for name in files
-    )
+    ) and _within_scope(files, MCP_PATHS)
