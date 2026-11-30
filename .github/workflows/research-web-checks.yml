@@ -257,6 +257,7 @@ jobs:
           release = bool(release_core.intersection(files)) and all(name in release_paths or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/")) for name in files)
           upgrade_core = {"research_workbench_entrypoint/resident/model_provider_upgrade.py", "research_workbench_entrypoint/resident/gateway_upgrade.py"}
           upgrade_paths = upgrade_core | set("""
+          app/research_web/datahub/providers_phase6.py
           scripts/git_safety.mjs tests/javascript/git_safety.test.mjs tests/javascript/backup_snapshot_capacity.test.mjs AGENTS.md
           tests/research_web/test_model_provider_upgrade.py tests/research_web/test_gateway_upgrade.py
           app/research_web/ui/server/session.mjs app/research_web/ui/server/profile.css app/research_web/ui/progress-data.json

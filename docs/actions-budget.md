@@ -2,6 +2,10 @@
 
 资产观察分类的 `asset_workspace.py` 和 `ui/workbench.mjs` 纳入原 macOS Bootstrap 的 PR 和 master 路径。原静态资源校验增加实际提供给浏览器的 `workbench.mjs`、`core.mjs`，并与源码逐字节比较。沿用原 macos-15 runner、安装步骤和 3081／8088 健康检查。
 
+常驻基线修复和 Phase 6 冷启动导入修复一并使用原 reviewed_upgrade_only 范围。仅在
+联合升级操作员改动同时出现时允许确切 Phase 6 Provider 路径，新增回归在原联合升级
+测试模块覆盖独立 Python 进程的网关导入。保留原三项 CI。
+
 Phase 6 的七域工具复用 MCP/DataHub 检查及 macOS 干净安装门。范围解析登记两份取数
 适配器和已有文档生成页面，只有实际差异命中 MCP/DataHub 源码且全差异在允许集内才走定点
 检查。离线回归用合成上游响应，真实数据演示在 Mac mini 隔离实例完成。
