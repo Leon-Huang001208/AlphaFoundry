@@ -17,6 +17,11 @@
 | `finance_call` | `provider`、`service`、`name`、`arguments`；按运行时 schema 查询 |
 | `alpha_query` | `operation`、`arguments`；Alpha 派投研资料 |
 | `gangtise_query` | `operation`、`arguments`；岗底斯数据 |
+| `gangtise_documents` | 七域公告与研报共用的固定列表合同。只接受沪深 A 股证券、北京时间起止日和单页偏移、页长 |
+
+Phase 6 实测用 `securityList`、`startTime`、`endTime`、`from`、`size` 返回了
+贵州茅台公告和内资研报。实际信封为 `code: "000000", status: true`，列表投影也接受厂商
+文档所载的 `code: 200` 成功信封，并校验行数、证券和发布时间。见[实测记录](../.ai/reports/2026-11-30-datahub-phase6.md)。
 
 例如原有 DataHub 业务查询：
 
@@ -47,9 +52,8 @@ inputSchema；空参数调用只得到 `上游 HTTP 400`，没有字段级提示
 计分标准、更新日志及无请求参数的说明页。
 下列为文本与宏观两类当前最缺的接口；主营构成、估值分析、前十大股东、题材等
 金融数据接口的参数仍在厂商文档中，本节不展开。本节参数按厂商文档整理。
-日 K 线、公告列表、内资研报列表已各有一次真实取数记录；其中日 K 线用
-`securityList`／`startDate`／`endDate`，而公告与研报列表在记录中沿用同一组参数名，
-厂商文档却写 `startTime`／`endTime`，网关实际接受的列表参数名待确认。
+日 K 线实测用 `securityList`／`startDate`／`endDate`。Phase 6 的公告和研报列表实测用
+`securityList`／`startTime`／`endTime`／`from`／`size`。
 其余 operation 未逐个验证，首次接入以实际响应为准。
 
 | operation | 必选参数 | 说明 |

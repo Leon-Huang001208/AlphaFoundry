@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核资产观察按个股、指数、基金与债券分栏，个股概览复用共享行情快照合同。",
-  "reason": "入口仍为现有 Web 资产观察，指数复用已安装的 DataHub 查询和快照接口。安装步骤、运行依赖和部署入口均沿现有流程，根 README 的快速开始无需修改。"
+  "summary": "复核资产观察分类和沪深个股共享快照接入。",
+  "reason": "合入 Phase 6 后，README 已记录公告、资讯、研报和财经日历。资产观察复用现有 Web 和 DataHub 入口，快速开始和安装说明仍然适用。"
 }

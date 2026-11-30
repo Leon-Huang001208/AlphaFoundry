@@ -4,5 +4,8 @@ macOS Web 功能开发。个股调用共享行情快照构造。指数页面沿�
 
 <!-- architecture-review {"group":"ui","structure":"unchanged","reason":"资产观察沿原 Web 壳、导航目录与研究台表单及现有快照渲染路径增补分类。","diagrams":[]} -->
 <!-- architecture-review {"group":"workbench","structure":"unchanged","reason":"指数沿现有研究台查询路由和快照权限；个股仍沿现有资产 API 与同一 DataHub 服务。","diagrams":[]} -->
+<!-- architecture-review {"group":"verification-workflow","structure":"unchanged","reason":"资产观察沿原 macOS 安装作业补齐产品路径和静态资源校验，保留原作业和平台分工。","diagrams":[]} -->
 
 本机定点验证使用合成 Wind 与基金响应。个股概览校验 MCP 与资产观察使用相同参数，并保留实际估值字段。指数报价覆盖提交、按分类读取和冻结快照回读。首轮定位到构造放错区块，修正后另发现 Wind 测试夹具需要显式就绪状态，已补齐。真实厂商和常驻实例单独验收。
+
+候选 be5f7070 的 Project Constraints 发现 macOS 安装范围修改缺少 verification-workflow 架构复核；本记录补齐该复核。基线更新至包含 Phase 6 和共享 Web 工作流修复的 master。

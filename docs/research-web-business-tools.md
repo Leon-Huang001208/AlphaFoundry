@@ -11,8 +11,7 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 说明、状态和有序工具清单；`mcp_facade/task_contracts.py` 从该清单派生每个工具的所属域，
 并在导入时校验“每个已注册工具恰好属于一个域、域内工具都存在、无重复归属”。
 债券和通用 analytics 是保留域，不注册占位工具；公告、新闻与研究文档域（`financial_docs`）
-现已注册首批已验证的财经快讯工具 `get_financial_news`（底层路由至 `search_news` → `cls` 财联社电报），
-后续公告与研报检索仍按已验证来源逐个接入。权威输入 schema 仍由
+提供财经电报快讯、沪深 A 股公告、关联资讯及内资研报列表。`economic_data` 提供宏观序列及本周跨市场财经日历。权威输入 schema 仍由
 `mcp_facade/task_contracts.py` 的模型生成，拒绝额外参数。
 
 | 域 | 中文 | 状态 | 工具 | 本批范围 |
@@ -28,20 +27,35 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数不复权历史日 K 线（经 `akshare`），必填起止日期 |
 | bond_data | 债券数据 | reserved | — | 无已验收工具，不注册占位 |
 | financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
+| financial_docs | 公告、新闻与研究文档 | available | search_announcements | 岗底斯沪深 A 股公告，按发布时间和单个证券查询；保留公告日期、交易所与公告 ID |
+| financial_docs | 公告、新闻与研究文档 | available | get_stock_news | Golddata 按沪深 A 股代码聚合的当前资讯快照，含来源给出的原文链接 |
+| financial_docs | 公告、新闻与研究文档 | available | search_research_reports | 岗底斯沪深 A 股内资研报列表，含机构、发布时间及有则返回的摘要 |
 | economic_data | 宏观与行业数据 | available | get_economic_series | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）、美国官方 FRED（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、纽约联储 `us_sofr`、美国财政部 `us_tga` 及世界银行 `world_cpi`，起止日期必填，不提供 PIT |
+| economic_data | 宏观与行业数据 | available | get_economic_calendar | Forex Factory 本周跨市场经济事件，保留时区、币种、影响级别、预期与前值 |
 | analytics_data | 通用结构化取数 | reserved | — | 不开放自然语言通用取数兜底 |
 
 目录有两个读取方式，均不代表调用供应商：`tools/list` 在业务工具条目的 `_meta.rwb.business`
 标记所属域，并在结果级 `_meta.rwb.business_domains` 返回按七域分组的同名工具列表；
 `rwb_datahub_catalog` 的原有来源、绑定和能力字段保持，新增 `business_domains` 分组。
-每个分组条目包含工具名、内部 capability、说明和输入 schema；原有 9 个工具名、调用参数、
-scope 过滤与权限语义不变，本次新增 `get_financial_news` 后业务工具增至 10 个。目录只投影当前令牌可见的业务工具，不新增研究执行或绕过授权。
+每个分组条目包含工具名、内部 capability、说明和输入 schema。Phase 6 后共 15 个业务工具，目录只投影当前令牌可见的工具。
 
 提交返回原 `id`；用 `rwb_datahub_status(query_id=id)` 读取。查询的 `source=auto` 是请求策略，
 实际来源看 `result.manifest.provider`，上游细分看 `provider_metadata.upstream_id`。
 三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
-启用 `rwb.data.configured` 时，`tools/list` 已收口隐藏旧底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`），确立 Wind 七域 10 个业务工具为唯一取数入口，配套保留 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 17 个工具。
+启用 `rwb.data.configured` 时，`tools/list` 隐藏旧底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`），配套提供 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 22 个工具。
+
+## Phase 6 文档与财经日历
+
+公告和研报按北京时间发布时间过滤，窗口含首尾且最多 31 天。岗底斯返回单页，使用
+`provider_total`、`pagination_complete` 和 `provider_metadata.next_offset` 判断是否取完。
+下一页使用新的 `request_id`。`document_date` 保留公告日或研报日期，与 `published_at` 分开。
+岗底斯列表未提供原件链接时 `url` 为 null，原文须凭公告或研报 ID 另取。
+
+个股资讯为证券代码关联快照，可能包含只提及该股票的市场报道。财经日历按源时间戳的当地日期
+过滤，`scheduled_at` 保留源偏移。超出所观察到的首末事件日期标记 `partial`，当周事件
+覆盖以源为准。日历不提供公布实际值、历史日历或下周排期；数值序列与交易日历使用各自工具。
+四类结果都经过 DataHub 留存源响应与快照。
 
 ## K 线与仓库规划
 

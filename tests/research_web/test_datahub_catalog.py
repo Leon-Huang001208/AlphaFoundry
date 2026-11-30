@@ -80,8 +80,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     catalog = build_catalog()
     assert catalog["summary"] == {
         "capabilities": 16,
-        "sources": 67,
-        "callable_sources": 41,
+        "sources": 68,
+        "callable_sources": 42,
         "needs_configuration": 16,
         "unavailable": 0,
     }

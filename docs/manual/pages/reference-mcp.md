@@ -466,11 +466,22 @@ get_index_quote(
 
 ## `financial_docs` · 公告、新闻与研究文档
 
-状态：`available` · 当前已上线财经电报快讯，后续按已验证来源扩展公告、研报与纪要检索。
+状态：`available` · 提供财经电报快讯及沪深 A 股公告、资讯和内资研报。
 
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_financial_news` | 获取最近 1–100 条财经电报快讯快照 |
+| `search_announcements` | 按证券和日期查询岗底斯 A 股公告 |
+| `get_stock_news` | 按证券查询 Golddata 当前关联资讯 |
+| `search_research_reports` | 按证券和日期查询岗底斯内资研报 |
+
+公告和研报工具输入 `request_id`、`asset`（如 `600519.SH`）、`start_date`、
+`end_date`、`offset`（默认 0）、`limit`（默认 10，上限 50）。日期以北京时间
+发布时间筛选，最多 31 天。返回 ID、文档日期、发布时间、发布方与来源提供的摘要或链接。
+通过 `provider_total` 和 `provider_metadata.next_offset` 翻页。列表可能没有原件链接。
+
+`get_stock_news` 输入 `request_id`、`asset`、`limit`（默认 10，上限 50）。
+返回上游按代码关联的当前资讯，附标题、发布时间、发布方及来源提供的正文或摘要和链接。
 
 ### get_financial_news
 
@@ -528,6 +539,11 @@ get_financial_news(
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_economic_series` | 获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方宏观序列 |
+| `get_economic_calendar` | 查询 Forex Factory 本周跨市场财经事件 |
+
+`get_economic_calendar` 输入 `request_id`、`start_date`、`end_date`，最多 31 天。
+结果包含标题、币种、带源偏移的排期时间、影响级别、预期与前值。范围超出当前源中可观察
+到的事件日期时，快照标记 `partial` 并保留命中条目；源覆盖限本周。
 
 ### get_economic_series
 
@@ -599,7 +615,7 @@ get_economic_series(
 | --- | --- | --- | --- |
 | **Phase 4（近期）** | 路由优先级与旧代码退场 | 1. 复核并按需上调 `ext_finance_mcp`（岗底斯）在 `market_bars` 中的优先级；<br>2. 彻底移除已收口隐藏的旧 `rwb_datahub_query` 与 `rwb_datahub_business_query` 后端代码。 | `catalog.py` 优先级调整、旧 raw 入口代码退场。 |
 | **Phase 5（近期）** | `index_data` & `economic_data` | 1. `index_data` 新增 `get_index_kline`（接入仓库已有的东财/腾讯指数历史日线）；<br>2. `economic_data` 统一输出 Canonical 窄表字段（`series_id`/`obs_date`/`value`/`unit`）并补接 `ext_nyfed`（SOFR/SOFRAI）、`ext_treasury`（TGA）、`ext_worldbank`、`bea_archive`。 | 指数历史 K 线工具、宏观统一窄表与官方宏观扩源。 |
-| **Phase 6（中期）** | `financial_docs` | 1. 接入 `ext_finance_mcp`（岗底斯公告、研报、会议纪要，先解决 `code:200` 与 `code:"000000"` 信封差异）；<br>2. 接入 `ext_fed/news`（美联储官方 RSS）与华尔街见闻快讯；新增 `search_announcements`、`search_research_reports`。 | 完整公告/研报/新闻检索与 Canonical Document 契约。 |
+| **Phase 6** | `financial_docs`、`economic_data` | 岗底斯公告与研报、Golddata 个股资讯和 Forex Factory 跨市场日历。 | 公告与研报列表、资讯快照及本周财经排期；纪要、文档原件和历史财经排期另行接入。 |
 | **Phase 7（中期）** | `stock_data` & 声明式能力矩阵 | 1. 将 `broker.py` 演进为完整声明式 Capability Matrix（市场×频率×复权×字段×PIT）+ YAML/JSON 字段映射；<br>2. `get_stock_financials` 去 `dataset` 泄漏、统一会计科目口径；补齐港股/美股实时快照与复权因子计算。 | 声明式能力矩阵路由、跨源财务规范化。 |
 | **Phase 8（长期）** | `bond_data` & 本地数据湖 | 1. 接入债券档案与收益率曲线工具（`get_bond_detail` / `get_yield_curve`）；<br>2. 在 DataHub 下层引入 `DuckDB + Parquet`（MIT）承接高频历史缓存、离线兜底与“付费源 vs 公开源”自动化对拍。 | 债券域点亮、本地列式缓存与跨源一致性审计。 |
 

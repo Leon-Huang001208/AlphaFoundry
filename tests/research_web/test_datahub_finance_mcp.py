@@ -1,6 +1,7 @@
 """Finance MCP must retain native values and surface nested vendor failures."""
 
 import json
+from datetime import date
 from types import SimpleNamespace
 
 import httpx
@@ -10,6 +11,7 @@ from app.research_web.datahub.contracts import BusinessQuery
 from app.research_web.datahub.external_sources import EXTERNAL_SOURCES, catalog_entries
 from app.research_web.datahub.providers import ProviderError, fetch
 from app.research_web.datahub.providers_finance_mcp import SOURCE, projection, tool_payload
+from app.research_web.datahub.providers_phase6 import project_documents
 
 
 def test_gangtise_projection_preserves_missing_and_native_fields():
@@ -27,6 +29,36 @@ def test_gangtise_projection_preserves_missing_and_native_fields():
     assert projection("gangtise_query", value) == [
         {"tradeDate": "2026-11-16", "close": 1453.9, "volume": None}
     ]
+
+
+@pytest.mark.parametrize(
+    "published,expected",
+    [
+        ("2026-11-27", None),
+        ("2026-11-27T23:55:00Z", "finance_document_publication_outside_window"),
+        ("2026-11-26T23:55:00Z", "2026-11-27T07:55:00+08:00"),
+    ],
+    ids=["date-only", "next-shanghai-day", "current-shanghai-day"],
+)
+def test_gangtise_documents_use_shanghai_publication_day(published, expected):
+    item = {
+        "announcementId": "123",
+        "announcementDate": "2026-11-28",
+        "publishTime": published,
+        "title": "Fixture",
+        "securityCode": "600519.SH",
+    }
+    value = {"data": {"code": "000000", "status": True, "data": {"total": 1, "list": [item]}}}
+    day = date(2026, 11, 27)
+    request = ("600519.SH", day, day, 0, 1)
+    if expected is None or expected.startswith("finance_"):
+        with pytest.raises(ProviderError, match=expected or "finance_document_publication_invalid"):
+            project_documents(value, "查询A股公告列表", request)
+    else:
+        rows, total = project_documents(value, "查询A股公告列表", request)
+        assert total == 1
+        assert rows[0]["published_at"] == expected
+        assert rows[0]["document_date"] == "2026-11-28"
 
 
 @pytest.mark.parametrize(

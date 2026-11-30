@@ -284,10 +284,7 @@ test('application controller no longer loads DataHub connections for the local p
   assert.match(app, /scroller\.scrollTo\(\{ top: Math\.max\(0, top\), behavior \}\)/);
   assert.match(app, /prefers-reduced-motion: reduce/);
   assert.match(app, /mergeIntegrationStatuses\(catalog\.connections, catalog\.integrations\)/);
-  assert.match(app, /data\.consentEnabled === 'true'/);
-  assert.match(app, /confirmAutoProbeConsent\(\(message\) => globalThis\.confirm\?\.\(message\), sourceLabel, nextConsent\)/);
-  assert.match(app, /api\.setIntegrationConsent\(`data:\$\{sourceId\}`/);
-  assert.match(app, /loadCatalog\(\['connections', 'integrations'\]\)/);
+  assert.match(app, /if \('integrationConsent' in data\)\s*\{\s*await sourceConnections\.setConsent\(\{\s*sourceId:\s*data\.integrationConsent,\s*currentlyEnabled:\s*data\.consentEnabled === 'true',?\s*\}\);/);
   assert.doesNotMatch(app, /waitForIntegrationBatch[^\n]+maxAttempts:\s*80/);
   assert.match(app, /completed\.status === 'completed_with_failures'/);
   assert.match(app, /全量检测已完成，但部分项目失败/);
