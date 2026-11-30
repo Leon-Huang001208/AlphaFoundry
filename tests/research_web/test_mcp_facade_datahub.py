@@ -1106,6 +1106,41 @@ def test_business_overseas_quote_uses_configured_tool_and_frozen_status(gateway)
     assert calls == ["https://qt.gtimg.cn/q=hk00700"]
 
 
+def test_business_hk_daily_distinguishes_requested_and_returned_dates(gateway):
+    token = grant(gateway.store, gateway.user, [*SCOPES, "rwb.data.configured"]).access_token
+
+    def provider(request):
+        assert request.url.host == "web.ifzq.gtimg.cn"
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {"hk00700": {"qfqday": [["2025-05-15", "10", "11", "12", "9", "100"]]}},
+            },
+        )
+
+    gateway.service.datahub.transport = httpx.MockTransport(provider)
+    submitted = content(
+        mcp(
+            gateway,
+            token,
+            "get_stock_kline",
+            request_id="tencent-hk-qfq-range",
+            asset="00700.HK",
+            start_date="2025-05-15",
+            end_date="2025-05-19",
+            adjustment="qfq",
+        )
+    )
+    result = completed(gateway, token, submitted["id"])
+    assert result["data_success"] is True
+    manifest = result["result"]["manifest"]
+    assert manifest["provider"] == "ext_tencent"
+    assert manifest["requested_range"] == {"start_date": "2025-05-15", "end_date": "2025-05-19"}
+    assert manifest["actual_range"] == {"start_date": "2025-05-15", "end_date": "2025-05-15"}
+    assert "provider_coverage_unreported" in manifest["limitations"]
+
+
 def test_business_us_adjusted_daily_keeps_explicit_mode_and_both_originals(gateway, monkeypatch):
     from app.research_web.datahub import providers_sina_daily
 
@@ -1152,6 +1187,7 @@ def test_business_us_adjusted_daily_keeps_explicit_mode_and_both_originals(gatew
     assert result["data_success"] is True
     manifest = result["result"]["manifest"]
     assert manifest["provider"] == "ext_sina"
+    assert manifest["requested_range"] == {"start_date": "2020-08-28", "end_date": "2020-08-28"}
     assert manifest["provider_metadata"]["adjustment"] == "qfq"
     assert not manifest["provider_metadata"]["historical_point_in_time"]
     assert [f["sha256"] for f in manifest["raw_files"]] == [

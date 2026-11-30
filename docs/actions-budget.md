@@ -1,6 +1,6 @@
 # GitHub Actions 免费额度治理
 
-股票 Phase 7 的能力矩阵 JSON 和 Python 模块登记在现有 MCP/DataHub 检查路径。Mac Bootstrap 在原 smoke 步骤比较已安装 wheel 的矩阵 JSON 与源码字节，复用原安装和 CI 作业。
+股票 Phase 7 的能力矩阵和新浪日线模块登记在现有 MCP/DataHub 检查和 macOS Bootstrap 路径。Mac Bootstrap 核对已安装 wheel 中的矩阵 JSON 和三个 Python 模块，并用一根离线合成日线验证已安装的新浪解码器。检查复用原安装和 CI 作业。
 
 资产观察分类的 `asset_workspace.py` 和 `ui/workbench.mjs` 纳入原 macOS Bootstrap 的 PR 和 master 路径。原静态资源校验增加实际提供给浏览器的 `workbench.mjs`、`core.mjs`，并与源码逐字节比较。沿用原 macos-15 runner、安装步骤和 3081／8088 健康检查。
 

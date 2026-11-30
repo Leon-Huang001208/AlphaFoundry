@@ -22,3 +22,5 @@ macOS Mac mini Web 功能开发。股票能力矩阵驱动沪深原始日线等�
 在干净候选 `daecf7f4ccd6d03c5072c267591a93edcd9183ba` 上，受管 `run` 完成两组股票定点回归，共 22 项通过；11 个路由、协议和网关模块分 20 批执行，380 项通过、1 项跳过，所有成功批次均已回收。第一次股票路由批次引用旧测试名，pytest 退出 4，已保留失败回执并用新批次重跑。另有 365 项 Node 检查、文档治理、Python 索引及完整差异的 Project Constraints 通过。这些结果绑定上述候选 SHA。
 
 港美日线八组实时样本通过 `business_query`、实际 DataHub 查询及快照回读，摘要与 11 份原始响应均一致。另取 AAPL 1984-09-07 前复权收盘 -10.755267857，保留供应商结果。港美行情认证网关的离线回归已执行。认证 MCP 客户端实测、GitHub 三项候选 CI、常驻部署、Windows／Linux 原生验收和 Docker 条件验收仍为 `NOT_RUN`。
+
+复核修正将腾讯港股与新浪美股的已校验请求区间写入快照 `requested_range`，继续从实际返回行计算 `actual_range`，保留来源覆盖未报告的限制。Mac Bootstrap 增补新浪模块触发路径，并用离线合成 KLC_K2 日线检查安装包里的解码子进程。受管 WIP 批次 `wip-overseas-range` 验证港美股快照和腾讯原件，共 3 项通过并回收。本机用 Hatchling 构建 wheel，四份文件与源码逐字节相符，解包后用隔离 Python 执行同一新浪冒烟并核对日期、OHLC 和成交量。上述本机 wheel 检查使用现有测试环境，干净安装、DSH 和远端 Bootstrap 证据仍待核实。

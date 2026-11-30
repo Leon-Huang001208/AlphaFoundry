@@ -29,6 +29,7 @@ MCP_PATHS = {
     "app/research_web/datahub/public_worker.py",
     "app/research_web/datahub/research_warehouse.py",
     "app/research_web/datahub/sina_history_decoder.py",
+    "app/research_web/datahub/snapshots.py",
     "app/research_web/datahub/stock_capabilities.json",
     "app/research_web/datahub/stock_capabilities.py",
     "app/research_web/datahub/warehouse.py",
