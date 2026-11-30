@@ -19,6 +19,17 @@
 
 该入口只安装本项目 wheel；`requirements/web.lock` 与 `runtimes/research_web.json` 必须和前版相同，不借完整源码升级安装新依赖或更换 DSH。原三锁、BirthFence、安装作用域、全账号／模型／业务索引保全、永久恢复包、优雅排空、双端健康及失败回滚保持；MCP、AlphaDesk、WeKnora 及已有私网服务配置按现场保留，不自动开关。源码和离线回归通过不代表实际升级、生产登录或业务验收完成，执行仍由唯一生产维护窗口承担。
 
+### 两端已运行同一版本但验收基线落后
+
+当两个常驻入口和安装清单已经同步到同一提交，且 `baseline`、`accepted.json` 和
+`candidate.json` 仍共同指向上一次受管验收，可在原命令加
+`--expected-baseline EXACT_ACCEPTED_SHA`，并将 `--expected-previous` 指向正在运行的版本。
+升级前同时校验两端的源码、运行身份、现有验收 wheel 摘要、基线祖先关系及依赖锁。
+新目标仍须为最新已审 master，并满足原三项 CI 和交付回执约束。
+
+两端健康和保全通过后更新验收基线，并在新回执中记录原验收版本。若切换失败，
+原事务恢复切换前运行的版本、安装清单和验收记录，保留现场的版本差异供重试排查。
+
 ### 从当前已接受版本切换 FinGPT
 
 `apply-fingpt` 可使用同一对显式版本参数，沿上述完整 master 树和安装契约资格切换既有 FinGPT 执行器：
