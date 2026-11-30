@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核 DataHub Phase 3（OpenBB 美股接入 stock_data 七域工具，并在 rwb.data.configured 下收口隐藏旧 raw 取数入口）；根 README 无需更改。",
-  "reason": "本次改动仅在既有 Wind 七域业务工具与入站 MCP tools/list 过滤层进行：将既有 OpenBB 美股日线与四类基本面数据集并入 get_stock_kline / get_stock_financials（显式 .US 后缀），并在启用七域业务工具的客户端视图中隐藏旧 rwb_datahub_query 与 rwb_datahub_business_query。未新增 Web 安装命令、锁定依赖、账号、凭据流程或默认运行拓扑，根 README 保持不变。"
+  "summary": "复核文档中心 MCP 七域子页面白名单登记（app/research_web/documentation.py）；根 README 无需更改。",
+  "reason": "本次仅向只读静态文档允许列表 DOCUMENT_NAMES 追加 Wind 七域业务域页与 11 个工具详情子页文件名，未改变 Web 安装命令、锁定依赖、接口路径结构、凭据流程或默认运行拓扑，根 README 保持不变。"
 }

@@ -29,6 +29,22 @@ DOCUMENT_NAMES = frozenset(
         "reference-data",
         "reference-skills",
         "reference-mcp",
+        "reference-mcp-stock",
+        "reference-mcp-fund",
+        "reference-mcp-index",
+        "reference-mcp-docs",
+        "reference-mcp-economic",
+        "reference-mcp-get-stock-kline",
+        "reference-mcp-get-stock-quote",
+        "reference-mcp-get-stock-financials",
+        "reference-mcp-get-stock-activity",
+        "reference-mcp-search-assets",
+        "reference-mcp-get-trading-calendar",
+        "reference-mcp-get-fund-detail",
+        "reference-mcp-get-index-quote",
+        "reference-mcp-get-index-kline",
+        "reference-mcp-get-financial-news",
+        "reference-mcp-get-economic-series",
         "reference-api",
         "architecture-guide",
         "design-weknora-datahub",
@@ -96,15 +112,15 @@ DOCUMENT_NAVIGATION = (
     'document.addEventListener("click",event=>{'
     'if(event.target.closest("#btn-theme"))manual=true;'
     'const link=event.target.closest("nav[aria-label=文档导航] a");'
-    'if(!link||!manual)return;const selected=document.documentElement.dataset.theme;'
+    "if(!link||!manual)return;const selected=document.documentElement.dataset.theme;"
     'if(!["light","dark"].includes(selected))return;'
     'const url=new URL(link.getAttribute("href"),location.href);'
     'if(url.pathname.endsWith(".html")){url.searchParams.set("theme",selected);'
     'link.setAttribute("href",url.pathname+url.search+url.hash);}},true);'
     'document.addEventListener("keydown",event=>{'
     'if(event.key.toLowerCase()==="t"&&!event.ctrlKey&&!event.metaKey&&'
-    '!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))manual=true;});'
-    '})();</script>'
+    "!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))manual=true;});"
+    "})();</script>"
 ).encode()
 
 
