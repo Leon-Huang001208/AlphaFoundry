@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核第一阶段 React 工作台、外观设置、安装构建与资产观察新基线。",
-  "reason": "根 README 的产品入口、公开安装命令、资产观察和数据说明仍然适用。壳层、外观偏好与数据口径由相应 Research Web 专项文档说明。"
+  "summary": "复核第一阶段 React 工作台、外观设置、安装构建、资产观察与行情口径，以及 Skill 分类手册入口。",
+  "reason": "根 README 的产品入口、公开安装命令、资产观察和数据说明仍然适用。壳层、外观偏好与数据口径由相应 Research Web 专项文档说明，Skill 分类页面从现有父级参考入口访问。"
 }

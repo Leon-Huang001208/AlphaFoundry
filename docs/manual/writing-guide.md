@@ -13,9 +13,10 @@
    - 有子项的模块（如 `API 参考手册`、`MCP 工具参考`）与业务域（如 `stock_data · 股票数据`）在左侧栏占**一行**：左侧是可点击的链接文字，右侧是固定 24×24 内联 SVG 细线箭头（展开旋转 180°，零纵向跳动），**严禁在模块下方多塞一行冗余的“XX 业务域 / XX 工具”中间折叠层**。
    - `.sidebar` 必须声明 `scrollbar-gutter: stable; overflow-x: hidden;`，确保展开/收起触发滚动条时箭头按钮与栏宽**绝不横向抖动**。
    - MCP 工具参考采用 PyTorch 三级页面结构：`reference-mcp.html`（总览）→ `reference-mcp-<domain>.html`（域索引页，表内工具名均为可点击链接）→ `reference-mcp-<tool>.html`（单工具详情页，带完整面包屑与干净右侧 TOC）。新增 MCP 工具或域时，需同步登记 `scripts/build_documentation_center.mjs`（`MCP_SUBPAGES`）、`scripts/documentation_ci_scope.py`、`app/research_web/documentation.py`（`DOCUMENT_NAMES`）与 `tests/research_web/test_documentation_center.py`。
+   - Skill 参考的父页 `reference-skills.html` 保留分类索引和通用参考。`reference-skills-<category>.html` 每页收录一个类别，分类名和条目维护在 `docs/manual/pages/reference-skills.md`。增删类别时同步生成器的分类和产物清单、只读路由白名单及 `scripts/documentation_ci_scope.py`。研究流程和推理方法分别按 Workflow、Method 维护条目。
 3. **深色模式品牌图标纯白**：深色模式（含 `@media(prefers-color-scheme:dark)` 与 `:root[data-theme=dark]`）下，左上角品牌图标必须使用 `filter: brightness(0) invert(1)` 渲染为纯白，禁止仅用 `invert(1)` 导致蓝标变黄。
 4. **表格标识绝不乱折行**：表格中的代码标识（`td code`）必须 `white-space: nowrap`，由外层 `.tw` 容器提供横向滚动，禁止把 `get_stock_kline` 或 `available` 拆断换行。
-5. **零外部运行时依赖与严格 CSP**：保持纯静态 HTML + 内联搜索索引（`#search-data`），不引入 Sphinx 或浏览器端网络请求。
+5. **零外部运行时依赖与严格 CSP**：保持纯静态 HTML 和页内压缩搜索索引（`#search-data`），由浏览器原生 `DecompressionStream` 解码，无需浏览器端网络请求。
 
 ---
 
