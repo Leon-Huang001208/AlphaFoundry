@@ -17,7 +17,12 @@ from zoneinfo import ZoneInfo
 
 from core.observability import get_logger
 
-from .datahub.contracts import CAPABILITY_PARAMETERS, BusinessQuery, stock_kline_query
+from .datahub.contracts import (
+    CAPABILITY_PARAMETERS,
+    BusinessQuery,
+    stock_kline_query,
+    stock_quote_query,
+)
 from .datahub.providers import cn_stock_identity
 from .store import StoreError
 
@@ -667,7 +672,17 @@ class AssetWorkspace:
             state["requested_range"] = {
                 key: value for key, value in parameters.items() if key in {"start_date", "end_date"}
             }
+            source = self._source(row, block)
+            refresh = refresh_call_id is not None
+            asset = row["asset"]
             if (
+                block == "overview"
+                and row["asset_type"] == "stock"
+                and re.fullmatch(r"(?:6[0-9]{5}\.SH|(?:00|30)[0-9]{4}\.SZ)", asset)
+            ):
+                query = stock_quote_query([asset], source=source, refresh=refresh)
+                log.info("asset_quote_business_contract_selected")
+            elif (
                 block == "history"
                 and parameters.get("asset_type") == "stock"
                 and not re.fullmatch(r"(?:[0-9]{6}\.BJ|BJ[0-9]{6})", parameters["asset"])
@@ -682,16 +697,16 @@ class AssetWorkspace:
                     ),
                     parameters["start_date"],
                     parameters["end_date"],
-                    source=self._source(row, block),
-                    refresh=refresh_call_id is not None,
+                    source=source,
+                    refresh=refresh,
                 )
                 log.info("asset_history_business_contract_selected")
             else:
                 query = BusinessQuery(
                     capability=BLOCK_QUERIES[block],
-                    source=self._source(row, block),
+                    source=source,
                     parameters=parameters,
-                    refresh=refresh_call_id is not None,
+                    refresh=refresh,
                 )
             result = await self.service.datahub.query(
                 row["session_id"],

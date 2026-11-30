@@ -159,6 +159,7 @@ def wind_workspace(tmp_path, monkeypatch):
     service = SimpleNamespace(store=Store(tmp_path), notify=lambda: None)
     service.datahub = DataHub(service.store)
     service.asset_workspace = AssetWorkspace(service)
+    monkeypatch.setattr(service.datahub, "_latest_probes", lambda: {"wind": {"health": "healthy"}})
     monkeypatch.setattr(
         service.datahub.connections,
         "statuses",
@@ -219,6 +220,17 @@ async def test_observation_uses_real_broker_wind_and_public_metadata(wind_worksp
     if section in {"overview", "history"}:
         assert dataset["query"]["parameters"]["asset_type"] == "stock"
         assert dataset["fields"]["price" if section == "overview" else "close"]["currency"] == "CNY"
+    if section == "overview":
+        from app.research_web.mcp_facade.task_contracts import business_query
+
+        _, quote = business_query(
+            "get_stock_quote", {"request_id": "mcp-parity-quote", "assets": ["600519.SH"]}
+        )
+        assert dataset["query"]["parameters"] == quote.parameters
+        assert dataset["query"]["source"] == "wind"
+        rows = service.datahub.rows(sid, dataset["dataset_id"])["items"]
+        assert rows[0]["price"] == 1500
+        assert rows[0]["pe_ttm"] == 20
     if section == "financials":
         assert dataset["query"]["parameters"] == {
             "asset": "600519.SH",

@@ -771,6 +771,8 @@ MCP staging、安装 payload、清单与确认令牌目录的 Windows mode 修�
 | GET | `/api/research/report-projects/{project_id}/artifacts/{artifact_id}` | `app/research_web/report_routes.py` |
 | GET | `/api/research/documentation/{name}` | `app/research_web/documentation.py` |
 
+资产观察指数页复用 `GET/POST /api/research/data/queries`，`section=indexes` 独立保存查询。最新报价提交 `index_data` 与 `dataset=quotes`。不复权日 K 提交 `market_bars`、`asset_type=index`、`frequency=daily`、`adjustment=none` 和指定起止日期。预览通过现有账号权限下的 dataset rows 入口读取冻结记录。
+
 ## 约束与错误
 
 - 消息提交使用 `Idempotency-Key`；受理返回 202，不是执行或交付成功。受理未知时不自动重试。

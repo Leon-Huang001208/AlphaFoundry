@@ -114,6 +114,85 @@ def test_research_desk_query_is_idempotent_and_exposes_safe_status(api):
     assert len(service.datahub.list(sid)) == 1
 
 
+def test_index_workspace_query_persists_and_reads_a_frozen_quote(api, monkeypatch):
+    import pandas as pd
+
+    from app.research_web.datahub import catalog, providers_wind
+
+    client, service = api
+    monkeypatch.setattr(
+        catalog,
+        "_dependency_status",
+        lambda source_id, _dependencies: (
+            source_id == "wind",
+            None if source_id == "wind" else "blocked_dependency",
+        ),
+    )
+    monkeypatch.setattr(service.datahub, "_latest_probes", lambda: {"wind": {"health": "healthy"}})
+    monkeypatch.setattr(
+        service.datahub.connections,
+        "statuses",
+        lambda: {
+            "wind": {
+                "configured": True,
+                "credential_store_available": True,
+                "preferred_adapter": "excel",
+            }
+        },
+    )
+
+    def fetch_index_quotes(*, codes):
+        assert codes == ["000300.SH"]
+        return pd.DataFrame(
+            [
+                {
+                    "code": codes[0],
+                    "name": "沪深300",
+                    "trade_date": "2026-11-27",
+                    "close": 3912.5,
+                    "pct_change": 0,
+                }
+            ]
+        )
+
+    monkeypatch.setattr(
+        providers_wind,
+        "_make_adapter",
+        lambda: SimpleNamespace(
+            is_available=lambda: True, close=lambda: None, fetch_index_quotes=fetch_index_quotes
+        ),
+    )
+    sid = client.post("/api/research/sessions", json={}).json()["id"]
+    submitted = client.post(
+        "/api/research/data/queries",
+        json={
+            "session_id": sid,
+            "section": "indexes",
+            "query": {
+                "capability": "index_data",
+                "source": "wind",
+                "parameters": {"index": "000300.SH", "dataset": "quotes"},
+            },
+        },
+        headers={"Idempotency-Key": "asset-index-quote-test"},
+    )
+    assert submitted.status_code == 202, submitted.text
+    query_id = submitted.json()["id"]
+    for _ in range(100):
+        record = client.get(f"/api/research/data/queries/{query_id}").json()
+        if record["status"] != "running":
+            break
+    assert record["dataset"]["status"] == "complete", record
+    assert client.get("/api/research/data/queries?section=indexes").json()["items"] == [record]
+    assert client.get("/api/research/data/queries?section=funds").json()["items"] == []
+    did = record["dataset"]["dataset_id"]
+    rows = client.get(f"/api/research/sessions/{sid}/datasets/{did}/rows").json()["items"]
+    assert len(rows) == 1
+    assert rows[0]["asset"] == "000300.SH"
+    assert rows[0]["price"] == 3912.5
+    assert rows[0]["change_pct"] == 0
+
+
 def test_desk_query_response_models_document_shape_without_filtering_runtime(api):
     """The documented schema must never become a runtime serializer.
 
