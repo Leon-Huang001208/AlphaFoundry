@@ -118,7 +118,7 @@ partial 不能简单当成“还有下一页”：只要 offset 大于0，即使
 | index_data | 指数与板块数据 | available | `get_index_quote` | `index_data` | 单只沪深指数最新快照（`000`/`93` 开头 `.SH` 或 `399` 开头 `.SZ`）；无历史区间。 |
 | bond_data | 债券数据 | reserved | — | — | 保留域，不注册占位工具。 |
 | financial_docs | 公告、新闻与研究文档 | available | `get_financial_news` | `search_news` | 最近 1–100 条财联社电报快讯快照；不支持关键词或日期过滤。 |
-| economic_data | 宏观与行业数据 | available | `get_economic_series` | `factor_macro` | 固定 `cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`，起止日期必填，返回原生列及字段字典。 |
+| economic_data | 宏观与行业数据 | available | `get_economic_series` | `factor_macro` | 中国 `cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2` 及美国官方 FRED `us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`（最多 366 天），起止日期必填。 |
 | analytics_data | 通用结构化取数 | reserved | — | — | 保留域，不开放自然语言通用取数兜底。 |
 
 ## `get_financial_news`
