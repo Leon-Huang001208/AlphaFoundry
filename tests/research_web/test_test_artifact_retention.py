@@ -106,7 +106,7 @@ def retire_root(receipt, junit, stdout, stderr, *, open_files, exit_code=0):
                 "candidate": owner["candidate"],
                 "rootNonce": owner["nonce"],
                 "batchId": "batch-01",
-                "nodeIds": ["tests/test_fixture.py::test_safe"],
+                "nodeIds": owner["nodeIds"],
                 "exitCode": exit_code,
                 "junitSha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
                 "stdoutSha256": hashlib.sha256(stdout.read_bytes()).hexdigest(),
@@ -156,6 +156,45 @@ def test_external_hardlink_keeps_root_and_sealed_evidence(tmp_path):
     assert root.exists()
     assert outside.read_text() == "shared"
     assert json.loads(receipt.read_text())["status"] == "sealed"
+
+
+@pytest.mark.parametrize(
+    ("second_case", "suite_tests", "summary", "error"),
+    [
+        ("test_safe[b]", 3, "2 passed, 1 subtests passed in 0.02s", None),
+        ("test_safe[b]", 2, "2 passed in 0.02s", None),
+        ("test_safe[b]", 4, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+        ("test_safe[b]", 3, "1 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+        ("test_other[b]", 3, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+        ("test_safe[a]", 3, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+    ],
+)
+def test_parameterized_junit_reconciles_subtest_totals(
+    tmp_path, second_case, suite_tests, summary, error
+):
+    receipt = tmp_path / "proof" / "lease.json"
+    root = create_root(
+        tmp_path / "test-temp", receipt, task_id="retention-test", candidate=CANDIDATE
+    )
+    junit, stdout, stderr = evidence(receipt.parent)
+    junit.write_text(
+        f'<testsuites><testsuite tests="{suite_tests}" failures="0" errors="0">'
+        '<testcase classname="tests.test_fixture" name="test_safe[a]"/>'
+        f'<testcase classname="tests.test_fixture" name="{second_case}"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+    stdout.write_text(f".. [100%]\n{summary}\n", encoding="utf-8")
+
+    if error:
+        with pytest.raises(RetentionError, match=error):
+            retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+        assert root.exists()
+    else:
+        result = retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+        assert result["status"] == "retired"
+        assert json.loads(receipt.read_text())["junitCounts"]["tests"] == suite_tests
+        assert not root.exists()
 
 
 def test_failed_junit_cannot_retire_root(tmp_path):
