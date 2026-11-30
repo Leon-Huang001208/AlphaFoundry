@@ -2,7 +2,6 @@
   "canonical_daily": {
     "market": "CN",
     "exchanges": ["SH", "SZ"],
-    "default_frequency": "daily",
     "frequency": ["1d", "day", "daily"],
     "adjustment": "none",
     "sources": ["wind", "akshare", "baostock", "ext_finance_mcp"],
