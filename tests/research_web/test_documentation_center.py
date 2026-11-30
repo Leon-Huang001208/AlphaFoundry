@@ -53,10 +53,6 @@ MCP_SUBPAGES = (
     "get-stock-kline",
     "get-stock-quote",
     "get-stock-financials",
-    "get-stock-activity",
-    "get-stock-market-sample",
-    "get-stock-research-data",
-    "get-industry-snapshot",
     "get-stock-disclosure",
     "get-stock-market-snapshot",
     "get-stock-limit-up-pool",
@@ -156,19 +152,17 @@ def test_mcp_pages_publish_complete_tool_contracts():
         assert columns == [5, 4, 6], slug
 
 
-def test_legacy_mcp_pages_link_to_canonical_tools():
-    stock = document("reference-mcp-stock.html").links
-    index = document("reference-mcp-index.html").links
-    for legacy, canonical in (
-        ("get-stock-market-sample", "get-stock-market-snapshot"),
-        ("get-stock-research-data", "get-stock-company-profile"),
-        ("get-stock-activity", "get-stock-equity-holders"),
-        ("get-industry-snapshot", "get-industry-classification-snapshot"),
-    ):
-        legacy_page = f"reference-mcp-{legacy}.html"
-        assert legacy_page not in stock and legacy_page not in index
-        assert f"reference-mcp-{canonical}.html" in document(legacy_page).links
-        assert legacy_page in document("reference-mcp.html").links
+def test_retired_stock_mcp_pages_are_unpublished():
+    retired = {
+        "reference-mcp-get-stock-market-sample.html",
+        "reference-mcp-get-stock-research-data.html",
+        "reference-mcp-get-stock-activity.html",
+        "reference-mcp-get-industry-snapshot.html",
+    }
+    assert retired.isdisjoint(approved_names())
+    assert retired.isdisjoint(center_names())
+    for name in retired:
+        assert not (ARTIFACTS / name).exists()
 
 
 def test_center_links_and_legacy_fragments_have_destinations():

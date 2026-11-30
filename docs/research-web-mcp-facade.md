@@ -161,4 +161,4 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 
 ## A 股工具迁移
 
-`tools/list` 和 `rwb_datahub_catalog` 列出按用途命名的 A 股工具。已有 `rwb.data.configured` 调用方可直接使用四个旧名称和原参数。旧名称与对应的新入口构造相同的 DataHub 查询，沿用授权、`request_id` 和冻结结果读取。旧 raw 查询入口继续按原 scope 规则处理。迁移表见 [MCP 工具参考](manual/pages/reference-mcp.md#旧工具迁移)。
+`tools/list` 和 `rwb_datahub_catalog` 列出按用途命名的 A 股工具。已有 `rwb.data.configured` 调用方可直接使用四个旧名称和原参数。旧名称与对应的新入口构造相同的 DataHub 查询，沿用授权、`request_id` 和冻结结果读取。旧 raw 查询入口继续按原 scope 规则处理。正式工具及参数见 [MCP 工具参考](manual/pages/reference-mcp.md)。
