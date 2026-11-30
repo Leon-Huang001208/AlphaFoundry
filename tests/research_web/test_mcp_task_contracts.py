@@ -163,6 +163,63 @@ class BusinessContractTests(unittest.TestCase):
                 },
             )
 
+    def test_openbb_us_stock_kline_and_financials_routing(self):
+        import json
+
+        key, q = business_query(
+            "get_stock_kline",
+            {
+                "request_id": "us-kline-1",
+                "asset": "AAPL.US",
+                "start_date": "2025-01-02",
+                "end_date": "2025-01-10",
+            },
+        )
+        self.assertEqual(key, "us-kline-1")
+        self.assertEqual(q.capability, "external_data")
+        self.assertEqual(q.source, "openbb")
+        self.assertEqual(q.parameters["dataset"], "equity_daily")
+        args = json.loads(q.parameters["arguments_json"])
+        self.assertEqual(args["params"], {"symbol": "AAPL", "provider": "cboe"})
+        self.assertEqual(args["query"], {"start_date": "2025-01-02", "end_date": "2025-01-10"})
+
+        for dataset, expected_openbb in (
+            ("income_statement", "equity_income"),
+            ("balance_sheet", "equity_balance"),
+            ("cash_flow", "equity_cash"),
+            ("ratios", "equity_ratios"),
+        ):
+            with self.subTest(dataset=dataset):
+                _, fq = business_query(
+                    "get_stock_financials",
+                    {
+                        "request_id": f"us-fin-{dataset}",
+                        "asset": "AAPL.US",
+                        "dataset": dataset,
+                        "periods": 2,
+                        "period": "quarter",
+                    },
+                )
+                self.assertEqual(fq.capability, "external_data")
+                self.assertEqual(fq.source, "openbb")
+                self.assertEqual(fq.parameters["dataset"], expected_openbb)
+                fargs = json.loads(fq.parameters["arguments_json"])
+                self.assertEqual(
+                    fargs["params"],
+                    {"symbol": "AAPL", "provider": "nasdaq", "period": "quarter", "limit": 2},
+                )
+
+        with self.assertRaises(ValueError):
+            business_query(
+                "get_stock_financials",
+                {"request_id": "us-bad", "asset": "AAPL.US", "dataset": "summary"},
+            )
+        with self.assertRaises(ValueError):
+            business_query(
+                "get_stock_financials",
+                {"request_id": "cn-bad", "asset": "600519.SH", "dataset": "balance_sheet"},
+            )
+
     def test_reversed_dates_are_rejected(self):
         with self.assertRaises(ValueError):
             business_query(

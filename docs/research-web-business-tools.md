@@ -15,9 +15,9 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 
 | 域 | 中文 | 状态 | 工具 | 本批范围 |
 | --- | --- | --- | --- | --- |
-| stock_data | 股票数据 | available | get_stock_kline | 单股、截至昨日的 daily/none；当日数据走快照，不开放未验证复权与基准日 |
+| stock_data | 股票数据 | available | get_stock_kline | 沪深 A 股（截至昨日不复权日 K）或美股（`.US` 经 OpenBB `cboe` 日 K）；当日数据走快照，不开放未验证复权 |
 | stock_data | 股票数据 | available | get_stock_quote | 1–20 股；默认 price，源不支持字段时沿原准入拒绝 |
-| stock_data | 股票数据 | available | get_stock_financials | summary/income_statement/profitability/cash_flow |
+| stock_data | 股票数据 | available | get_stock_financials | A 股 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 经 OpenBB `income_statement`/`balance_sheet`/`cash_flow`/`ratios` |
 | stock_data | 股票数据 | available | get_stock_activity | 资金流、两融、股东户数与前十名股东；大宗/筹码本批不开放 |
 | stock_data | 股票数据 | available | search_assets | query/market；asset_type仅stock，不接受尚无映射的limit |
 | stock_data | 股票数据 | available | get_trading_calendar | 已发布的 CN 交易日历；为股票及后续金融域共用 |
@@ -38,7 +38,7 @@ scope 过滤与权限语义不变，本次新增 `get_financial_news` 后业务�
 实际来源看 `result.manifest.provider`，上游细分看 `provider_metadata.upstream_id`。
 三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
-新工具与原 raw 工具同时存在，尚未执行 raw 隐藏切换；全 scoped 目录由 18 增到 19。
+启用 `rwb.data.configured` 时，`tools/list` 已收口隐藏旧底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`），确立 Wind 七域 10 个业务工具为唯一取数入口，配套保留 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 17 个工具。
 
 ## K 线与仓库规划
 
