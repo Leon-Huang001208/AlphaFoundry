@@ -1,5 +1,9 @@
 # GitHub Actions 免费额度治理
 
+资产观察分类的 `asset_workspace.py` 和 `ui/workbench.mjs` 纳入原 macOS Bootstrap 的 PR 和 master 路径。原静态资源校验增加实际提供给浏览器的 `workbench.mjs`、`core.mjs`，并与源码逐字节比较。沿用原 macos-15 runner、安装步骤和 3081／8088 健康检查。
+
+PR #375 的 `5ee5114a` 在全量 Python 回归中达到 45 分钟作业上限，测试未完成，证据暂存因日志仍在写入而拒绝。资产观察的工作台前后端与股票快照同时修改，且完整差异属于登记路径时，改用现有 MCP/DataHub 回归分支。执行范围包括资产加载、工作台、历史快照、DataHub Providers、OAuth 和网关，JavaScript 仍跑原全量 Web 合同。未知文件或缺少任一入口源码仍走全量。Project Constraints、macOS 安装、现有 runner、测试退出码、证据和超时保持原合同。
+
 Research Web Checks `46386863003` 在 45 分钟作业上限被取消，仍在全量 Python 阶段，未取得正常完成的用例清单。技能目录改动沿原分片调度使用精确范围，必须同时命中种子、目录和技能工作区三个源码入口。Python 覆盖完整能力、沙箱、协议和文档合同，混入其他源码或无法读取差异时走原全量。现有 Node、Mac Bootstrap、Project Constraints、runner、依赖和作业时限保持。
 
 投资大师 Skill 通过既有 Mac Bootstrap 作业检查已安装 wheel 中的 32 份指令和配套案例与引语文件。已有原生发现测试扩充同一目录测试。原作业、依赖、权限、runner 和超时保持。实际模型推理单独验收。

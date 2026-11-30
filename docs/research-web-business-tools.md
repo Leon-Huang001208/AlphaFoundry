@@ -3,6 +3,8 @@
 源码实现，不代表常驻部署或 WeKnora 已刷新。业务工具使用原 OAuth scopes、账号 Host、
 BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第二套取数任务。
 
+资产观察的沪深个股概览与 `get_stock_quote` 使用同一 DataHub 请求构造，显式来源及刷新仍由资产观察请求控制。指数页使用 `get_index_quote` 和 `get_index_kline` 对应的能力和参数，结果保存为原有查询快照。
+
 ## 工具目录
 
 七域是目录骨架，不是工具元组的附属字段。`mcp_facade/domains.py` 定义域的 id、中文名、

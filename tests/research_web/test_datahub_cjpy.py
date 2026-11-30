@@ -11,6 +11,7 @@ import pytest
 
 from app.research_web.datahub import BusinessQuery, DataHub
 from app.research_web.datahub import providers_cjpy as provider
+from app.research_web.datahub.contracts import stock_quote_query
 from app.research_web.store import Store, StoreError
 
 
@@ -218,11 +219,12 @@ async def test_calendar_expands_open_days_into_explicit_daily_verdicts(sdk):
 
 
 @pytest.mark.asyncio
-async def test_index_quote_uses_latest_index_close_with_identity_check(sdk):
+@pytest.mark.parametrize("latest_day", ["2026-11-27", None])
+async def test_index_quote_uses_latest_index_close_with_identity_check(sdk, latest_day):
     package, _calls, _definitions = sdk
     package.get_market_data = lambda **kwargs: [
         {"代码": "SH000300", "简称": "沪深300", "时间": "2026-11-26", "close": 3900.55},
-        {"代码": "SH000300", "简称": "沪深300", "时间": "2026-11-27", "close": 3890.06},
+        {"代码": "SH000300", "简称": "沪深300", "时间": latest_day, "close": 3890.06},
     ]
     result = await provider.fetch(
         BusinessQuery(
@@ -234,8 +236,10 @@ async def test_index_quote_uses_latest_index_close_with_identity_check(sdk):
     )
     assert result.status == "complete"
     assert result.rows == [
-        {"代码": "SH000300", "简称": "沪深300", "时间": "2026-11-27", "close": 3890.06}
+        {"代码": "SH000300", "简称": "沪深300", "时间": latest_day, "close": 3890.06}
     ]
+
+    assert result.as_of == latest_day
 
 
 @pytest.mark.asyncio
@@ -685,7 +689,8 @@ async def test_stock_units_require_every_returned_identity_to_match_request(sdk,
 
 
 @pytest.mark.asyncio
-async def test_stock_snapshot_native_volume_has_verified_dictionary_units(sdk):
+@pytest.mark.parametrize("shared", [False, True], ids=["legacy", "shared-quote"])
+async def test_stock_snapshot_native_volume_has_verified_dictionary_units(sdk, shared):
     package, calls, _ = sdk
     package.__version__ = "0.5.2"
     # Synthetic fixture matching the separately archived live field layout.
@@ -698,15 +703,23 @@ async def test_stock_snapshot_native_volume_has_verified_dictionary_units(sdk):
             "amount": 12917512995,
         }
     ]
-    package.get_market_data = lambda **kw: (calls.append(("market", kw)) or rows)
-    result = await provider.fetch(
-        BusinessQuery(
+
+    def market(**kwargs):
+        assert kwargs["fields"] is None
+        calls.append(("market", kwargs))
+        return rows
+
+    package.get_market_data = market
+    request = (
+        stock_quote_query(["603986.SH"], source="tinysoft")
+        if shared
+        else BusinessQuery(
             capability="market_snapshot",
             source="tinysoft",
             parameters={"assets": ["603986.SH"], "asset_type": "stock"},
-        ),
-        token="synthetic-token",
+        )
     )
+    result = await provider.fetch(request, token="synthetic-token")
     assert result.status == "complete"
     assert result.fields["vol"] == {"unit": "share", "currency": None}
     assert result.fields["amount"] == {"unit": "元", "currency": None}

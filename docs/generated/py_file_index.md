@@ -26963,6 +26963,7 @@ Imports:
 - `scripts.documentation_ci_scope`
 
 Functions:
+- `_within_scope`
 - `selected`
 
 
