@@ -2,6 +2,10 @@
 
 G2B 复用 Docker 管理员进程和现有 Host；发布器从冻结制品驱动原 Manager，私有 Unix 维护通道用于排空原任务，不增加常驻调度器或研究引擎。
 
+## 壳层前端构建与静态资产模块（2026-11-30，M1）
+
+`app/research_web/shell_assets.py` 复用与 `qa_assets.py` 相同的源码摘要与产物清单机制，校验 `app/research_web/ui_frontend/` 构建产物 `app/research_web/ui/shell-dist/`（含本地开发目录与已安装 wheel 回退）。本机 `main.py`、私网多用户网关 `multiuser/gateway.py`、服务管理器 `service_manager.py` 与多用户 CLI `multiuser/__main__.py` 在现有拓扑内分别接入 `/static/shell-dist/{name:path}` 白名单静态路由与 `shell_frontend` Doctor 状态；未新增服务进程、数据库或研究执行循环。
+
 附接 MCP 保全的两处复核仍在原 Native 联合操作员、BirthFence SQLite EX 和安装作用域内完成。
 当前五模式的 forward apply／限定 preparing 恢复复核前版后才推进，失败保留准备 journal；
 Trial、完成后回滚和其他阶段保持原职责。主实例、附接网关、账号 Host、唯一 DSH 及部署图

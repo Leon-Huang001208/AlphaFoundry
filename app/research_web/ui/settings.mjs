@@ -71,8 +71,22 @@ export function syncModelForm(form, { clearKey = false, busy = false } = {}) {
   if (clear) clear.disabled = busy || keyless;
 }
 
+export const appearanceFields = [
+  { name: 'glass', label: '玻璃质感', choices: [['frosted', '磨砂'], ['solid', '不透明'], ['clear', '通透']] },
+  { name: 'motion', label: '界面动效', choices: [['system', '跟随系统'], ['reduced', '减少动效']] },
+  { name: 'density', label: '界面密度', choices: [['comfortable', '舒适'], ['compact', '紧凑']] },
+];
+
 function renderGeneralSettings() {
-  return `<section class="settings-card appearance-settings"><h2>外观</h2><p class="muted">选择浅色、深色，或跟随系统。仅保存在此浏览器，不影响研究任务。</p>${renderAppearancePicker()}</section>`;
+  return `<section class="settings-card appearance-settings">
+    <h2>外观</h2>
+    <p class="muted">偏好仅保存在此浏览器。</p>
+    ${renderAppearancePicker()}
+    <div class="appearance-preferences">${appearanceFields.map(({ name, label, choices }) =>
+      `<label>${label}<select id="appearance-${name}" data-appearance-option="${name}">${choices.map(([value, title]) =>
+        `<option value="${value}">${title}</option>`).join('')}</select></label>`).join('')}
+    </div>
+  </section>`;
 }
 
 function renderDocumentationSettings() {
@@ -119,7 +133,7 @@ function renderSettingsBody(options) {
     });
   }
   if (section === 'docs') return renderDocumentationSettings();
-  return renderGeneralSettings();
+  return options.reactAppearance ? '<div data-workbench-appearance></div>' : renderGeneralSettings();
 }
 
 export function renderSettingsPage(options = {}) {

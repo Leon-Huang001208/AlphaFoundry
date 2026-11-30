@@ -1329,8 +1329,33 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
         async def unavailable_qa_asset(name: str):
             return JSONResponse({"error": {"code": "qa_assets_unavailable"}}, status_code=503)
 
+    from . import shell_assets
+
+    class _ProtectedUIStaticFiles(StaticFiles):
+        async def get_response(self, path: str, scope):
+            if shell_assets.is_shell_dist_static_path(path):
+                return JSONResponse({"error": {"code": "not_found"}}, status_code=404)
+            return await super().get_response(path, scope)
+
+    shell_media_types = {
+        "shell.js": "application/javascript",
+        "shell.css": "text/css",
+        "THIRD_PARTY_LICENSES.md": "text/markdown; charset=utf-8",
+        "build.json": "application/json",
+    }
+
+    @app.get("/static/shell-dist/{name:path}")
+    async def shell_static(name: str):
+        if name not in {*shell_assets.SHELL_BUNDLE_FILES, shell_assets.SHELL_MANIFEST}:
+            return JSONResponse({"error": {"code": "not_found"}}, status_code=404)
+        root = shell_assets.shell_assets_root(UI.parent)
+        target = shell_assets.verified_shell_asset_target(root, name)
+        if target is None:
+            return JSONResponse({"error": {"code": "shell_assets_unavailable"}}, status_code=503)
+        return FileResponse(target, media_type=shell_media_types.get(name))
+
     if UI.exists():
-        app.mount("/static", StaticFiles(directory=UI), name="static")
+        app.mount("/static", _ProtectedUIStaticFiles(directory=UI), name="static")
 
     @app.get("/")
     async def index():

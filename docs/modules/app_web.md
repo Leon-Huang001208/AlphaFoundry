@@ -2,7 +2,9 @@
 
 ## Responsibility
 
-`app/web` provides the Web Workbench UI, including dashboard, research interface, candidate review, and learning center.
+`app/web` 提供历史工作台兼容界面，由 `app/api/main.py` 渲染 `templates/index.html` 并挂载 `static/`。现役 Research Web 由 `app/research_web/` 独立启动。
+
+第一阶段删除未被页面或模块引用的 `static/script.js`。其三个 DOM 目标仅存在于脚本内。模板、模块脚本、样式和媒体仍由旧 API、桌面 sidecar 或兼容回归使用。退场前需确认这些消费者的迁移范围，见 [Web UI 后续项](../research-web-ui.md#第一阶段后续项)。
 
 ---
 

@@ -14260,6 +14260,37 @@ Functions:
   - Render the safe doctor projection for a terminal.
 
 
+## `app/research_web/shell_assets.py`
+
+Module docstring:
+> Read-only identity check for the packaged Research Web shell frontend.
+
+Imports:
+- `__future__`
+- `hashlib`
+- `importlib.metadata`
+- `json`
+- `os`
+- `pathlib`
+- `posixpath`
+- `stat`
+
+Functions:
+- `_plain_path`
+- `shell_file_digest`
+- `shell_source_files`
+- `shell_source_digest`
+- `shell_build_manifest`
+- `_valid_build`
+- `shell_assets_root`
+  - Find verified local shell bytes, or a wheel built from the same frontend source.
+- `shell_assets_diagnostic`
+- `is_shell_dist_static_path`
+  - Reserve shell-dist even on case-insensitive filesystems.
+- `verified_shell_asset_target`
+  - Resolve an allowlisted shell asset under a verified root without following symlinks.
+
+
 ## `app/research_web/skills/_shared/cpu_budget.py`
 
 Module docstring:
@@ -27510,6 +27541,7 @@ Imports:
 - `__future__`
 - `app.research_web`
 - `app.research_web.qa_assets`
+- `app.research_web.shell_assets`
 - `argparse`
 - `collections.abc`
 - `datetime`
@@ -27535,7 +27567,7 @@ Imports:
 Classes:
 - `SetupWebInstaller`
   - Public bootstrap API used by the shell wrappers and contract tests.
-  - methods: __init__, _git_worktree_options, _python_supported, _node_supported, check, _is_reparse_point, _reject_alias, _atomic_json, _prepare_data_home, _runtime_lock_directory, _write_runtime_lock_json, _subprocess_environment, _node_subprocess_environment, _python_subprocess_environment, _macos_cpp_include, _run_checked, verify_cjpy_bundle, dependency_install_commands, install_python_dependencies, verify_web_import, _corepack_prefix, dsh_build_commands, prepare_pnpm_shims, _environment_python, _environment_pip_ready, _owned_environment, prepare_environment, calculate_dsh_closure, verify_dsh_source, _owned_dsh_source, _publish_dsh_build, _recover_completed_dsh_staging, provision_dsh, _code_commit, write_install_manifest, write_install_transaction_state, write_runtime_build_lock, install_hot_dependencies, build_qa_assets, install_ai_news_dependencies, install
+  - methods: __init__, _git_worktree_options, _python_supported, _node_supported, check, _is_reparse_point, _reject_alias, _atomic_json, _prepare_data_home, _runtime_lock_directory, _write_runtime_lock_json, _subprocess_environment, _node_subprocess_environment, _python_subprocess_environment, _macos_cpp_include, _run_checked, verify_cjpy_bundle, dependency_install_commands, install_python_dependencies, verify_web_import, _corepack_prefix, dsh_build_commands, prepare_pnpm_shims, _environment_python, _environment_pip_ready, _owned_environment, prepare_environment, calculate_dsh_closure, verify_dsh_source, _owned_dsh_source, _publish_dsh_build, _recover_completed_dsh_staging, provision_dsh, _code_commit, write_install_manifest, write_install_transaction_state, write_runtime_build_lock, install_hot_dependencies, build_qa_assets, build_shell_assets, install_ai_news_dependencies, install
 - `DockerRuntime`
   - Public installer adapter around the stdlib Docker lifecycle controller.
   - methods: _verify_selection_safe, install, _publish_selection

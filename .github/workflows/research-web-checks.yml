@@ -768,6 +768,7 @@ jobs:
             tests/research_web/test_datahub_wind_api.py \
             tests/research_web/test_service_manager.py \
             tests/research_web/test_service_manager_graceful.py \
+            tests/research_web/test_shell_assets.py \
             tests/research_web/test_plugins.py \
             tests/research_web/test_plugins_mcp_security.py \
             tests/research_web/test_plugins_runtime_restart.py \

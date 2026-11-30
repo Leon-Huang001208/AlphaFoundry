@@ -92,5 +92,7 @@
 **/node_modules
 app/research_web/ui/qa-dist
 app/research_web/.qa-build-*
+app/research_web/ui/shell-dist
+app/research_web/.shell-build-*
 **/*.pyc
 **/.DS_Store

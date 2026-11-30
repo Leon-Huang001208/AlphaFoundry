@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "在根 README 链接能力中心技能分类和使用说明。",
-  "reason": "技能目录新增国内国外投资大师类别，并按当前就绪状态筛选可选版本。"
+  "disposition": "unchanged",
+  "summary": "复核第一阶段 React 工作台、外观设置和前端构建管线对根 README 的影响。",
+  "reason": "根 README 现有产品入口、能力中心文档与公开安装命令仍然有效。工作台组件和外观偏好由 Research Web 专项文档说明。"
 }
