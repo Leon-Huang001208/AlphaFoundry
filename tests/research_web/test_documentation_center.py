@@ -66,11 +66,15 @@ MCP_SUBPAGES = (
     "get-stock-kline",
     "get-stock-quote",
     "get-stock-financials",
-    "get-stock-activity",
-    "get-stock-market-sample",
-    "get-stock-research-data",
-    "get-industry-snapshot",
     "get-stock-disclosure",
+    "get-stock-market-snapshot",
+    "get-stock-limit-up-pool",
+    "get-stock-billboard",
+    "get-stock-company-profile",
+    "get-stock-equity-holders",
+    "get-stock-fund-flow",
+    "get-stock-margin-trading",
+    "get-industry-classification-snapshot",
     "search-assets",
     "get-trading-calendar",
     "get-fund-detail",
@@ -144,8 +148,17 @@ def test_header_owns_global_sections_and_shortcuts():
     assert 'href="glossary.html" aria-current="page">术语表</a>' in glossary
 
 
-def test_phase6_mcp_pages_publish_complete_tool_contracts():
+def test_mcp_pages_publish_complete_tool_contracts():
     for slug in (
+        "get-stock-disclosure",
+        "get-stock-market-snapshot",
+        "get-stock-limit-up-pool",
+        "get-stock-billboard",
+        "get-stock-company-profile",
+        "get-stock-equity-holders",
+        "get-stock-fund-flow",
+        "get-stock-margin-trading",
+        "get-industry-classification-snapshot",
         "search-announcements",
         "get-stock-news",
         "search-research-reports",
@@ -185,7 +198,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         "开发与管理入口",
         "相关指南",
     } <= set(document(parent).ids)
-    main = index.split('<main id="content">', 1)[1].split('</main>', 1)[0]
+    main = index.split('<main id="content">', 1)[1].split("</main>", 1)[0]
     rows = dict(re.findall(r'<td><a href="(reference-skills-[^"]+)">([^<]+)</a></td>', main))
     assert rows.keys() == skill_category_names()
     assert len(rows) == len(expected) and set(rows.values()) == expected.keys()
@@ -199,14 +212,26 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         assert f"<h1>{title}</h1>" in content
         assert f'aria-current="page" href="{filename}">{title}</a>' in content
         assert (
-            '<details class="nav-branch" open><summary><a href="reference-skills.html">'
-            in content
+            '<details class="nav-branch" open><summary><a href="reference-skills.html">' in content
         )
         assert f'<a href="{parent}">Skill 参考</a> / {title}' in content
         body = content.split('<h2 id="分类条目">', 1)[1].split('<nav class="pager"', 1)[0]
         names = {unescape(value) for value in re.findall(r"<li>([^<]+)</li>", body)}
         assert names == expected[title], filename
         assert all(name in by_href[f"{filename}#分类条目"] for name in names)
+
+
+def test_retired_stock_mcp_pages_are_unpublished():
+    retired = {
+        "reference-mcp-get-stock-market-sample.html",
+        "reference-mcp-get-stock-research-data.html",
+        "reference-mcp-get-stock-activity.html",
+        "reference-mcp-get-industry-snapshot.html",
+    }
+    assert retired.isdisjoint(approved_names())
+    assert retired.isdisjoint(center_names())
+    for name in retired:
+        assert not (ARTIFACTS / name).exists()
 
 
 def test_center_links_and_legacy_fragments_have_destinations():
@@ -302,14 +327,19 @@ def test_guide_routes_match_registered_http_operations():
 def test_a_share_source_table_links_to_the_business_tool_pages():
     artifact = (ARTIFACTS / "reference-data.html").read_text()
     for slug in (
-        "get-stock-market-sample",
-        "get-stock-research-data",
-        "get-stock-activity",
-        "get-industry-snapshot",
+        "get-stock-market-snapshot",
+        "get-stock-kline",
+        "get-stock-quote",
+        "get-stock-limit-up-pool",
+        "get-stock-financials",
+        "get-stock-company-profile",
+        "get-stock-equity-holders",
+        "get-stock-billboard",
+        "get-industry-classification-snapshot",
         "get-stock-disclosure",
     ):
         assert f'href="reference-mcp-{slug}.html"' in artifact
-    for text in ("market_page", "holder_count_history", "东财 F10 经营分析", "微信文章"):
+    for text in ("view=sina_recent", "dataset=count_history", "东财 F10 经营分析", "微信文章"):
         assert text in artifact
 
 
