@@ -8,8 +8,9 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 七域是目录骨架，不是工具元组的附属字段。`mcp_facade/domains.py` 定义域的 id、中文名、
 说明、状态和有序工具清单；`mcp_facade/task_contracts.py` 从该清单派生每个工具的所属域，
 并在导入时校验“每个已注册工具恰好属于一个域、域内工具都存在、无重复归属”。
-债券和通用 analytics 是保留域，不注册占位工具；公告、新闻与研究文档当前也无可用绑定，
-但域本身保留为 available，便于后续按已验证工具逐个接入。权威输入 schema 仍由
+债券和通用 analytics 是保留域，不注册占位工具；公告、新闻与研究文档域（`financial_docs`）
+现已注册首批已验证的财经快讯工具 `get_financial_news`（底层路由至 `search_news` → `cls` 财联社电报），
+后续公告与研报检索仍按已验证来源逐个接入。权威输入 schema 仍由
 `mcp_facade/task_contracts.py` 的模型生成，拒绝额外参数。
 
 | 域 | 中文 | 状态 | 工具 | 本批范围 |
@@ -23,7 +24,7 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
 | index_data | 指数与板块数据 | available | get_index_quote | 单个 index 最新报价；000/93开头.SH或399开头.SZ，不接受date或批量indexes |
 | bond_data | 债券数据 | reserved | — | 无已验收工具，不注册占位 |
-| financial_docs | 公告、新闻与研究文档 | available | — | 当前无可用绑定；不因域存在而注册新闻或公告工具 |
+| financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
 | economic_data | 宏观与行业数据 | available | get_economic_series | 固定四个中国宏观数据集，起止日期必填，不提供PIT |
 | analytics_data | 通用结构化取数 | reserved | — | 不开放自然语言通用取数兜底 |
 
@@ -31,13 +32,13 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 标记所属域，并在结果级 `_meta.rwb.business_domains` 返回按七域分组的同名工具列表；
 `rwb_datahub_catalog` 的原有来源、绑定和能力字段保持，新增 `business_domains` 分组。
 每个分组条目包含工具名、内部 capability、说明和输入 schema；原有 9 个工具名、调用参数、
-scope 过滤与权限语义不变。目录只投影当前令牌可见的业务工具，不新增研究执行或绕过授权。
+scope 过滤与权限语义不变，本次新增 `get_financial_news` 后业务工具增至 10 个。目录只投影当前令牌可见的业务工具，不新增研究执行或绕过授权。
 
 提交返回原 `id`；用 `rwb_datahub_status(query_id=id)` 读取。查询的 `source=auto` 是请求策略，
 实际来源看 `result.manifest.provider`，上游细分看 `provider_metadata.upstream_id`。
 三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
-新工具与原 raw 工具同时存在，尚未执行 raw 隐藏切换；全 scoped 目录由 9 增到 18。
+新工具与原 raw 工具同时存在，尚未执行 raw 隐藏切换；全 scoped 目录由 18 增到 19。
 
 ## K 线与仓库规划
 

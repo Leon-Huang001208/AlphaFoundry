@@ -86,3 +86,6 @@ HTTP 受理、Provider 执行结束、数据质量可用分别判断。`status=c
 
 `名称`、`市盈率-动态` 仍为空——当前网络无法访问东财全市场 spot 接口，
 不用其他来源填补。快照与其他 capability 仍没有仓库规划，只有 `market_bars` 可规划。
+
+<!-- 2026-11-30 DataHub Phase 1 边界复核 -->
+2026-11-30 DataHub Phase 1 仅在既有 Wind 七域业务目录中为 `financial_docs` 注册 `get_financial_news`（路由至既有 `search_news` → `cls` 财联社电报并补齐标准字段字典），并将 `broker.py` 既有路由白名单抽离为声明式常量；未改变既有存储、快照、权限、安装或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-canonical-phase1.md`。

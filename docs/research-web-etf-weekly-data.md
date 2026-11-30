@@ -395,3 +395,6 @@ FinGPT 隔离验收使用冻结快照或已完成回执。ETF 周报的取数与
 2026-11-27 DataHub 九业务工具真实取数复核：仅调整 Provider 到业务行的映射与执行短路（天软中文检索、交易日历展开、指数快照、股东前十过滤、Wind 未探测短路、akshare 资金流代理旁路）。本文件中描述的拓扑、存储与工作流边界均未改变。
 
 2026-11-27 OpenBB 只登记 `external_data/equity_daily`；未进入 ETF 周报数据合同、期间或字段映射，也不改变周报取数来源。
+
+<!-- 2026-11-30 DataHub Phase 1 边界复核 -->
+2026-11-30 DataHub Phase 1 仅在既有 Wind 七域业务目录中为 `financial_docs` 注册 `get_financial_news`（路由至既有 `search_news` → `cls` 财联社电报并补齐标准字段字典），并将 `broker.py` 既有路由白名单抽离为声明式常量；未改变既有存储、快照、权限、安装或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-canonical-phase1.md`。

@@ -109,6 +109,23 @@ class BusinessContractTests(unittest.TestCase):
         _, q = business_query("get_stock_quote", {"request_id": "q", "assets": ["600519.SH"]})
         self.assertEqual(q.parameters["fields"], ["price"])
 
+    def test_financial_news_defaults_and_bounds(self):
+        key, q = business_query("get_financial_news", {"request_id": "news-1"})
+        self.assertEqual(key, "news-1")
+        self.assertEqual(q.capability, "search_news")
+        self.assertEqual(q.source, "auto")
+        self.assertEqual(q.parameters, {"limit": 30})
+        _, q2 = business_query("get_financial_news", {"request_id": "news-2", "limit": 10})
+        self.assertEqual(q2.parameters, {"limit": 10})
+        for invalid in (
+            {"request_id": "news-bad", "limit": 0},
+            {"request_id": "news-bad", "limit": 101},
+            {"request_id": "news-bad", "query": "茅台"},
+            {"request_id": "news-bad", "start_date": "2026-11-01"},
+        ):
+            with self.assertRaises(ValueError):
+                business_query("get_financial_news", invalid)
+
     def test_reversed_dates_are_rejected(self):
         with self.assertRaises(ValueError):
             business_query(
@@ -135,11 +152,11 @@ class BusinessContractTests(unittest.TestCase):
 
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
-        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 9)
+        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 10)
         self.assertTrue(all("request_id" in args for args in TASK_TOOL_ARGUMENTS.values()))
         self.assertEqual(
             {domain_of(name) for name in TASKS},
-            {"stock_data", "fund_data", "index_data", "economic_data"},
+            {"stock_data", "fund_data", "index_data", "financial_docs", "economic_data"},
         )
         tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
         for name in TASKS:
@@ -221,7 +238,7 @@ class BusinessDomainTests(unittest.TestCase):
         self.assertEqual(by_id["bond_data"].status, "reserved")
         self.assertEqual(by_id["analytics_data"].status, "reserved")
         self.assertEqual(by_id["financial_docs"].status, "available")
-        self.assertFalse(by_id["financial_docs"].tools)
+        self.assertEqual(by_id["financial_docs"].tools, ("get_financial_news",))
 
     def test_each_registered_tool_belongs_to_exactly_one_domain(self):
         owners = {tool: item.id for item in domains() for tool in item.tools}
@@ -230,6 +247,7 @@ class BusinessDomainTests(unittest.TestCase):
         self.assertEqual(owners["get_stock_kline"], "stock_data")
         self.assertEqual(owners["get_fund_detail"], "fund_data")
         self.assertEqual(owners["get_index_quote"], "index_data")
+        self.assertEqual(owners["get_financial_news"], "financial_docs")
         self.assertEqual(owners["get_economic_series"], "economic_data")
         self.assertEqual(owners["search_assets"], "stock_data")
         self.assertEqual(owners["get_trading_calendar"], "stock_data")

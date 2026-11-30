@@ -9793,6 +9793,7 @@ Classes:
 - `FundDetail`
 - `IndexQuote`
 - `EconomicSeries`
+- `FinancialNews`
 - `SearchAssets`
 - `TradingCalendar`
 - `TaskContract`

@@ -342,3 +342,6 @@ WeKnora 只读客户端发现既有四项工具，当前授权所选材料决定
 ## 研究包的既有链路接入
 
 `scenarios/packs/` 提供九个确定性计算包，`scenario_pack_*` 与 `scenario_method_*` 在原 Host 内完成输入冻结、DSH 接线和结果复核；不新增调度器、数据库或研究引擎。能力分类仍为技能／连接器／插件，原来禁用的方法不会因此解锁。接口与来源约束见[研究包](../../research-web-research-packs.md)和[原件方法](../../research-web-owned-methods.md)。
+
+<!-- 2026-11-30 DataHub Phase 1 边界复核 -->
+2026-11-30 DataHub Phase 1 仅在既有 Wind 七域业务目录中为 `financial_docs` 注册 `get_financial_news`（路由至既有 `search_news` → `cls` 财联社电报并补齐标准字段字典），并将 `broker.py` 既有路由白名单抽离为声明式常量；未改变既有存储、快照、权限、安装或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-canonical-phase1.md`。
