@@ -4,6 +4,11 @@ Phase 6 的七域工具复用 MCP/DataHub 检查及 macOS 干净安装门。范�
 适配器和已有文档生成页面，只有实际差异命中 MCP/DataHub 源码且全差异在允许集内才走定点
 检查。离线回归用合成上游响应，真实数据演示在 Mac mini 隔离实例完成。
 
+PR #374 的初始候选 `dcbb4040` 触发 Research Web Checks 运行 `46364780953`，
+该运行失败且未启动作业。Python 步骤的解码长度达 20,997 字符，将两个分支共用的三个
+历史对象读取命令合并为同一步骤内的函数。两个分支仍各读取一次相同的对象。
+MCP/DataHub 分支直接传递其测试脚本的退出结果。
+
 文档设计资料接入沿既有gateway_documentation_only闭包，只登记固定 `design-weknora-datahub.html`；
 复用文档/网关、架构与额度测试及原macOS安装CI，不加job、依赖、权限或超时。
 

@@ -474,7 +474,16 @@ jobs:
           RWB_GATEWAY_DOC_ONLY: ${{ steps.contract-scope.outputs.gateway_documentation_only }}
           RWB_FINGPT_WORKSPACE_ONLY: ${{ steps.contract-scope.outputs.fingpt_workspace_only }}
         run: |
-          [ "${RWB_MCP_DATAHUB_ONLY}" = true ] && bash scripts/run_mcp_datahub_ci.sh && exit 0
+          fetch_fixture_commits() {
+            git -c gc.auto=0 -c maintenance.auto=false fetch --no-tags --no-write-fetch-head --no-auto-maintenance --depth=1 origin \
+              b800e50366d1a0868372bbf173822976066c143f \
+              db2ae9a48ceca365852072e622aa6627aa7d0b83 \
+              1529c3189b008b9861a2bee1511f051feefa76eb
+          }
+          if [ "${RWB_MCP_DATAHUB_ONLY}" = true ]; then
+            bash scripts/run_mcp_datahub_ci.sh
+            exit 0
+          fi
           [ "${{ steps.contract-scope.outputs.model_profiles_only }}" = true ] && bash scripts/run_model_profile_ci.sh && exit 0
           if [ "${{ steps.contract-scope.outputs.architecture_only }}" = "true" ]; then
             echo "Architecture checker scope: no Python product changes"
@@ -588,11 +597,7 @@ jobs:
             exit 0
           fi
           if [ "${{ steps.contract-scope.outputs.reviewed_upgrade_only }}" = "true" ]; then
-            # Preserve the original maintenance fixtures' historical source objects.
-            git -c gc.auto=0 -c maintenance.auto=false fetch --no-tags --no-write-fetch-head --no-auto-maintenance --depth=1 origin \
-              b800e50366d1a0868372bbf173822976066c143f \
-              db2ae9a48ceca365852072e622aa6627aa7d0b83 \
-              1529c3189b008b9861a2bee1511f051feefa76eb
+            fetch_fixture_commits
             PYTEST_PLUGINS=tests.research_web.event_test_support PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
               --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
               --allowed-parent "$RUNNER_TEMP" \
@@ -602,12 +607,7 @@ jobs:
           fi
           if [ "${RWB_GATEWAY_DOC_ONLY}" = "true" ]; then bash scripts/run_gateway_documentation_ci.sh; exit 0; fi
           if [ "${RWB_API_DOC_ONLY}" = "true" ]; then bash scripts/run_api_documentation_ci.sh; exit 0; fi
-          # The exact-handoff fixture verifies these historical objects offline.
-          # Keep checkout shallow and fetch only the three fixed source commits.
-          git -c gc.auto=0 -c maintenance.auto=false fetch --no-tags --no-write-fetch-head --no-auto-maintenance --depth=1 origin \
-            b800e50366d1a0868372bbf173822976066c143f \
-            db2ae9a48ceca365852072e622aa6627aa7d0b83 \
-            1529c3189b008b9861a2bee1511f051feefa76eb
+          fetch_fixture_commits
           PYTEST_PLUGINS=tests.research_web.event_test_support PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
             --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
             --allowed-parent "$RUNNER_TEMP" \
