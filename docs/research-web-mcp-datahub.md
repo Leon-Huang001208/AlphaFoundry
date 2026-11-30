@@ -4,6 +4,10 @@ get_stock_kline 的规范原始日线请求构造下沉至 DataHub contracts，�
 已覆盖的历史区块共用；MCP公共参数、原scope/grant、提交id和status读取保持不变。
 资产页面通过原资产API调用该内部合同，不借用外部应用令牌或跨账号MCP上下文。
 
+`get_stock_activity(dataset=holder_count_history)` 在原股票域提交东财固定历史户数查询。
+每次按页取得原生资料，单独返回报告期和披露时间，暂未认证 PIT。
+[输入与覆盖](research-web-business-tools.md#股东户数历史)
+
 ## 当前账号已配置数据源
 
 新授权 `rwb.data.configured` 必须同时包含 `rwb.read rwb.data.query`，仅供原已登记

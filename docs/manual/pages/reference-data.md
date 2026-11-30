@@ -1,3 +1,11 @@
+## 数据源清单与七域工具
+
+[数据源清单（docs/DATA_SOURCES.md）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
+是持续维护的选源入口，按行情数据和文本数据列出来源、覆盖、单位、访问条件和核验样例。
+[七域工具对照表](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md#七域工具缺口)
+列出当前工具、可复用的原生取数和缺口。
+当前账号开放的工具请查 [MCP 工具参考](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
+
 ## 数据能力、来源与绑定
 
 数据能力说明能查什么；来源描述由谁提供；绑定声明某个来源已实现哪些能力和数据集。账户可调用性还受配置、依赖和授权影响。

@@ -36,6 +36,162 @@ def test_inventory_preserves_all_sources_and_reference_boundary():
     assert resolve(BusinessQuery(capability="external_data")).provider_id == "ext_registry"
 
 
+def test_a_share_source_inventory_assigns_datasets_to_business_domains():
+    from app.research_web.mcp_facade.domains import DOMAINS
+
+    domains = {domain.id for domain in DOMAINS}
+    entries = {
+        (source["source"], endpoint["dataset"]): endpoint["business_domain"]
+        for source in inventory_rows()
+        for endpoint in source.get("endpoints", [])
+        if "business_domain" in endpoint
+    }
+    assert set(entries.values()) <= domains
+    assert entries["ext_eastmoney", "stock-holder-count-history"] == "stock_data"
+    assert entries["ext_eastmoney", "stock-announcement-body"] == "financial_docs"
+    assert entries["ext_sina", "cn-stock-industry-raw"] == "index_data"
+
+
+@pytest.mark.asyncio
+async def test_eastmoney_holder_history_keeps_report_and_disclosure_dates():
+    row = {
+        "SECURITY_CODE": "002242",
+        "END_DATE": "2026-06-30 00:00:00",
+        "HOLD_NOTICE_DATE": "2026-08-22 00:00:00",
+        "HOLDER_NUM": 41195,
+        "HOLDER_NUM_RATIO": -10.53,
+    }
+
+    async def reply(request):
+        assert request.url.host == "datacenter-web.eastmoney.com"
+        assert request.url.params["reportName"] == "RPT_HOLDERNUM_DET"
+        assert request.url.params["filter"] == '(SECURITY_CODE="002242")'
+        assert request.url.params["pageNumber"] == "1"
+        assert "HOLD_NOTICE_DATE" in request.url.params["columns"].split(",")
+        return httpx.Response(
+            200,
+            json={"code": 0, "success": True, "result": {"count": 21, "data": [row] * 20}},
+            headers={"content-type": "text/plain;charset=UTF-8"},
+        )
+
+    result = await fetch(
+        query("ext_eastmoney", "stock-holder-count-history", params={"code": "002242", "page": 1}),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "snapshot"
+    assert result.rows[0] == row
+    assert result.provider_total == 21
+    assert result.metadata["next_page"] == 2
+    assert not result.pagination_complete
+    assert result.raw and not result.metadata["formal_backtest_eligible"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "report",
+    [
+        None,
+        {"count": 1, "data": [{"SECURITY_CODE": "002242", "END_DATE": None}]},
+        {
+            "count": 1,
+            "data": [
+                {
+                    "SECURITY_CODE": "002242",
+                    "END_DATE": "2026-06-30 00:00:00",
+                    "HOLD_NOTICE_DATE": "2026-08-22 00:00:00",
+                    "HOLDER_NUM": -1,
+                    "HOLDER_NUM_RATIO": 0,
+                }
+            ],
+        },
+    ],
+    ids=["unreported-coverage", "missing-fields", "negative-count"],
+)
+async def test_eastmoney_holder_history_rejects_invalid_native_report(report):
+    result = await fetch(
+        query("ext_eastmoney", "stock-holder-count-history", params={"code": "002242", "page": 1}),
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"code": 0, "success": True, "result": report})
+        ),
+    )
+    assert result.status == "failed"
+    assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
+async def test_eastmoney_announcement_body_rejects_mismatched_page():
+    def reply(request):
+        assert request.url.params["page_index"] == "1"
+        return httpx.Response(
+            200,
+            json={
+                "success": 1,
+                "data": {
+                    "art_code": "AN202611251832034504",
+                    "page_index": 2,
+                    "notice_content": "<p>Page two</p>",
+                },
+            },
+        )
+
+    result = await fetch(
+        query(
+            "ext_eastmoney",
+            "stock-announcement-body",
+            params={"article_id": "AN202611251832034504"},
+        ),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "failed"
+    assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
+async def test_eastmoney_limit_up_pool_preserves_price_scale_and_total():
+    async def reply(request):
+        assert request.url.host == "push2ex.eastmoney.com"
+        assert request.url.params["date"] == "20261130"
+        return httpx.Response(
+            200,
+            json={
+                "rc": 0,
+                "data": {
+                    "qdate": 20261130,
+                    "tc": 1,
+                    "pool": [
+                        {"c": "002242", "p": 12870, "lbc": 2},
+                    ],
+                },
+            },
+        )
+
+    result = await fetch(
+        query("ext_eastmoney", "stock-limit-up-pool", params={"date": "20261130"}),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "snapshot"
+    assert result.rows == [{"c": "002242", "p": 12870, "lbc": 2}]
+    assert result.provider_total == 1
+
+
+@pytest.mark.asyncio
+async def test_fixed_stock_report_rejects_report_override_without_network():
+    async def reply(_):
+        pytest.fail("rejected input must not reach the source")
+
+    result = await fetch(
+        query(
+            "ext_eastmoney",
+            "stock-holder-count-history",
+            params={"code": "002242", "page": 1},
+            query={"reportName": "RPT_LICO_FN_CPD"},
+        ),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "failed"
+    assert result.limitations == ["stock_source_arguments_unsupported"]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [{"code": 503}, {"status": False}], ids=["code", "status"])
 async def test_golddata_stock_news_rejects_error_envelope_with_empty_data(failure):
