@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "在根 README 链接能力中心技能分类和使用说明。",
-  "reason": "技能目录新增国内国外投资大师类别，并按当前就绪状态筛选可选版本。"
+  "disposition": "unchanged",
+  "summary": "根 README 的技能分类链接继续指向完整的父级参考入口。",
+  "reason": "本次为已有文档入口加入分类子页，现有能力介绍、安装入口和使用条件仍然适用。"
 }

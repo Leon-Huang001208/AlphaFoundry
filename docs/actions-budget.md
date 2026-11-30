@@ -40,6 +40,7 @@ MCP/DataHub 分支直接传递其测试脚本的退出结果。
 JS 保留架构与范围治理；混入业务实现或未知文件继续完整路径。不新增依赖、作业或时限。
 固定页面与生成器允许集抽到 `scripts/documentation_ci_scope.py`，避免既有范围选择步骤
 合并主线后超过 GitHub 单个 run 字符限制；范围仍为同一闭包。
+Skill 参考新增的 20 个分类 HTML 同步登记到该允许集，合同随原文档中心模块执行。
 
 API Manual 上线沿用 gateway_documentation_only：文档阅读器与固定 HTML、首页生成器及其架构
 检查器/测试纳入对应闭包，Python 保留网关与文档合同，JS 增加架构合同。其他产品改动仍走完整范围。

@@ -10,7 +10,7 @@
     {"slug":"guide-mcp","title":"从 MCP 客户端读取获准资料","group":"使用指南","summary":"完成连接、授权、工具发现与一次安全的只读调用。"},
     {"slug":"reference-api","title":"API 参考手册","group":"参考手册","summary":"按业务域查 Method、路径、参数、默认值及已登记响应。"},
     {"slug":"reference-data","title":"数据目录与字段口径","group":"参考手册","summary":"解释来源状态、绑定、单位、时点和缺失语义。"},
-    {"slug":"reference-skills","title":"Skill 参考","group":"参考手册","summary":"输入、依赖、版本、输出及开发接口的查阅入口。"},
+    {"slug":"reference-skills","title":"Skill 参考","group":"参考手册","summary":"按类别查阅内置 Skill、研究流程、推理方法及使用条件。"},
     {"slug":"reference-mcp","title":"MCP 工具参考","group":"参考手册","summary":"工具签名、权限、返回边界与读取/取数效果。"},
     {"slug":"architecture-guide","title":"架构与设计导航","group":"架构与设计","summary":"理解组件职责、权限、证据、执行流程与源码位置。"},
     {"slug":"design-weknora-datahub","title":"DataHub 工具与技能层设计","group":"架构与设计","summary":"七个业务域、候选工具、逐项输入和实施记录，完整17节；含待实现项。","source":"docs/manual/design-weknora-datahub.md","source_revision":"7a3e5c43239fb39c84df75e2afa8b7d27c7b3292"},
