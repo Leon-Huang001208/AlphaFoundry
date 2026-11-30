@@ -179,7 +179,9 @@ def _evidence(path: Path, proof_root: Path, *, failed: bool = False) -> dict:
     return {"path": str(path), "sha256": digest, "bytes": info.st_size}
 
 
-def _subtest_totals_match(stdout: Path, *, cases: int, skipped: int, missing: int) -> bool:
+def _subtest_totals_match(
+    stdout: Path, *, cases: int, skipped: int, missing: int, collection_recorded: bool
+) -> bool:
     if missing < 1:
         return False
     with stdout.open("rb") as stream:
@@ -203,15 +205,36 @@ def _subtest_totals_match(stdout: Path, *, cases: int, skipped: int, missing: in
     passed = totals.get(b"passed", 0) + totals.get(b"xpassed", 0)
     subtests_passed = totals.get(b"subtests passed", 0)
     return (
-        subtests_passed <= missing <= subtests_passed + skipped
+        subtests_passed <= missing <= subtests_passed + (skipped if collection_recorded else 0)
         and passed + subtests_passed + skipped == cases + missing
         and totals.get(b"skipped", 0) + totals.get(b"xfailed", 0) == skipped
     )
 
 
-def _junit_cases_match(cases: list[ElementTree.Element], node_ids: list[str]) -> bool:
+COLLECTION_PREFIX = b"rwb-managed-pytest-collection "
+
+
+def _collected_node_ids(stdout: Path) -> list[str] | None:
+    with stdout.open("rb") as stream:
+        for line in stream:
+            if line.startswith(COLLECTION_PREFIX):
+                nodes = json.loads(line[len(COLLECTION_PREFIX) :])
+                if (
+                    not isinstance(nodes, list)
+                    or not 1 <= len(nodes) <= MAX_BATCH_CASES
+                    or any(not isinstance(node, str) or "::" not in node for node in nodes)
+                    or len(set(nodes)) != len(nodes)
+                ):
+                    raise RetentionError("junit_not_passed")
+                return nodes
+    return None
+
+
+def _junit_cases_match(
+    cases: list[ElementTree.Element], node_ids: list[str], *, exact: bool = False
+) -> bool:
     identities = [(case.get("classname", ""), case.get("name", "")) for case in cases]
-    if len(set(identities)) != len(cases):
+    if len(set(identities)) != len(cases) or (exact and len(node_ids) != len(cases)):
         return False
     covered = set()
     for node_id in node_ids:
@@ -221,15 +244,16 @@ def _junit_cases_match(cases: list[ElementTree.Element], node_ids: list[str]) ->
         module = posixpath.normpath(path).removesuffix(".py").replace("/", ".")
         classname = ".".join([module, *parents])
         class_selector = f"{classname}.{name}"
-        pattern = (
-            re.escape(name + bracket + params) if bracket else re.escape(name) + r"(?:\[.*\])?"
-        )
+        pattern = re.escape(name + bracket + params)
+        if not exact and not bracket:
+            pattern += r"(?:\[.*\])?"
         matched = {
             (case_class, case_name)
             for case_class, case_name in identities
             if (case_class == classname and re.fullmatch(pattern, case_name, re.DOTALL))
             or (
-                not bracket
+                not exact
+                and not bracket
                 and (case_class == class_selector or case_class.startswith(class_selector + "."))
             )
         }
@@ -250,6 +274,7 @@ def _junit_passed(path: Path, stdout: Path, node_ids: list[str]) -> dict:
         cases = list(xml.iter("testcase"))
         embedded_failures = any(node.tag in {"failure", "error"} for node in xml.iter())
         missing = counts["tests"] - len(cases)
+        collected = _collected_node_ids(stdout)
         if (
             not 1 <= len(cases) <= MAX_BATCH_CASES
             or counts["failures"]
@@ -257,10 +282,15 @@ def _junit_passed(path: Path, stdout: Path, node_ids: list[str]) -> dict:
             or embedded_failures
             or counts["skipped"] != sum(1 for case in cases for _ in case.iter("skipped"))
             or not _junit_cases_match(cases, node_ids)
+            or (collected is not None and not _junit_cases_match(cases, collected, exact=True))
             or (
                 missing
                 and not _subtest_totals_match(
-                    stdout, cases=len(cases), skipped=counts["skipped"], missing=missing
+                    stdout,
+                    cases=len(cases),
+                    skipped=counts["skipped"],
+                    missing=missing,
+                    collection_recorded=collected is not None,
                 )
             )
         ):
@@ -672,10 +702,12 @@ def _terminate_owned(process: subprocess.Popen) -> int:
 
 def pytest_collection_finish(session):
     """Enforce the managed batch size after pytest expands selectors."""
-    if len(session.items) > MAX_BATCH_CASES:
-        import pytest
+    import pytest
 
+    if len(session.items) > MAX_BATCH_CASES:
         pytest.exit(f"Managed batch collected more than {MAX_BATCH_CASES} tests", returncode=4)
+    nodes = json.dumps([item.nodeid for item in session.items])
+    print(f"{COLLECTION_PREFIX.decode('ascii')}{nodes}", flush=True)
 
 
 def _run_pytest(args: list[str]) -> int:
@@ -762,6 +794,12 @@ def run_batch(
         finally:
             if process.poll() is None:
                 _terminate_owned(process)
+    if stop_reason is None and exit_code == 0:
+        try:
+            if _collected_node_ids(files["stdout"]) is None:
+                stop_reason = "pytest_collection_missing"
+        except (OSError, ValueError, RetentionError):
+            stop_reason = "pytest_collection_invalid"
     if stop_reason is None and exit_code == 0 and mode == "exact":
         try:
             _checkout_identity(candidate, mode="exact")

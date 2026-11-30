@@ -27761,6 +27761,7 @@ Functions:
 - `_owner`
 - `_evidence`
 - `_subtest_totals_match`
+- `_collected_node_ids`
 - `_junit_cases_match`
 - `_junit_passed`
 - `_batch_result`
