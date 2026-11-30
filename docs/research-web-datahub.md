@@ -486,6 +486,11 @@ ProviderBinding按dataset发布已审阅的语义；未知频率/单位/历史�
 `source` 与 `dataset` 取数。`arguments_json` 只接受 `params`（填充目录占位符）、`query`（业务筛选）、`body`（POST 业务体）
 三个键；URL、凭据、路径、回调、SQL 等键在 Provider 边界直接拒绝。
 
+东财与新浪的 A 股研究端点由同一入口读取。目录条目的 `business_domain` 指明业务归属。
+新增端点只接受固定的 `params` 占位符，返回原生字段及当页覆盖，并保留原响应。
+上线工具的输入和覆盖见[业务工具合同](research-web-business-tools.md#七域工具缺口)，
+逐端点及实取状态见[数据源清单](DATA_SOURCES.md#a-股形态扫描与股东数据2026-11-30)。
+
 出口固定为目录内注册的 URL 与方法，拒绝重定向；单响应 1MiB、行数上限 5000，超限保留 `row_limit` 说明。
 供应商 HTTP 200 但错误码非零、密钥反弹（凭据出现在响应正文）都失败关闭，不写入快照。四个凭据来源
 `ext_ths`、`ext_daole`、`ext_tikhub`、`ext_cicc` 只经 DataHub 凭据后端读取秘密；其中 `ext_ths` 支持用

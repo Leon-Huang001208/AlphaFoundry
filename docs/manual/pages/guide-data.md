@@ -47,6 +47,8 @@ console.table(catalog.sources.map(source => ({
 
 ## 相关参考
 
+- [数据源清单（来源、访问条件与核验记录）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
+
 - [数据字段与金融语义](../../../outputs/research-web-architecture/reference-data.html)
 - [API：DataHub 与交接](../../../outputs/research-web-architecture/reference-api-datahub.html)
 - [API：资产观察](../../../outputs/research-web-architecture/reference-api-assets.html)
