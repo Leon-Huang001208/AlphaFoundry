@@ -30,6 +30,7 @@ US_FRED_MACRO_SERIES: dict[str, str] = {
     "us_cpi": "CPIAUCSL",
     "us_unrate": "UNRATE",
 }
+OFFICIAL_EXTERNAL_MACRO_SERIES: frozenset[str] = frozenset({"us_sofr", "us_tga", "world_cpi"})
 OPENBB_FINANCIAL_DATASETS: dict[str, str] = {
     "income_statement": "equity_income",
     "balance_sheet": "equity_balance",
@@ -111,14 +112,36 @@ class IndexQuote(TaskArguments):
     )
 
 
+class IndexKline(TaskArguments):
+    index: str = Field(
+        pattern=r"^(?:000[0-9]{3}\.SH|93[0-9]{4}\.SH|399[0-9]{3}\.SZ)$",
+        description="沪深指数代码：000/93开头的.SH或399开头的.SZ。",
+    )
+    start_date: str
+    end_date: str
+    frequency: Literal["daily"] = "daily"
+    adjustment: Literal["none"] = "none"
+
+
 class EconomicSeries(TaskArguments):
     series: Literal[
-        "cn_cpi", "cn_gdp", "cn_pmi", "cn_m2", "us_dff", "us_dgs10", "us_cpi", "us_unrate"
+        "cn_cpi",
+        "cn_gdp",
+        "cn_pmi",
+        "cn_m2",
+        "us_dff",
+        "us_dgs10",
+        "us_cpi",
+        "us_unrate",
+        "us_sofr",
+        "us_tga",
+        "world_cpi",
     ] = Field(
         description=(
             "中国宏观（CPI当月同比NATIONAL_SAME/GDP累计同比SUM_SAME/制造业PMI MAKE_INDEX/"
-            "M2同比BASIC_CURRENCY_SAME）或美国官方FRED（us_dff联邦基金利率/us_dgs10十年期美债/"
-            "us_cpi城市CPI/us_unrate失业率，区间最多366天）；返回原生列及字段字典。"
+            "M2同比BASIC_CURRENCY_SAME）、美国官方FRED（us_dff/us_dgs10/us_cpi/us_unrate）、"
+            "纽约联储SOFR（us_sofr）、美国财政部TGA（us_tga）或世界银行全球CPI（world_cpi）；"
+            "返回原生列及字段字典。"
         )
     )
     start_date: str
@@ -228,6 +251,12 @@ TASKS = {
             "获取单个沪深指数最新可得快照；不接受历史日期或区间 K 线。",
         ),
         (
+            "get_index_kline",
+            "market_bars",
+            IndexKline,
+            "获取单个沪深指数不复权历史日 K 线（经 akshare）；最新点位走 get_index_quote。",
+        ),
+        (
             "get_financial_news",
             "search_news",
             FinancialNews,
@@ -237,7 +266,7 @@ TASKS = {
             "get_economic_series",
             "factor_macro",
             EconomicSeries,
-            "获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方利率、美债、CPI 与失业率序列；必填起止日期，返回原生列及字段字典。",
+            "获取中国 CPI/GDP/PMI/M2，美国 FRED/NYFed SOFR/财政部 TGA 或世界银行全球 CPI 序列；必填起止日期。",
         ),
         (
             "search_assets",
@@ -331,6 +360,26 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     _, capability, schema, _ = TASKS[name]
     values = schema.model_validate(arguments).model_dump(exclude_none=True)
     request_id = values.pop("request_id")
+    if name == "get_index_kline":
+        for key in ("start_date", "end_date"):
+            if date.fromisoformat(values[key]).isoformat() != values[key]:
+                raise ValueError("invalid_date_range")
+        if values["start_date"] > values["end_date"]:
+            raise ValueError("invalid_date_range")
+        query = BusinessQuery(
+            capability="market_bars",
+            source="auto",
+            parameters={
+                "asset": values["index"],
+                "asset_type": "index",
+                "start_date": values["start_date"],
+                "end_date": values["end_date"],
+                "frequency": "daily",
+                "adjustment": "none",
+            },
+        )
+        log.info("mcp_business_query_validated", tool=name, capability=query.capability)
+        return request_id, query
     if capability == "market_bars":
         us_ticker = us_stock_symbol(values["asset"])
         if us_ticker is not None:
@@ -446,6 +495,60 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                 US_FRED_MACRO_SERIES[series_key],
                 values["start_date"],
                 values["end_date"],
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
+        if series_key in OFFICIAL_EXTERNAL_MACRO_SERIES:
+            start_day = date.fromisoformat(values["start_date"])
+            end_day = date.fromisoformat(values["end_date"])
+            if series_key in {"us_sofr", "us_tga"} and (end_day - start_day).days > 366:
+                raise ValueError("workload_too_large")
+            if series_key == "us_sofr":
+                ext_source, dataset, arguments_obj = (
+                    "ext_nyfed",
+                    "rates",
+                    {"params": {"start": values["start_date"], "end": values["end_date"]}},
+                )
+            elif series_key == "us_tga":
+                ext_source, dataset, arguments_obj = (
+                    "ext_treasury",
+                    "cash",
+                    {
+                        "query": {
+                            "filter": (
+                                f"record_date:gte:{values['start_date']},"
+                                f"record_date:lte:{values['end_date']}"
+                            ),
+                            "page[size]": 100,
+                        }
+                    },
+                )
+            else:
+                ext_source, dataset, arguments_obj = (
+                    "ext_worldbank",
+                    "inflation",
+                    {
+                        "query": {
+                            "date": f"{start_day.year}:{end_day.year}",
+                            "per_page": 100,
+                        }
+                    },
+                )
+            query = BusinessQuery(
+                capability="external_data",
+                source=ext_source,
+                allow_fallback=False,
+                parameters={
+                    "dataset": dataset,
+                    "arguments_json": json.dumps(arguments_obj),
+                },
+                purpose="research",
+                quality="strict",
             )
             log.info(
                 "mcp_business_query_validated",

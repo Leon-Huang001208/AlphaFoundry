@@ -23,9 +23,10 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | stock_data | 股票数据 | available | get_trading_calendar | 已发布的 CN 交易日历；为股票及后续金融域共用 |
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
 | index_data | 指数与板块数据 | available | get_index_quote | 单个 index 最新报价；000/93开头.SH或399开头.SZ，不接受date或批量indexes |
+| index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数不复权历史日 K 线（经 `akshare`），必填起止日期 |
 | bond_data | 债券数据 | reserved | — | 无已验收工具，不注册占位 |
 | financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
-| economic_data | 宏观与行业数据 | available | get_economic_series | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）及美国官方 FRED 序列（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`，最多 366 天），起止日期必填，不提供 PIT |
+| economic_data | 宏观与行业数据 | available | get_economic_series | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）、美国官方 FRED（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、纽约联储 `us_sofr`、美国财政部 `us_tga` 及世界银行 `world_cpi`，起止日期必填，不提供 PIT |
 | analytics_data | 通用结构化取数 | reserved | — | 不开放自然语言通用取数兜底 |
 
 目录有两个读取方式，均不代表调用供应商：`tools/list` 在业务工具条目的 `_meta.rwb.business`
