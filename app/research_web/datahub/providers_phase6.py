@@ -5,7 +5,6 @@ from datetime import date, datetime
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from ..qa_acceptance import SOURCE_ERROR, acceptance_enabled
 from .providers import ProviderError, cn_stock_identity
 
 DOCUMENT_OPERATIONS = {
@@ -151,6 +150,8 @@ def project_documents(value, operation, request):
 
 def public_request(source, dataset, args):
     if (source, dataset) == STOCK_NEWS:
+        from ..qa_acceptance import SOURCE_ERROR, acceptance_enabled
+
         if acceptance_enabled():
             raise ProviderError(SOURCE_ERROR)
         params = args.get("params", {})
