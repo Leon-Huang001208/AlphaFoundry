@@ -53,7 +53,7 @@ CSS += """
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC",sans-serif}
 body{font-size:16px;line-height:1.65}.top{min-height:80px;padding:16px 32px;gap:24px;box-shadow:0 2px 4px #0000000b}.brand{font-size:18px;font-weight:600}.version{display:block;border:1px solid var(--line);padding:4px 8px;border-radius:3px;color:var(--link);font-size:13px;text-decoration:none;white-space:nowrap}.top-links{margin:0;gap:20px;flex:1;align-items:center}.top-links a{font-size:14px;white-space:nowrap}.search-box{position:relative;flex:0 1 240px;margin:0}.search-box input{font-size:14px;padding:7px 10px}.search-results{position:absolute;top:100%;left:0;right:0;min-width:270px;max-height:65vh;box-shadow:0 6px 16px #0002}.theme-control{margin:0}.theme-control label{display:none}.theme-control select{font-size:12px;padding:6px;max-width:110px}
 :root[data-theme=dark] .brand img{filter:brightness(0) invert(1)}
-.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 18px 32px 24px}.sidebar summary{font-size:14px}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:22px;font-size:13px}.sidebar .api-tree{margin:4px 0 12px 10px}.sidebar .api-tree summary{font-size:13px;font-weight:500;color:var(--muted)}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.release-status{max-width:960px}.release-status p{margin:18px 0}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
+.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 16px 32px 20px}.sidebar summary{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;list-style:none}.sidebar summary::-webkit-details-marker{display:none}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:20px;font-size:13px}.sidebar .nav-branch{margin:2px 0}.sidebar .nav-branch>summary{display:flex;align-items:center;justify-content:space-between;padding:0;font-weight:400;color:var(--fg);cursor:pointer;border-radius:3px}.sidebar .nav-branch>summary a{flex:1;margin:0}.sidebar .nav-branch>summary .chev{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;color:var(--muted);font-size:12px;transition:transform .15s ease;user-select:none}.sidebar .nav-branch[open]>summary .chev{transform:rotate(180deg)}.sidebar .nav-branch>summary .chev::before{content:"⌄"}.sidebar .nav-children{margin:2px 0 8px 6px;border-left:1px solid var(--line);padding-left:4px}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.release-status{max-width:960px}.release-status p{margin:18px 0}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
 @media(min-width:1600px){.home-page .layout{max-width:1280px}}
 @media(max-width:1200px){.top{gap:14px;padding:14px 24px}.top-links{gap:12px}.top-links a{font-size:13px}.search-box{flex-basis:190px}.layout{grid-template-columns:220px minmax(0,1fr)}.page-toc{display:none}.home-page .layout{display:block;max-width:980px}.home-page main{padding:30px 32px}}
 @media(max-width:960px){.top-links{display:none}.search-box{margin-left:auto;flex-basis:260px}}
@@ -252,7 +252,7 @@ def build(root, legacy):
             sidebar += "<details open" + "><summary>" + html.escape(group) + "</summary>"
             for item in links:
                 active = ' aria-current="page"' if item["slug"] == slug else ""
-                sidebar += (
+                link_html = (
                     "<a"
                     + active
                     + ' href="'
@@ -267,7 +267,12 @@ def build(root, legacy):
                         if slug == "reference-api" or slug.startswith("reference-api-")
                         else ""
                     )
-                    sidebar += f'<details class="api-tree"{api_open}><summary>API 业务域</summary>'
+                    sidebar += (
+                        f'<details class="nav-branch"{api_open}>'
+                        f"<summary>{link_html}"
+                        '<span class="chev" aria-hidden="true"></span></summary>'
+                        '<div class="nav-children">'
+                    )
                     for domain in api["domains"]:
                         domain_slug = "reference-api-" + domain["slug"]
                         sidebar += (
@@ -279,11 +284,14 @@ def build(root, legacy):
                             + html.escape(domain["title"])
                             + "</a>"
                         )
-                    sidebar += "</details>"
-                if item["slug"] == "reference-mcp":
+                    sidebar += "</div></details>"
+                elif item["slug"] == "reference-mcp":
                     mcp_open = " open" if slug == "reference-mcp" else ""
                     sidebar += (
-                        f'<details class="api-tree"{mcp_open}><summary>Wind 七域工具</summary>'
+                        f'<details class="nav-branch"{mcp_open}>'
+                        f"<summary>{link_html}"
+                        '<span class="chev" aria-hidden="true"></span></summary>'
+                        '<div class="nav-children">'
                     )
                     for anchor, label in (
                         ("stock_data-股票数据", "stock_data · 股票数据"),
@@ -303,7 +311,9 @@ def build(root, legacy):
                             + html.escape(label)
                             + "</a>"
                         )
-                    sidebar += "</details>"
+                    sidebar += "</div></details>"
+                else:
+                    sidebar += link_html
             sidebar += "</details>"
         toc = []
         for heading in re.finditer(

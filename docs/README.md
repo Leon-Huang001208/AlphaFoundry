@@ -115,3 +115,5 @@ API Atlas 采用领域目录与单列表查阅，领域、Method 和关键词联
 
 <!-- 2026-11-30 PyTorch 布局优化与七域分章 -->
 2026-11-30 优化文档中心左侧栏紧贴视口左边缘并展开 Wind 七域子导航、修复表格代码标识折行，按七域分章补全全部 10 个业务工具的签名、底层数据源、参数与调用示例；页面清单与 CSP 不变。
+
+2026-11-30 侧栏折叠收拢为 PyTorch 单行右置箭头样式，在 `docs/manual/writing-guide.md` 固化文档中心编写与持续维护规范，并同步 Phase 4/5 工具（`get_index_kline`、冈底斯 `market_bars` 优先级 3、NYFed/Treasury/WorldBank 宏观序列）到文档中心；页面清单与 CSP 不变。

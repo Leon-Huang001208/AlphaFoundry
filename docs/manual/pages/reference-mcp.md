@@ -70,10 +70,10 @@ get_stock_kline(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1（A 股） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 需有效天软账户；复权限既有封闭定义。 |
-| 2（A 股） | `wind` | 本机已登录 Wind Excel + `xlwings` | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover` | 单次最多 60 自然日；依赖本机 Excel 会话。 |
-| 3（A 股） | `akshare` | 免费 + `akshare` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 底层经新浪/东财公开口，受上游限流影响。 |
-| 4（A 股） | `baostock` | 免费 + `baostock` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 偶发连接超时（12s 预算）。 |
-| 5（A 股） | `ext_finance_mcp`（岗底斯） | 金融 MCP Bearer 令牌 | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`（`turnover_rate_pct` 为 `null`） | 单次最多 367 自然日；仅 4 日样本对拍，复权与 PIT 未认证，当前排在既有源之后。 |
+| 2（A 股） | `wind` | 本机已登录 Wind Excel + `xlwings` | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover` | 单次最多 60 自然日；依赖本机 Excel 会话（未登录时自动跳过）。 |
+| 3（A 股） | `ext_finance_mcp`（岗底斯） | 金融 MCP Bearer 令牌 | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`（`turnover_rate_pct` 为 `null`） | 单次最多 367 自然日；已上调至免费爬虫之前，复权与 PIT 未认证。 |
+| 4（A 股） | `akshare` | 免费 + `akshare` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 底层经新浪/东财公开口，受上游限流影响。 |
+| 5（A 股） | `baostock` | 免费 + `baostock` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 偶发连接超时（12s 预算）。 |
 | 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` 独立 venv | 美股 `.US` 历史日 K（`cboe`） | `date`, `open`, `high`, `low`, `close`, `volume`（及源原生列） | 独立子进程执行（约 8–10s）；币种与 PIT 未认证。 |
 
 ---
@@ -415,11 +415,12 @@ get_fund_detail(
 
 ## `index_data` · 指数与板块数据
 
-状态：`available` · 当前覆盖单只沪深指数最新可得快照。
+状态：`available` · 覆盖沪深主要指数的最新可得快照与不复权历史日 K 线。
 
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_index_quote` | 获取单只沪深指数最新可得快照 |
+| `get_index_kline` | 获取单只沪深指数不复权历史日 K 线 |
 
 ### get_index_quote
 
@@ -461,6 +462,63 @@ get_index_quote(
 | --- | --- | --- | --- | --- | --- |
 | 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深指数最新快照 | 指数代码、名称、最新点位、涨跌幅、成交量/额等快照字段 | 仅最新快照，不含历史 K 线。 |
 | 2 | `wind` | 本机 Wind Excel | 沪深指数最新快照 | 指数最新点位与基础快照字段 | 依赖本机已登录 Excel 会话。 |
+
+---
+
+### get_index_kline
+
+```python
+get_index_kline(
+    request_id: str,
+    index: str,
+    start_date: str,
+    end_date: str,
+    frequency: Literal["daily"] = "daily",
+    adjustment: Literal["none"] = "none",
+) -> dict
+```
+
+获取单只沪深指数的不复权历史日 K 线（最新实时点位请使用 `get_index_quote`）。
+
+#### 输入参数（get_index_kline）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `index` | `string` | 必填 | 正则 `^(?:000[0-9]{3}\.SH\|93[0-9]{4}\.SH\|399[0-9]{3}\.SZ)$` | 沪深指数代码，如 `000300.SH`、`399006.SZ`。 |
+| `start_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，`start_date <= end_date`。 |
+| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期。 |
+| `frequency` | `string` | 可选，默认 `"daily"` | 仅接受 `"daily"` | 周期固定为日频。 |
+| `adjustment` | `string` | 可选，默认 `"none"` | 仅接受 `"none"` | 指数不复权。 |
+
+#### 返回字段（get_index_kline）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `asset` | `string` | 规范代码 | 指数代码。 |
+| `date` | `string` | `YYYY-MM-DD` | 交易日期。 |
+| `open` / `high` / `low` / `close` | `number` | 指数点位 | 开、高、低、收点位。 |
+| `volume` | `number \| null` | 源原值 | 成交量。 |
+
+#### 调用示例（get_index_kline）
+
+```json
+{
+  "name": "get_index_kline",
+  "arguments": {
+    "request_id": "idx-kline-hs300",
+    "index": "000300.SH",
+    "start_date": "2026-01-01",
+    "end_date": "2026-01-31"
+  }
+}
+```
+
+#### 底层已接入数据源（get_index_kline）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `akshare` | 免费 + `akshare` SDK | 沪深指数不复权日线 | `date`, `open`, `high`, `low`, `close`, `volume` | 依赖新浪/东财公开指数历史接口，受上游限流影响。 |
 
 ---
 
@@ -534,32 +592,36 @@ get_financial_news(
 ```python
 get_economic_series(
     request_id: str,
-    series: Literal["cn_cpi", "cn_gdp", "cn_pmi", "cn_m2", "us_dff", "us_dgs10", "us_cpi", "us_unrate"],
+    series: Literal[
+        "cn_cpi", "cn_gdp", "cn_pmi", "cn_m2",
+        "us_dff", "us_dgs10", "us_cpi", "us_unrate",
+        "us_sofr", "us_tga", "world_cpi",
+    ],
     start_date: str,
     end_date: str,
 ) -> dict
 ```
 
-按统一序列标识获取中国或美国官方宏观时间序列；返回原生观测列及字段字典，不声明历史修订 PIT。
+按统一序列标识获取中国、美国（FRED / 纽约联储 / 财政部）或世界银行官方宏观时间序列；返回原生观测列及字段字典，不声明历史修订 PIT。
 
 #### 输入参数（get_economic_series）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
-| `series` | `string` | 必填 | 枚举：`cn_cpi`, `cn_gdp`, `cn_pmi`, `cn_m2`, `us_dff`, `us_dgs10`, `us_cpi`, `us_unrate` | 目标宏观指标标识（中美各 4 项）。 |
+| `series` | `string` | 必填 | 11 项枚举：`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`、`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`、`us_sofr`、`us_tga`、`world_cpi` | 目标宏观指标标识。 |
 | `start_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，`start_date <= end_date`。 |
-| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；美国 FRED 序列区间最多 366 自然日。 |
+| `end_date` | `string` | 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；`us_*` 序列单次区间最多 366 自然日。 |
 
 #### 返回字段（get_economic_series）
 
 | 序列 | 日期列 | 数值列（原生） | 说明 |
 | --- | --- | --- | --- |
-| `cn_cpi` | 报告期列 | `NATIONAL_SAME`（及原表附列） | 中国 CPI 全国当月同比（%）。 |
-| `cn_gdp` | 报告期列 | `SUM_SAME`（及原表附列） | 中国 GDP 累计同比（%）。 |
-| `cn_pmi` | 报告期列 | `MAKE_INDEX`（及原表附列） | 中国制造业 PMI。 |
-| `cn_m2` | 报告期列 | `BASIC_CURRENCY_SAME`（及原表附列） | 中国 M2 同比（%）。 |
+| `cn_cpi` / `cn_gdp` / `cn_pmi` / `cn_m2` | 报告期列 | `NATIONAL_SAME` / `SUM_SAME` / `MAKE_INDEX` / `BASIC_CURRENCY_SAME` | 中国宏观核心指标及原表附列。 |
 | `us_dff` / `us_dgs10` / `us_cpi` / `us_unrate` | `observation_date` | `DFF` / `DGS10` / `CPIAUCSL` / `UNRATE` | 美国官方 FRED 观测值（原 CSV 字符串保留）。 |
+| `us_sofr` | `effectiveDate` | `percentRate`, `volumeInBillions` 等 | 纽约联储 SOFR 参考利率及复合均值/指数。 |
+| `us_tga` | `record_date` | `open_today_bal`, `close_today_bal`（百万美元） | 美国财政部日度经营现金余额（含 TGA）。 |
+| `world_cpi` | `date`（年份） | `value`（`percent_per_year`） | 世界银行全球年度 CPI 通胀率（`WLD` / `FP.CPI.TOTL.ZG`）。 |
 
 #### 调用示例（get_economic_series）
 
@@ -567,10 +629,10 @@ get_economic_series(
 {
   "name": "get_economic_series",
   "arguments": {
-    "request_id": "macro-us-dff",
-    "series": "us_dff",
-    "start_date": "2024-01-02",
-    "end_date": "2024-01-08"
+    "request_id": "macro-us-sofr",
+    "series": "us_sofr",
+    "start_date": "2024-03-01",
+    "end_date": "2024-03-10"
   }
 }
 ```
@@ -579,8 +641,11 @@ get_economic_series(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 专用（`cn_*`） | `akshare` | 免费 + `akshare` SDK | 中国 CPI/GDP/PMI/M2 | `NATIONAL_SAME`、`SUM_SAME`、`MAKE_INDEX`、`BASIC_CURRENCY_SAME` 及各指标原生列 | 列名未归一为统一 `value` 列；不提供历史修订 PIT。 |
-| 专用（`us_*`） | `ext_fred` | 免费免 Key（FRED Graph CSV） | 美国联邦基金利率、10 年美债、CPI、失业率 | `observation_date` + 对应序列 ID 列（`DFF`/`DGS10`/`CPIAUCSL`/`UNRATE`） | 单次最多 366 自然日；未认证 vintage/PIT。 |
+| 专用（`cn_*`） | `akshare` | 免费 + `akshare` SDK | 中国 CPI/GDP/PMI/M2 | `NATIONAL_SAME`、`SUM_SAME`、`MAKE_INDEX`、`BASIC_CURRENCY_SAME` 及原表列 | 列名未归一为统一 `value` 列；不提供历史修订 PIT。 |
+| 专用（`us_dff`/`dgs10`/`cpi`/`unrate`） | `ext_fred` | 免费免 Key（FRED Graph CSV） | 美国联邦基金利率、10 年美债、CPI、失业率 | `observation_date` + 对应序列 ID 列 | 单次最多 366 自然日；未认证 vintage/PIT。 |
+| 专用（`us_sofr`） | `ext_nyfed` | 免费免 Key（官方 API） | 纽约联储 SOFR / SOFRAI | `effectiveDate`, `type`, `percentRate`, `volumeInBillions` 等 | 单次最多 366 自然日；利率与无量纲指数分开记录。 |
+| 专用（`us_tga`） | `ext_treasury` | 免费免 Key（财政部 API） | Daily Treasury Statement 经营现金余额 | `record_date`, `account_type`, `open_today_bal`, `close_today_bal`（百万美元） | 单次最多 366 自然日；单页上限 100 行。 |
+| 专用（`world_cpi`） | `ext_worldbank` | 免费免 Key（世行 API） | 全球年度 CPI 通胀率 | `date`（年）, `value`（%）, `country`, `indicator` | 固定经济体 `WLD`、指标 `FP.CPI.TOTL.ZG`。 |
 
 ---
 
@@ -597,8 +662,8 @@ get_economic_series(
 
 | 阶段 | 所属域 / 底座 | 规划目标与新增工具 / 数据源 | 核心交付物 |
 | --- | --- | --- | --- |
-| **Phase 4（近期）** | 路由优先级与旧代码退场 | 1. 复核并按需上调 `ext_finance_mcp`（岗底斯）在 `market_bars` 中的优先级；<br>2. 彻底移除已收口隐藏的旧 `rwb_datahub_query` 与 `rwb_datahub_business_query` 后端代码。 | `catalog.py` 优先级调整、旧 raw 入口代码退场。 |
-| **Phase 5（近期）** | `index_data` & `economic_data` | 1. `index_data` 新增 `get_index_kline`（接入仓库已有的东财/腾讯指数历史日线）；<br>2. `economic_data` 统一输出 Canonical 窄表字段（`series_id`/`obs_date`/`value`/`unit`）并补接 `ext_nyfed`（SOFR/SOFRAI）、`ext_treasury`（TGA）、`ext_worldbank`、`bea_archive`。 | 指数历史 K 线工具、宏观统一窄表与官方宏观扩源。 |
+| **Phase 4（已完成源码）** | 路由优先级与旧代码退场 | 1. 已上调 `ext_finance_mcp`（岗底斯）在 `market_bars` 中的优先级至 `3`（排在免费爬虫之前）；<br>2. 已对隐藏的旧 `rwb_datahub_query` / `rwb_datahub_business_query` 标注 `DEPRECATED`，待外部零调用后彻底删除代码。 | `catalog.py` 优先级调整、旧入口退场准备。 |
+| **Phase 5（已完成源码）** | `index_data` & `economic_data` | 1. `index_data` 已新增 `get_index_kline`（复用 `akshare` 指数日线）；<br>2. `economic_data` 已接入 `us_sofr`（`ext_nyfed`）、`us_tga`（`ext_treasury`）、`world_cpi`（`ext_worldbank`）；下一步统一窄表 `value` 列并补接 `bea_archive`。 | 指数日 K 工具、三大官方宏观源接入。 |
 | **Phase 6（中期）** | `financial_docs` | 1. 接入 `ext_finance_mcp`（岗底斯公告、研报、会议纪要，先解决 `code:200` 与 `code:"000000"` 信封差异）；<br>2. 接入 `ext_fed/news`（美联储官方 RSS）与华尔街见闻快讯；新增 `search_announcements`、`search_research_reports`。 | 完整公告/研报/新闻检索与 Canonical Document 契约。 |
 | **Phase 7（中期）** | `stock_data` & 声明式能力矩阵 | 1. 将 `broker.py` 演进为完整声明式 Capability Matrix（市场×频率×复权×字段×PIT）+ YAML/JSON 字段映射；<br>2. `get_stock_financials` 去 `dataset` 泄漏、统一会计科目口径；补齐港股/美股实时快照与复权因子计算。 | 声明式能力矩阵路由、跨源财务规范化。 |
 | **Phase 8（长期）** | `bond_data` & 本地数据湖 | 1. 接入债券档案与收益率曲线工具（`get_bond_detail` / `get_yield_curve`）；<br>2. 在 DataHub 下层引入 `DuckDB + Parquet`（MIT）承接高频历史缓存、离线兜底与“付费源 vs 公开源”自动化对拍。 | 债券域点亮、本地列式缓存与跨源一致性审计。 |
