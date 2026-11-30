@@ -37,7 +37,21 @@ export const intelTabs = [
   ['social', '社交媒体监控'], ['events', '事件概率'],
 ];
 
-export const assetTabs = [['assets', '行情与基本面', '#/assets'], ['funds', '基金数据', '#/assets/funds'], ['dossiers', '研究档案', '#/assets?view=dossiers']];
+export const assetTabs = [
+  ['assets', '个股', '#/assets'],
+  ['indexes', '指数', '#/assets/indexes'],
+  ['funds', '基金', '#/assets/funds'],
+  ['bonds', '债券', '#/assets/bonds'],
+  ['dossiers', '研究档案', '#/assets?view=dossiers'],
+];
+export function activeAssetTab(route = {}) {
+  if (route.assetView === 'dossiers') return 'dossiers';
+  if (route.section === 'assets' && route.assetType === 'index') return 'indexes';
+  return route.section || 'assets';
+}
+export function renderAssetTabs(active) {
+  return `<nav class="workbench-tabs" aria-label="资产观察视图">${assetTabs.map(([id, title, href]) => `<a href="${href}" class="${id === active ? 'active' : ''}" ${id === active ? 'aria-current="page"' : ''}>${title}</a>`).join('')}</nav>`;
+}
 
 export const marketTabs = [
   ['dashboard', '综合总览', '#/market'],

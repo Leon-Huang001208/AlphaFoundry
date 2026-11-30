@@ -7,7 +7,8 @@ const root = new URL('../../app/research_web/ui/', import.meta.url);
 test('business routes retain backend sections and fall back within their module', async () => {
   const { parseRoute, isDataWorkspaceRoute } = await import(new URL('core.mjs', root));
   const cases = [
-    ['#/assets', 'assets', 'assets'], ['#/assets/funds', 'assets', 'funds'],
+    ['#/assets', 'assets', 'assets'], ['#/assets/indexes', 'assets', 'indexes'],
+    ['#/assets/funds', 'assets', 'funds'], ['#/assets/bonds', 'assets', 'bonds'],
     ['#/assets/unknown', 'assets', 'assets'], ['#/assets/funds/extra', 'assets', 'assets'],
     ['#/intel/search?kind=news', 'intel', 'market'], ['#/intel/search?kind=research', 'intel', 'industry'],
     ['#/intel/search?kind=announcements', 'intel', 'documents'], ['#/intel/search?kind=unknown', 'intel', 'market'],
@@ -66,7 +67,7 @@ test('primary navigation exposes one active entry per business module in the agr
     ['#/research-bots', '#/research-bots'],
     ['#/automations', '#/automations'], ['#/skills?kind=workflow&view=plans', '#/automations'],
     ['#/skills?kind=plugin', '#/skills'], ['#/claw?view=plans', '#/claw'],
-    ['#/assets', '#/assets'], ['#/assets/funds', '#/assets'], ['#/intel/search?kind=research', '#/intel/overview'],
+    ['#/assets', '#/assets'], ['#/assets/indexes', '#/assets'], ['#/assets/funds', '#/assets'], ['#/assets/bonds', '#/assets'], ['#/intel/search?kind=research', '#/intel/overview'],
     ['#/intel/hot', '#/intel/overview'], ['#/frameworks/gold', '#/frameworks'], ['#/simulation/etf', '#/simulation/etf'],
     ['#/workbench/assets', '#/assets'], ['#/workbench/industry', '#/intel/overview'], ['#/workbench/etf-paper', '#/simulation/etf'],
   ]) {
@@ -77,7 +78,7 @@ test('primary navigation exposes one active entry per business module in the agr
   assert.doesNotMatch(rail, /研究台|报告工作室|#\/workbench/);
 });
 
-test('asset module keeps only its two views and all four fund datasets with callable sources', async () => {
+test('asset module keeps its four asset classes, dossiers, and fund datasets', async () => {
   const workbench = await import(new URL('workbench.mjs', root));
   const html = workbench.renderWorkbench({
     section: 'funds',
@@ -87,7 +88,7 @@ test('asset module keeps only its two views and all four fund datasets with call
       bindings: [{ capability_id: 'fund_data', source_id: 'callable' }, { capability_id: 'fund_data', source_id: 'pending' }],
     },
   });
-  for (const label of ['资产观察', '行情与基本面', '基金数据', '基本资料', '历史净值', '分红', '披露持仓']) assert.match(html, new RegExp(label));
+  for (const label of ['资产观察', '>个股<', '>指数<', '>基金<', '>债券<', '>研究档案<', '基本资料', '历史净值', '分红', '披露持仓']) assert.match(html, new RegExp(label));
   for (const dataset of ['profile', 'nav', 'distributions', 'holdings']) assert.match(html, new RegExp(`option value="${dataset}"`));
   assert.match(html, /name="source"/); assert.match(html, /option value="auto"/); assert.match(html, /option value="callable"/);
   assert.doesNotMatch(html, /option value="pending"/);
@@ -101,7 +102,48 @@ test('asset module keeps only its two views and all four fund datasets with call
   assert.doesNotMatch(html, /演示|假数据|已完成/);
   const assets = workbench.renderWorkbench({ section: 'assets' });
   assert.match(assets, /href="#\/assets" class="active"[^>]+aria-current="page"/);
-  assert.match(assets, /基金数据/);
+  assert.match(assets, />基金</);
+});
+
+test('index tabs expose scoped query fields and frozen rows; bonds stay pending', async () => {
+  const { parseRoute } = await import(new URL('core.mjs', root));
+  const { secondaryEntries } = await import(new URL('module-navigation.mjs', root));
+  const { renderWorkbench } = await import(new URL('workbench.mjs', root));
+  const route = parseRoute('#/assets/indexes?asset=000300.SH');
+  const html = renderWorkbench({
+    section: route.section,
+    assetState: { route },
+    catalog: {
+      capabilities: [{ id: 'index_data' }, { id: 'market_bars' }],
+      sources: ['wind', 'akshare', 'baostock'].map(id => ({ id, name: id, readiness: { callable: true } })),
+      bindings: [
+        { source_id: 'wind', capability_id: 'index_data' },
+        ...['akshare', 'baostock'].map(source_id => ({ source_id, capability_id: 'market_bars' })),
+      ],
+    },
+    queries: [{
+      section: 'indexes', capability: 'index_data', status: 'completed',
+      dataset: { status: 'complete' },
+      previewRows: [
+        { asset: '000300.SH', price: 3912.5, change_pct: 0 },
+        { 代码: 'SH000300', 简称: '沪深300', 时间: '2026-11-27', close: 3890.06 },
+      ],
+    }],
+  });
+  const [quote, history] = html.match(/<form[^>]+data-workbench-query.*?<\/form>/g);
+  assert.match(quote, /data-capability="index_data".*name="index".*value="000300.SH".*name="dataset" value="quotes"/);
+  assert.doesNotMatch(quote, /name="start_date"/);
+  assert.match(history, /data-capability="market_bars".*name="asset_type" value="index".*name="adjustment" value="none"/);
+  assert.match(history, /type="date" required name="start_date"/);
+  assert.match(history, /name="source" value="akshare"/);
+  assert.doesNotMatch(history, /baostock|自动选择/);
+  assert.match(html, /<td>3912\.5<\/td><td>0<\/td>/);
+  assert.match(html, /<td>SH000300<\/td><td>沪深300<\/td><td>2026-11-27<\/td><td>3890\.06<\/td><td>—<\/td>/);
+  assert.equal(secondaryEntries(parseRoute('#/assets?asset=000300.SH&asset_type=index')).find(item => item.active).id, 'indexes');
+  const bonds = renderWorkbench({ section: 'bonds' });
+  assert.match(bonds, /aria-current="page">债券/);
+  assert.match(bonds, /债券查询待接入/);
+  assert.doesNotMatch(bonds, /data-workbench-query/);
 });
 
 test('topic search has intelligence navigation, three query tabs and no cross-session artifacts', async () => {

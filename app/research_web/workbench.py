@@ -25,7 +25,7 @@ from .store import StoreError
 log = get_logger(__name__)
 router = APIRouter(prefix="/api/research")
 
-Section = Literal["market", "assets", "funds", "industry", "documents", "reports"]
+Section = Literal["market", "assets", "indexes", "funds", "industry", "documents", "reports"]
 MAX_CONTEXT_BYTES = 64 * 1024
 
 

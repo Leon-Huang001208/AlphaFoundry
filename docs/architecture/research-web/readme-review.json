@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "在根 README 链接能力中心技能分类和使用说明。",
-  "reason": "技能目录新增国内国外投资大师类别，并按当前就绪状态筛选可选版本。"
+  "disposition": "unchanged",
+  "summary": "复核资产观察四类入口、沪深个股共享快照和天软指数行情日期。",
+  "reason": "根 README 已链接资产观察、数据说明和能力中心。资产分类与报价适配继续沿原 Web 和 DataHub 入口，安装步骤仍适用。"
 }

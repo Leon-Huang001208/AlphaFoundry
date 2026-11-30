@@ -560,6 +560,11 @@ def _sync_query_with_client(query: BusinessQuery, client, effective_token: str):
             if isinstance(frequency, str)
             else frequency
         )
+        requested_fields = parameters.get("fields")
+        if query.capability == "market_snapshot" and requested_fields == ["price"]:
+            # CJPY returns price as native close. Keep its default columns for the
+            # shared quote request so the overview still has activity and identity.
+            requested_fields = None
         minute_dictionary_sha256 = None
         if cycle in MINUTE_CYCLES and parameters.get("asset_type") == "stock":
             from .intraday_contract import validate_definitions
@@ -593,7 +598,7 @@ def _sync_query_with_client(query: BusinessQuery, client, effective_token: str):
                         "sectional_amount",
                     ]
                     if cycle in MINUTE_CYCLES and parameters.get("asset_type") == "stock"
-                    else parameters.get("fields")
+                    else requested_fields
                 ),
                 client=client,
             )
@@ -814,12 +819,13 @@ async def fetch(query: BusinessQuery, *, token: str | None = None) -> Result:
             )
             else "complete" if result.rows else "empty"
         )
-        if not result.as_of and query.capability == "market_snapshot":
+        if not result.as_of and query.capability in {"market_snapshot", "index_data"}:
             days = [str(row.get("时间") or row.get("date") or "") for row in result.rows]
             result.as_of = max(
                 (day for day in days if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)), default=None
             )
-        result.as_of = result.as_of or datetime.now(UTC).isoformat()
+        if query.capability != "index_data":
+            result.as_of = result.as_of or datetime.now(UTC).isoformat()
         if not result.fields:
             result.fields = {
                 key: {"unit": None, "currency": None} for row in result.rows for key in row
