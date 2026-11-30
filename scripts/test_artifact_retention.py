@@ -215,19 +215,22 @@ COLLECTION_PREFIX = b"rwb-managed-pytest-collection "
 
 
 def _collected_node_ids(stdout: Path) -> list[str] | None:
+    nodes = None
     with stdout.open("rb") as stream:
         for line in stream:
-            if line.startswith(COLLECTION_PREFIX):
-                nodes = json.loads(line[len(COLLECTION_PREFIX) :])
-                if (
-                    not isinstance(nodes, list)
-                    or not 1 <= len(nodes) <= MAX_BATCH_CASES
-                    or any(not isinstance(node, str) or "::" not in node for node in nodes)
-                    or len(set(nodes)) != len(nodes)
-                ):
-                    raise RetentionError("junit_not_passed")
-                return nodes
-    return None
+            if not line.startswith(COLLECTION_PREFIX):
+                continue
+            if nodes is not None:
+                raise RetentionError("junit_not_passed")
+            nodes = json.loads(line[len(COLLECTION_PREFIX) :])
+            if (
+                not isinstance(nodes, list)
+                or not 1 <= len(nodes) <= MAX_BATCH_CASES
+                or any(not isinstance(node, str) or "::" not in node for node in nodes)
+                or len(set(nodes)) != len(nodes)
+            ):
+                raise RetentionError("junit_not_passed")
+    return nodes
 
 
 def _junit_cases_match(
@@ -707,7 +710,7 @@ def pytest_collection_finish(session):
     if len(session.items) > MAX_BATCH_CASES:
         pytest.exit(f"Managed batch collected more than {MAX_BATCH_CASES} tests", returncode=4)
     nodes = json.dumps([item.nodeid for item in session.items])
-    print(f"{COLLECTION_PREFIX.decode('ascii')}{nodes}", flush=True)
+    print(f"\n{COLLECTION_PREFIX.decode('ascii')}{nodes}", flush=True)
 
 
 def _run_pytest(args: list[str]) -> int:

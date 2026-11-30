@@ -272,6 +272,7 @@ def test_class_selector_and_normalized_pytest_path_reconcile(tmp_path):
     tests = tmp_path / "tests"
     tests.mkdir()
     (tests / "test_fixture.py").write_text(
+        "print('collecting fixture', end='')\n"
         "class TestSafe:\n    def test_one(self):\n        pass\n    def test_two(self):\n        pass\n",
         encoding="utf-8",
     )
@@ -285,6 +286,7 @@ def test_class_selector_and_normalized_pytest_path_reconcile(tmp_path):
                 retention.__file__,
                 "--pytest-worker",
                 "-q",
+                "-s",
                 f"--junitxml={junit}",
                 node_id,
             ],
