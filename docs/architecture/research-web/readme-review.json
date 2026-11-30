@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核 DataHub Phase 2（economic_data 域 get_economic_series 扩展接入官方 FRED 美债/利率/通胀/就业序列）；根 README 无需更改。",
-  "reason": "本次改动仅扩展既有 Wind 七域业务工具 get_economic_series 的宏观序列路由注册表，复用既有 ext_fred 官方公开 CSV 入口与 366 天区间上限保护。未新增 Web 安装命令、锁定依赖、账号、凭据流程、外部服务或默认运行拓扑，根 README 的安装与入口说明保持不变。"
+  "summary": "复核 DataHub Phase 3（OpenBB 美股接入 stock_data 七域工具，并在 rwb.data.configured 下收口隐藏旧 raw 取数入口）；根 README 无需更改。",
+  "reason": "本次改动仅在既有 Wind 七域业务工具与入站 MCP tools/list 过滤层进行：将既有 OpenBB 美股日线与四类基本面数据集并入 get_stock_kline / get_stock_financials（显式 .US 后缀），并在启用七域业务工具的客户端视图中隐藏旧 rwb_datahub_query 与 rwb_datahub_business_query。未新增 Web 安装命令、锁定依赖、账号、凭据流程或默认运行拓扑，根 README 保持不变。"
 }
