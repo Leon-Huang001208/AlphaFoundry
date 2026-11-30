@@ -16,8 +16,8 @@ WeKnora 客户端。旧令牌不自动获得此权限，refresh 不能增权。
 
 - `rwb_datahub_catalog` 返回当前账号 callable 且 allowed 的来源、已实现绑定和业务参数；不取源。
   同一响应的 `business_domains` 按 Wind 七域列出当前可见业务工具；它是目录元数据，不是权限授予。
-- `rwb_datahub_business_query(request_id, query)` 接受原 `BusinessQuery`，要求明确指定目录中的
-  source/capability，复用现有查询入口，禁用该次跨源 fallback，不接受外部地址或凭据。
+- 七域工具是使用者和 Agent 的正式取数入口。A 股新增 `get_stock_market_sample`、
+  `get_stock_research_data`、`get_industry_snapshot`、`get_stock_disclosure`，各自固定数据源及参数合同。
 - 返回查询继续使用原 status/cancel 和 grant 上下文，保留原件、快照及质量含义。
 
 未配置凭据、依赖缺失、停用或无权的来源不因 MCP 接入变为可调用；外部金融 MCP

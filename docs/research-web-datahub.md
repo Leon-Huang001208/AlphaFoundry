@@ -1,5 +1,10 @@
 # Research Web DataHub
 
+A 股行情样本、公司研究资料、行业分组和公告在七域中各有工具入口。东财 F10 经营分析经固定公开端点
+读取 `hxtc`，核对上市公司代码、保留来源文本与原始响应。结果使用现有账号查询和快照合同。
+可直接查阅[工具与覆盖](research-web-business-tools.md#七域工具缺口)。
+
+
 资产观察的 stock/daily/none 历史区块（截至昨日）与 MCP get_stock_kline 共用
 `contracts.stock_kline_query`，携带同一规范原始日线语义进入原查询、Broker与冻结链。
 页面来源/refresh保留，不新增MCP回环；原复权、分时和canonical历史继续独立路径。

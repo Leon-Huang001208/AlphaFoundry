@@ -50,15 +50,15 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 
 ### A 股形态扫描与股东数据（2026-11-30）
 
-通过原 `datahub_get_external_data`（`external_data`）按来源和数据集读取，`arguments_json.params`
-填写括号内参数。每次请求只读一页或一只证券。原值、原件和覆盖状态随快照保存。
+按文档中心「数据目录与字段口径 → A 股研究数据在哪里取」选择七域工具。
+内部来源与数据集 ID 用于追踪实际数据出处。每次请求只读一页或一只证券，原值和原件随快照保存。
 以下样例在 macOS 上通过实际 RWB Provider 读取，网页或终端专用入口单独注明。
 
 | 域 | 来源、接口及 RWB 入口 | 本轮样例与口径 |
 | --- | --- | --- |
 | 股票 | 新浪 `Market_Center.getHQNodeData` → `ext_sina/cn-stock-market-page`（`page`） | 第 1 页 100 只。沪深 A 股，`nmc` 和 `mktcap` 是万元，成交量为股，成交额为元。单页没有总数。 |
 | 股票 | 新浪 `CN_MarketDataService.getKLineData` → `ext_sina/cn-stock-daily-sample`（`symbol,count`） | `sz002242` 5 条日线。成交量为股，复权锚点未认证。标准不复权历史仍用 `get_stock_kline`。 |
-| 股票 | 新浪 `hq.sinajs.cn/list` → 已有 `ext_sina/quote`（`codes`） | 九阳股份 1 条原生 JS，GBK/GB18030，需新浪 Referer。 |
+| 股票 | 新浪 `hq.sinajs.cn/list` → `ext_sina/cn-stock-quote`（`symbol`） | 九阳股份 1 条原生 JS，GBK/GB18030，需新浪 Referer。 |
 | 指数与板块 | 新浪 `newSinaHy.php` → `ext_sina/cn-stock-industry-raw`（无参数） | 1 条 GBK 原生行业分组文本。新浪行业分类独立于东方财富行业及概念。 |
 | 股票 | 东财 `push2delay/api/qt/clist/get` → 已有市场页股票池 | 原扫描记录有样本，当前重取 HTTP 502。市场页已有独立分页Provider，七域尚无条件选股或全市场批量快照工具。原生 `f20/f21` 都是元。 |
 | 股票、指数与板块 | 东财 `push2delay/api/qt/stock/get` → 已有 `ext_eastmoney/legacy-6`（`secid`） | 九阳原扫描样本：`f43` 价格为元 ×100。当前调用失败。 |
@@ -69,7 +69,8 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 | 股票 | 东财 `RPT_DAILYBILLBOARD_DETAILSNEW` → `ext_eastmoney/stock-billboard`（`code,page`） | 九阳第 1 页 20／66。含交易日、上榜原因和净买入（元）。按交易日查全榜仍需独立工具合同。 |
 | 股票 | 东财 `RPT_F10_EH_FREEHOLDERS` → `ext_eastmoney/stock-free-float-holders`（`code,page`） | 保龄宝第 1 页 20／697，可能跨多个报告期。保留排名和流通股持股比例；用前先按报告期分组。 |
 | 股票 | 东财 `PC_HSF10/CompanySurvey/PageAjax` → `ext_eastmoney/stock-company-profile`（`symbol`） | `SZ002242` 1 条，含简介、经营范围与行业。原扫描少量证券出现未声明压缩，不能据单样例推定全覆盖。 |
-| 股票 | 腾讯 `fqkline/get` → 已有 `ext_tencent/history`（`code`） | `sz002242` 返回一份前复权原生信封。原生列序为日期、开、收、高、低、量，成交量为手。保持与标准不复权工具隔离。 |
+| 股票 | 东财 `PC_HSF10/OperationsRequired/PageAjax` → `get_stock_research_data(dataset=operations)` | 2026-11-30 取得九阳 6 条、奥飞 7 条经营要点，保留 `hxtc` 原生字段。实际 IP 权利与归属据公司原始披露核验。 |
+| 股票 | 腾讯 `fqkline/get` → `ext_tencent/cn-stock-qfq-daily`（`symbol`） | `sz002242` 返回一份前复权原生信封。原生列序为日期、开、收、高、低、量，成交量为手。保持与标准不复权工具隔离。 |
 
 历史接口只说明目前能查到历史记录。正式回测仍须建立当时可得证据。股东户数与流通股东明细
 只能描述已披露的持有人变化。涨停池区分交易日、上游承载范围与当次快照，空响应保留未知。
@@ -147,7 +148,7 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 | 域 | 来源、接口及 RWB 入口 | 本轮样例与口径 |
 | --- | --- | --- |
 | 公告、新闻与研究文档 | 东财 `np-anotice-stock/api/security/ann` → `ext_eastmoney/stock-announcement-list`（`code,page`） | 九阳第 1 页 20／1,686。保留公告日期、标题、公告编号及原有明细。七域按发布时间筛选的 `search_announcements` 仍走岗底斯。 |
-| 公告、新闻与研究文档 | 东财 `np-cnotice-stock/api/content/ann` → `ext_eastmoney/stock-announcement-body`（`article_id`） | 公告样例 `AN202611251832034504` 取到正文 HTML。入口固定读取首页，附件只保留上游引用；还没有七域公告正文工具。 |
+| 公告、新闻与研究文档 | 东财 `np-cnotice-stock/api/content/ann` → `ext_eastmoney/stock-announcement-body`（`article_id`） | 公告样例 `AN202611251832034504` 取到正文 HTML。入口固定读取首页，附件只保留上游引用；七域使用 `get_stock_disclosure(dataset=body)`。 |
 | 公告、新闻与研究文档 | 微信公众号 `https://mp.weixin.qq.com/s/<id>` | [《从金庸宇宙到西游宇宙》](https://mp.weixin.qq.com/s/2jFMkgpUSGrtjayNB-vXjg) 实取约 3.81 MB 的公开 HTML，识别到正文区域 `js_content`。该样本超过 RWB 通用正文读取 2 MB 和 DataHub 外部取数 1 MiB 的上限。目前可引用原链接或通过会话上传获准的正文摘录。公众号全文解析与发布时间提取尚未接入七域。 |
 
 ## 维护规则

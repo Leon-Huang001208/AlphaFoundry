@@ -9824,6 +9824,9 @@ Classes:
 - `StockQuote`
 - `StockFinancials`
 - `StockActivity`
+- `StockMarketSample`
+- `StockResearchData`
+- `StockDisclosure`
 - `FundDetail`
 - `IndexQuote`
 - `IndexKline`
@@ -9848,6 +9851,7 @@ Functions:
   - Return the seven-domain catalog with every registered tool and its metadata.
 - `domain_metadata`
   - Per-tool discovery metadata without changing the tool's input JSON Schema.
+- `_stock_external_query`
 - `business_query`
 
 
