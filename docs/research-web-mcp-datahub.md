@@ -98,3 +98,10 @@ HTTP 受理、Provider 执行结束、数据质量可用分别判断。`status=c
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+## Phase 6 七域工具
+
+有 `rwb.data.configured` 的客户端可在 `financial_docs` 发现 `search_announcements`、
+`get_stock_news`、`search_research_reports`，在 `economic_data` 发现
+`get_economic_calendar`。提交后用查询 `id` 调用 `rwb_datahub_status` 读取冻结结果。
+来源、窗口和分页参数见[七域工具合同](research-web-business-tools.md#phase-6-文档与财经日历)。

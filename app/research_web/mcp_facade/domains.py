@@ -78,15 +78,20 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="financial_docs",
         name="公告、新闻与研究文档",
-        description="财经电报快讯快照；后续按已验证来源扩展公告与研报检索。",
-        tools=("get_financial_news",),
+        description="财经电报快讯，以及沪深 A 股公告、关联资讯与内资研报列表。",
+        tools=(
+            "get_financial_news",
+            "search_announcements",
+            "get_stock_news",
+            "search_research_reports",
+        ),
         status="available",
     ),
     BusinessDomain(
         id="economic_data",
         name="宏观与行业数据",
-        description="中国 CPI/GDP/PMI/M2，美国 FRED/NYFed/财政部与世界银行官方宏观序列。",
-        tools=("get_economic_series",),
+        description="中美及世界银行宏观序列，以及本周跨市场财经事件排期。",
+        tools=("get_economic_series", "get_economic_calendar"),
         status="available",
     ),
     BusinessDomain(

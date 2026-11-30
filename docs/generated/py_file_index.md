@@ -5121,6 +5121,7 @@ Imports:
 - `providers`
 - `providers_kapsarc`
 - `providers_nyfed_reference`
+- `providers_phase6`
 - `providers_wgc`
 - `providers_wscn`
 - `re`
@@ -5207,6 +5208,7 @@ Imports:
 - `mcp`
 - `mcp.client.streamable_http`
 - `providers`
+- `providers_phase6`
 
 Functions:
 - `tool_payload`
@@ -5450,6 +5452,30 @@ Functions:
 - `invoke`
   - Child-side execution; only fixed calls, no caller-provided expressions.
 - `main`
+
+
+## `app/research_web/datahub/providers_phase6.py`
+
+Module docstring:
+> Source-qualified projections for stock documents and economic schedules.
+
+Imports:
+- `datetime`
+- `json`
+- `providers`
+- `qa_acceptance`
+- `urllib.parse`
+
+Functions:
+- `_title`
+- `_http_url`
+- `_day`
+- `calendar_window`
+- `document_request`
+- `project_documents`
+- `public_request`
+- `project_news`
+- `project_calendar`
 
 
 ## `app/research_web/datahub/providers_reference_evidence.py`
@@ -9798,6 +9824,9 @@ Classes:
 - `IndexKline`
 - `EconomicSeries`
 - `FinancialNews`
+- `StockDocuments`
+- `StockNews`
+- `EconomicCalendar`
 - `SearchAssets`
 - `TradingCalendar`
 - `TaskContract`
@@ -26885,6 +26914,9 @@ Functions:
 
 Module docstring:
 > Exact MCP/DataHub path scope; the runner and evidence contract stay unchanged.
+
+Imports:
+- `scripts.documentation_ci_scope`
 
 Functions:
 - `selected`

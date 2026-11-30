@@ -1,5 +1,9 @@
 # GitHub Actions 免费额度治理
 
+Phase 6 的七域工具复用 MCP/DataHub 检查及 macOS 干净安装门。范围解析登记两份取数
+适配器和已有文档生成页面，只有实际差异命中 MCP/DataHub 源码且全差异在允许集内才走定点
+检查。离线回归用合成上游响应，真实数据演示在 Mac mini 隔离实例完成。
+
 文档设计资料接入沿既有gateway_documentation_only闭包，只登记固定 `design-weknora-datahub.html`；
 复用文档/网关、架构与额度测试及原macOS安装CI，不加job、依赖、权限或超时。
 

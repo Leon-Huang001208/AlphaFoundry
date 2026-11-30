@@ -42,6 +42,13 @@ from .providers_nyfed_reference import (
     nyfed_metadata,
     nyfed_projection,
 )
+from .providers_phase6 import (
+    ECONOMIC_CALENDAR,
+    STOCK_NEWS,
+    project_calendar,
+    project_news,
+    public_request,
+)
 from .providers_wgc import (
     WGC_DATASETS,
     WGC_NUMERIC_CONTRACT,
@@ -1039,6 +1046,12 @@ async def fetch(
         if source_id not in EXTERNAL_SOURCES:
             raise ProviderError("external_source_required")
         args = arguments(query.parameters.get("arguments_json"))
+        args, phase6_filter = public_request(source_id, dataset, args)
+        endpoint_key = (source_id, dataset)
+        if phase6_filter is not None and (
+            query.as_of is not None or query.purpose == "backtest" or query.required_semantics
+        ):
+            raise ProviderError("phase6_historical_semantics_unsupported")
         if source_id == "ext_wgc" and dataset in WGC_DATASETS:
             if query.as_of is not None or query.purpose == "backtest" or query.required_semantics:
                 log.warning("wgc_request_rejected", reason="historical_semantics_unsupported")
@@ -1119,7 +1132,14 @@ async def fetch(
                 # JSON-escaped secret must never enter archived original bytes.
                 if _rows_reflect_credentials(decoded, reflected):
                     raise ProviderError("credential_reflection")
-        if (source_id, dataset) == ("ext_nyfed", "rates"):
+        calendar_bounds = None
+        if endpoint_key == STOCK_NEWS:
+            projected = project_news(raw, phase6_filter)
+            business = (projected, len(projected), True)
+        elif endpoint_key == ECONOMIC_CALENDAR:
+            projected, calendar_bounds = project_calendar(raw, phase6_filter)
+            business = (projected, len(projected), True)
+        elif endpoint_key == ("ext_nyfed", "rates"):
             projected = nyfed_projection(raw, args)
             business = (projected, len(projected), True)
         elif (source_id, dataset) == ("ext_kapsarc", "production"):
@@ -1179,6 +1199,7 @@ async def fetch(
             for row in result.rows
             for key in row
         }
+        result.limitations = ["single_response_not_complete_history", "provider_native_fields"]
         if (source_id, dataset) == ("ext_spdr", "gld"):
             result.fields = spdr_fields()
             result.metadata = {
@@ -1191,6 +1212,35 @@ async def fetch(
                 "formal_backtest_eligible": False,
                 "units": dict(SPDR_METRIC_UNITS),
             }
+        if endpoint_key == STOCK_NEWS:
+            result.status = "snapshot" if result.rows else "empty"
+            result.metadata = {
+                "schema_version": "golddata-stock-news-v1",
+                "historical_point_in_time": False,
+            }
+            result.limitations = [
+                "current_provider_snapshot",
+                "keyword_association_only",
+                "http_source",
+            ]
+        if calendar_bounds is not None:
+            first, last = phase6_filter
+            feed_first, feed_last = calendar_bounds
+            inside = feed_first <= first <= last <= feed_last
+            if not inside:
+                result.status = "partial"
+                result.missing.append("dates_outside_observed_feed")
+            result.metadata = {
+                "schema_version": "forexfactory-economic-calendar-v1",
+                "observed_first_event_date": feed_first.isoformat(),
+                "observed_last_event_date": feed_last.isoformat(),
+                "historical_point_in_time": False,
+            }
+            result.limitations = [
+                "current_week_feed",
+                "market_coverage_not_exhaustive",
+                "actual_values_unavailable",
+            ]
         if source_id == "ext_wgc" and dataset in WGC_DATASETS:
             result.fields = wgc_fields()
             result.metadata = {
@@ -1277,7 +1327,6 @@ async def fetch(
             if missing_values:
                 result.status = "partial"
                 result.missing.append("numeric_values_missing")
-        result.limitations = ["single_response_not_complete_history", "provider_native_fields"]
         if (source_id, dataset) == ("ext_kapsarc", "production"):
             result.raw = [raw, metadata_raw]
             result.raw_bytes = len(raw) + len(metadata_raw)
