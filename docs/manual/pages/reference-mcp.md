@@ -90,18 +90,80 @@ partial 不能简单当成“还有下一页”：只要 offset 大于0，即使
 
 ## 有额外授权时的 DataHub 工具
 
-本版说明已发布的通用调用；接口窗口设计中的分业务工具，待版本与字段确认后再接入，不在此宣称可用。
+除下表 5 个通用 DataHub 工具外，源码已按 Wind 七域目录（`rwb.business_directory.v1`）注册 10 个分业务工具（与原工具并存，全 scoped 目录共 19 个工具）。源码已注册不等于常驻服务已部署，具体工具是否可见以当前令牌的 `tools/list` 为准。
 
 | 工具 | 输入概要 | 效果 |
 | --- | --- | --- |
 | rwb_datahub_query | request_id、source=ext_fred/ext_bls、series_id、start_date、end_date | 显式公开系列查询，区间最多366天，创建冻结结果；不执行模型。 |
 | rwb_datahub_status | query_id、offset=0、limit=100 | 读取本次 grant 的状态与冻结结果；completed 后仍需核对 data_success。 |
 | rwb_datahub_cancel | query_id | 取消准确的待完成查询，保留已完成数据。 |
-| rwb_datahub_catalog | 无参数 | 配置来源授权下，列当前账号可调用来源、绑定与业务参数；不取源。 |
+| rwb_datahub_catalog | 无参数 | 配置来源授权下，列当前账号可调用来源、绑定与 `business_domains` 分组；不取源。 |
 | rwb_datahub_business_query | request_id、query | 配置来源授权下，提交明确的 BusinessQuery；不接受凭据或任意地址。 |
 
-前三项需要 rwb.read 与 rwb.data.query；后两项还需要 rwb.data.configured。该附加授权仅向已登记的相应客户端开放。
-具体工具是否可见，应以当前令牌的 tools/list 为准。
+前三项需要 `rwb.read` 与 `rwb.data.query`；后两项及下方七域业务工具还需要 `rwb.data.configured`。该附加授权仅向已登记的相应客户端开放。
+
+## Wind 七域业务工具（源码候选，10 个已注册）
+
+以下业务工具统一由 `mcp_facade/domains.py` 定义域归属、由 `mcp_facade/task_contracts.py` 校验严格输入（`additionalProperties: false`），调用方不直接指定 `source`，提交后均返回原 `id`，再用 `rwb_datahub_status(query_id=id)` 读取冻结快照。
+
+| 域 ID | 域名称 | 域状态 | 已注册工具 | 内部 capability | 核心输入与边界 |
+| --- | --- | --- | --- | --- | --- |
+| stock_data | 股票数据 | available | `get_stock_kline` | `market_bars` | 单只沪深 A 股、截至昨日的日频不复权 K 线；当日走快照，未验证复权拒绝。 |
+| stock_data | 股票数据 | available | `get_stock_quote` | `market_snapshot` | 1–20 只 A 股最新可得行情快照；默认仅 `price`，源缺字段时拒绝。 |
+| stock_data | 股票数据 | available | `get_stock_financials` | `financials` | `dataset` 限 `summary`/`income_statement`/`profitability`/`cash_flow`；比率不当完整报表。 |
+| stock_data | 股票数据 | available | `get_stock_activity` | `market_activity` | 资金流/两融（起止 < 60 天）、`holder_count`、`holder_data`/`holder_details`（仅最新期）。 |
+| stock_data | 股票数据 | available | `search_assets` | `search_assets` | 按名称或代码查 CN A 股身份；不支持基金/指数或条件选股。 |
+| stock_data | 股票数据 | available | `get_trading_calendar` | `trading_calendar` | 查询 CN 已发布开闭市日历，展开每日 `is_trading_day`。 |
+| fund_data | 基金数据 | available | `get_fund_detail` | `fund_data` | 6 位基金代码，`dataset` 限 `nav`/`profile`/`distributions`/`holdings`。 |
+| index_data | 指数与板块数据 | available | `get_index_quote` | `index_data` | 单只沪深指数最新快照（`000`/`93` 开头 `.SH` 或 `399` 开头 `.SZ`）；无历史区间。 |
+| bond_data | 债券数据 | reserved | — | — | 保留域，不注册占位工具。 |
+| financial_docs | 公告、新闻与研究文档 | available | `get_financial_news` | `search_news` | 最近 1–100 条财联社电报快讯快照；不支持关键词或日期过滤。 |
+| economic_data | 宏观与行业数据 | available | `get_economic_series` | `factor_macro` | 中国 `cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2` 及美国官方 FRED `us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`（最多 366 天），起止日期必填。 |
+| analytics_data | 通用结构化取数 | reserved | — | — | 保留域，不开放自然语言通用取数兜底。 |
+
+## `get_financial_news`
+
+```python
+get_financial_news(request_id, limit=30) -> dict
+```
+
+提交一条 `financial_docs` 域的财经电报快讯快照查询，经既有 `BusinessQuery(capability="search_news", source="auto")` 路由至 `cls` 财联社电报并创建冻结快照。
+
+### 输入参数
+
+| 参数 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| request_id | string（1–64 字符） | 必填 | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
+| limit | integer，1–100 | 30 | 返回最近电报条数；当前不支持关键词或日期区间参数。 |
+
+### 返回字段
+
+提交返回异步查询标识 `id`。经 `rwb_datahub_status(query_id=id)` 读取冻结结果后，每条记录保留以下规范字段（`manifest.fields` 同步声明字段字典）：
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| id | string | 上游电报唯一编号（`provider_document_id`）。 |
+| content | string | 去除 HTML 标签后的快讯纯文本正文。 |
+| published_at | string | ISO-8601 UTC 发布时间。 |
+| source_url | string | 财联社原始详情链接。 |
+| doc_type | string | 固定为 `news_flash`（规范文档类型）。 |
+| source | string | 固定为 `cls`（数据来源标识）。 |
+
+### 调用示例
+
+```json
+{
+  "name": "get_financial_news",
+  "arguments": {
+    "request_id": "news-snapshot-001",
+    "limit": 10
+  }
+}
+```
+
+### 权限与边界
+
+需要 `rwb.read`、`rwb.data.query` 与 `rwb.data.configured` 三项 scope。传入未声明参数（如 `query`、`start_date`）或 `limit` 超出 `1–100` 会被严格 schema 校验拒绝；财联社电报属于公开快讯快照，非完整历史且不具备回测 PIT 资格。
 
 ## 幂等、异步和失败
 

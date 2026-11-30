@@ -13,8 +13,7 @@ API 参考使用同一份已发布 OpenAPI 契约快照生成分域页，当前�
 
 ## 正在开发的接口
 
-数据接口窗口的新来源、业务工具与字段口径，需要先确认版本、范围和验证样例。
-草稿与候选不写成已上线能力；本版手册不会使已有授权自动增加。
+2026-11-30 同步更新了[MCP 工具参考](../../../outputs/research-web-architecture/reference-mcp.html)与[数据目录与字段口径](../../../outputs/research-web-architecture/reference-data.html)：补充源码已注册的 Wind 七域 10 个业务工具目录、`get_financial_news` 完整参考节、`get_economic_series` 新增美国官方 FRED 序列（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、OpenBB 美股五类数据集边界及 `broker.py` 声明式路由规则，并统一深色模式下左上角品牌图标为纯白色。源码候选与常驻已部署能力继续分开标注；本版手册不会使已有授权自动增加。
 
 ## 如何更新
 

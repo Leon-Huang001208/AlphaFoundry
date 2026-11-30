@@ -232,3 +232,6 @@ no-store、no-referrer、nosniff 仍由现有中间件执行。
 Windows Native 尚无已验证的安全文档 reader：缺少 POSIX no-follow/dir_fd primitive 时返回 501 documentation_platform_unsupported，Doctor 说明同一边界。Mac/Linux 的允许列表、单硬链接、大小上限与 opaque CSP 保持。
 
 API Atlas 采用领域目录与单列表查阅，领域、Method 和关键词联合筛选；筛选统计分别计算唯一 Method + Path 与源码声明，重复声明保留独立行。主题和密度仅为页内状态，源码完整路径保留在链接的可访问名称与提示中，窄屏使用领域选择器；分类 URL 参数及原搜索/分类 DOM 合同保留。无外部资源、接口调试请求或存储依赖。
+
+<!-- 2026-11-30 文档中心同步与深色模式图标修复 -->
+2026-11-30 同步 Wind 七域 10 个业务工具、Phase 2 美国官方 FRED 宏观序列与声明式路由说明至文档中心，并将深色模式下左上角品牌图标统一为 `brightness(0) invert(1)` 纯白；未改变页面清单、CSP 或路由结构。
