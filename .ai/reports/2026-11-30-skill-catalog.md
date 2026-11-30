@@ -7,6 +7,8 @@
 <!-- architecture-review {"group":"ui","structure":"unchanged","reason":"技能列表和详情共用目录准入状态，复用现有能力中心分类和状态筛选。","diagrams":[]} -->
 <!-- architecture-review {"group":"automations","structure":"unchanged","reason":"能力中心显示的技能状态跟随服务端准入，原日程与研究 Bot 执行仍各自重验锁定版本。","diagrams":[]} -->
 
+<!-- architecture-review {"group":"verification-workflow","structure":"unchanged","reason":"既有 Mac Bootstrap 安装作业在原 wheel 核验步骤检查投资大师资源，并为种子和资源加上准确触发路径。","diagrams":[]} -->
+
 投资大师运行包保留原稿方法、案例、引语和直接使用的引用资料。案例中的历史出处供核对，实时事实需要用户材料或当前授权数据。工作台快览区分数据或模型工具未就绪、场景专用和有限可用。
 
 本轮针对目录、Host、固定 DSH、macOS 沙箱及前端执行范围内检查。真实模型推理、常驻服务切换及 Windows／Linux 原生验收单列。
