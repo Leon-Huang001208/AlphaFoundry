@@ -36,6 +36,37 @@ def test_runner_contract_exists():
     assert callable(load_runner().run_script)
 
 
+@pytest.mark.parametrize("elapsed,admitted", [(6, True), (30, False)])
+def test_runtime_linkage_scan_allows_slow_startup_but_stays_bounded(
+    tmp_path, monkeypatch, elapsed, admitted
+):
+    module = load_runner()
+    python = tmp_path / "bin/python"
+    python.parent.mkdir()
+    python.touch()
+    extension = tmp_path / "lib/python3.12/lib-dynload/sample.so"
+    extension.parent.mkdir(parents=True)
+    extension.touch()
+
+    def run(args, *, timeout, **kwargs):
+        if args[0] == str(python):
+            assert timeout == 5
+            return subprocess.CompletedProcess(args, 0, json.dumps([str(tmp_path), [3, 12]]))
+        assert args == ["/usr/bin/otool", "-L", str(extension)]
+        if elapsed > timeout:
+            raise subprocess.TimeoutExpired(args, timeout)
+        return subprocess.CompletedProcess(args, 0, f"{extension}:\n\t/usr/lib/libSystem.B.dylib")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    if admitted:
+        assert module._runtime(str(python)) == (str(python), (str(tmp_path),), (str(python),), ())
+    else:
+        with pytest.raises(
+            module.SandboxError, match="configured Python runtime could not be verified"
+        ):
+            module._runtime(str(python))
+
+
 @pytest.mark.parametrize("policy", [None, "unknown-policy"])
 def test_weekly_files_require_explicit_host_policy(prepared, policy):
     module, _root, session, config = prepared

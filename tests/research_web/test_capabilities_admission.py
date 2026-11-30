@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import zipfile
 
@@ -74,6 +75,59 @@ def discovery(native, service):
         return await original(method, payload)
 
     native.rpc = rpc
+
+
+def test_builtin_investor_skills_publish_and_read_frozen_casebook(api):
+    client, native, service = api
+    rows = client.get("/api/research/capabilities?kind=skill").json()["items"]
+    investors = [row for row in rows if row["category"].startswith("投资大师 · ")]
+    assert sum(row["category"] == "投资大师 · 国内" for row in investors) == 9
+    assert sum(row["category"] == "投资大师 · 国外" for row in investors) == 23
+    for row in investors:
+        assert row["enabled"] and row["version"] == 1 and row["readiness"]["admitted"]
+        version = service.capabilities.version_path(row["id"], 1)
+        assert (version / "references/casebook.md").stat().st_size > 1000
+        assert (version / "references/voice.md").read_text(encoding="utf-8").startswith("# ")
+
+    cid = "warren-buffett-perspective"
+    sid = client.post("/api/research/sessions", json={}).json()["id"]
+    discovery(native, service)
+    response = client.post(
+        f"/api/research/sessions/{sid}/messages",
+        json={"text": "用 Buffett 的方法分析护城河", "capability_id": cid, "capability_version": 1},
+        headers={"Idempotency-Key": "investor-perspective"},
+    )
+    assert response.status_code == 202, response.text
+    selection = service.store.receipt(sid, "investor-perspective")["capability"]
+    assert selection["native_name"] == cid
+    prompt = next(payload for method, payload in native.calls if method == "session.prompt")
+    assert prompt["content"][0]["text"].startswith(f"/{cid} ")
+    assert service.native_admission(sid, cid, tool_name="skill", loaded=True)["admitted"]
+    scope = service.native_admission(sid, tool_name="research_run_script")
+    resource_path = selection["resource_path"]
+    assert scope["admitted"] and resource_path in scope["read_paths"]
+    session_root = service.store.directory(sid)
+    casebook = session_root / resource_path / "references/casebook.md"
+    assert "喜诗糖果" in casebook.read_text(encoding="utf-8")
+
+    if sys.platform == "darwin":
+        from pathlib import Path
+
+        from app.research_web.sandbox import SandboxConfig, run_script
+
+        code = (
+            "from pathlib import Path\n"
+            f"casebook = Path({str(casebook.relative_to(session_root))!r}).read_text(encoding='utf-8')\n"
+            "print(next(line for line in casebook.splitlines() if '喜诗糖果' in line))"
+        )
+        result = run_script(
+            SandboxConfig(service.store.root, Path(sys.executable)),
+            session_root,
+            code,
+            read_paths=scope["read_paths"],
+        )
+        assert result.status == "completed", result
+        assert "喜诗糖果" in result.stdout
 
 
 def test_user_selected_method_is_version_locked_and_recorded_without_new_authority(api):
@@ -400,8 +454,15 @@ def test_native_auto_skill_resources_are_snapshotted_before_plain_send(api):
     owned = {"owned-company-evidence", "owned-news-evidence", "owned-research-prep"}
     assert len(original_nonpack) == 26
     actual_nonpack = {row["id"] for row in catalog if not row["id"].startswith("research-pack-")}
-    assert actual_nonpack == original_nonpack | owned
-    assert len(actual_nonpack) == 29
+    investors = {
+        row["id"]
+        for row in service.capabilities.list("skill")["items"]
+        if row["category"].startswith("投资大师 · ")
+    }
+    assert len(investors) == 32
+    assert actual_nonpack == original_nonpack | owned | investors
+    for cid in investors:
+        assert (root / "resources/capabilities" / cid / "1/references/casebook.md").is_file()
     for row in catalog:
         if row["id"] not in owned:
             continue

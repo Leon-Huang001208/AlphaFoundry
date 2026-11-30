@@ -1240,3 +1240,60 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
   const failed=spawnSync('/bin/bash',['-e','-c',script],{cwd:root,env,encoding:'utf8'});
   assert.equal(failed.status,17,failed.stderr);
 });
+
+test('Skill catalog CI uses its declared contract scope and sends mixed changes to full checks', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rwb-skill-catalog-ci-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const name of ['scripts/skill_catalog_ci.py', 'scripts/run_skill_catalog_ci.sh']) {
+    for (const event of ['pull_request', 'push']) assert.equal(triggersForPath(workflows.checks, event, name), true);
+  }
+
+  const selection = workflows.checks.split('      - name: Choose contract test scope\n')[1].split('\n      - name:')[0];
+  const python = selection.match(/          python - <<'PY'\n([^]*?)\n          PY/)[1].split('\n').map(line => line.slice(10)).join('\n');
+  const anchors = [
+    'app/research_web/capabilities/catalog.py',
+    'app/research_web/capabilities/seeds.py',
+    'app/research_web/ui/capability-workspace.mjs',
+  ];
+  const files = [...anchors, 'app/research_web/sandbox.py', 'app/research_web/runtime/research-tools.mjs',
+    'app/research_web/skills/investor-perspectives/warren-buffett-perspective/references/casebook.md',
+    'outputs/research-web-architecture/reference-skills.html', '.github/workflows/research-web-checks.yml'];
+  const output = path.join(root, 'scope-output');
+  const code = `import json, os, subprocess
+from types import SimpleNamespace
+def fake_run(argv, **kwargs):
+    if 'fetch' in argv:
+        return SimpleNamespace(returncode=int(os.environ['FETCH_STATUS']))
+    return SimpleNamespace(returncode=0, stdout=bytes([0]).join(name.encode() for name in json.loads(os.environ['CHANGED_FILES'])))
+subprocess.run = fake_run
+exec(${JSON.stringify(python)})`;
+  for (const [paths, expected, fetchStatus = '0'] of [
+    [files, true], [files.slice(1), false], [files, false, '1'],
+    [[...files, 'app/research_web/service.py'], false],
+    [[...files, 'app/research_web/skills/investor-perspectives/extra/scripts/program.py'], false],
+  ]) {
+    const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', code], {
+      env: { ...process.env, BASE_SHA: 'a'.repeat(40), HEAD_SHA: 'b'.repeat(40),
+        CHANGED_FILES: JSON.stringify(paths), FETCH_STATUS: fetchStatus, GITHUB_OUTPUT: output },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(fs.readFileSync(output, 'utf8').split('\n').includes(`skill_catalog_only=${expected}`));
+    fs.unlinkSync(output);
+  }
+
+  const block = workflows.checks.split('      - name: Run Research Web Python contracts\n')[1].split('\n      - name:')[0];
+  assert.match(block, /RWB_SKILL_CATALOG_ONLY: .*outputs\.skill_catalog_only/);
+  const command = block.split('        run: |\n')[1].split('\n').map(line => line.slice(10)).join('\n');
+  fs.mkdirSync(path.join(root, '.venv/bin'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'scripts'));
+  fs.copyFileSync(new URL('../../scripts/run_skill_catalog_ci.sh', import.meta.url), path.join(root, 'scripts/run_skill_catalog_ci.sh'));
+  fs.writeFileSync(path.join(root, '.venv/bin/python'), '#!/bin/bash\nprintf "%s\\n" "$@"\nexit "${FAKE_EXIT:-0}"\n', { mode: 0o700 });
+  const env = { ...process.env, RWB_SKILL_CATALOG_ONLY: 'true', RUNNER_TEMP: root, GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1' };
+  const result = spawnSync('/bin/bash', ['-e', '-c', command], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  for (const name of ['run_ci_pytest_partitions.py', 'test_capabilities.py', 'test_capabilities_admission.py',
+    'test_capabilities_native.py', 'test_sandbox.py', 'test_documentation_center.py']) assert.ok(result.stdout.includes(name), name);
+  const failed = spawnSync('/bin/bash', ['-e', '-c', command], { cwd: root, env: { ...env, FAKE_EXIT: '17' }, encoding: 'utf8' });
+  assert.equal(failed.status, 17, failed.stderr);
+});

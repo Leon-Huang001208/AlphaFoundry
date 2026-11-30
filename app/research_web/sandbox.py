@@ -135,7 +135,8 @@ def _runtime(python_path: str) -> tuple[str, tuple[str, ...], tuple[str, ...], t
                 ["/usr/bin/otool", "-L", *map(str, extensions)],
                 env={"PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"},
                 capture_output=True,
-                timeout=5,
+                # The system otool launcher can take longer on a cold CI image.
+                timeout=15,
                 check=True,
                 text=True,
             )
@@ -152,6 +153,9 @@ def _runtime(python_path: str) -> tuple[str, tuple[str, ...], tuple[str, ...], t
             tuple(executables),
             tuple(sorted(linked_files)),
         )
+    except subprocess.TimeoutExpired as exc:
+        LOGGER.warning("research_runtime_inspection_timed_out timeout_seconds=%s", exc.timeout)
+        raise SandboxError("configured Python runtime could not be verified") from exc
     except (OSError, subprocess.SubprocessError, ValueError, TypeError) as exc:
         raise SandboxError("configured Python runtime could not be verified") from exc
 

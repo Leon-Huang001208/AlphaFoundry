@@ -160,6 +160,26 @@ test('unified skill panels and connector services keep tools contextual', async 
   for (const label of ['技能', '连接器', '插件']) assert.ok(html.includes(`>${label}</a>`));
 });
 
+test('classified investor skills use live readiness for filtering and selection', async () => {
+  const { renderCapabilityWorkspace, renderCapabilityPreviewDialog } = await load('capability-workspace.mjs');
+  const ready = cap({ id: 'warren-buffett-perspective', name: 'Warren Buffett', category: '投资大师 · 国外',
+    builtin: true, readiness: { admitted: true, status: 'available' } });
+  const blocked = cap({ id: 'zhou-jintao-perspective', category: '投资大师 · 国内', builtin: true,
+    readiness: { admitted: false, status: 'unverified', missing: [{ code: 'model_tool_capability_unverified' }] } });
+  const scoped = cap({ id: 'research-pack-example', category: '研究组合包', builtin: true,
+    readiness: { admitted: true, status: 'available' } });
+  const capabilities = [ready, blocked, scoped];
+  const all = renderCapabilityWorkspace({ capabilities });
+  assert.match(all, /<option value="投资大师 · 国内"/);
+  assert.match(all, /<option value="投资大师 · 国外"/);
+  assert.match(all, /data-use-skill="zhou-jintao-perspective" disabled/);
+  assert.match(all, /场景专用/);
+  const available = renderCapabilityWorkspace({ capabilities, status: 'available', category: '投资大师 · 国外' });
+  assert.match(available, /data-use-skill="warren-buffett-perspective"/);
+  assert.doesNotMatch(available, /data-use-skill="(?:zhou-jintao-perspective|research-pack-example)"/);
+  assert.match(renderCapabilityPreviewDialog({ detail: blocked }), /当前模型的工具能力待验证/);
+});
+
 test('Workflow plans show version-locked automations, runs, and isolated legacy schedules', async () => {
   const { renderCapabilityWorkspace } = await load('capability-workspace.mjs');
   const html = renderCapabilityWorkspace({
@@ -202,9 +222,12 @@ test('capability center renders every built-in Skill and disables receipt-gated 
   assert.equal(fixture.baseline_skill_ids.length,39);
   assert.deepEqual(fixture.owned_method_ids,ownedIDs);
   assert.equal(fixture.owned_method_version,'1.0.0');
-  assert.deepEqual(builtinResearchSkills.filter(item=>!ownedIDs.includes(item.id)).map(item=>item.id).sort(),fixture.baseline_skill_ids);
-  assert.equal(builtinResearchSkills.length, fixture.expected_skill_count);
-  assert.equal(new Set(builtinResearchSkills.map(item => item.id)).size, fixture.expected_skill_count);
+  const investors = builtinResearchSkills.filter(item => item.category.startsWith('投资大师 · '));
+  assert.equal(investors.filter(item => item.category === '投资大师 · 国内').length, 9);
+  assert.equal(investors.filter(item => item.category === '投资大师 · 国外').length, 23);
+  assert.deepEqual(builtinResearchSkills.filter(item => !investors.includes(item) && !ownedIDs.includes(item.id)).map(item => item.id).sort(), fixture.baseline_skill_ids);
+  assert.equal(builtinResearchSkills.length, fixture.expected_skill_count + investors.length);
+  assert.equal(new Set(builtinResearchSkills.map(item => item.id)).size, builtinResearchSkills.length);
   assert.equal(builtinResearchSkills.every(item => item.kind === 'skill' && item.builtin), true);
   const receiptGated = new Set(fixture.receipt_gated);
   assert.equal(receiptGated.size,18);
@@ -218,7 +241,7 @@ test('capability center renders every built-in Skill and disables receipt-gated 
     const item=builtinResearchSkills.find(item=>item.id===id);
     assert.equal(item.version,1);assert.equal(item.enabled,true);assert.equal(item.status,'enabled');
     const button=catalog.match(new RegExp(`<button[^>]*data-use-skill="${id}"[^>]*>`))?.[0];
-    assert.ok(button);assert.doesNotMatch(button,/\bdisabled\b/);
+    assert.ok(button);assert.match(button,/\bdisabled\b/);
     const detail=renderCapabilityDetail(item);assert.match(detail,/v1/);assert.match(detail,new RegExp(`data-use-skill="${id}"`));
   }
   for (const item of builtinResearchSkills) {

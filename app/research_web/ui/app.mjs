@@ -36,7 +36,7 @@ import { renderComposer, renderQuickSkills, removeTabbitMentionQuery, slashKey, 
 import { catalogLabel, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
 
 import { createCapabilityController, refreshProbedSourceDetail } from './capability-controller.mjs';
-import { capabilityTabKey, reportWorkflowEligibility, renderCreationArtifacts, creationArtifacts } from './capabilities.mjs';
+import { capabilityTabKey, capabilityUseEligibility, reportWorkflowEligibility, renderCreationArtifacts, creationArtifacts } from './capabilities.mjs';
 import { capabilityWorkspaceKindKey, renderCapabilityPage } from './capability-workspace.mjs';
 import { renderClawNavigation, renderClawProject, renderAutomationDrafts, automationDraftBody, renderClawConnections, clawNavigationCurrent, renderClawSchedules, renderClawRunCards, positionClawAutomationCards, clawCases, captureAutomationDraftEdits } from './claw-workspace.mjs';
 import { mcpEnvironmentPayload, mcpInstallSelection, mcpMarketplaceTabKey, emptyMCPInstallation, mcpInstallationFor, mcpInstallationState } from './mcp-marketplace.mjs';
@@ -3598,8 +3598,12 @@ async function goToResearchDraft() {
 async function selectCapability(id) {
   const item = catalog.capabilities.find(cap => cap.id === id);
   const eligibility = reportWorkflowEligibility(item);
-  if (eligibility.report && !eligibility.eligible) { state.error = `报告 Workflow 暂不可用：${eligibility.reason}`; render(); return; }
-  if (!eligibility.report && (!item?.enabled || !item.version)) { state.error = '所选能力未启用或尚未发布，请刷新能力目录。'; render(); return; }
+  const use = capabilityUseEligibility(item);
+  if (!use.available) {
+    state.error = eligibility.report ? `报告 Workflow 暂不可用：${use.reason}` : use.reason || '所选能力暂不可用';
+    render();
+    return;
+  }
   capabilityDialogReturnSelector = '';
   if (capabilityPreviewIsOpen()) capabilityController.close();
   await goToResearchDraft();

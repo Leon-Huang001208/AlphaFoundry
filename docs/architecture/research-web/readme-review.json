@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核资产观察四类入口、沪深个股共享快照，以及主线新增的证券来源工具。",
-  "reason": "资产观察沿现有 Web 入口，证券来源工具沿现有 MCP 与 DataHub 接口，根 README 中链接的文档与安装步骤仍然适用。"
+  "summary": "复核资产观察四类入口、沪深个股共享快照和天软指数行情日期。",
+  "reason": "根 README 已链接资产观察、数据说明和能力中心。资产分类与报价适配继续沿原 Web 和 DataHub 入口，安装步骤仍适用。"
 }
