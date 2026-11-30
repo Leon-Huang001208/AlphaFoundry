@@ -65,6 +65,29 @@ def documentation_paths():
         "get-economic-series",
         "get-economic-calendar",
     ]
+    skill_categories = [
+        "document-research",
+        "company",
+        "industry",
+        "fund",
+        "market",
+        "factor-research",
+        "reports-and-materials",
+        "events-and-policy",
+        "industries-and-themes",
+        "corporate-earnings",
+        "macro-and-assets",
+        "research-frameworks",
+        "market-monitoring",
+        "portfolio",
+        "quantitative-research",
+        "investors-international",
+        "investors-domestic",
+        "research-packs",
+        "workflows",
+        "methods",
+    ]
+    pages += ["reference-skills-" + category for category in skill_categories]
     pages += ["reference-api-" + domain for domain in domains]
     pages += ["reference-mcp-" + subpage for subpage in mcp_subpages]
     return {"outputs/research-web-architecture/" + page + ".html" for page in pages} | {
