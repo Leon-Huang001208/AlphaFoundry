@@ -466,6 +466,8 @@ _STOCK_RESEARCH_DATASETS = {
 
 
 def _stock_external_query(name: str, values: dict) -> BusinessQuery:
+    params: dict[str, str | int]
+
     def params_match(allowed: set[str], required: set[str]) -> None:
         if values.keys() - allowed or required - values.keys():
             raise ValueError("stock_tool_parameter_mismatch")

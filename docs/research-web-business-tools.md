@@ -45,7 +45,7 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 实际来源看 `result.manifest.provider`，上游细分看 `provider_metadata.upstream_id`。
 三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
-启用 `rwb.data.configured` 时，`tools/list` 隐藏旧底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`），配套提供 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 26 个工具。
+启用 `rwb.data.configured` 时，服务端拒绝直接调用旧底层 raw 取数入口，`tools/list` 也不显示这些入口（`rwb_datahub_query`、`rwb_datahub_business_query`），配套提供 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 26 个工具。
 
 ## 七域工具缺口
 

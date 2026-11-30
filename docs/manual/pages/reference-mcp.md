@@ -1,4 +1,4 @@
-> **唯一取数入口与收口状态**：RWB 入站 MCP 以 **Wind 七域目录**（`rwb.business_directory.v1`）作为唯一对外取数门面；启用 `rwb.data.configured` 后，旧底层 raw 入口（`rwb_datahub_query`、`rwb_datahub_business_query`）已从默认 `tools/list` 隐藏并进入退出周期。所有七域工具均返回异步查询 `id`，再经 `rwb_datahub_status(query_id=id)` 读取冻结快照。源码已注册与常驻已部署分开标注，具体可见工具以当前令牌的 `tools/list` 为准。
+> **唯一取数入口与收口状态**：RWB 入站 MCP 以 **Wind 七域目录**（`rwb.business_directory.v1`）作为唯一对外取数门面；启用 `rwb.data.configured` 后，旧底层 raw 入口（`rwb_datahub_query`、`rwb_datahub_business_query`）不出现在 `tools/list` 中，该授权下按旧名称直接调用也会被拒绝。所有七域工具均返回异步查询 `id`，再经 `rwb_datahub_status(query_id=id)` 读取冻结快照。源码已注册与常驻已部署分开标注，具体可见工具以当前令牌的 `tools/list` 为准。
 
 ## `stock_data` · 股票数据
 
@@ -248,7 +248,7 @@ get_stock_activity(
 
 ### get_stock_market_sample
 
-按 `dataset` 查询一种沪深 A 股行情样本。结果保留来源字段和原始响应。
+按 `dataset` 查询一种沪深 A 股行情样本。结果保留来源字段，DataHub 单独冻结原始响应。
 标准化不复权历史使用 `get_stock_kline`。
 
 | dataset | 参数 | 来源与字段 |
@@ -269,7 +269,7 @@ get_stock_activity(
 
 ### get_stock_research_data
 
-读取单只沪深 A 股的东财研究数据，返回原生字段和原始响应。
+读取单只沪深 A 股的东财研究数据，返回原生字段，DataHub 单独冻结原始响应。
 
 | dataset | 参数 | 返回字段及口径 |
 | --- | --- | --- |
@@ -999,7 +999,7 @@ get_economic_calendar(
 | `rwb_datahub_cancel` | `query_id` | 取消待完成查询，保留已完成数据。 |
 | `rwb_datahub_catalog` | 无参数 | 列出当前账号可调用来源、绑定与 `business_domains` 分组；不取源。 |
 
-同一个 `request_id` 仅用于相同输入；超时先查 `rwb_datahub_status`，不盲目重复提交。旧底层 raw 入口 `rwb_datahub_query` 与 `rwb_datahub_business_query` 已在 `rwb.data.configured` 视图隐藏。
+同一个 `request_id` 仅用于相同输入；超时先查 `rwb_datahub_status`，不盲目重复提交。旧底层 raw 入口 `rwb_datahub_query` 与 `rwb_datahub_business_query` 在 `rwb.data.configured` 下不可发现或直接调用。
 
 ## 只读冻结档案共享工具（`rwb.read` 场景）
 

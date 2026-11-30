@@ -696,46 +696,42 @@ def test_old_readonly_listing_has_no_business_directory(gateway):
     assert "_meta" not in listed or "rwb.business_domains" not in listed["_meta"]
 
 
-def test_configured_query_accepts_existing_non_fred_binding(gateway):
+def test_configured_scope_rejects_direct_calls_to_hidden_raw_tools(gateway):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    value = content(
-        mcp(
-            env,
-            token,
+    for name, arguments in (
+        ("rwb_datahub_query", query_args()),
+        (
             "rwb_datahub_business_query",
-            request_id="worldbank-catalog",
-            query={
-                "capability": "external_data",
-                "source": "ext_worldbank",
-                "parameters": {"dataset": "catalog", "limit": 5},
+            {
+                "request_id": "blocked-source",
+                "query": {
+                    "capability": "external_data",
+                    "source": "ext_eastmoney",
+                    "parameters": {"dataset": "stock-company-operations"},
+                },
+            },
+        ),
+    ):
+        response = env.client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": name,
+                    "arguments": arguments,
+                },
+            },
+            headers={
+                "Authorization": "Bearer " + token,
+                "Accept": "application/json, text/event-stream",
+                "MCP-Protocol-Version": "2025-11-25",
             },
         )
-    )
-    result = completed(env, token, value["id"])
-    assert result["source"] == "ext_worldbank"
-    assert result["data_success"] is True
-    assert result["result"]["items"]
-    assert env.state.calls == []
-
-
-def test_configured_query_rejects_missing_credential_and_auto_source(gateway):
-    env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    for source in ["ext_finance_mcp", "auto"]:
-        denied = mcp(
-            env,
-            token,
-            "rwb_datahub_business_query",
-            request_id="blocked-source",
-            query={
-                "capability": "external_data",
-                "source": source,
-                "parameters": {"dataset": "catalog"},
-            },
-        )
-        assert denied.get("isError") is True
-        assert "configured_source_unavailable" in denied["content"][0]["text"]
+        assert response.status_code == 200
+        assert "tool_not_found" in response.text
     assert env.state.calls == []
 
 
