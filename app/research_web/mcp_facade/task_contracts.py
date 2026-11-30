@@ -1,5 +1,7 @@
 """Business tools translate fixed contracts, never caller-selected providers."""
 
+import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -28,6 +30,21 @@ US_FRED_MACRO_SERIES: dict[str, str] = {
     "us_cpi": "CPIAUCSL",
     "us_unrate": "UNRATE",
 }
+OPENBB_FINANCIAL_DATASETS: dict[str, str] = {
+    "income_statement": "equity_income",
+    "balance_sheet": "equity_balance",
+    "cash_flow": "equity_cash",
+    "ratios": "equity_ratios",
+}
+_US_STOCK_ASSET = re.compile(r"^([A-Z][A-Z0-9.\-]{0,15})\.US$")
+
+
+def us_stock_symbol(value: str) -> str | None:
+    """Return bare US ticker when asset uses explicit ``.US`` suffix, else None."""
+    if not isinstance(value, str):
+        return None
+    match = _US_STOCK_ASSET.fullmatch(value)
+    return match.group(1) if match else None
 
 
 def stock_identity(value):
@@ -60,8 +77,11 @@ class StockQuote(TaskArguments):
 
 class StockFinancials(TaskArguments):
     asset: str
-    dataset: Literal["summary", "income_statement", "profitability", "cash_flow"]
+    dataset: Literal[
+        "summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios"
+    ]
     periods: list[str] | int | None = None
+    period: Literal["annual", "quarter"] = "annual"
 
 
 class StockActivity(TaskArguments):
@@ -175,7 +195,7 @@ TASKS = {
             "get_stock_kline",
             "market_bars",
             StockKline,
-            "获取截至昨日的单只沪深 A 股不复权日 K 线及真实成交量额；当日数据使用get_stock_quote，复权尚未开放。",
+            "获取沪深 A 股（截至昨日不复权日 K）或美股（如 AAPL.US，经 OpenBB cboe 日 K）；当日数据走快照，复权尚未开放。",
         ),
         (
             "get_stock_quote",
@@ -187,7 +207,7 @@ TASKS = {
             "get_stock_financials",
             "financials",
             StockFinancials,
-            "获取财务摘要、披露利润表、盈利指标或现金流比率，不能将比率当作现金流量表。",
+            "获取 A 股（summary/income_statement/profitability/cash_flow）或美股（.US 经 OpenBB：income_statement/balance_sheet/cash_flow/ratios）。",
         ),
         (
             "get_stock_activity",
@@ -312,6 +332,39 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     values = schema.model_validate(arguments).model_dump(exclude_none=True)
     request_id = values.pop("request_id")
     if capability == "market_bars":
+        us_ticker = us_stock_symbol(values["asset"])
+        if us_ticker is not None:
+            for key in ("start_date", "end_date"):
+                if date.fromisoformat(values[key]).isoformat() != values[key]:
+                    raise ValueError("invalid_date_range")
+            if values["start_date"] > values["end_date"]:
+                raise ValueError("invalid_date_range")
+            query = BusinessQuery(
+                capability="external_data",
+                source="openbb",
+                allow_fallback=False,
+                parameters={
+                    "dataset": "equity_daily",
+                    "arguments_json": json.dumps(
+                        {
+                            "params": {"symbol": us_ticker, "provider": "cboe"},
+                            "query": {
+                                "start_date": values["start_date"],
+                                "end_date": values["end_date"],
+                            },
+                        }
+                    ),
+                },
+                purpose="research",
+                quality="strict",
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
         return request_id, stock_kline_query(
             values["asset"], values["start_date"], values["end_date"]
         )
@@ -325,10 +378,50 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     start, end = values.get("start_date"), values.get("end_date")
     if start and end and start > end:
         raise ValueError("invalid_date_range")
-    if capability in {"market_bars", "financials", "market_activity"}:
-        stock_identity(values["asset"])
     if capability == "financials":
+        us_ticker = us_stock_symbol(values["asset"])
+        if us_ticker is not None:
+            dataset = values["dataset"]
+            openbb_dataset = OPENBB_FINANCIAL_DATASETS.get(dataset)
+            if openbb_dataset is None:
+                raise ValueError("unsupported_us_financial_dataset")
+            periods = values.get("periods")
+            limit = 4 if periods is None else periods
+            if type(limit) is not int or not 1 <= limit <= 20:
+                raise ValueError("financial_period_limit")
+            period = values.get("period", "annual")
+            query = BusinessQuery(
+                capability="external_data",
+                source="openbb",
+                allow_fallback=False,
+                parameters={
+                    "dataset": openbb_dataset,
+                    "arguments_json": json.dumps(
+                        {
+                            "params": {
+                                "symbol": us_ticker,
+                                "provider": "nasdaq",
+                                "period": period,
+                                "limit": limit,
+                            }
+                        }
+                    ),
+                },
+                purpose="research",
+                quality="strict",
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
+        stock_identity(values["asset"])
         dataset = values.pop("dataset")
+        values.pop("period", None)
+        if dataset in {"balance_sheet", "ratios"}:
+            raise ValueError("unsupported_cn_financial_dataset")
         if dataset != "summary":
             values["statements"] = [dataset]
         periods = values.get("periods")
@@ -341,6 +434,8 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             or (isinstance(periods, list) and len(periods) > 8)
         ):
             raise ValueError("financial_period_limit")
+    elif capability in {"market_bars", "market_activity"}:
+        stock_identity(values["asset"])
     if capability == "index_data":
         values["dataset"] = "quotes"
     if capability == "factor_macro":

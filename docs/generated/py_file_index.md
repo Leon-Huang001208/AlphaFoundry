@@ -9782,7 +9782,9 @@ Imports:
 - `datahub.providers`
 - `datetime`
 - `domains`
+- `json`
 - `pydantic`
+- `re`
 - `typing`
 
 Classes:
@@ -9802,6 +9804,8 @@ Classes:
   - methods: domain, __iter__, __getitem__, __len__
 
 Functions:
+- `us_stock_symbol`
+  - Return bare US ticker when asset uses explicit ``.US`` suffix, else None.
 - `stock_identity`
 - `_contract`
 - `_schema_document`

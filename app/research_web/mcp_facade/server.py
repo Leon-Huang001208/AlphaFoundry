@@ -28,6 +28,10 @@ from .oauth import OAuthProvider, OAuthVerifier, create_oauth_routes
 from .task_contracts import TASKS, business_directory
 from .tools import CONFIGURED_TOOL_ARGUMENTS, DATA_TOOL_ARGUMENTS, TOOL_ARGUMENTS, register_tools
 
+# Legacy raw query tools hidden from tools/list once the Wind 7-domain business
+# tools (rwb.data.configured) are active, converging callers onto the unified facade.
+LEGACY_RAW_QUERY_TOOLS = frozenset({"rwb_datahub_query", "rwb_datahub_business_query"})
+
 
 async def tools_only(ctx, call_next):
     """Use the SDK public middleware hook to narrow its default capabilities."""
@@ -66,6 +70,7 @@ async def tools_only(ctx, call_next):
             for tool in listed.tools
             if data_enabled or tool.name not in DATA_TOOL_ARGUMENTS
             if configured_enabled or tool.name not in CONFIGURED_TOOL_ARGUMENTS
+            if not (configured_enabled and tool.name in LEGACY_RAW_QUERY_TOOLS)
         ]
         business = [tool.name for tool in tools if tool.name in TASKS]
         meta = dict(listed.meta or {})

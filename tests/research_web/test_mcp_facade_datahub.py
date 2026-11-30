@@ -607,7 +607,7 @@ def test_configured_scope_needs_fresh_explicit_authorization(gateway):
 def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    assert len(mcp(env, token)["tools"]) == 19
+    assert len(mcp(env, token)["tools"]) == 17
     catalog = content(mcp(env, token, "rwb_datahub_catalog"))
     sources = {item["id"] for item in catalog["sources"]}
     assert "ext_worldbank" in sources
@@ -635,7 +635,10 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     listed = mcp(env, token)
     tools = {tool["name"]: tool for tool in listed["tools"]}
-    assert len(tools) == 19
+    assert len(tools) == 17
+    assert "rwb_datahub_query" not in tools
+    assert "rwb_datahub_business_query" not in tools
+    assert {"rwb_datahub_status", "rwb_datahub_cancel", "rwb_datahub_catalog"} <= set(tools)
     assert tools["get_stock_kline"]["_meta"]["rwb.business"]["domain"] == "stock_data"
     assert tools["get_fund_detail"]["_meta"]["rwb.business"]["domain"] == "fund_data"
     assert tools["get_index_quote"]["_meta"]["rwb.business"]["domain"] == "index_data"
