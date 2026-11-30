@@ -17,6 +17,11 @@
 | `finance_call` | `provider`、`service`、`name`、`arguments`；按运行时 schema 查询 |
 | `alpha_query` | `operation`、`arguments`；Alpha 派投研资料 |
 | `gangtise_query` | `operation`、`arguments`；岗底斯数据 |
+| `gangtise_documents` | 七域公告与研报共用的固定列表合同。只接受沪深 A 股证券、北京时间起止日和单页偏移、页长 |
+
+Phase 6 实测用 `securityList`、`startTime`、`endTime`、`from`、`size` 返回了
+贵州茅台公告和内资研报。实际信封为 `code: "000000", status: true`，列表投影也接受厂商
+文档所载的 `code: 200` 成功信封，并校验行数、证券和发布时间。见[实测记录](../.ai/reports/2026-11-30-datahub-phase6.md)。
 
 例如原有 DataHub 业务查询：
 

@@ -785,11 +785,31 @@
           "method": "GET"
         },
         {
+          "id": "economic-calendar",
+          "url": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+          "method": "GET"
+        },
+        {
           "id": "week-xml",
           "url": "https://nfs.faireconomy.media/ff_calendar_thisweek.xml",
           "method": "GET"
         }
       ]
+    },
+    {
+      "id": "golddata",
+      "name": "Golddata / Vibe-Research",
+      "category": "新闻",
+      "purpose": "按沪深 A 股代码查询当前关联资讯",
+      "status": "code_integrated_not_live_verified",
+      "endpoints": [
+        {
+          "id": "stock-news",
+          "url": "http://47.92.168.126/vibe-research/api/news?code={code}",
+          "method": "GET"
+        }
+      ],
+      "notes": ["按证券代码聚合，含市场报道；历史及逐条关联覆盖未知。"]
     },
     {
       "id": "csindex",
@@ -1025,6 +1045,15 @@
         },
         {
           "id": "gangtise_query",
+          "url": "https://www.huaanifd.com/finance-data/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "FINANCE_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "gangtise_documents",
           "url": "https://www.huaanifd.com/finance-data/mcp",
           "method": "POST",
           "auth": {

@@ -2,6 +2,7 @@
 
 WeKnora 可通过[DataHub 业务工具](docs/research-web-business-tools.md)读取账号允许的金融数据：
 新接口按 Wind 业务域命名，复用原查询与冻结快照。源码注册、常驻更新和真实客户端验收分别记录。
+Phase 6 增加沪深 A 股公告、关联资讯、内资研报和本周跨市场财经日历。
 
 FinGPT 的 WeKnora 完整工作台、统一 RWB 登录与旧聊天删除边界见[工作台合同](docs/research-web-fingpt-workspace.md)。Claw 和携带冻结金融资料的业务研究保留原受控执行链；既有问答适配见[问答合同](docs/research-web-ai-qa.md)。
 

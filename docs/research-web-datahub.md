@@ -481,7 +481,7 @@ ProviderBinding按dataset发布已审阅的语义；未知频率/单位/历史�
 ## 已整理外部数据源（2026-10-13）
 
 新能力 `external_data`（工具 `datahub_get_external_data`）把用户 2026-10-08 核对的外部来源清单固化为
-`app/research_web/datahub/external_sources.json`：42 个取数来源，包括原 102 个 HTTP 入口及金融网关的 5 个 MCP 工具，另列 10 个参考或未接通来源；
+`app/research_web/datahub/external_sources.json` 登记 43 个来源，另列 10 个参考或未接通来源；
 不复制业务项目代码，只保留来源、入口、方法与参数占位。调用先不传参数读取 `ext_registry` 总目录，再按返回的
 `source` 与 `dataset` 取数。`arguments_json` 只接受 `params`（填充目录占位符）、`query`（业务筛选）、`body`（POST 业务体）
 三个键；URL、凭据、路径、回调、SQL 等键在 Provider 边界直接拒绝。
@@ -774,3 +774,10 @@ Provider、Broker 选源、仓库与快照拓扑未变；快照仍不参与 `pla
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+## Phase 6 数据源
+
+七域业务工具经 `external_data` 请求岗底斯 `gangtise_documents`、Golddata `stock-news` 和
+Forex Factory `economic-calendar`。DataHub 留存上游响应、规范行及来源元数据。
+单页公告与研报用供应商总数和下一页偏移量表示分页。日历记录源内首末事件日期，较宽日期窗的
+快照标记为 `partial`。接口约束见[七域工具](research-web-business-tools.md#phase-6-文档与财经日历)。

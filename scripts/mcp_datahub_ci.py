@@ -1,5 +1,7 @@
 """Exact MCP/DataHub path scope; the runner and evidence contract stay unchanged."""
 
+from scripts.documentation_ci_scope import documentation_paths
+
 MCP_PATHS = {
     ".agents/verification-policy.json",
     ".github/workflows/project-constraints.yml",
@@ -17,9 +19,11 @@ MCP_PATHS = {
     "app/research_web/datahub/external_sources.py",
     "app/research_web/datahub/planning.py",
     "app/research_web/datahub/providers.py",
+    "app/research_web/datahub/providers_external.py",
     "app/research_web/datahub/providers_finance_market.py",
     "app/research_web/datahub/providers_finance_mcp.py",
     "app/research_web/datahub/providers_openbb.py",
+    "app/research_web/datahub/providers_phase6.py",
     "app/research_web/datahub/providers_wind.py",
     "app/research_web/datahub/public_worker.py",
     "app/research_web/datahub/research_warehouse.py",
@@ -34,6 +38,8 @@ MCP_PATHS = {
     "app/research_web/mcp_facade/tools.py",
     "app/research_web/ui/progress-data.json",
     "docs/architecture/research-web/readme-review.json",
+    "outputs/research-web-architecture/api-manual.html",
+    "outputs/research-web-architecture/index.html",
     "outputs/weknora-datahub-skill-layer/index.html",
     "scripts/architecture/build_weknora_skill_layer_reader.mjs",
     "scripts/mcp_datahub_ci.py",
@@ -53,6 +59,7 @@ MCP_PATHS = {
     "tests/research_web/test_mcp_facade_datahub.py",
     "tests/research_web/test_mcp_task_contracts.py",
 }
+MCP_PATHS.update(path for path in documentation_paths() if path.endswith(".html"))
 CORE = {
     "app/research_web/mcp_facade/backend.py",
     "app/research_web/datahub/providers_finance_mcp.py",
