@@ -90,6 +90,7 @@ ASSET_OBSERVATION_CORE = {
 }
 ASSET_OBSERVATION_PATHS = ASSET_OBSERVATION_CORE | {
     ".github/workflows/research-web-bootstrap.yml",
+    "app/research_web/datahub/providers_cjpy.py",
     "app/research_web/schemas_responses.py",
     "app/research_web/ui/app.mjs",
     "app/research_web/ui/asset-navigation.mjs",
@@ -103,6 +104,7 @@ ASSET_OBSERVATION_PATHS = ASSET_OBSERVATION_CORE | {
     "tests/javascript/actions_quota_governance.test.mjs",
     "tests/javascript/research_web_workbench.test.mjs",
     "tests/research_web/test_asset_workspace.py",
+    "tests/research_web/test_datahub_cjpy.py",
     "tests/research_web/test_workbench_operations.py",
 }
 

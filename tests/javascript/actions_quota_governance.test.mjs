@@ -1185,11 +1185,11 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     'app/research_web/asset_workspace.py', 'app/research_web/workbench.py', 'app/research_web/ui/workbench.mjs',
   ];
   const observationPaths = [...observationCore,
-    '.github/workflows/research-web-bootstrap.yml', 'app/research_web/schemas_responses.py',
+    '.github/workflows/research-web-bootstrap.yml', 'app/research_web/schemas_responses.py', 'app/research_web/datahub/providers_cjpy.py',
     ...['app.mjs','asset-navigation.mjs','core.mjs','dossiers.mjs','module-navigation.mjs','navigation-catalog.mjs','progress-data.json'].map(name=>`app/research_web/ui/${name}`),
     'docs/architecture/research-web/readme-review.json', 'docs/generated/py_file_index.md', 'scripts/mcp_datahub_ci.py',
     'tests/javascript/actions_quota_governance.test.mjs', 'tests/javascript/research_web_workbench.test.mjs',
-    'tests/research_web/test_asset_workspace.py', 'tests/research_web/test_workbench_operations.py',
+    'tests/research_web/test_asset_workspace.py', 'tests/research_web/test_datahub_cjpy.py', 'tests/research_web/test_workbench_operations.py',
     'docs/research-web-ui.md',
   ];
   for (const [paths,base,gitFailure,expected] of [[files,'a'.repeat(40),'',true],
