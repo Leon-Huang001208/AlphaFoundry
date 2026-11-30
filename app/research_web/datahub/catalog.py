@@ -971,7 +971,7 @@ def build_catalog(
             capability_id="market_bars",
             source_id="ext_finance_mcp",
             datasets=["gangtise_raw_daily"],
-            priority=10,
+            priority=3,
             implemented=True,
             markets=["沪深A股"],
             assets=["股票"],

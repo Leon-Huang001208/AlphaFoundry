@@ -220,6 +220,57 @@ class BusinessContractTests(unittest.TestCase):
                 {"request_id": "cn-bad", "asset": "600519.SH", "dataset": "balance_sheet"},
             )
 
+    def test_index_kline_and_official_macro_series_routing(self):
+        import json
+
+        key, q = business_query(
+            "get_index_kline",
+            {
+                "request_id": "idx-kline-1",
+                "index": "000300.SH",
+                "start_date": "2026-01-01",
+                "end_date": "2026-01-31",
+            },
+        )
+        self.assertEqual(key, "idx-kline-1")
+        self.assertEqual(q.capability, "market_bars")
+        self.assertEqual(q.source, "auto")
+        self.assertEqual(q.parameters["asset"], "000300.SH")
+        self.assertEqual(q.parameters["asset_type"], "index")
+        self.assertEqual(q.parameters["frequency"], "daily")
+        self.assertEqual(q.parameters["adjustment"], "none")
+
+        for series, expected_source, expected_dataset in (
+            ("us_sofr", "ext_nyfed", "rates"),
+            ("us_tga", "ext_treasury", "cash"),
+            ("world_cpi", "ext_worldbank", "inflation"),
+        ):
+            with self.subTest(series=series):
+                _, mq = business_query(
+                    "get_economic_series",
+                    {
+                        "request_id": f"macro-{series}",
+                        "series": series,
+                        "start_date": "2024-03-01",
+                        "end_date": "2024-03-10",
+                    },
+                )
+                self.assertEqual(mq.capability, "external_data")
+                self.assertEqual(mq.source, expected_source)
+                self.assertEqual(mq.parameters["dataset"], expected_dataset)
+                self.assertIsInstance(json.loads(mq.parameters["arguments_json"]), dict)
+
+        with self.assertRaises(ValueError):
+            business_query(
+                "get_economic_series",
+                {
+                    "request_id": "sofr-too-long",
+                    "series": "us_sofr",
+                    "start_date": "2024-01-01",
+                    "end_date": "2025-06-01",
+                },
+            )
+
     def test_reversed_dates_are_rejected(self):
         with self.assertRaises(ValueError):
             business_query(
@@ -246,7 +297,7 @@ class BusinessContractTests(unittest.TestCase):
 
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
-        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 10)
+        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 11)
         self.assertTrue(all("request_id" in args for args in TASK_TOOL_ARGUMENTS.values()))
         self.assertEqual(
             {domain_of(name) for name in TASKS},
@@ -341,6 +392,7 @@ class BusinessDomainTests(unittest.TestCase):
         self.assertEqual(owners["get_stock_kline"], "stock_data")
         self.assertEqual(owners["get_fund_detail"], "fund_data")
         self.assertEqual(owners["get_index_quote"], "index_data")
+        self.assertEqual(owners["get_index_kline"], "index_data")
         self.assertEqual(owners["get_financial_news"], "financial_docs")
         self.assertEqual(owners["get_economic_series"], "economic_data")
         self.assertEqual(owners["search_assets"], "stock_data")
