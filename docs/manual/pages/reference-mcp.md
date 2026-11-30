@@ -6,12 +6,12 @@
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| [`get_stock_kline`](#get_stock_kline) | 获取沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
-| [`get_stock_quote`](#get_stock_quote) | 获取 1–20 只 A 股最新可得行情快照 |
-| [`get_stock_financials`](#get_stock_financials) | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
-| [`get_stock_activity`](#get_stock_activity) | 获取 A 股个股资金流、两融或股东数据 |
-| [`search_assets`](#search_assets) | 按名称或代码检索 CN A 股身份 |
-| [`get_trading_calendar`](#get_trading_calendar) | 查询 CN 权威开闭市交易日历 |
+| `get_stock_kline` | 获取沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
+| `get_stock_quote` | 获取 1–20 只 A 股最新可得行情快照 |
+| `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
+| `get_stock_activity` | 获取 A 股个股资金流、两融或股东数据 |
+| `search_assets` | 按名称或代码检索 CN A 股身份 |
+| `get_trading_calendar` | 查询 CN 权威开闭市交易日历 |
 
 ### get_stock_kline
 
@@ -131,7 +131,7 @@ get_trading_calendar(request_id, start_date, end_date, market="CN") -> dict
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| [`get_fund_detail`](#get_fund_detail) | 获取单只公募基金净值、档案、分红或已披露持仓 |
+| `get_fund_detail` | 获取单只公募基金净值、档案、分红或已披露持仓 |
 
 ### get_fund_detail
 
@@ -157,7 +157,7 @@ get_fund_detail(request_id, code, dataset, start_date=None, end_date=None, year=
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| [`get_index_quote`](#get_index_quote) | 获取单只沪深指数最新可得快照 |
+| `get_index_quote` | 获取单只沪深指数最新可得快照 |
 
 ### get_index_quote
 
@@ -178,7 +178,7 @@ get_index_quote(request_id, index) -> dict
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| [`get_financial_news`](#get_financial_news) | 获取最近 1–100 条财联社电报快讯快照 |
+| `get_financial_news` | 获取最近 1–100 条财联社电报快讯快照 |
 
 ### get_financial_news
 
@@ -202,7 +202,7 @@ get_financial_news(request_id, limit=30) -> dict
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| [`get_economic_series`](#get_economic_series) | 获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方宏观序列 |
+| `get_economic_series` | 获取中国 CPI/GDP/PMI/M2 或美国 FRED 官方宏观序列 |
 
 ### get_economic_series
 
