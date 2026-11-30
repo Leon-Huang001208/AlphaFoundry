@@ -17,18 +17,16 @@ from .providers_baostock import validate_supported_query as validate_baostock_qu
 from .providers_wind import SNAPSHOT_INPUT_FIELDS
 from .providers_wind import validate_supported_query as validate_wind_query
 from .providers_wind_api import WindAPIQuery
+from .stock_capabilities import CANONICAL_DAILY, FINANCIALS
 
 log = get_logger(__name__)
 
-# Declarative capability routing tables (Phase 1 baseline toward full capability matrix).
 FINANCIAL_DATASET_FILTERS: dict[str, str] = {
-    "income_statement": "income_statement",
-    "profitability": "quarterly_profitability",
-    "cash_flow": "quarterly_cash_flow_ratios",
+    "income_statement": FINANCIALS["CN"]["income_statement"],
+    "profitability": FINANCIALS["CN"]["profitability"],
+    "cash_flow": FINANCIALS["CN"]["cash_flow_ratios"],
 }
-RAW_DAILY_BAR_EQUIVALENT_SOURCES: frozenset[str] = frozenset(
-    {"wind", "akshare", "baostock", "ext_finance_mcp"}
-)
+RAW_DAILY_BAR_EQUIVALENT_SOURCES = frozenset(CANONICAL_DAILY["sources"])
 DIRECT_CAPABILITY_ROUTES: dict[str, frozenset[str]] = {
     "tinysoft": frozenset(
         {
@@ -311,9 +309,19 @@ def resolve(
                 source_id in RAW_DAILY_BAR_EQUIVALENT_SOURCES
                 and query.capability == "market_bars"
                 and query.parameters.get("asset_type") == "stock"
-                and query.parameters.get("adjustment") == "none"
-                and query.parameters.get("frequency") in {"1d", "daily", "day"}
+                and query.parameters.get("adjustment") == CANONICAL_DAILY["adjustment"]
+                and query.parameters.get("frequency") in CANONICAL_DAILY["frequency"]
+                and (
+                    CANONICAL_DAILY["pit"] or (query.as_of is None and query.purpose != "backtest")
+                )
             )
+            if reviewed_raw_bars:
+                try:
+                    _, exchange = cn_stock_identity(query.parameters.get("asset")).split(".")
+                except ProviderError:
+                    reviewed_raw_bars = False
+                else:
+                    reviewed_raw_bars = exchange in CANONICAL_DAILY["exchanges"]
             if not reviewed_raw_bars:
                 reason = "data_not_equivalent"
         if reason is None and source_id == "ext_finance_mcp":

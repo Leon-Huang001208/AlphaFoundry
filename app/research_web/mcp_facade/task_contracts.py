@@ -12,6 +12,7 @@ from core.observability import get_logger
 
 from ..datahub.contracts import BusinessQuery, stock_kline_query, stock_quote_query
 from ..datahub.providers import ProviderError, cn_stock_identity
+from ..datahub.stock_capabilities import FINANCIALS, OVERSEAS_QUOTE, US_DAILY, quote_symbol
 from .backend import public_data_query
 from .domains import DOMAINS, domain, domain_of, validate_domains
 
@@ -31,13 +32,7 @@ US_FRED_MACRO_SERIES: dict[str, str] = {
     "us_unrate": "UNRATE",
 }
 OFFICIAL_EXTERNAL_MACRO_SERIES: frozenset[str] = frozenset({"us_sofr", "us_tga", "world_cpi"})
-OPENBB_FINANCIAL_DATASETS: dict[str, str] = {
-    "income_statement": "equity_income",
-    "balance_sheet": "equity_balance",
-    "cash_flow": "equity_cash",
-    "ratios": "equity_ratios",
-}
-_US_STOCK_ASSET = re.compile(r"^([A-Z][A-Z0-9.\-]{0,15})\.US$")
+_US_STOCK_ASSET = re.compile(r"^([A-Z][A-Z0-9.\-]{0,15})\." + US_DAILY["market"] + r"$")
 
 
 def us_stock_symbol(value: str) -> str | None:
@@ -78,9 +73,24 @@ class StockQuote(TaskArguments):
 
 class StockFinancials(TaskArguments):
     asset: str
-    dataset: Literal[
-        "summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios"
-    ]
+    dataset: (
+        Literal[
+            "summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios"
+        ]
+        | None
+    ) = Field(default=None, description="兼容旧调用，新增调用使用 statement。")
+    statement: (
+        Literal[
+            "summary",
+            "income_statement",
+            "balance_sheet",
+            "profitability",
+            "cash_flow_statement",
+            "cash_flow_ratios",
+            "ratios",
+        ]
+        | None
+    ) = None
     periods: list[str] | int | None = None
     period: Literal["annual", "quarter"] = "annual"
 
@@ -265,19 +275,19 @@ TASKS = {
             "get_stock_kline",
             "market_bars",
             StockKline,
-            "获取沪深 A 股（截至昨日不复权日 K）或美股（如 AAPL.US，经 OpenBB cboe 日 K）；当日数据走快照，复权尚未开放。",
+            "获取沪深 A 股（截至昨日不复权日 K）或美股（如 AAPL.US，经 OpenBB Nasdaq 日 K，复权口径待认证）；复权参数尚未开放。",
         ),
         (
             "get_stock_quote",
             "market_snapshot",
             StockQuote,
-            "获取最多20只 A 股最新可得行情快照，注明来源时间精度。",
+            "获取最多20只股票的最新可得快照。沪深 A 股单独查询。港股 00700.HK 和美股 AAPL.US 支持价格、涨跌幅及原始源时间。",
         ),
         (
             "get_stock_financials",
             "financials",
             StockFinancials,
-            "获取 A 股（summary/income_statement/profitability/cash_flow）或美股（.US 经 OpenBB：income_statement/balance_sheet/cash_flow/ratios）。",
+            "使用 statement 选择财务口径。A 股支持 summary、income_statement、profitability、cash_flow_ratios。美股支持 income_statement、balance_sheet、cash_flow_statement、ratios。",
         ),
         (
             "get_stock_activity",
@@ -561,6 +571,10 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     if capability == "market_bars":
         us_ticker = us_stock_symbol(values["asset"])
         if us_ticker is not None:
+            if values["frequency"] != US_DAILY["frequency"]:
+                raise ValueError("invalid_frequency")
+            if values["adjustment"] != US_DAILY["request_adjustment"]:
+                raise ValueError("invalid_adjustment")
             for key in ("start_date", "end_date"):
                 if date.fromisoformat(values[key]).isoformat() != values[key]:
                     raise ValueError("invalid_date_range")
@@ -568,13 +582,13 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                 raise ValueError("invalid_date_range")
             query = BusinessQuery(
                 capability="external_data",
-                source="openbb",
+                source=US_DAILY["source"],
                 allow_fallback=False,
                 parameters={
-                    "dataset": "equity_daily",
+                    "dataset": US_DAILY["dataset"],
                     "arguments_json": json.dumps(
                         {
-                            "params": {"symbol": us_ticker, "provider": "cboe"},
+                            "params": {"symbol": us_ticker, "provider": US_DAILY["provider"]},
                             "query": {
                                 "start_date": values["start_date"],
                                 "end_date": values["end_date"],
@@ -596,9 +610,38 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             values["asset"], values["start_date"], values["end_date"]
         )
     if capability == "market_snapshot":
-        # Same shared-contract path as ``get_stock_kline``: identity, count and
-        # field membership are validated once, in ``datahub.contracts``.
-        return request_id, stock_quote_query(values["assets"], values.get("fields"))
+        assets = values["assets"]
+        if any(asset.rpartition(".")[2] in OVERSEAS_QUOTE["markets"] for asset in assets):
+            try:
+                symbols = [quote_symbol(asset) for asset in assets]
+                fields = values["fields"]
+                if len(set(symbols)) != len(symbols):
+                    raise ValueError("invalid_asset")
+                if (
+                    not fields
+                    or len(set(fields)) != len(fields)
+                    or any(field not in OVERSEAS_QUOTE["fields"] for field in fields)
+                ):
+                    raise ValueError("invalid_quote_field")
+            except ValueError as exc:
+                log.warning("mcp_stock_quote_rejected", reason=str(exc))
+                raise
+            log.info("mcp_business_query_validated", tool=name, source=OVERSEAS_QUOTE["source"])
+            return request_id, BusinessQuery(
+                capability="external_data",
+                source=OVERSEAS_QUOTE["source"],
+                allow_fallback=False,
+                parameters={
+                    "dataset": OVERSEAS_QUOTE["dataset"],
+                    "arguments_json": json.dumps(
+                        {
+                            "params": {"symbols": ",".join(symbols)},
+                            "query": {"fields": ",".join(fields)},
+                        }
+                    ),
+                },
+            )
+        return request_id, stock_quote_query(assets, values["fields"])
     for key in ("start_date", "end_date", "date"):
         if key in values and date.fromisoformat(values[key]).isoformat() != values[key]:
             raise ValueError("invalid_date_range")
@@ -649,9 +692,19 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
         )
     if capability == "financials":
         us_ticker = us_stock_symbol(values["asset"])
+        legacy = values.pop("dataset", None)
+        statement = values.pop("statement", None)
+        cash_flow = "cash_flow_statement" if us_ticker is not None else "cash_flow_ratios"
+        if legacy == "cash_flow":
+            legacy = cash_flow
+        if legacy is not None and statement is not None and legacy != statement:
+            raise ValueError("financial_statement_conflict")
+        statement = statement or legacy
+        if statement is None:
+            raise ValueError("financial_statement_required")
         if us_ticker is not None:
-            dataset = values["dataset"]
-            openbb_dataset = OPENBB_FINANCIAL_DATASETS.get(dataset)
+            financial_route = FINANCIALS["US"]
+            openbb_dataset = financial_route["statements"].get(statement)
             if openbb_dataset is None:
                 raise ValueError("unsupported_us_financial_dataset")
             periods = values.get("periods")
@@ -661,7 +714,7 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             period = values.get("period", "annual")
             query = BusinessQuery(
                 capability="external_data",
-                source="openbb",
+                source=financial_route["source"],
                 allow_fallback=False,
                 parameters={
                     "dataset": openbb_dataset,
@@ -669,7 +722,7 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                         {
                             "params": {
                                 "symbol": us_ticker,
-                                "provider": "nasdaq",
+                                "provider": financial_route["provider"],
                                 "period": period,
                                 "limit": limit,
                             }
@@ -687,10 +740,10 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             )
             return request_id, query
         stock_identity(values["asset"])
-        dataset = values.pop("dataset")
         values.pop("period", None)
-        if dataset in {"balance_sheet", "ratios"}:
+        if statement not in FINANCIALS["CN"]:
             raise ValueError("unsupported_cn_financial_dataset")
+        dataset = "cash_flow" if statement == "cash_flow_ratios" else statement
         if dataset != "summary":
             values["statements"] = [dataset]
         periods = values.get("periods")

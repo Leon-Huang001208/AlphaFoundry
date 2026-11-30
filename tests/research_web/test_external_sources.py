@@ -52,6 +52,96 @@ def test_a_share_source_inventory_assigns_datasets_to_business_domains():
     assert entries["ext_sina", "cn-stock-industry-raw"] == "index_data"
 
 
+def tencent_quote_line(symbol, marker, ticker, price, timestamp):
+    columns = [""] * 33
+    for index, value in {0: marker, 2: ticker, 3: price, 30: timestamp, 32: "-1.25"}.items():
+        columns[index] = value
+    return f'v_{symbol}="{"~".join(columns)}";'
+
+
+@pytest.mark.asyncio
+async def test_tencent_overseas_quotes_keep_original_time_and_freeze_original_bytes():
+    hk_time = "2026/11/30 16:08:22"
+    us_time = "2026-11-27 13:00:01"
+    raw = "\n".join(
+        (
+            tencent_quote_line("usAAPL", "200", "AAPL.OQ", "358.54", us_time),
+            tencent_quote_line("hk00700", "100", "00700", "359.200", hk_time),
+        )
+    ).encode("gb18030")
+
+    def reply(request):
+        assert request.url.host == "qt.gtimg.cn"
+        assert request.url.raw_path == b"/q=hk00700%2CusAAPL"
+        return httpx.Response(200, content=raw)
+
+    result = await fetch(
+        query(
+            "ext_tencent",
+            "overseas-stock-quote",
+            params={"symbols": "hk00700,usAAPL"},
+            query={"fields": "price,change_pct"},
+        ),
+        transport=httpx.MockTransport(reply),
+    )
+    assert result.status == "snapshot"
+    assert result.raw == [raw]
+    assert result.rows == [
+        {"asset": "00700.HK", "source_timestamp": hk_time, "price": 359.2, "change_pct": -1.25},
+        {"asset": "AAPL.US", "source_timestamp": us_time, "price": 358.54, "change_pct": -1.25},
+    ]
+    assert result.as_of != hk_time
+    assert result.fields["change_pct"]["unit"] == "percent"
+    assert result.metadata["frequency"] == "latest_available"
+    assert result.metadata["adjustment"] == "not_applicable"
+    assert not result.metadata["historical_point_in_time"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("ticker", "price", "timestamp"),
+    [
+        ("MSFT.OQ", "358.54", "2026-11-27 13:00:01"),
+        ("AAPL.OQ", "NaN", "2026-11-27 13:00:01"),
+        ("AAPL.OQ", "358.54", "2026-13-27 13:00:01"),
+    ],
+)
+async def test_tencent_overseas_quotes_reject_invalid_payload(ticker, price, timestamp):
+    raw = tencent_quote_line("usAAPL", "200", ticker, price, timestamp).encode("gb18030")
+    result = await fetch(
+        query("ext_tencent", "overseas-stock-quote", params={"symbols": "usAAPL"}),
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, content=raw)),
+    )
+    assert result.status == "failed"
+    assert result.limitations == ["stock_source_payload_invalid"]
+    assert not result.rows and not result.raw
+
+
+@pytest.mark.asyncio
+async def test_tencent_overseas_quotes_reject_backtest_and_unknown_fields_before_fetch():
+    base = query("ext_tencent", "overseas-stock-quote", params={"symbols": "usAAPL"})
+    denied = query(
+        "ext_tencent",
+        "overseas-stock-quote",
+        params={"symbols": "usAAPL"},
+        query={"fields": "volume"},
+    )
+
+    def reply(_request):
+        pytest.fail("unsupported query reached the upstream")
+
+    for request, code in (
+        (
+            base.model_copy(update={"purpose": "backtest"}),
+            "stock_source_historical_semantics_unsupported",
+        ),
+        (denied, "stock_source_arguments_invalid"),
+    ):
+        result = await fetch(request, transport=httpx.MockTransport(reply))
+        assert result.status == "failed"
+        assert result.limitations == [code]
+
+
 @pytest.mark.asyncio
 async def test_eastmoney_holder_history_keeps_report_and_disclosure_dates():
     row = {

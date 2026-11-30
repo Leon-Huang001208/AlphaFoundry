@@ -9,6 +9,8 @@ on:
       - "tests/research_web/test_external_sources.py"
       - "app/research_web/datahub/connections.py"
       - "app/research_web/datahub/external_sources.json"
+      - "app/research_web/datahub/stock_capabilities.json"
+      - "app/research_web/datahub/stock_capabilities.py"
       - "app/research_web/datahub/external_sources.py"
       - "app/research_web/datahub/providers.py"
       - "app/research_web/datahub/providers_external.py"
@@ -142,6 +144,8 @@ on:
       - "tests/research_web/test_external_sources.py"
       - "app/research_web/datahub/connections.py"
       - "app/research_web/datahub/external_sources.json"
+      - "app/research_web/datahub/stock_capabilities.json"
+      - "app/research_web/datahub/stock_capabilities.py"
       - "app/research_web/datahub/external_sources.py"
       - "app/research_web/datahub/providers.py"
       - "app/research_web/datahub/providers_external.py"
@@ -441,6 +445,11 @@ jobs:
               source = (Path("app/research_web/ui") / name).read_bytes()
               assert installed == source, f"installed server asset differs: {name}"
               checks.append({"path": name, "verification": "installed-wheel", "sha256": hashlib.sha256(installed).hexdigest()})
+          name = "datahub/stock_capabilities.json"
+          installed = (package / name).read_bytes()
+          source = (Path("app/research_web") / name).read_bytes()
+          assert installed == source, f"installed stock capability matrix differs: {name}"
+          checks.append({"path": name, "verification": "installed-wheel", "sha256": hashlib.sha256(installed).hexdigest()})
           Path("asset-static-smoke.json").write_text(json.dumps({"status": "PASS", "assets": checks}), encoding="utf-8")
           PY
           .venv/bin/python -c "from pathlib import Path; assert 'Research Workbench · Research' in Path('root.html').read_text(encoding='utf-8'); assert 'const defaultCatalogNames =' in Path('app.mjs').read_text(encoding='utf-8')"

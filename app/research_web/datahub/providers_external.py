@@ -20,7 +20,7 @@ import httpx
 
 from core.observability import get_logger
 
-from .contracts import BusinessQuery
+from .contracts import STOCK_QUOTE_MAX_ASSETS, BusinessQuery
 from .external_sources import (
     EXTERNAL_SOURCES,
     credential_transport_blocked,
@@ -57,6 +57,7 @@ from .providers_wgc import (
     wgc_projection,
 )
 from .providers_wscn import WSCN_DATASETS, wscn_projection
+from .stock_capabilities import OVERSEAS_QUOTE, quote_identity
 
 log = get_logger(__name__)
 OFFICIAL_NUMERIC_CONTRACT = "official-numeric-v2"
@@ -302,6 +303,66 @@ _STOCK_SOURCE_DATASETS = {
     },
     "ext_tencent": {"cn-stock-qfq-daily"},
 }
+
+
+def overseas_quote_request(args, query):
+    if query.as_of is not None or query.purpose == "backtest" or query.required_semantics:
+        raise ProviderError("stock_source_historical_semantics_unsupported")
+    try:
+        params = args["params"]
+        if set(params) != {"symbols"} or args.get("body"):
+            raise ValueError("unsupported_parameters")
+        symbols = params["symbols"].split(",")
+        if not 1 <= len(symbols) <= STOCK_QUOTE_MAX_ASSETS or len(set(symbols)) != len(symbols):
+            raise ValueError("invalid_symbols")
+        for symbol in symbols:
+            quote_identity(symbol)
+        options = args.pop("query", {})
+        if set(options) - {"fields"}:
+            raise ValueError("unsupported_query")
+        fields = options.get("fields", "price").split(",")
+        if len(set(fields)) != len(fields) or any(
+            field not in OVERSEAS_QUOTE["fields"] for field in fields
+        ):
+            raise ValueError("unsupported_fields")
+    except (AttributeError, KeyError, TypeError, ValueError):
+        log.warning("datahub_overseas_quote_request_invalid")
+        raise ProviderError("stock_source_arguments_invalid") from None
+    return symbols, fields
+
+
+def overseas_quote_projection(raw, symbols, selected_fields):
+    try:
+        rows = {}
+        for line in raw.decode("gb18030").splitlines():
+            match = re.fullmatch(r'v_([a-zA-Z0-9]+)="([^"\r\n]*)";', line.strip())
+            if match is None:
+                raise ValueError("invalid_quote_line")
+            symbol, values = match.groups()
+            if symbol not in symbols or symbol in rows:
+                raise ValueError("unexpected_symbol")
+            asset, ticker, profile = quote_identity(symbol)
+            columns = values.split("~")
+            native_ticker = columns[2]
+            if profile["prefix"] == "us":
+                native_ticker = native_ticker.partition(".")[0]
+            if columns[0] != profile["marker"] or native_ticker != ticker:
+                raise ValueError("unexpected_instrument")
+            source_time = columns[30]
+            datetime.strptime(source_time, profile["timestamp"])
+            row = {"asset": asset, "source_timestamp": source_time}
+            for field in selected_fields:
+                value = columns[OVERSEAS_QUOTE["fields"][field]["index"]]
+                if not _number(value) or (field == "price" and float(value) <= 0):
+                    raise ValueError("invalid_quote_value")
+                row[field] = float(value)
+            rows[symbol] = row
+        if rows.keys() != set(symbols):
+            raise ValueError("missing_symbols")
+    except (IndexError, ValueError, TypeError):
+        log.warning("datahub_overseas_quote_payload_invalid")
+        raise ProviderError("stock_source_payload_invalid") from None
+    return [rows[symbol] for symbol in symbols]
 
 
 def stock_source_request(args, query):
@@ -1256,6 +1317,9 @@ async def fetch(
         args = arguments(query.parameters.get("arguments_json"))
         args, phase6_filter = public_request(source_id, dataset, args)
         endpoint_key = (source_id, dataset)
+        overseas_quote = endpoint_key == (OVERSEAS_QUOTE["source"], OVERSEAS_QUOTE["dataset"])
+        if overseas_quote:
+            quote_symbols, quote_fields = overseas_quote_request(args, query)
         stock_source = dataset in _STOCK_SOURCE_DATASETS.get(source_id, ())
         if stock_source:
             stock_source_request(args, query)
@@ -1344,7 +1408,10 @@ async def fetch(
                 if _rows_reflect_credentials(decoded, reflected):
                     raise ProviderError("credential_reflection")
         calendar_bounds = None
-        if stock_source:
+        if overseas_quote:
+            projected = overseas_quote_projection(raw, quote_symbols, quote_fields)
+            business = (projected, len(projected), True)
+        elif stock_source:
             business = stock_source_projection(source_id, dataset, raw, args)
         elif endpoint_key == STOCK_NEWS:
             projected = project_news(raw, phase6_filter)
@@ -1425,6 +1492,27 @@ async def fetch(
                 "formal_backtest_eligible": False,
                 "units": dict(SPDR_METRIC_UNITS),
             }
+        if overseas_quote:
+            result.fields["source_timestamp"] = {"type": "string", "unit": "provider_local_time"}
+            result.fields.update(
+                {
+                    field: {"type": "number", "unit": OVERSEAS_QUOTE["fields"][field]["unit"]}
+                    for field in quote_fields
+                }
+            )
+            result.metadata = {
+                "upstream_id": "tencent",
+                "schema_version": "tencent-overseas-stock-quote-v1",
+                "frequency": OVERSEAS_QUOTE["frequency"],
+                "adjustment": OVERSEAS_QUOTE["adjustment"],
+                "historical_point_in_time": OVERSEAS_QUOTE["pit"],
+                "formal_backtest_eligible": False,
+            }
+            result.limitations = [
+                "provider_timestamp_timezone_unverified",
+                "provider_delay_unverified",
+                "provider_quote_currency_unverified",
+            ]
         if stock_source:
             result.metadata = {
                 "upstream_id": source_id.removeprefix("ext_"),

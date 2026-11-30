@@ -27,6 +27,8 @@ MCP_PATHS = {
     "app/research_web/datahub/providers_wind.py",
     "app/research_web/datahub/public_worker.py",
     "app/research_web/datahub/research_warehouse.py",
+    "app/research_web/datahub/stock_capabilities.json",
+    "app/research_web/datahub/stock_capabilities.py",
     "app/research_web/datahub/warehouse.py",
     "app/research_web/datahub/worker_activity.py",
     "app/research_web/documentation.py",
