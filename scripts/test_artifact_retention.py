@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import posixpath
 import re
 import shutil
 import signal
@@ -199,12 +200,11 @@ def _subtest_totals_match(stdout: Path, *, cases: int, skipped: int, missing: in
         if entry is None or entry[2] in totals:
             return False
         totals[entry[2]] = int(entry[1])
+    passed = totals.get(b"passed", 0) + totals.get(b"xpassed", 0)
+    subtests_passed = totals.get(b"subtests passed", 0)
     return (
-        totals.get(b"subtests passed", 0)
-        + totals.get(b"passed", 0)
-        + totals.get(b"xpassed", 0)
-        + skipped
-        == cases + missing
+        subtests_passed <= missing <= subtests_passed + skipped
+        and passed + subtests_passed + skipped == cases + missing
         and totals.get(b"skipped", 0) + totals.get(b"xfailed", 0) == skipped
     )
 
@@ -218,14 +218,20 @@ def _junit_cases_match(cases: list[ElementTree.Element], node_ids: list[str]) ->
         path, _, address = node_id.partition("::")
         test, bracket, params = address.partition("[")
         *parents, name = test.split("::")
-        classname = ".".join([path.removesuffix(".py").replace("/", "."), *parents])
+        module = posixpath.normpath(path).removesuffix(".py").replace("/", ".")
+        classname = ".".join([module, *parents])
+        class_selector = f"{classname}.{name}"
         pattern = (
             re.escape(name + bracket + params) if bracket else re.escape(name) + r"(?:\[.*\])?"
         )
         matched = {
-            identity
-            for identity in identities
-            if identity[0] == classname and re.fullmatch(pattern, identity[1], re.DOTALL)
+            (case_class, case_name)
+            for case_class, case_name in identities
+            if (case_class == classname and re.fullmatch(pattern, case_name, re.DOTALL))
+            or (
+                not bracket
+                and (case_class == class_selector or case_class.startswith(class_selector + "."))
+            )
         }
         if not matched:
             return False

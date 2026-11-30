@@ -225,6 +225,52 @@ def test_same_number_of_junit_cases_cannot_hide_a_missing_selection(tmp_path):
     assert root.exists()
 
 
+def test_ordinary_pass_totals_cannot_hide_a_missing_junit_case(tmp_path):
+    receipt = tmp_path / "proof" / "lease.json"
+    root = create_root(
+        tmp_path / "test-temp", receipt, task_id="retention-test", candidate=CANDIDATE
+    )
+    junit, stdout, stderr = evidence(receipt.parent)
+    junit.write_text(
+        '<testsuites><testsuite tests="2" failures="0" errors="0" skipped="0">'
+        '<testcase classname="tests.test_fixture" name="test_safe[a]"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+    stdout.write_text(".. [100%]\n2 passed in 0.02s\n", encoding="utf-8")
+
+    with pytest.raises(RetentionError, match="junit_not_passed"):
+        retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+    assert root.exists()
+
+
+def test_class_selector_and_normalized_pytest_path_reconcile(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_fixture.py").write_text(
+        "class TestSafe:\n    def test_one(self):\n        pass\n    def test_two(self):\n        pass\n",
+        encoding="utf-8",
+    )
+    node_id = "tests/./test_fixture.py::TestSafe"
+    junit = tmp_path / "class.xml"
+    stdout = tmp_path / "class.stdout"
+    with stdout.open("wb") as stream:
+        subprocess.run(
+            [
+                sys.executable,
+                retention.__file__,
+                "--pytest-worker",
+                "-q",
+                f"--junitxml={junit}",
+                node_id,
+            ],
+            cwd=tmp_path,
+            stdout=stream,
+            check=True,
+        )
+    assert retention._junit_passed(junit, stdout, [node_id])["tests"] == 2
+
+
 def test_managed_pytest_rejects_oversized_collection_before_running(tmp_path):
     tests = tmp_path / "tests"
     tests.mkdir()
