@@ -73,6 +73,24 @@ def test_center_pages_are_finite_readable_and_registered():
             assert len(ids) == len(set(ids)), name
 
 
+def test_header_owns_global_sections_and_shortcuts():
+    content = (ARTIFACTS / "reference-mcp.html").read_text()
+    header = content.split('<header class="top">', 1)[1].split("</header>", 1)[0]
+    sidebar = content.split('<aside class="sidebar"', 1)[1].split("</aside>", 1)[0]
+    assert '<nav class="top-links" id="doc-sections"' in header
+    assert 'aria-controls="doc-sections"' in header
+    assert '<details class="current-section"><summary>API 参考</summary>' in header
+    assert 'href="reference-mcp.html" aria-current="page"' in header
+    assert 'href="guide-skills.html"' in header
+    assert 'href="glossary.html">术语表</a>' in header
+    assert 'href="/">返回 Research Web</a>' in header
+    assert 'href="glossary.html"' not in sidebar
+    assert "返回 Research Web" not in sidebar
+
+    glossary = (ARTIFACTS / "glossary.html").read_text()
+    assert 'href="glossary.html" aria-current="page">术语表</a>' in glossary
+
+
 def test_center_links_and_legacy_fragments_have_destinations():
     failures = []
     for name in center_names():
