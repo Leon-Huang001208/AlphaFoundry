@@ -14280,7 +14280,7 @@ Functions:
   - Find verified local shell bytes, or a wheel built from the same frontend source.
 - `shell_assets_diagnostic`
 - `is_shell_dist_static_path`
-  - Return True when a StaticFiles relative path targets shell-dist.
+  - Reserve shell-dist even on case-insensitive filesystems.
 - `verified_shell_asset_target`
   - Resolve an allowlisted shell asset under a verified root without following symlinks.
 
