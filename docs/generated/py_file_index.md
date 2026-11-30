@@ -27555,6 +27555,20 @@ Functions:
 - `main`
 
 
+## `scripts/skill_catalog_ci.py`
+
+Module docstring:
+> Select the reviewed Skill catalog change set for Research Web Python CI.
+
+Imports:
+- `re`
+- `scripts.documentation_ci_scope`
+
+Functions:
+- `selected`
+  - Keep unrelated sources, scripts in Skill packages, and unknown files on full CI.
+
+
 ## `scripts/smiley_face.py`
 
 Module docstring:
