@@ -36,6 +36,18 @@ def test_inventory_preserves_all_sources_and_reference_boundary():
     assert resolve(BusinessQuery(capability="external_data")).provider_id == "ext_registry"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [{"code": 503}, {"status": False}], ids=["code", "status"])
+async def test_golddata_stock_news_rejects_error_envelope_with_empty_data(failure):
+    result = await fetch(
+        query("ext_golddata", "stock-news", params={"code": "600519"}),
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json={**failure, "data": []})),
+    )
+    assert result.status == "failed"
+    assert result.rows == []
+    assert result.limitations == ["stock_news_upstream_failed"]
+
+
 def test_registered_endpoints_avoid_retired_origins():
     """A retired API origin breaks every call that still names it."""
     retired_hosts = {"api-one.wallstcn.com"}

@@ -3,6 +3,7 @@
 import json
 from datetime import date, datetime
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from ..qa_acceptance import SOURCE_ERROR, acceptance_enabled
 from .providers import ProviderError, cn_stock_identity
@@ -13,6 +14,7 @@ DOCUMENT_OPERATIONS = {
 }
 STOCK_NEWS = ("ext_golddata", "stock-news")
 ECONOMIC_CALENDAR = ("ext_forexfactory", "economic-calendar")
+SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
 def _title(item, key):
@@ -36,6 +38,19 @@ def _day(value):
     if value != parsed.isoformat():
         raise ProviderError("phase6_date_invalid")
     return parsed
+
+
+def _publication(value):
+    if not isinstance(value, str) or len(value) < 16 or value[10] not in {" ", "T"}:
+        raise ProviderError("finance_document_publication_invalid")
+    try:
+        published = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ProviderError("finance_document_publication_invalid") from exc
+    if published.tzinfo is None:
+        return published.date(), value
+    local = published.astimezone(SHANGHAI)
+    return local.date(), local.isoformat()
 
 
 def calendar_window(args):
@@ -99,10 +114,8 @@ def project_documents(value, operation, request):
         item_id, published = item.get(id_key), item.get("publishTime")
         if type(item_id) not in {str, int} or not str(item_id).strip() or str(item_id) in seen:
             raise ProviderError("finance_document_identity_invalid")
-        if (
-            not isinstance(published, str)
-            or not first <= datetime.fromisoformat(published).date() <= last
-        ):
+        day, published = _publication(published)
+        if not first <= day <= last:
             raise ProviderError("finance_document_publication_outside_window")
         if id_key == "announcementId":
             matches = item.get("securityCode") == asset
@@ -158,7 +171,12 @@ def public_request(source, dataset, args):
 def project_news(raw, code):
     payload = json.loads(raw)
     if isinstance(payload, dict):
-        if payload.get("success") is False or payload.get("error"):
+        if (
+            payload.get("success") is False
+            or payload.get("status") is False
+            or payload.get("error")
+            or payload.get("code") not in (None, 0, 200, "0", "200")
+        ):
             raise ProviderError("stock_news_upstream_failed")
         payload = payload.get("data")
     if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):

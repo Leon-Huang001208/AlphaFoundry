@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
+from test_api import isolated_keyring  # noqa: F401 — shared autouse pytest fixture
 
 from app.research_web.client import ExternalExecutionClient
 from app.research_web.datahub.routes import router as data_router
@@ -893,12 +894,10 @@ def test_business_financial_news_uses_cls_telegraph_and_canonical_fields(gateway
         ("search_research_reports", "查询内资研报列表", "reportId", "reportDate"),
     ],
 )
-def test_phase6_documents_freeze_a_single_verified_page(
-    gateway, monkeypatch, tool, operation, id_key, date_key
-):
+def test_phase6_documents_freeze_a_single_verified_page(gateway, tool, operation, id_key, date_key):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    monkeypatch.setattr(env.service.datahub.connections, "read_source_secret", lambda _: "fixture")
+    env.service.datahub.connections.save_source("ext_finance_mcp", {"api_key": "fixture"})
     calls = []
 
     def provider(request):

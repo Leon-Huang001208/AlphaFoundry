@@ -52,9 +52,8 @@ inputSchema；空参数调用只得到 `上游 HTTP 400`，没有字段级提示
 计分标准、更新日志及无请求参数的说明页。
 下列为文本与宏观两类当前最缺的接口；主营构成、估值分析、前十大股东、题材等
 金融数据接口的参数仍在厂商文档中，本节不展开。本节参数按厂商文档整理。
-日 K 线、公告列表、内资研报列表已各有一次真实取数记录；其中日 K 线用
-`securityList`／`startDate`／`endDate`，而公告与研报列表在记录中沿用同一组参数名，
-厂商文档却写 `startTime`／`endTime`，网关实际接受的列表参数名待确认。
+日 K 线实测用 `securityList`／`startDate`／`endDate`。Phase 6 的公告和研报列表实测用
+`securityList`／`startTime`／`endTime`／`from`／`size`。
 其余 operation 未逐个验证，首次接入以实际响应为准。
 
 | operation | 必选参数 | 说明 |
