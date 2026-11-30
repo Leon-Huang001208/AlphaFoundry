@@ -53,7 +53,7 @@ CSS += """
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC",sans-serif}
 body{font-size:16px;line-height:1.65}.top{min-height:80px;padding:16px 32px;gap:24px;box-shadow:0 2px 4px #0000000b}.brand{font-size:18px;font-weight:600}.version{display:block;border:1px solid var(--line);padding:4px 8px;border-radius:3px;color:var(--link);font-size:13px;text-decoration:none;white-space:nowrap}.top-links{margin:0;gap:20px;flex:1;align-items:center}.top-links a{font-size:14px;white-space:nowrap}.search-box{position:relative;flex:0 1 240px;margin:0}.search-box input{font-size:14px;padding:7px 10px}.search-results{position:absolute;top:100%;left:0;right:0;min-width:270px;max-height:65vh;box-shadow:0 6px 16px #0002}.theme-control{margin:0}.theme-control label{display:none}.theme-control select{font-size:12px;padding:6px;max-width:110px}
 :root[data-theme=dark] .brand img{filter:brightness(0) invert(1)}
-.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 18px 32px 24px}.sidebar summary{font-size:14px}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:22px;font-size:13px}.sidebar .api-tree{margin:4px 0 12px 10px}.sidebar .api-tree summary{font-size:13px;font-weight:500;color:var(--muted)}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.release-status{max-width:960px}.release-status p{margin:18px 0}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
+.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 14px 32px 18px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}.sidebar summary{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;list-style:none}.sidebar summary::-webkit-details-marker{display:none}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:16px;font-size:13px}.sidebar .nav-branch{margin:2px 0}.sidebar .nav-branch>summary{display:flex;align-items:center;gap:4px;padding:0;font-weight:400;color:var(--fg);cursor:pointer;border-radius:3px}.sidebar .nav-branch>summary a{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar .nav-branch>summary .chev{flex:0 0 24px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px;transition:transform .16s ease,color .16s ease;user-select:none}.sidebar .nav-branch>summary .chev:hover{color:var(--fg)}.sidebar .nav-branch[open]>summary .chev{transform:rotate(180deg)}.sidebar .nav-children{margin:2px 0 6px 6px;border-left:1px solid var(--line);padding-left:4px}.sidebar .nav-children .nav-branch>summary a{padding-left:10px;font-size:13px}.sidebar .nav-children .nav-children .nav-child{padding-left:14px;font-size:12.5px}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.release-status{max-width:960px}.release-status p{margin:18px 0}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
 @media(min-width:1600px){.home-page .layout{max-width:1280px}}
 @media(max-width:1200px){.top{gap:14px;padding:14px 24px}.top-links{gap:12px}.top-links a{font-size:13px}.search-box{flex-basis:190px}.layout{grid-template-columns:220px minmax(0,1fr)}.page-toc{display:none}.home-page .layout{display:block;max-width:980px}.home-page main{padding:30px 32px}}
 @media(max-width:960px){.top-links{display:none}.search-box{margin-left:auto;flex-basis:260px}}
@@ -174,6 +174,110 @@ if(location.pathname.endsWith('/index.html')||location.pathname.endsWith('/')){
 """
 
 
+CHEVRON_SVG = (
+    '<span class="chev" aria-hidden="true">'
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" '
+    'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" '
+    'stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>'
+    "</span>"
+)
+
+MCP_DOMAIN_SPECS = (
+    ("stock_data", "stock", "stock_data · 股票数据"),
+    ("fund_data", "fund", "fund_data · 基金数据"),
+    ("index_data", "index", "index_data · 指数与板块"),
+    ("financial_docs", "docs", "financial_docs · 公告、资讯与研报"),
+    ("economic_data", "economic", "economic_data · 宏观数据"),
+)
+
+
+def split_mcp_reference(markdown):
+    """Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages."""
+    parts = re.split(r"(?m)^(?=## )", markdown)
+    intro = parts[0].strip()
+    sections = parts[1:]
+    domain_lookup = {domain_id: (slug, title) for domain_id, slug, title in MCP_DOMAIN_SPECS}
+    domains = []
+    subpages = []
+    overview_tail = []
+
+    for section in sections:
+        first_line = section.splitlines()[0]
+        match = re.match(r"^## `([a-z_]+)`", first_line)
+        if not match or match.group(1) not in domain_lookup:
+            overview_tail.append(section.strip())
+            continue
+        domain_id = match.group(1)
+        short_slug, domain_title = domain_lookup[domain_id]
+        domain_slug = "reference-mcp-" + short_slug
+        tool_parts = re.split(r"(?m)^(?=### )", section)
+        domain_intro = re.sub(r"\A## [^\n]+\n*", "", tool_parts[0]).strip()
+        tools = []
+        for tool_section in tool_parts[1:]:
+            tmatch = re.match(r"^### ([a-z0-9_]+)\s*\n(.*)", tool_section, re.DOTALL)
+            if not tmatch:
+                continue
+            tool_name = tmatch.group(1)
+            tool_slug = "reference-mcp-" + tool_name.replace("_", "-")
+            tool_body_md = re.sub(
+                r"(?m)^#### ([^\n]+?)（" + re.escape(tool_name) + r"）\s*$",
+                r"## \1",
+                tmatch.group(2).strip(),
+            )
+            tool_body_md = re.sub(r"(?m)^#### ", "## ", tool_body_md)
+            tools.append({"name": tool_name, "slug": tool_slug})
+            domain_intro = re.sub(
+                r"\|\s*`" + re.escape(tool_name) + r"`\s*\|",
+                f"| [`{tool_name}`]({tool_slug}.html) |",
+                domain_intro,
+            )
+            subpages.append(
+                {
+                    "slug": tool_slug,
+                    "title": tool_name,
+                    "group": "参考手册",
+                    "summary": f"{domain_title} · {tool_name} 工具参数、返回值、示例与底层数据源明细。",
+                    "parent_crumbs": [
+                        ("reference-mcp", "MCP 工具参考"),
+                        (domain_slug, domain_title),
+                    ],
+                    "body": render(tool_body_md),
+                }
+            )
+        domains.append(
+            {"id": domain_id, "slug": domain_slug, "title": domain_title, "tools": tools}
+        )
+        subpages.insert(
+            len(subpages) - len(tools),
+            {
+                "slug": domain_slug,
+                "title": domain_title,
+                "group": "参考手册",
+                "summary": f"{domain_title} 业务域工具索引与入口。",
+                "parent_crumbs": [("reference-mcp", "MCP 工具参考")],
+                "body": render(domain_intro),
+            },
+        )
+
+    summary_rows = [
+        "## Wind 七域业务工具总览",
+        "",
+        "点击任意业务域进入域索引页，或直接点击工具名进入对应的 PyTorch 风格详细参考页。",
+        "",
+        "| 业务域 | 工具数 | 已注册工具 |",
+        "| --- | --- | --- |",
+    ]
+    for domain in domains:
+        tool_links = "、".join(
+            f"[`{tool['name']}`]({tool['slug']}.html)" for tool in domain["tools"]
+        )
+        summary_rows.append(
+            f"| [{domain['title']}]({domain['slug']}.html) | {len(domain['tools'])} | {tool_links} |"
+        )
+    overview_md = "\n\n".join([intro, "\n".join(summary_rows), *overview_tail])
+    return overview_md, domains, subpages
+
+
 def plain(value):
     return html.unescape(re.sub(r"<[^>]+>", " ", value))
 
@@ -191,6 +295,8 @@ def build(root, legacy):
     navigation = json.loads(read(root, "docs/manual/navigation.json"))
     api = json.loads(read(root, "docs/manual/api-reference.json"))
     pages = navigation["pages"]
+    mcp_domains = []
+    mcp_subpages = []
     for page in pages:
         if not re.fullmatch(r"[a-z0-9-]+", page["slug"]):
             raise ValueError("Invalid documentation page name")
@@ -227,9 +333,17 @@ def build(root, legacy):
                 + page["body"]
             )
             continue
-        page["body"] = render(read(root, f"docs/manual/pages/{page['slug']}.md")).replace(
+        raw_md = read(root, f"docs/manual/pages/{page['slug']}.md")
+        if page["slug"] == "reference-mcp":
+            overview_md, mcp_domains, mcp_subpages = split_mcp_reference(raw_md)
+            page["body"] = render(overview_md).replace(
+                'href="../../../outputs/research-web-architecture/', 'href="'
+            )
+            continue
+        page["body"] = render(raw_md).replace(
             'href="../../../outputs/research-web-architecture/', 'href="'
         )
+    pages.extend(mcp_subpages)
     for domain in api["domains"]:
         pages.append(
             {
@@ -317,7 +431,7 @@ def build(root, legacy):
                 if (
                     item["group"] != group
                     or slug in {"glossary", "api-manual"}
-                    or slug.startswith("reference-api-")
+                    or slug.startswith(("reference-api-", "reference-mcp-"))
                 ):
                     continue
                 current = ' aria-current="page"' if slug == page["slug"] else ""
@@ -353,12 +467,13 @@ def build(root, legacy):
                 for item in pages
                 if item["group"] == group
                 and not item["slug"].startswith("reference-api-")
+                and not item["slug"].startswith("reference-mcp-")
                 and item["slug"] not in {"api-manual", "glossary"}
             ]
             sidebar += "<details open" + "><summary>" + html.escape(group) + "</summary>"
             for item in links:
                 active = ' aria-current="page"' if item["slug"] == slug else ""
-                sidebar += (
+                link_html = (
                     "<a"
                     + active
                     + ' href="'
@@ -373,7 +488,11 @@ def build(root, legacy):
                         if slug == "reference-api" or slug.startswith("reference-api-")
                         else ""
                     )
-                    sidebar += f'<details class="api-tree"{api_open}><summary>API 业务域</summary>'
+                    sidebar += (
+                        f'<details class="nav-branch"{api_open}>'
+                        f"<summary>{link_html}{CHEVRON_SVG}</summary>"
+                        '<div class="nav-children">'
+                    )
                     for domain in api["domains"]:
                         domain_slug = "reference-api-" + domain["slug"]
                         sidebar += (
@@ -385,18 +504,43 @@ def build(root, legacy):
                             + html.escape(domain["title"])
                             + "</a>"
                         )
-                    sidebar += "</details>"
-                if item["slug"] == "reference-mcp":
-                    mcp_open = " open" if slug == "reference-mcp" else ""
-                    sidebar += (
-                        f'<details class="api-tree"{mcp_open}><summary>Wind 七域工具</summary>'
+                    sidebar += "</div></details>"
+                elif item["slug"] == "reference-mcp":
+                    mcp_open = (
+                        " open"
+                        if slug == "reference-mcp" or slug.startswith("reference-mcp-")
+                        else ""
                     )
+                    sidebar += (
+                        f'<details class="nav-branch"{mcp_open}>'
+                        f"<summary>{link_html}{CHEVRON_SVG}</summary>"
+                        '<div class="nav-children">'
+                    )
+                    for domain in mcp_domains:
+                        dslug = domain["slug"]
+                        tool_slugs = {t["slug"] for t in domain["tools"]}
+                        d_open = " open" if slug == dslug or slug in tool_slugs else ""
+                        d_active = ' aria-current="page"' if slug == dslug else ""
+                        sidebar += (
+                            f'<details class="nav-branch"{d_open}>'
+                            f'<summary><a{d_active} href="{dslug}.html">'
+                            + html.escape(domain["title"])
+                            + f"</a>{CHEVRON_SVG}</summary>"
+                            '<div class="nav-children">'
+                        )
+                        for tool in domain["tools"]:
+                            t_active = ' aria-current="page"' if slug == tool["slug"] else ""
+                            sidebar += (
+                                '<a class="nav-child"'
+                                + t_active
+                                + ' href="'
+                                + tool["slug"]
+                                + '.html">'
+                                + html.escape(tool["name"])
+                                + "</a>"
+                            )
+                        sidebar += "</div></details>"
                     for anchor, label in (
-                        ("stock_data-股票数据", "stock_data · 股票数据"),
-                        ("fund_data-基金数据", "fund_data · 基金数据"),
-                        ("index_data-指数与板块数据", "index_data · 指数与板块"),
-                        ("financial_docs-公告新闻与研究文档", "financial_docs · 财经快讯"),
-                        ("economic_data-宏观与行业数据", "economic_data · 宏观数据"),
                         ("bond_data-与-analytics_data保留域", "bond / analytics · 保留域"),
                         ("后续工具与数据源接入规划roadmap", "接入规划 · Roadmap"),
                         ("异步任务控制与目录配套工具", "任务控制 · status/cancel"),
@@ -409,7 +553,9 @@ def build(root, legacy):
                             + html.escape(label)
                             + "</a>"
                         )
-                    sidebar += "</details>"
+                    sidebar += "</div></details>"
+                else:
+                    sidebar += link_html
             sidebar += "</details>"
         toc = []
         for heading in re.finditer(
@@ -450,7 +596,12 @@ def build(root, legacy):
                     )
         crumbs = '<a href="index.html">RWB 文档</a>'
         if page["group"]:
-            crumbs += " / " + html.escape(page["group"]) + " / " + html.escape(page["title"])
+            crumbs += " / " + html.escape(page["group"])
+            for parent_slug, parent_title in page.get("parent_crumbs", ()):
+                crumbs += (
+                    ' / <a href="' + parent_slug + '.html">' + html.escape(parent_title) + "</a>"
+                )
+            crumbs += " / " + html.escape(page["title"])
         return (
             '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             "<title>"

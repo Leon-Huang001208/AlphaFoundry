@@ -44,6 +44,30 @@ def approved_names():
     return {node.value + ".html" for node in declaration.value.args[0].generators[0].iter.elts}
 
 
+MCP_SUBPAGES = (
+    "stock",
+    "fund",
+    "index",
+    "docs",
+    "economic",
+    "get-stock-kline",
+    "get-stock-quote",
+    "get-stock-financials",
+    "get-stock-activity",
+    "search-assets",
+    "get-trading-calendar",
+    "get-fund-detail",
+    "get-index-quote",
+    "get-index-kline",
+    "get-financial-news",
+    "search-announcements",
+    "get-stock-news",
+    "search-research-reports",
+    "get-economic-series",
+    "get-economic-calendar",
+)
+
+
 def center_names():
     registry = json.loads((ROOT / "docs/manual/navigation.json").read_text())
     snapshot = json.loads((ROOT / "docs/manual/api-reference.json").read_text())
@@ -51,6 +75,7 @@ def center_names():
         {"index.html", "api-manual.html", "architecture.html"}
         | {page["slug"] + ".html" for page in registry["pages"]}
         | {"reference-api-" + domain["slug"] + ".html" for domain in snapshot["domains"]}
+        | {"reference-mcp-" + name + ".html" for name in MCP_SUBPAGES}
     )
 
 
@@ -89,6 +114,25 @@ def test_header_owns_global_sections_and_shortcuts():
 
     glossary = (ARTIFACTS / "glossary.html").read_text()
     assert 'href="glossary.html" aria-current="page">术语表</a>' in glossary
+
+
+def test_phase6_mcp_pages_publish_complete_tool_contracts():
+    for slug in (
+        "search-announcements",
+        "get-stock-news",
+        "search-research-reports",
+        "get-economic-calendar",
+    ):
+        content = (ARTIFACTS / f"reference-mcp-{slug}.html").read_text()
+        for section in ("输入参数", "返回字段", "调用示例", "底层已接入数据源"):
+            assert section in content, (slug, section)
+        assert content.count("<table>") == 3, slug
+        assert content.count("<pre>") == 2, slug
+        columns = [
+            header.count("</th>")
+            for header in re.findall(r"<table>\s*<tr>(.*?)</tr>", content, re.DOTALL)
+        ]
+        assert columns == [5, 4, 6], slug
 
 
 def test_center_links_and_legacy_fragments_have_destinations():
