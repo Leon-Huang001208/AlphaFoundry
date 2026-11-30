@@ -104,10 +104,14 @@ provider 限定 `nasdaq`／`cboe`／`tmx`；日线参数为 `symbol`、`provider
 OpenBB 及其 217 个依赖不进入 RWB 运行环境，而是由 `RWB_OPENBB_PYTHON` 指向的独立解释器
 子进程执行；未配置该变量时来源为 `blocked_dependency`，绑定仍登记但不可调用。数据经第三方
 provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历史修订未认证，正式回测拒绝。
-默认 provider `cboe` 在当前网络匿名返回 403，2026-11-27 实测 `nasdaq` 返回 AAPL
-2026-11-20 至 11-25 共 4 行；四类基本面各返回 AAPL 2025/2026 两个财年，单次约 8–10 秒。
+公开美股日 K 路由使用 `nasdaq`。2026-11-27 实测返回 AAPL
+2026-11-20 至 11-25 共 4 行；11-30 复测超时，旧路由 `cboe` 返回 403。早期取证的四类基本面各返回 AAPL 2025/2026 两个财年，单次约 8–10 秒。
 基本面金额单位与币种由 OpenBB 原样透传、未统一声明，`period_ending` 是期间截止日而非
 公告日；修订、重述与 PIT 未认证。
+
+### 腾讯港美快照（2026-11-30）
+
+固定的 `ext_tencent / overseas-stock-quote` 投影提供最新可得 `price`、`change_pct` 和 `source_timestamp` 原文。样例为 `00700.HK`、`AAPL.US` 和 `MSFT.US`。时区、延迟、报价币种及成交量单位待验证。腾讯港美前复权样例只收到 `day`，缺少 `qfqday` 和因子，因此港美复权继续关闭。路由和快照字段映射见 [股票能力矩阵](../app/research_web/datahub/stock_capabilities.json)。
 
 ## 文本数据
 

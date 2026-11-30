@@ -413,6 +413,13 @@
           "method": "GET"
         },
         {
+          "id": "overseas-stock-quote",
+          "url": "https://qt.gtimg.cn/q={symbols}",
+          "method": "GET",
+          "purpose": "港股和美股最新可得价格、涨跌幅及源时间",
+          "businessDomain": "stock_data"
+        },
+        {
           "id": "cn-stock-qfq-daily",
           "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,,,320,qfq",
           "method": "GET",

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import subprocess
+from concurrent.futures import Future
 from dataclasses import asdict
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -138,6 +139,30 @@ def test_missing_interpreter_is_a_dependency_failure(monkeypatch):
     assert providers_openbb.interpreter() is None
     with pytest.raises(ProviderError, match="missing_dependency"):
         asyncio.run(providers_openbb.fetch(query()))
+
+
+@pytest.mark.asyncio
+async def test_cancelled_waiter_consumes_late_worker_error(monkeypatch):
+    worker = Future()
+    loop = asyncio.get_running_loop()
+    notices = []
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: notices.append(context))
+    monkeypatch.setattr(providers_openbb, "_submit", lambda _query: worker)
+    try:
+        waiter = asyncio.create_task(providers_openbb.fetch(query()))
+        await asyncio.sleep(0)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        assert not worker.done()
+        worker.set_exception(ProviderError("deadline"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        del waiter
+        assert notices == []
+    finally:
+        loop.set_exception_handler(previous_handler)
 
 
 def test_worker_command_and_environment_are_fixed(monkeypatch, tmp_path):

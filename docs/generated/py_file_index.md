@@ -4449,6 +4449,7 @@ Imports:
 - `providers_baostock`
 - `providers_wind`
 - `providers_wind_api`
+- `stock_capabilities`
 - `store`
 
 Classes:
@@ -4582,6 +4583,7 @@ Imports:
 - `hashlib`
 - `json`
 - `pydantic`
+- `stock_capabilities`
 - `typing`
 - `zoneinfo`
 
@@ -5127,6 +5129,7 @@ Imports:
 - `providers_wgc`
 - `providers_wscn`
 - `re`
+- `stock_capabilities`
 - `time`
 - `typing`
 - `urllib.parse`
@@ -5145,6 +5148,8 @@ Functions:
 - `spdr_fields`
   - Fresh field metadata for the bounded source-native projection.
 - `endpoint_request`
+- `overseas_quote_request`
+- `overseas_quote_projection`
 - `stock_source_request`
   - Keep the case-study datasets bound to their named filters and source contracts.
 - `_eastmoney_report_row`
@@ -5436,6 +5441,7 @@ Imports:
 - `pathlib`
 - `providers`
 - `re`
+- `stock_capabilities`
 - `subprocess`
 - `sys`
 - `tempfile`
@@ -5989,6 +5995,21 @@ Classes:
 Functions:
 - `sha`
 - `csv_bytes`
+
+
+## `app/research_web/datahub/stock_capabilities.py`
+
+Module docstring:
+> Reviewed stock route dimensions and fixed source field mappings.
+
+Imports:
+- `json`
+- `pathlib`
+- `re`
+
+Functions:
+- `quote_symbol`
+- `quote_identity`
 
 
 ## `app/research_web/datahub/storage_activity.py`
@@ -9813,6 +9834,7 @@ Imports:
 - `dataclasses`
 - `datahub.contracts`
 - `datahub.providers`
+- `datahub.stock_capabilities`
 - `datetime`
 - `domains`
 - `json`
