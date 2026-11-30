@@ -255,7 +255,7 @@ get_stock_activity(
 | --- | --- | --- |
 | `market_page` | `page` 默认 1，范围 1–9999 | 新浪股票快照，每页最多 100 条。市值 `nmc`、`mktcap` 单位万元。 |
 | `daily_sample` | 必填 `asset`；`count` 默认 20，范围 1–999 | 新浪近端日线，成交量为股，复权口径未认证。 |
-| `tencent_daily` | 必填 `asset` | 腾讯最多 320 条 `qfqday` 前复权日线。字段顺序为日期、开、收、高、低、量（手）。缺少 `qfqday` 时该查询失败。 |
+| `tencent_daily` | 必填 `asset` | 腾讯 `qfqday` 前复权日线。请求数量为 320，实际条数以源端响应为准。字段顺序为日期、开、收、高、低、量（手）。缺少 `qfqday` 时该查询失败。 |
 | `sina_quote` | 必填 `asset` | 新浪单股实时快照，原生 GBK 文本。 |
 | `limit_up` | 必填 `date`，格式 `YYYY-MM-DD` | 东财按交易日涨停池单页，最多 400 条，`p` 为元 ×1000，`lbc` 为连板数。 |
 
