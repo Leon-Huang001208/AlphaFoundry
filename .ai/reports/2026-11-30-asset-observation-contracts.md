@@ -1,0 +1,8 @@
+# 资产观察分类和行情合同
+
+macOS Web 功能开发。个股调用共享行情快照构造。指数页面沿现有 DataHub 查询、账号权限和冻结结果接口展示实际数据。基金沿现有入口，债券的数据能力单独验收。商品规划见 [商品数据接入](../../docs/plans/2026-11-30-commodity-data.md)。
+
+<!-- architecture-review {"group":"ui","structure":"unchanged","reason":"资产观察沿原 Web 壳、导航目录与研究台表单及现有快照渲染路径增补分类。","diagrams":[]} -->
+<!-- architecture-review {"group":"workbench","structure":"unchanged","reason":"指数沿现有研究台查询路由和快照权限；个股仍沿现有资产 API 与同一 DataHub 服务。","diagrams":[]} -->
+
+本机定点验证使用合成 Wind 与基金响应。个股概览校验 MCP 与资产观察使用相同参数，并保留实际估值字段。指数报价覆盖提交、按分类读取和冻结快照回读。首轮定位到构造放错区块，修正后另发现 Wind 测试夹具需要显式就绪状态，已补齐。真实厂商和常驻实例单独验收。

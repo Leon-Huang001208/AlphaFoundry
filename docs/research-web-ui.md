@@ -184,6 +184,10 @@ DataHub响应新增data_success及仓库/实际尝试元数据，前台必须区
 
 ## 资产观察工作台
 
+资产观察的资产入口依次为个股 `#/assets`、指数 `#/assets/indexes`、基金 `#/assets/funds`、债券 `#/assets/bonds`，另有研究档案入口。指数页按需提交最新报价或不复权日线，展示来源、快照状态与前 30 行。报价只需要沪深指数代码，日线另需要起止日期。基金页包含 ETF，复用基金资料、净值、分红及披露持仓。债券页在数据合同可用前显示待接入。
+沪深个股概览和入站 `get_stock_quote` 共用 DataHub 快照合同，保留原观察来源、快照与回读流程。旧指数观察链接继续读取原观察记录。商品接入另见[商品数据规划](plans/2026-11-30-commodity-data.md)。
+
+
 最后核对：2026-10-22。本轮实现与实际浏览器、安装CI、常驻部署分别记录，见[任务报告](../.ai/reports/test_report_asset_interaction_data_20261022.md)。
 
 `#/assets?asset=<证券>&asset_type=stock` 保留证券身份。页头只有一个沪深北A股搜索框，支持代码、名称、简拼和键盘选择；候选来自当前账号完整目录，冷启动、旧缓存、未授权与失败分别显示。更多菜单收纳自选、研究交接等操作，页面不展示资产类型／来源参数表单；旧观察和手工API保持兼容。主图、筹码及右侧指标保留为行情区域，图下概览／财务／资金与交易／股东／新闻／公告／研究资料是真实页签，只呈现当前专题，不再跳到同一长页中的卡片。旧`view`和`#/workbench/assets`地址兼容映射到对应页签。宏观占位移除；基金数据仍有独立入口，不扩展本轮A股搜索支持范围。
@@ -481,7 +485,7 @@ Phase 2A/2B/2C 通过 CI 后，MCP 市场、MCP Runtime 与 Automation 默认可
 
 | 模块 | 组织方式与规范页面 | 既有能力归属 |
 | --- | --- | --- |
-| 资产观察 | 按标的持续跟踪；`#/assets` 与 `#/assets/funds` | “行情与基本面”保留原行情、财务、公告、新闻、研究资料、自选、笔记与提醒；“基金数据”独立使用 `fund_data` 查询基本资料、历史净值、分红、披露持仓，不把基金套入股票区块 |
+| 资产观察 | 按资产分类跟踪；`#/assets`、`#/assets/indexes`、`#/assets/funds`、`#/assets/bonds` | 个股保留行情、财务、公告、新闻、研究资料、自选、笔记与提醒；指数查报价与日线；基金使用 `fund_data`；债券待接入 |
 | 研究情报 | 按事件与主题阅读、检索；`#/intel/search?kind=news\|research\|announcements` | 原热点/事件及外部栏目保留；主题检索的新闻、研报、公告视图分别复用历史 `market`、`industry`、`documents` section 与已有 DataHub 能力；“行业与主题检索”不表示具备产业链关系图 |
 | 研究框架 | 按分析体系组织判断；`#/frameworks` 及现有详情地址 | 既有框架、快照、评分和 Bot 准入保持原合同 |
 | 策略模拟 | 按策略规则和运行组织；`#/simulation/etf` | 原 ETF 工程输入、运行、持仓、风险、委托成交、资金对账与复盘保留；真实链路的 `BLOCKED` 和缺失值原样展示 |
@@ -522,7 +526,7 @@ Phase 2A/2B/2C 通过 CI 后，MCP 市场、MCP Runtime 与 Automation 默认可
 | `connections.mjs` | 设置页统一连接中心、来源分组/同页详情、配置状态矩阵、秘密型表单和旧环境变量迁移确认；不自行读取或持久化凭据 |
 | `capability-editor.mjs` | 完整候选表单、输入和文件编辑、脚本审查标识、有序 Workflow 步骤与载荷收集 |
 | `capability-controller.mjs` | 显式创建/复制/导入/编辑/检查/发布/停用/启用/版本/回滚操作及失败保稿 |
-| `workbench.mjs` | 资产观察双视图、研究情报主题检索和策略模拟的既有页面组合；保留历史 section 值，按需查询并把真实快照交接给研究会话 |
+| `workbench.mjs` | 资产观察分类入口、研究情报主题检索和策略模拟的既有页面组合；保留历史 section 值，按需查询并把真实快照交接给研究会话 |
 | `asset-workspace.mjs` | 独立资产观察：概览、OHLC K 线、MA/BOLL、成交量、成交额、换手率、MACD、KDJ、RSI、财务/事件/资料分块、自选、笔记、提醒和来源口径；指标只从 DataHub 行情行计算，缺失数据不填演示值 |
 | `frameworks.mjs` / `frameworks/` | Framework Hub、Gold/Dollar 专属连续画布、11 张非重复用途的 Lieflat 图和绑定 slug/章节/缺口/snapshot revision 的解释/深度验证 Bot |
 | `report-workflows.mjs` | Claw 与能力中心中的真实报告 Workflow 卡片和详情；显示锁定版本、模板、Excel 底稿、数据插件、步骤、日程和历史产物 |

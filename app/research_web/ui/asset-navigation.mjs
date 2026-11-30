@@ -19,7 +19,7 @@ export function assetHref(asset = '', assetType = 'stock', view = 'overview') {
 }
 export function selectAssetObservation(items = [], route = {}) {
   const asset = cleanAsset(route.asset);
-  if (!asset) return route.assetView && route.assetView !== 'overview' ? null : items[0] || null;
+  if (!asset) return route.assetView && route.assetView !== 'overview' ? null : items.find(item => item.asset_type === (route.assetType || 'stock')) || null;
   const candidates = items.filter(item => item.asset_type === (route.assetType || 'stock'));
   const exact = candidates.find(item => cleanAsset(item.asset) === asset);
   if (exact) return exact;
