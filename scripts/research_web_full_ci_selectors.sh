@@ -32,7 +32,7 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_market_store_postgres.py' 'tests/research_web/test_methods.py'
       'tests/research_web/test_doc_sync.py' 'tests/research_web/test_ai_news_host.py'
       'tests/research_web/test_resident.py' 'tests/research_web/test_mcp_facade_read_policy.py'
-      'tests/research_web/test_model_profiles.py' 'tests/research_web/test_model_provider_upgrade.py'
+      'tests/research_web/test_model_profiles.py'
     )
     ;;
   secondary)
@@ -49,7 +49,7 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_asset_indicator_preferences.py' 'tests/research_web/test_datahub.py'
       'tests/research_web/test_market_dashboard_http_contract.py' 'tests/research_web/test_datahub_public_worker.py'
       'tests/research_web/test_aihot.py' 'tests/research_web/test_resident_volume_identity.py'
-      'tests/research_web/test_source_inventory.py'
+      'tests/research_web/test_source_inventory.py' 'tests/research_web/test_model_provider_upgrade.py'
       'tests/research_web/test_api.py' 'tests/research_web/test_capabilities_admission.py::test_research_bot_native_skill_loading_is_bound_to_frozen_capabilities'
       'tests/research_web/test_weknora_service.py' 'tests/research_web/test_capabilities_native.py'
       'tests/research_web/test_weknora_cli.py' 'tests/research_web/test_weknora_kb_settings_patch.py'
