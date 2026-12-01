@@ -26327,6 +26327,31 @@ Functions:
 - `main`
 
 
+## `scripts/ci_scope.py`
+
+Module docstring:
+> Resolve the Research Web PR contract scope and validate targeted pytest selectors.
+
+Imports:
+- `__future__`
+- `argparse`
+- `collections.abc`
+- `json`
+- `logging`
+- `os`
+- `pathlib`
+- `re`
+- `scripts.select_ci_pytest_shard`
+- `subprocess`
+
+Functions:
+- `changed_pr_files`
+- `is_supporting_doc`
+- `select_targeted_tests`
+- `classify_scope`
+- `main`
+
+
 ## `scripts/cleanup_dedup_orphans.py`
 
 Module docstring:
@@ -27302,7 +27327,7 @@ Functions:
 ## `scripts/run_ci_pytest_partitions.py`
 
 Module docstring:
-> Run an existing pytest selection in two exact, isolated CI partitions.
+> Run an existing pytest selection in exact, isolated CI partitions.
 
 Imports:
 - `__future__`
@@ -27332,6 +27357,7 @@ Classes:
   - methods: __post_init__, pytest_collectreport, pytest_collection_modifyitems, pytest_runtest_logreport
 
 Functions:
+- `resolve_default_workers`
 - `_safe_exception_class`
 - `_failure_taxonomy`
 - `_validate_failure_taxonomy`
@@ -27343,7 +27369,7 @@ Functions:
   - Round-robin the real collection order to balance even large single modules.
 - `_plan_sha256`
 - `validate_partition_manifest`
-  - Require exact ordered collection equality and a disjoint two-way union.
+  - Require exact ordered collection equality and a complete disjoint union.
 - `create_task_root`
   - Create a fresh, owner-checked task directory under its allowed temp parent.
 - `validate_task_root`
@@ -27498,6 +27524,32 @@ Functions:
 - `main`
 
 
+## `scripts/select_ci_pytest_shard.py`
+
+Module docstring:
+> Deterministic weighted LPT sharding for Research Web CI pytest suites.
+
+Imports:
+- `__future__`
+- `argparse`
+- `ast`
+- `collections.abc`
+- `heapq`
+- `json`
+- `logging`
+- `math`
+- `pathlib`
+- `re`
+
+Functions:
+- `load_selectors`
+- `_is_unittest_testcase`
+- `extract_ast_selectors`
+- `weighted_selectors`
+- `assign_shards_lpt`
+- `main`
+
+
 ## `scripts/setup_price_cache.py`
 
 Module docstring:
@@ -27627,6 +27679,7 @@ Classes:
   - Raised when evidence paths, ownership, identity, or content are unsafe.
 
 Functions:
+- `source_allowlist_for_workers`
 - `_validate_failure_taxonomy`
 - `_secret_scan`
 - `_directory_flags`

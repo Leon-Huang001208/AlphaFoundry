@@ -1,6 +1,6 @@
 # GitHub Actions 免费额度治理
 
-Research Web Checks 从事件基线与实际 checkout 选择范围，同时保留文件重命名前后的路径。已登记的产品精确范围运行一个合同作业。CI 工作流与共用合同脚本改动、混合改动或无法读取差异时，四个 Ubuntu 合同作业按不重叠的测试模块并行执行，每个作业上限为 45 分钟。完整范围由主作业运行 unit、JavaScript 和固定编辑引擎校验。汇总作业要求范围选择和所选合同作业全部成功。独立命名的安全证据保持每次运行 100 MiB 总上限，完整范围每作业 25 MiB。Node 架构合同由 Project Constraints 执行。按实际工作流记录墙钟、各作业占用时间与 rerun。
+Research Web Checks 从事件基线与实际 checkout 选择范围，同时保留文件重命名前后的路径。已登记的产品精确范围运行一个合同作业。每次 `master` push 和手动运行，以及 PR 中 CI 基础设施、未知路径、混合风险或无法读取差异的改动，均运行四个 Ubuntu 合同作业。各作业按实测权重分配互不重叠的模块，上限为 45 分钟。完整范围由主作业运行 unit、JavaScript 和固定编辑引擎校验。汇总作业要求范围选择和所选合同作业全部成功。独立命名的安全证据保持每次运行 100 MiB 总上限，完整范围每作业 25 MiB。Node 架构合同由 Project Constraints 执行。按实际工作流记录墙钟、各作业占用时间与 rerun。
 
 PR #387 的双路运行 `46565825469` 在 45 分钟上限取消两条合同作业，实际总墙钟 46 分 20 秒，两条合同作业合计占用 91 分 53 秒。主作业已完成 6,741 个 Research Web 用例及 112 个 unit 用例，JavaScript 和编辑引擎步骤未执行。另一作业的完整执行进度未知。按双路已用的约 87 分钟 Python 时间理想均分，仅作为情景估算，四路约 22 分钟、十路约 9 分钟，均需另加作业准备和尾部步骤。真实差异取决于逐模块耗时、重复收集和排队。四路候选用清洗 JUnit 的 `time` 与 `rwb_nodeid` 补齐模块计时数据。
 
@@ -593,7 +593,7 @@ GitHub Free 的私有仓库每个计费周期共享 2,000 分钟；这不是当�
 
 | 改动 | 自动门禁 / Windows 验证责任 | 不应触发 |
 | --- | --- | --- |
-| 文档、归档、报告 | Project Constraints（Ubuntu） | Bootstrap、Windows、Desktop、Tabbit |
+| 文档、归档、报告 | Project Constraints（Ubuntu）及 Research Web Checks 的 PR 路由；`master` push 执行全量 | 普通文档不触发 Bootstrap、Windows、Desktop、Tabbit |
 | 普通 Research Web／CLI | Research Web Checks（Ubuntu） | Bootstrap、Desktop；非 Windows 专属时不跑 Windows Verify |
 | 共享安装器、Web 锁、固定 DSH/CJPY、跨平台 runtime/服务装配 | 自动 Research Web Checks + Bootstrap；Windows 真机对 exact SHA dispatch Windows Verify | Desktop |
 | macOS shell launcher | Research Web Checks + Bootstrap | Windows、Desktop |
@@ -603,11 +603,11 @@ GitHub Free 的私有仓库每个计费周期共享 2,000 分钟；这不是当�
 | 桌面专属路径 | Desktop Verify | 普通 Web workflow 不能替代桌面门禁 |
 | Desktop Release | tag 或显式 dispatch | 普通 push |
 
-Project Constraints 保持所有 PR 和 `master` push 自动执行；自动 workflow 必须设置 concurrency、`cancel-in-progress: true` 和明确超时。Research Web Bootstrap 只运行 `macos-14`。Windows Web workflow 只保留 `workflow_dispatch`：policy 对 platform-sensitive changed set 选择 Windows gate 后，Windows 真机 checkout 待验 ref，以该机 `git rev-parse HEAD` 得到的 exact SHA 发起 `windows-2022`。Mac PR/push 不触发 Windows workflow。普通 UI、文档、纯 framework/DataHub 业务代码不选择 Windows gate。Windows workflow 未选择时是 `NOT_REQUIRED`，已选择但未从 Windows 真机执行时是 `NOT_RUN`，均不得写成 `PASS`；Windows GitHub CI 也不能替代同一或另一 Windows 真机上的安装、升级、真实用户目录或 Office/Wind 验证。这一 Web 路由边界不改变 Desktop Verify 的独立原生双平台规则。
+Project Constraints 保持所有 PR 和 `master` push 自动执行；自动 workflow 必须设置 concurrency、`cancel-in-progress: true` 和明确超时。Research Web Bootstrap 运行 `macos-15`，现有 PR 与 `master` push 路径过滤保留。上线复用同一 PR 且实际 checkout 树等于合入树的成功 Bootstrap，或合入 SHA 的成功 `master` push。两者均无结果且没有同候选自动运行时，才对 `master` 手动发起并传入 `expected_sha`。因此普通 `master` push 的全量 Ubuntu 回归不会一律增加 macOS 作业。Windows Web workflow 只保留 `workflow_dispatch`：policy 对 platform-sensitive changed set 选择 Windows gate 后，Windows 真机 checkout 待验 ref，以该机 `git rev-parse HEAD` 得到的 exact SHA 发起 `windows-2022`。Mac PR/push 不触发 Windows workflow。普通 UI、文档、纯 framework/DataHub 业务代码不选择 Windows gate。Windows workflow 未选择时是 `NOT_REQUIRED`，已选择但未从 Windows 真机执行时是 `NOT_RUN`，均不得写成 `PASS`；Windows GitHub CI 也不能替代同一或另一 Windows 真机上的安装、升级、真实用户目录或 Office/Wind 验证。这一 Web 路由边界不改变 Desktop Verify 的独立原生双平台规则。
 Windows job 在 clean checkout 上执行公开 `setup-web.cmd --no-start`、`rwb.cmd` start/doctor/stop、setup contracts、local-integration contracts 和 loopback smoke；路径触发本身不能替代这些真实 job steps。
-Research Web Checks 的 Python scope 以 `.github/workflows/research-web-checks.yml` 中两条原 pytest 命令的显式文件与 node 选择为准，并非整个 `tests/research_web/`；JavaScript 部分运行 `research_web*.test.mjs`。完整 `tests/research_web/` 仍在本地交付或高风险变更中按影响面运行，不能偷偷扩进日常 workflow；需要扩大自动测试时先以最近 5 次成功耗时重新评估额度。
+Research Web Checks 的全量 Python 覆盖来自已登记的显式文件和 node selector。`primary` 额外执行 unit、JavaScript 和固定编辑引擎检查。扩大自动测试范围前，以最近五次成功耗时重新评估额度。
 
-验证策略、只读规划器、薄兼容入口及其治理文档属于项目治理变更，只进入 Project Constraints。规划器输出的是待执行计划，不会自行触发 Actions；`full-delivery` 只声明交付强度，实际远端动作仍由受管交付控制器和本页状态门决定。
+验证策略、只读规划器、薄兼容入口及其治理文档至少进入 Project Constraints。Router 依据完整差异选取其他门，Research Web Checks 的 CI 基础设施改动使用全量。规划器输出的是待执行计划，不会自行触发 Actions；`full-delivery` 只声明交付强度，实际远端动作仍由受管交付控制器和本页状态门决定。
 
 RWB Git 安全入口的临时仓库测试在现有 Project Constraints 的独立步骤运行，使用该 job 的标准 Ubuntu runner、既有 concurrency 与 10 分钟上限，不新增 workflow 或原生平台 job。它验证 Git 对象恢复、备份与清理算法，不代表 Linux 产品或其他宿主启用。macOS 受管入口在 push、合并及远端分支清理前重新核对当前 visibility 和标准 runner 运行证据；private／billable 状态没有当前额度证明时停止远端动作，不沿用历史 public 结论。当前 RWB 不开启 GitHub Auto-merge，入口在检查及评审满足后执行普通 PR Merge，不修改仓库设置。
 
@@ -629,6 +629,7 @@ Research Web Docker 使用标准 `ubuntu-24.04`，两个矩阵项 `linux/amd64`�
 
 - Bootstrap 成功上传 `doctor.json`、`connections.json`、首页 `root.html` 和主静态模块 `app.mjs`，证明干净 runner 的安装/产品 ready 与页面资源可读取；完整 `logs/setup-web.log` 只在失败时上传。
 - Bootstrap 和 Windows Verify 的任务 artifact 保留 3 天。
+- Research Web Checks 的 artifact 以 `research-web-checks-<run_id>-<run_attempt>-<lane>` 标识并保留 3 天。每次运行上限 100 MiB，四路全量每作业 25 MiB。成功产物含冻结分配、清洗后的 JUnit 和调度结果。失败作业可以上传经过清洗且成功暂存的部分证据。部署资格以可信 GitHub run、attempt、jobs 和 checkout 核验为准。
 - Docker 成功 artifact 只含固定字段的健康摘要、Compose 服务名及固定阶段/数字退出码；失败 artifact 保留经过秘密模式扫描的固定事件分类计数，并附同样的阶段/退出码 JSON。启动失败还可保留最多 16 条精确五字段摘要（固定阶段、受控异常类别、errno、runtime/web 退出码），只接受白名单与有界整数。全部原始行被省略，原始 build/runtime/container 日志和凭据目录不上传。Docker artifact 保留 3 天。
 - GitHub 仓库默认 Actions artifact/log retention 由仓库所有者设为 7 天；该设置不由本地代码自动修改。
 - 若账户仍有 private 仓库或其他 included-usage 消耗，在 Billing 的 budgets/alerts 中启用 90% 与 100% 邮件提醒，但不得创建正额度预算、付款方式或允许付费超额。将提醒状态与仓库默认保留期一起记入月度记录。
@@ -636,9 +637,11 @@ Research Web Docker 使用标准 `ubuntu-24.04`，两个矩阵项 `linux/amd64`�
 
 ## 当前状态与恢复证据
 
+2026-12-01 的历史样本中，`84d41cb5` 主线全量 `46613145592` 用时 22 分 22 秒，四个合同作业合计 71 分 57 秒；`ac2ceabe` 的 macOS Bootstrap `46603746909` 用时 17 分 06 秒，其中 macOS 作业占 17 分。继续记录新候选实际排队、runner 时间和重跑次数。按需补做 macOS 可避免在已有同树证据时重复占用这段原生 runner 时间。
+
 2026-09-17 先观测到 private 状态下 2,000 / 2,000 included minutes 和 billing-blocked，随后通过 GitHub API 确认仓库已改为 `PUBLIC`。提交 `76d1ea1053187569bb23d30f9a22b894ccbc0675` 的 Project Constraints、Research Web Checks 和 Bootstrap 双平台均正常启动并通过；repair 提交 `de39abcdbf3551c9985615e4cf80cd121a3a16b3` 的 Project Constraints、Research Web Checks 和 Windows Verify 也通过。因此当前状态是 `public-standard`，旧 billing-blocked 只作为历史证据保留，不再冻结标准 runner。
 
-docs-only 提交只能创建 Project Constraints。若出现 Research Web Checks、Bootstrap、Windows、Tabbit 或 Desktop run，视为路由回归。平台敏感提交则以 `.agents/verification-policy.json` 和 workflow path 合同共同决定 Ubuntu、macOS、Windows 或真实设备责任，不从历史 run 推断当前 gate 已通过。
+普通文档 PR 仍执行 Project Constraints 和 Research Web Checks 的 PR 路由。合入后的 `master` push 执行四路全量。平台敏感提交以 `.agents/verification-policy.json` 和 workflow path 合同共同决定 Ubuntu、macOS、Windows 或真实设备责任。候选 gate 以同一候选的实际运行取证。
 
 ## 月度记录模板
 

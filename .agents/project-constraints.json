@@ -153,7 +153,9 @@
         "ubuntu-latest",
         "timeout-minutes: 45",
         "cancel-in-progress: true",
-        "source scripts/research_web_full_ci_selectors.sh",
+        "python -m scripts.ci_scope --write-selectors",
+        "python scripts/select_ci_pytest_shard.py --lane",
+        "scripts/run_ci_pytest_partitions.py",
         "tests/javascript/research_web*.test.mjs"
       ]
     },

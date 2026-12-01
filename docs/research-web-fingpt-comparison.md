@@ -1,6 +1,6 @@
 # FinGPT 三组隔离比较（macOS）
 
-已登记 FinGPT 范围继续走主合同作业。混合改动走完整路径，两组 Python 作业都需成功。三组研究业务验收仍依对应授权运行记录。
+已登记的 FinGPT PR 专项范围由主合同作业执行。混合或未知 PR、`master` push 与手动运行使用四路全量。显式前后版本的 `apply-fingpt` 上线使用合入 SHA 的主线 push 全量、合入树的 macOS Bootstrap、受管交付回执与独立评审。三组研究业务验收继续依据已授权的实际运行、费用和报告回执。[常驻升级合同](research-web-gateway-upgrade.md#从当前已接受版本切换-fingpt)
 
 DataHub业务MCP工具与岗底斯原始日线的CI闭包覆盖OAuth、Host、查询/快照、供应商投影和仓库合同，
 不构成FinGPT模型、费用或三组研究质量的比较证据。精确路径进入原MCP/DataHub lane；
