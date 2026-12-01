@@ -3,7 +3,6 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "项目迭代 · 图文证据与同步门禁",
-    "output": "outputs/research-web-architecture/08-iteration-docs.html",
     "quality_profile": "showcase",
     "legend": {
       "entries": {
@@ -146,8 +145,8 @@
     {
       "id": "ci",
       "type": "external",
-      "label": "CI 合同范围",
-      "sublabel": "候选树 · 精确路径",
+      "label": "本地与 CI 约束",
+      "sublabel": "同一规则 · 错误阻止交付",
       "row": 2,
       "col": 1,
       "size": [
@@ -174,42 +173,6 @@
       "sublabel": "固定文件名 · 隔离 CSP",
       "row": 2,
       "col": 3,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "ci-primary",
-      "type": "external",
-      "label": "主合同作业",
-      "sublabel": "Python · JavaScript",
-      "row": 3,
-      "col": 0,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "ci-secondary",
-      "type": "external",
-      "label": "三个并行合同作业",
-      "sublabel": "完整范围的 Python 分片",
-      "row": 3,
-      "col": 1,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "ci-checks",
-      "type": "external",
-      "label": "Checks 汇总",
-      "sublabel": "范围和所选作业均需成功",
-      "row": 3,
-      "col": 2,
       "size": [
         200,
         86
@@ -323,57 +286,6 @@
       "fromSide": "bottom",
       "toSide": "top",
       "labelDy": 24
-    },
-    {
-      "id": "ci-scope-primary",
-      "from": "ci",
-      "to": "ci-primary",
-      "label": "始终选择",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "via": [
-        [
-          455,
-          650
-        ],
-        [
-          140,
-          650
-        ]
-      ]
-    },
-    {
-      "id": "ci-scope-secondary",
-      "from": "ci",
-      "to": "ci-secondary",
-      "label": "完整范围",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 82
-    },
-    {
-      "id": "ci-primary-checks",
-      "from": "ci-primary",
-      "to": "ci-checks",
-      "label": "主作业结果",
-      "fromSide": "bottom",
-      "toSide": "bottom",
-      "via": [
-        [
-          140,
-          873
-        ],
-        [
-          770,
-          873
-        ]
-      ]
-    },
-    {
-      "id": "ci-secondary-checks",
-      "from": "ci-secondary",
-      "to": "ci-checks",
-      "label": "所选并行结果"
     }
   ],
   "cards": [

@@ -88,108 +88,6 @@ function readerFixture(f, id=ids[0]) {
   return {diagram,visual};
 }
 
-function ciTopologyFixture(t) {
-  const f = fixture(t);
-  const {diagram, visual} = readerFixture(f, '08-iteration-docs');
-  const workflow = '.github/workflows/research-web-checks.yml';
-  const visualReview = f.read(mapPath).visualReview;
-  const git = (...args) => {
-    const result = spawnSync('git', args, {cwd: f.root, encoding: 'utf8'});
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trim();
-  };
-  const commit = () => {
-    git('add', '.');
-    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
-    return git('rev-parse', 'HEAD');
-  };
-  git('init', '-q');
-  f.write(workflow, 'before');
-  const base = commit();
-  f.write(workflow, 'after');
-  const artifactRoot = path.posix.dirname(diagram.artifact);
-  visual.captures.screenshots = [0, 3].flatMap(index => ['dark', 'light'].map(theme => {
-    const viewport = visual.containment.viewports[index];
-    const file = `${diagram.id}.visual-check.${viewport.width}x${viewport.height}.${theme}.png`;
-    f.write(`${artifactRoot}/${file}`, `fixture capture ${file}`);
-    return {...structuredClone(viewport), file, theme, resolvedTheme: theme};
-  }));
-  visual.sidecars.files = visual.captures.screenshots.map(({file}) => ({file, ...hash(`fixture capture ${file}`)}));
-  f.write(diagram.visualReceipt, visual);
-  const graph = f.read(diagram.source);
-  graph.components.push({id: 'ci-primary'}, {id: 'ci-checks'});
-  graph.connections.push({id: 'ci-lane', from: 'ci-primary', to: 'ci-checks'});
-  const map = f.read(mapPath);
-  map.diagrams.find(item => item.id === diagram.id).evidence[0].subjects.push('ci-primary', 'ci-checks', 'ci-lane');
-  f.write(mapPath, map);
-  const writeDiagram = () => {
-    const html = '<!doctype html><title>Fixture CI lanes</title>';
-    f.write(diagram.source, graph);
-    f.write(diagram.artifact, html);
-    const receipt = f.read(diagram.receipt);
-    receipt.specification = hash(JSON.stringify(graph));
-    receipt.artifact = hash(html);
-    f.write(diagram.receipt, receipt);
-    visual.artifact = receipt.artifact;
-    f.write(diagram.visualReceipt, visual);
-    const human = f.read(visualReview);
-    human.ciTopology = {mode: 'code-review', specificationSha256: receipt.specification.sha256, artifactSha256: receipt.artifact.sha256};
-    f.write(visualReview, human);
-  };
-  writeDiagram();
-  return {f, base, diagram, visual, graph, visualReview, writeDiagram, commit, workflow};
-}
-
-const requiresHumanReview = (violations, diagramId) =>
-  violations.some(item => item.code === 'human_review' && item.message.includes(diagramId));
-
-test('only current CI topology with a complete repository diff can use code review', async t => {
-  const {f, base, diagram, workflow} = ciTopologyFixture(t);
-  assert.deepEqual((await check(f, [], base)).violations, []);
-  assert.ok(requiresHumanReview((await check(f, [workflow])).violations, diagram.id));
-  const rejected = spawnSync(process.execPath, [checkerURL.pathname, '--project', f.root, '--changed-file', workflow], {encoding: 'utf8'});
-  assert.equal(rejected.status, 1, rejected.stderr);
-  assert.ok(requiresHumanReview(JSON.parse(rejected.stdout).violations, diagram.id));
-  f.write('app/research_web/unrelated.py', '# mixed scope');
-  assert.ok(requiresHumanReview((await check(f, [workflow], base)).violations, diagram.id));
-});
-
-test('changes to non-CI structure still require human review of diagram 08', async t => {
-  const {f, base, diagram, graph, writeDiagram} = ciTopologyFixture(t);
-  graph.components[0].label = 'changed outside CI';
-  writeDiagram();
-  assert.ok(requiresHumanReview((await check(f, [], base)).violations, diagram.id));
-});
-
-test('CI topology cannot substitute different capture states or stale evidence', async t => {
-  const {f, base, diagram, visual, visualReview} = ciTopologyFixture(t);
-  const [first, second] = visual.captures.screenshots;
-  visual.captures.screenshots[1] = {...first, file: second.file};
-  f.write(diagram.visualReceipt, visual);
-  assert.ok(requiresHumanReview((await check(f, [], base)).violations, diagram.id));
-  visual.captures.screenshots[1] = second;
-  f.write(diagram.visualReceipt, visual);
-  const human = f.read(visualReview);
-  human.ciTopology.specificationSha256 = '0'.repeat(64);
-  f.write(visualReview, human);
-  assert.ok(requiresHumanReview((await check(f, [], base)).violations, diagram.id));
-});
-
-test('accepted CI topology carries forward while other diagrams keep human review', async t => {
-  const {f, base, diagram, visualReview, commit} = ciTopologyFixture(t);
-  assert.deepEqual((await check(f, [], base)).violations, []);
-  const accepted = commit();
-  const human = f.read(visualReview);
-  human.diagrams[0].status = 'pending';
-  f.write(visualReview, human);
-  const first = (await check(f, [], accepted)).violations;
-  assert.ok(requiresHumanReview(first, ids[0]));
-  assert.ok(!requiresHumanReview(first, diagram.id));
-  human.ciTopology.notes = 'unsanctioned change';
-  f.write(visualReview, human);
-  assert.ok(requiresHumanReview((await check(f, [], accepted)).violations, diagram.id));
-});
-
 test('declared Reader accepts readable vertical scroll with matching current browser evidence', async t=>{
   const f=fixture(t);readerFixture(f);
   assert.deepEqual((await check(f)).violations,[]);
@@ -850,6 +748,73 @@ test('task-scoped architecture receipt replaces the cumulative review record', a
   assert.deepEqual((await check(f,[source,document,taskReport])).violations,[]);
   const missing=await check(f,[source,document]);
   assert.ok(missing.violations.some(v=>v.code==='review_not_changed' && v.path==='.ai/reports/'),JSON.stringify(missing));
+});
+
+function commitDocumentationBaseline(f) {
+  const built = spawnSync(process.execPath, [atlasURL.pathname, f.root], {encoding: 'utf8'});
+  assert.equal(built.status, 0, built.stderr);
+  const git = (...args) => {
+    const result = spawnSync('git', args, {cwd: f.root, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '-q');
+  git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'baseline');
+  return git('rev-parse', 'HEAD');
+}
+
+test('registered nested tests require no duplicate documentation review', async t => {
+  const f = fixture(t);
+  const testFile = 'services/fixture/tests/runtime.test.mjs';
+  const unrelated = 'services/fixture/test-helper.mjs';
+  const map = f.read(mapPath);
+  map.groups[0].sources.push('services/fixture/');
+  map.groups[0].tests.push(testFile);
+  f.write(testFile, '// baseline test');
+  f.write(unrelated, '// baseline helper');
+  f.write(mapPath, map);
+  const base = commitDocumentationBaseline(f);
+  f.write(testFile, '// changed test');
+  assert.deepEqual((await check(f, [], base)).violations, []);
+  f.write(unrelated, '// changed helper');
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  f.write(unrelated, '// baseline helper');
+  const newTest = 'services/fixture/tests/new.test.mjs';
+  map.groups[0].tests.push(newTest);
+  f.write(newTest, '// new test path');
+  f.write(mapPath, map);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+});
+
+test('an updated owner document can carry a fresh unchanged-structure decision', async t => {
+  const f = fixture(t);
+  const map = f.read(mapPath);
+  delete map.reviewRecord;
+  map.reviewReceiptDirectory = '.ai/reports/';
+  const related = 'docs/related.md';
+  map.groups[0].documents.push(related);
+  f.write(related, '# Related');
+  f.write(mapPath, map);
+  const prior = '<!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"An old clarification left the module structure unchanged.","diagrams":[]} -->';
+  f.write(document, '# Module\n\n' + prior);
+  const base = commitDocumentationBaseline(f);
+  f.write(source, '@app.get("/api/research/runtime")\nasync def runtime():\n    return {"active": True}\n');
+  f.write(document, '# Module\n\nClarified existing response.\n\n' + prior);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  const decision = '<!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"The diagnosed bug fix preserves the existing module and public contract.","diagrams":[]} -->';
+  f.write(document, '# Module\n\n' + decision);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  f.write(document, '# Module\n\nClarified existing response.\n\n' + prior.replace('"group":"runtime"', '"group": "runtime"'));
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  f.write(document, '# Module\n\nClarified existing response.\n\n' + decision);
+  assert.deepEqual((await check(f, [], base)).violations, []);
+  assert.ok((await check(f, [source, document])).violations.some(item => item.code === 'review_not_changed'));
+  f.write(source, '@app.get("/api/research/new")\nasync def runtime():\n    return {}\n');
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'api_inventory'));
+  map.apis[0].path = map.apis[0].declaredPath = '/api/research/new';
+  f.write(mapPath, map);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
 });
 
 test('task-scoped architecture receipt requires a meaningful marker', async t => {

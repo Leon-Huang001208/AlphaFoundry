@@ -1,11 +1,6 @@
 {
   "schemaVersion": 1,
   "status": "reviewed",
-  "ciTopology": {
-    "mode": "code-review",
-    "specificationSha256": "7d0ab80b6c5b6376dd77efc76cef361ed2b7d47ae1696234f6bdc98dcf45a24d",
-    "artifactSha256": "151170b344ded7a3239f8b81dd5d4af1be2d6b96fba5531d099824afe22dabae"
-  },
   "diagrams": [
     {
       "id": "15-inbound-mcp",

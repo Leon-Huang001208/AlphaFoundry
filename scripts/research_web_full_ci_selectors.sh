@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Sourced by Research Web Checks after all focused scopes have exited.
 
-# Keep every selector from a test file in the same runner. Separate the
-# provider upgrade, gateway upgrade, service manager, and resident suites.
-# The primary Python load reserves room for its unit, JS, and editorial steps.
+# Keep every selector from a test file in the same runner. Distribute measured
+# module costs across jobs and reserve room for primary's unit, JS, and editorial steps.
 case "$RWB_CONTRACT_LANE" in
   primary)
     tests=(
@@ -33,6 +32,7 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_market_store_postgres.py' 'tests/research_web/test_methods.py'
       'tests/research_web/test_doc_sync.py' 'tests/research_web/test_ai_news_host.py'
       'tests/research_web/test_resident.py' 'tests/research_web/test_mcp_facade_read_policy.py'
+      'tests/research_web/test_model_profiles.py' 'tests/research_web/test_model_provider_upgrade.py'
     )
     ;;
   secondary)
@@ -43,13 +43,13 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_event_timeline.py' 'tests/research_web/test_event_timeline_relevance.py'
       'tests/research_web/test_research_scenarios_catalog.py' 'tests/research_web/test_scenario_review_round2.py'
       'tests/research_web/test_dossier_scans.py' 'tests/research_web/test_mcp_seek_alpha.py'
-      'tests/research_web/test_model_profiles.py' 'tests/research_web/test_report_delivery_links.py'
-      'tests/research_web/test_report_revision.py' 'tests/research_web/test_report_weekly_owner.py'
+      'tests/research_web/test_report_delivery_links.py' 'tests/research_web/test_report_revision.py'
+      'tests/research_web/test_report_weekly_owner.py'
       'tests/research_web/test_datahub_wind_excel_weekly.py' 'tests/research_web/test_integration_coordinator.py'
       'tests/research_web/test_asset_indicator_preferences.py' 'tests/research_web/test_datahub.py'
       'tests/research_web/test_market_dashboard_http_contract.py' 'tests/research_web/test_datahub_public_worker.py'
       'tests/research_web/test_aihot.py' 'tests/research_web/test_resident_volume_identity.py'
-      'tests/research_web/test_source_inventory.py' 'tests/research_web/test_model_provider_upgrade.py'
+      'tests/research_web/test_source_inventory.py'
       'tests/research_web/test_api.py' 'tests/research_web/test_capabilities_admission.py::test_research_bot_native_skill_loading_is_bound_to_frozen_capabilities'
       'tests/research_web/test_weknora_service.py' 'tests/research_web/test_capabilities_native.py'
       'tests/research_web/test_weknora_cli.py' 'tests/research_web/test_weknora_kb_settings_patch.py'
@@ -57,7 +57,7 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_event_studies_forecast.py' 'tests/research_web/test_event_timeline_scheduler.py'
       'tests/research_web/test_dossier_preservation.py' 'tests/research_web/test_mcp_transport.py'
       'tests/research_web/test_fingpt_evidence_contract.py' 'tests/research_web/test_research_calculations.py'
-      'tests/research_web/test_report_workflow_integration.py' 'tests/research_web/test_bound_analysis.py'
+      'tests/research_web/test_bound_analysis.py'
       'tests/research_web/test_research_source_reading.py' 'tests/research_web/test_research_report_binding.py'
       'tests/research_web/test_datahub_catalog.py' 'tests/research_web/test_market_indices.py'
       'tests/research_web/test_builder_reconcile.py' 'tests/research_web/test_service_manager_graceful.py'
@@ -95,7 +95,7 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_capabilities.py::test_catalog_save_failure_preserves_previous_index' 'tests/research_web/test_ai_news_eval.py'
       'tests/research_web/test_repository_lock_recovery.py' 'tests/research_web/test_wind_recovery_activity.py'
       'tests/research_web/test_multiuser_gateway.py' 'tests/research_web/test_multiuser_resident.py'
-      'tests/research_web/test_mcp_facade_oauth.py'
+      'tests/research_web/test_mcp_facade_oauth.py' 'tests/research_web/test_report_workflow_integration.py'
     )
     ;;
   quaternary)

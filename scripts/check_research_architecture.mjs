@@ -77,84 +77,11 @@ const matches = (file, patterns) => patterns.some(pattern => pattern.endsWith('/
 const digest = bytes => ({sha256:createHash('sha256').update(bytes).digest('hex'),bytes:bytes.length});
 const sameHash = (record, actual) => record?.sha256 === actual.sha256 && record?.bytes === actual.bytes;
 
-const CI_DIAGRAM = '08-iteration-docs';
-const CI_DIAGRAM_SPEC = `docs/architecture/research-web/diagrams/${CI_DIAGRAM}.json`;
-const CI_WORKFLOW = '.github/workflows/research-web-checks.yml';
-const CI_REVIEW_FILE = 'docs/architecture/research-web/visual-review.json';
-const CI_TOPOLOGY_PATHS = new Set([
-  CI_DIAGRAM_SPEC,
-  ...['.html', '.receipt.json', '.visual-check.html', '.visual-check.json',
-    '.visual-check.1440x900.dark.png', '.visual-check.1440x900.light.png',
-    '.visual-check.2048x1320.dark.png', '.visual-check.2048x1320.light.png']
-    .map(suffix => `${ARTIFACT_ROOT}/${CI_DIAGRAM}${suffix}`),
-]);
-const CI_COMPANION_PATHS = new Set([
-  CI_WORKFLOW, CI_REVIEW_FILE,
-  '.github/workflows/project-constraints.yml',
-  '.agents/project-constraints.json',
-  '.agents/project-constraints.mjs',
-  '.agents/verification-policy.json',
-  'scripts/check_doc_sync.py',
-  'scripts/research_web_full_ci_selectors.sh',
-  'scripts/stage_ci_pytest_evidence.py',
-  'tests/unit/test_ci_pytest_evidence_staging.py',
-  'scripts/check_research_architecture.mjs',
-  'tests/javascript/research_web_architecture.test.mjs',
-  'tests/javascript/actions_quota_governance.test.mjs',
-  'tests/javascript/verification_policy.test.mjs',
-  'tests/research_web/test_doc_sync.py',
-  'docs/AGENT_WORKFLOW.md',
-  'docs/README.md',
-  'docs/research-web-documentation.md',
-  'docs/research-web-fingpt-comparison.md',
-  'docs/DEVELOPMENT_MAP.md',
-  'docs/actions-budget.md',
-  'docs/modules/scripts.md',
-  'docs/architecture/research-web/06-documentation-contract.md',
-  MAP_PATH,
-]);
-const CI_NODE_IDS = new Set(['ci', 'ci-primary', 'ci-secondary', 'ci-checks']);
-const CI_CAPTURE_STATES = ['1440x900', '2048x1320'].flatMap(size =>
-  ['dark', 'light'].map(theme => `${size}.${theme}`));
-
-function withoutCITopology(graph) {
-  const {components, connections, meta, ...rest} = graph;
-  const {output, ...sharedMeta} = meta ?? {};
-  return {
-    ...rest,
-    meta: sharedMeta,
-    components: components.filter(node => !CI_NODE_IDS.has(node.id)),
-    connections: connections.filter(edge => !CI_NODE_IDS.has(edge.from) || !CI_NODE_IDS.has(edge.to)),
-  };
-}
-
-function gitJSON(root, revision, file) {
-  return JSON.parse(execFileSync('git', ['show', `${revision}:${file}`],
-    {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}));
-}
-
-function permitsCITopologyReview(root, base, changed, graph, human) {
-  try {
-    const scope = base ? changed : new Set([...changed, ...collectChangedFiles(root)]);
-    const diagramChanged = [...scope].some(file => CI_TOPOLOGY_PATHS.has(file));
-    if (!diagramChanged && !scope.has(CI_REVIEW_FILE)) return true;
-    if (!base) return false;
-    execFileSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], {cwd: root, stdio: 'ignore'});
-    const previousReview = gitJSON(root, base, CI_REVIEW_FILE);
-    const {ciTopology: previousTopology, ...previousHuman} = previousReview;
-    const {ciTopology: currentTopology, ...currentHuman} = human;
-    if (!diagramChanged) return isDeepStrictEqual(previousTopology, currentTopology);
-    if (![CI_WORKFLOW, CI_DIAGRAM_SPEC, CI_REVIEW_FILE].every(file => changed.has(file))) return false;
-    if ([...changed].some(file => !CI_TOPOLOGY_PATHS.has(file) && !CI_COMPANION_PATHS.has(file) &&
-        !/^\.ai\/reports\/[^/]+\.md$/.test(file))) return false;
-    const previousGraph = gitJSON(root, base, CI_DIAGRAM_SPEC);
-    return !isDeepStrictEqual(previousGraph, graph) &&
-      isDeepStrictEqual(withoutCITopology(previousGraph), withoutCITopology(graph)) &&
-      isDeepStrictEqual(previousHuman, currentHuman);
-  } catch {
-    return false;
-  }
-}
+const reviewMarker = /<!--\s*architecture-review\s+(\{[^]*?\})\s*-->/g;
+const reviewMarkers = text => [...text.matchAll(reviewMarker)].map(match => match[1]);
+const testPath = /^(?:tests\/|services\/[^/]+\/tests\/)/;
+const meaningfulReview = review => review && ['changed','unchanged'].includes(review.structure) &&
+  typeof review.reason === 'string' && review.reason.trim().length >= 12 && Array.isArray(review.diagrams);
 
 const READER_CONTAINMENT_POLICY = 'fit-or-reader-declared-readable-vertical-scroll';
 const viewportSize = viewport => `${viewport?.width}x${viewport?.height}`;
@@ -258,7 +185,19 @@ export function collectGatewayProxyAPIs(content, source) {
 
 export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
   const root = fs.realpathSync(projectRoot);
-  const completeFiles = base ? [...collectChangedFiles(root, base), ...changedFiles] : changedFiles;
+  const gitFiles = base ? collectChangedFiles(root, base) : [];
+  const completeFiles = [...gitFiles, ...changedFiles];
+  let readBase = () => null;
+  if (base) {
+    try {
+      execFileSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], {cwd: root, stdio: 'ignore'});
+      readBase = file => {
+        try {
+          return execFileSync('git', ['show', `${base}:${file}`], {cwd: root, encoding: 'utf8', stdio: ['ignore','pipe','pipe']});
+        } catch { return null; }
+      };
+    } catch { /* Scope reductions require a verified ancestor. */ }
+  }
   const checkedFiles = [...new Set(completeFiles.map(relative))];
   const changed = new Set(checkedFiles);
   const violations = [];
@@ -300,9 +239,18 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
   }
   const reviewText = reviewFiles.map(file=>read(file)?.toString('utf8') || '').join('\n');
   const reviews = new Map();
-  for (const match of reviewText.matchAll(/<!--\s*architecture-review\s+(\{[^]*?\})\s*-->/g)) {
-    try { const entry=JSON.parse(match[1]); reviews.set(entry.group,entry); }
+  for (const marker of reviewMarkers(reviewText)) {
+    try { const entry=JSON.parse(marker); reviews.set(entry.group,entry); }
     catch { issue('review_invalid',reviewSource,'Invalid architecture-review JSON marker'); }
+  }
+  const baseMapText = readBase(MAP_PATH);
+  let baseGroups = [];
+  if (baseMapText) {
+    try {
+      const {groups} = JSON.parse(baseMapText);
+      if (Array.isArray(groups)) baseGroups = groups;
+    }
+    catch { /* Keep full review requirements for an unreadable baseline map. */ }
   }
   const groups=[];
   for (const group of map.groups) {
@@ -314,13 +262,36 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
     for (const file of group.tests) read(file);
     for (const file of group.documents) {read(file);textFiles.add(file);}
     for (const id of group.diagrams) if (!map.diagrams.some(diagram=>diagram.id===id)) issue('diagram_inventory',MAP_PATH,`Unknown group diagram: ${id}`);
-    if (!checkedFiles.some(file=>matches(file,group.sources))) continue;
-    const review=reviews.get(group.id);
-    const meaningfulReview=review && ['changed','unchanged'].includes(review.structure) && typeof review.reason==='string' && review.reason.trim().length>=12 && Array.isArray(review.diagrams);
-    const unchangedDocumented=meaningfulReview && review.structure==='unchanged' && group.documents.some(document=>changed.has(document));
+    const registeredTests = baseGroups.find(previous => previous?.id === group.id)?.tests;
+    const isRegisteredTest = file => testPath.test(file) && group.tests.includes(file) &&
+      Array.isArray(registeredTests) && registeredTests.includes(file);
+    if (!checkedFiles.some(file => matches(file, group.sources) && !isRegisteredTest(file))) continue;
+    const ownerReview = reviewReceiptDirectory && !changed.has(MAP_PATH) && group.documents.some(document => {
+      if (!gitFiles.includes(document) || !document.endsWith('.md')) return false;
+      const before = readBase(document);
+      const current = read(document);
+      if (before === null || !current) return false;
+      const after = current.toString('utf8');
+      const content = text => text.replace(reviewMarker, '').replace(/\s+/g, ' ').trim();
+      if (content(before) === content(after)) return false;
+      const decisions = text => reviewMarkers(text).flatMap(marker => {
+        try {
+          const entry = JSON.parse(marker);
+          return meaningfulReview(entry) && entry.group === group.id && entry.structure === 'unchanged' && !entry.diagrams.length
+            ? [entry.reason.replace(/\s+/g, ' ').trim()]
+            : [];
+        } catch { return []; }
+      });
+      const inherited = new Set(decisions(before));
+      return decisions(after).some(reason => !inherited.has(reason));
+    });
+    const review = reviews.get(group.id);
+    if (ownerReview && !review) continue;
+    const validReview = meaningfulReview(review);
+    const unchangedDocumented = validReview && review.structure === 'unchanged' && group.documents.some(document=>changed.has(document));
     if (!unchangedDocumented) for (const document of group.documents) if (!changed.has(document)) issue('module_document_not_changed',document,`Source changed in ${group.id}`);
     if (!reviewFiles.some(file=>changed.has(file))) issue('review_not_changed',reviewSource,`Source changed in ${group.id}`);
-    if (!meaningfulReview) {
+    if (!validReview) {
       issue('review_invalid',reviewSource,`Missing meaningful structure decision for ${group.id}`); continue;
     }
     if (review.structure==='changed') {
@@ -468,16 +439,7 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
     }
     const reviewsForDiagram=human?.diagrams?.filter(item=>item.id===diagram.id) || [];
     const review=reviewsForDiagram[0];
-    const topology = diagram.id === CI_DIAGRAM && diagram.source === CI_DIAGRAM_SPEC && map.visualReview === CI_REVIEW_FILE
-      ? human?.ciTopology : null;
-    const ciReview = topology?.mode === 'code-review' && specBytes && artifactBytes && reader && containmentOK &&
-      visual?.provenance === 'current' && visual?.visualReview === 'pending' &&
-      topology.specificationSha256 === digest(specBytes).sha256 &&
-      topology.artifactSha256 === digest(artifactBytes).sha256 &&
-      captures.length === CI_CAPTURE_STATES.length &&
-      CI_CAPTURE_STATES.every(state => captures.some(capture => `${viewportSize(capture)}.${capture.theme}` === state)) &&
-      permitsCITopologyReview(root, base, changed, graph, human);
-    if (!ciReview && (reviewsForDiagram.length!==1 || review?.status!=='reviewed' || !review?.reviewer || !review?.date || !review?.notes || !artifactBytes || !specBytes || review.artifactSha256!==digest(artifactBytes).sha256 || review.specificationSha256!==digest(specBytes).sha256 || !Array.isArray(review.captures) || new Set(review.captures).size<2 || review.captures.some(file=>!captureNames.has(file)))) issue('human_review',map.visualReview,`Require explicit same-hash human screenshot review: ${diagram.id}`);
+    if (reviewsForDiagram.length!==1 || review?.status!=='reviewed' || !review?.reviewer || !review?.date || !review?.notes || !artifactBytes || !specBytes || review.artifactSha256!==digest(artifactBytes).sha256 || review.specificationSha256!==digest(specBytes).sha256 || !Array.isArray(review.captures) || new Set(review.captures).size<2 || review.captures.some(file=>!captureNames.has(file))) issue('human_review',map.visualReview,`Require explicit same-hash human screenshot review: ${diagram.id}`);
   }
 
   // Restrict link checking to current canonical/module Markdown and the generated entry, not legacy docs.

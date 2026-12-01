@@ -280,9 +280,10 @@ NUL-delimited Git output to include individual untracked files and both sides of
 The wrapper passes `--base` to the shared core, and Git errors fail the check.
 The shared core checks all required diagrams, current API/source/test references,
 canonical links, byte hashes, showcase 9/9 receipts, four viewport containment receipts,
-and explicit same-hash human screenshot reviews. The internal CI topology in view 08 has a
-narrow same-hash code review route backed by automated Reader evidence. Source changes require mapped Markdown
-and an `architecture-review` marker in the review record; unknown Research Web source fails.
+and explicit same-hash user screenshot reviews. The Git baseline distinguishes registered test
+paths and newly recorded unchanged-structure decisions in an updated module document. Other
+source changes require mapped Markdown and the task review record. Unknown Research Web
+source fails.
 No global Archify installation or network is required. JSONL diagnostics are written under
 `logs/research-architecture-check.jsonl`; Python also uses the project logging facility.
 Invalid top-level maps and unsupported HTTP declaration syntax fail closed; literal positional
