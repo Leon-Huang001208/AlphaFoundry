@@ -1,5 +1,4 @@
-按业务域查阅接口。参数、类型、默认值与已有响应定义来自同一份已发布 OpenAPI 快照；
-结构未登记时明确显示缺口，不把样例当作实际数据。
+知道接口路径或字段名时，可以直接搜索，例如 `GET /api/research/data/catalog`。按任务查找时，先在下方选业务域，再打开对应操作，核对 HTTP 方法、路径、鉴权、参数、默认值和已登记的响应。
 
 ## 数据与研究
 
@@ -31,7 +30,7 @@
 ## 如何查
 
 先按任务选业务域，再看 Method/Path、鉴权、参数、默认值和响应。全站搜索可直接输入路径或字段名。
-技能与数据目录的具体意义，分别由 [Skill 参考](../../../outputs/research-web-architecture/reference-skills.html) 与 [数据口径](../../../outputs/research-web-architecture/reference-data.html) 补充。
+技能与数据目录的具体意义，分别由 [研究技能](../../../outputs/research-web-architecture/reference-skills.html) 与 [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html) 补充。
 
 ## 兼容与覆盖范围
 

@@ -1,10 +1,12 @@
+查来源状态时，看「来源状态字段」。比较两次结果或写研究结论时，先核对单位、币种、时点、实际范围和缺失。第一次选来源，可先按[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)打开实例目录。
+
 ## 数据源清单与七域工具
 
 [数据源清单（docs/DATA_SOURCES.md）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
 是持续维护的选源入口，按行情数据和文本数据列出来源、覆盖、单位、访问条件和核验样例。
 [七域工具对照表](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md#七域工具缺口)
 列出当前工具、可复用的原生取数和缺口。
-当前账号开放的工具请查 [MCP 工具参考](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
+当前账号开放的工具请查 [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
 
 ## A 股研究数据在哪里取
 
@@ -35,7 +37,7 @@
 
 数据能力说明能查什么；来源描述由谁提供；绑定声明某个来源已实现哪些能力和数据集。账户可调用性还受配置、依赖和授权影响。
 
-GET /api/research/data/catalog 是当前实例的目录入口。先按[数据指南](../../../outputs/research-web-architecture/guide-data.html)读取，再解释以下元信息。
+GET /api/research/data/catalog 是当前实例的目录入口。先按[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)读取，再解释以下元信息。
 
 ## 来源状态字段
 
