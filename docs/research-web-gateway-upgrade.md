@@ -10,12 +10,27 @@
 显式 `apply-reviewed` 将原 version 4 Host＋gateway 事务用于最新已审完整 master，不再为每个提交增加固定产品 profile：
 
 ```bash
-/absolute/primary/.venv/bin/python -m research_workbench_entrypoint.resident.model_provider_upgrade apply-reviewed \
-  --home /absolute/private-home --source /absolute/clean-reviewed-master \
+cd /absolute/clean-reviewed-master
+PYTHONDONTWRITEBYTECODE=1 /absolute/primary/.venv/bin/python \
+  -m research_workbench_entrypoint.resident.model_provider_upgrade apply-reviewed \
+  --home /absolute/private-home --source "$PWD" \
   --expected-previous EXACT_CURRENT_ACCEPTED_SHA --expected-target EXACT_REVIEWED_MASTER_SHA
 ```
 
-前版必须与原 accepted、安装 manifest、baseline 及两端实际 revision 一致，目标必须同时等于干净 source HEAD 和当前 master，并通过原 managed delivery／独评／三 CI 的完整树资格。候选回执沿 source 自身的 Git common 查询；候选与两端 release 各自的 common、inode、origin 继续按原身份核对。完整前后树和动态版本写入原 journal，恢复仍使用原 `recover`，不依赖历史模式的固定前版。
+在目标提交的干净源码根目录使用当前生产解释器。`-m` 从该根目录加载受审操作员；执行器资格会校验实际执行模块的路径和 Git blob，并核对固定 controller 的身份。前版必须与原 accepted、安装 manifest、baseline 及两端实际 revision 一致，目标必须同时等于源码 HEAD 和当前 `master`。候选回执沿源码自身的 Git common 查询。候选与两端 release 各自的 common、inode、origin 继续按原身份核对。完整前后树和动态版本写入原 journal，恢复仍使用原 `recover`。
+
+### 候选交付与 CI 证据
+
+- 保留候选的受管交付回执、PR 实际合并身份及绑定最终 PR head 的独立评审。Project Constraints 仍须有同一 PR 的成功运行，其实际 checkout 树与合入树一致。
+- 等待合入提交在 `master` 的 `push` 事件完成 Research Web Checks。资格校验核对 GitHub 的 workflow、仓库、分支、提交、run attempt 和实际 checkout，以及同次成功的 `scope`、`checks`、`contracts-primary`、`contracts-secondary`、`contracts-tertiary` 和 `contracts-quaternary`。PR 的定点检查和手动发起的全量运行都不满足这项主线准入。
+- macOS 安装优先复用同一 PR 的成功 Bootstrap，需由实际 `Checkout` 步骤证明其 Git 树等于合入树。也可使用这次合入 SHA 的成功 `master` push 或手动 `master` dispatch。合格作业为 `Clean Web install (macos-15)`，覆盖干净安装、固定 DSH 构建、3081/8088 健康检查和 `rwb web doctor --json`。保留 workflow run ID、attempt、job ID、实际 checkout SHA 和树身份。
+- 若没有可复用的 Bootstrap，也没有同候选正在运行的自动 Bootstrap，先按额度手册核对仓库状态与额度，再确认 GitHub `master` 仍指向待上线 SHA，发起下方单次检查。`expected_sha` 在安装开始前绑定 checkout 与事件 SHA。若主线前移，重新确认最新已审候选及其证据。
+
+```bash
+gh workflow run research-web-bootstrap.yml --ref master -f expected_sha=EXACT_REVIEWED_MASTER_SHA
+```
+
+候选证据不完整、检查失败或 checkout 不符时保持阻塞。操作员沿用原事务，在进入实际切换前重新获取候选资格。固定部署 profile、历史验收回执及驻留 controller 沿用其原证据合同。
 
 该入口只安装本项目 wheel；`requirements/web.lock` 与 `runtimes/research_web.json` 必须和前版相同，不借完整源码升级安装新依赖或更换 DSH。原三锁、BirthFence、安装作用域、全账号／模型／业务索引保全、永久恢复包、优雅排空、双端健康及失败回滚保持；MCP、AlphaDesk、WeKnora 及已有私网服务配置按现场保留，不自动开关。源码和离线回归通过不代表实际升级、生产登录或业务验收完成，执行仍由唯一生产维护窗口承担。
 
@@ -25,7 +40,7 @@
 `candidate.json` 仍共同指向上一次受管验收，可在原命令加
 `--expected-baseline EXACT_ACCEPTED_SHA`，并将 `--expected-previous` 指向正在运行的版本。
 升级前同时校验两端的源码、运行身份、现有验收 wheel 摘要、基线祖先关系及依赖锁。
-新目标仍须为最新已审 master，并满足原三项 CI 和交付回执约束。
+新目标仍须为最新已审 `master`，并满足上节的交付和 CI 证据要求。
 `apply-reviewed` 也识别现有 T3 私网 HTTPS 8443 → 127.0.0.1:3773，原样保留该路由。
 
 两端健康和保全通过后更新验收基线，并在新回执中记录原验收版本。若切换失败，
@@ -36,8 +51,10 @@
 `apply-fingpt` 可使用同一对显式版本参数，沿上述完整 master 树和安装契约资格切换既有 FinGPT 执行器：
 
 ```bash
-/absolute/primary/.venv/bin/python -m research_workbench_entrypoint.resident.model_provider_upgrade apply-fingpt \
-  --home /absolute/private-home --source /absolute/clean-reviewed-master \
+cd /absolute/clean-reviewed-master
+PYTHONDONTWRITEBYTECODE=1 /absolute/primary/.venv/bin/python \
+  -m research_workbench_entrypoint.resident.model_provider_upgrade apply-fingpt \
+  --home /absolute/private-home --source "$PWD" \
   --expected-previous EXACT_CURRENT_ACCEPTED_SHA --expected-target EXACT_REVIEWED_MASTER_SHA
 ```
 

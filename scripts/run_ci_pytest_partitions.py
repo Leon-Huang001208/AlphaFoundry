@@ -1,4 +1,4 @@
-"""Run an existing pytest selection in two exact, isolated CI partitions."""
+"""Run an existing pytest selection in exact, isolated CI partitions."""
 
 from __future__ import annotations
 
@@ -14,12 +14,15 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 PARTITION_COUNT = 2
+MAX_WORKERS = 16
+
+
 INTERNAL_PREFIX = "--rwb-internal-"
 ROOT_MARKER = ".rwb-ci-pytest-root.json"
 MANIFEST_SCHEMA_VERSION = 2
@@ -100,6 +103,22 @@ SAFE_EXCEPTION_CLASSES = frozenset(
 
 class PartitionError(RuntimeError):
     """Raised when a suite cannot be split or its evidence is incomplete."""
+
+
+def resolve_default_workers(env: Mapping[str, str] | None = None) -> int:
+    source = os.environ if env is None else env
+    raw = source.get("RWB_PYTEST_WORKERS")
+    if raw is not None and raw.strip():
+        try:
+            workers = int(raw.strip())
+        except ValueError as exc:
+            raise PartitionError(f"Invalid RWB_PYTEST_WORKERS value: {raw!r}") from exc
+        if workers < 1 or workers > MAX_WORKERS:
+            raise PartitionError(
+                f"RWB_PYTEST_WORKERS must be between 1 and {MAX_WORKERS}, got {workers}"
+            )
+        return workers
+    return max(2, min(4, os.cpu_count() or 2))
 
 
 def _safe_exception_class(value: Any) -> str | None:
@@ -206,8 +225,8 @@ def validate_selection(arguments: Sequence[str], repository_root: Path) -> None:
 
 def split_nodeids(nodeids: Sequence[str], count: int = PARTITION_COUNT) -> list[list[str]]:
     """Round-robin the real collection order to balance even large single modules."""
-    if count != PARTITION_COUNT:
-        raise PartitionError("this runner supports exactly two pytest partitions")
+    if count < 1 or count > MAX_WORKERS:
+        raise PartitionError(f"this runner supports 1..{MAX_WORKERS} pytest partitions, got {count}")
     if not nodeids:
         raise PartitionError("pytest collection returned no node IDs")
     if any(not isinstance(nodeid, str) or not nodeid for nodeid in nodeids):
@@ -215,7 +234,9 @@ def split_nodeids(nodeids: Sequence[str], count: int = PARTITION_COUNT) -> list[
     if len(set(nodeids)) != len(nodeids):
         raise PartitionError("pytest collection returned duplicate node IDs")
     if len(nodeids) < count:
-        raise PartitionError("the selected pytest scope needs at least two collected node IDs")
+        raise PartitionError(
+            f"the selected pytest scope needs at least {count} collected node IDs"
+        )
 
     partitions = [list(nodeids[index::count]) for index in range(count)]
     if any(not part for part in partitions):
@@ -247,7 +268,7 @@ def validate_partition_manifest(
     selection: Sequence[str],
     task_id: str,
 ) -> list[str]:
-    """Require exact ordered collection equality and a disjoint two-way union."""
+    """Require exact ordered collection equality and a complete disjoint union."""
     expected_fields = {
         "schemaVersion",
         "taskId",
@@ -271,20 +292,25 @@ def validate_partition_manifest(
         raise PartitionError("worker selection does not match the parent selection")
     if not isinstance(expected, list) or list(actual_nodeids) != expected:
         raise PartitionError("worker collection does not exactly match the parent node IDs")
-    if not isinstance(partitions, list) or len(partitions) != PARTITION_COUNT:
-        raise PartitionError("partition manifest must contain exactly two partitions")
+    if not isinstance(partitions, list) or not (1 <= len(partitions) <= MAX_WORKERS):
+        raise PartitionError(f"partition manifest must contain 1..{MAX_WORKERS} partitions")
     if any(not isinstance(part, list) for part in partitions):
         raise PartitionError("partition manifest contains a malformed partition")
-    first, second = partitions
-    if not first or not second:
+    if any(not part for part in partitions):
         raise PartitionError("partition manifest contains an empty worker assignment")
-    if set(first) & set(second):
-        raise PartitionError("partition assignments overlap")
-    if len(first) != len(set(first)) or len(second) != len(set(second)):
-        raise PartitionError("partition assignment contains duplicate node IDs")
-    if set(first) | set(second) != set(expected):
+    seen_all: set[str] = set()
+    for part in partitions:
+        if any(not isinstance(item, str) or not item for item in part):
+            raise PartitionError("partition manifest contains an invalid node ID")
+        if len(part) != len(set(part)):
+            raise PartitionError("partition assignment contains duplicate node IDs")
+        part_set = set(part)
+        if seen_all & part_set:
+            raise PartitionError("partition assignments overlap")
+        seen_all |= part_set
+    if seen_all != set(expected):
         raise PartitionError("partition assignments do not cover the parent collection")
-    if partitions != split_nodeids(expected):
+    if partitions != split_nodeids(expected, len(partitions)):
         raise PartitionError("partition assignments are not the deterministic split")
     if manifest.get("planSha256") != _plan_sha256(task_id, selection, expected, partitions):
         raise PartitionError("partition plan digest does not match its selection and node IDs")
@@ -369,7 +395,10 @@ class WorkerPlugin:
     def __post_init__(self) -> None:
         self.collection_failures: list[str] = []
         self.expected = list(self.manifest.get("nodeIds", []))
-        self.assigned = list(self.manifest.get("partitions", [[], []])[self.worker_index])
+        partitions = self.manifest.get("partitions", [])
+        self.assigned = list(
+            partitions[self.worker_index] if 0 <= self.worker_index < len(partitions) else []
+        )
         self.execution_reports: dict[str, list[dict[str, str]]] = {}
         self.failure_taxonomy: dict[str, str | None] | None = None
 
@@ -876,9 +905,14 @@ def _internal_worker(argv: Sequence[str]) -> int:
         raise PartitionError("worker parent PID does not match task root owner")
     root_info = root.stat()
     worker_index = int(values["worker"])
-    if worker_index not in range(PARTITION_COUNT):
-        raise PartitionError("unknown internal worker index")
     manifest = json.loads((root / "partitions.json").read_text(encoding="utf-8"))
+    partitions = manifest.get("partitions")
+    if (
+        not isinstance(partitions, list)
+        or not (1 <= len(partitions) <= MAX_WORKERS)
+        or worker_index not in range(len(partitions))
+    ):
+        raise PartitionError("unknown internal worker index")
     if values["plan"] != manifest.get("planSha256"):
         raise PartitionError("worker command plan digest does not match the parent manifest")
     worker_dir = root / f"worker-{worker_index}"
@@ -910,7 +944,11 @@ def run_suite(
     allowed_parent: Path,
     repository_root: Path,
     task_id: str,
+    workers: int | None = None,
 ) -> int:
+    requested_workers = resolve_default_workers() if workers is None else workers
+    if requested_workers < 1 or requested_workers > MAX_WORKERS:
+        raise PartitionError(f"workers must be between 1 and {MAX_WORKERS}, got {requested_workers}")
     validate_selection(arguments, repository_root)
     root = create_task_root(task_root, allowed_parent, task_id)
     root_marker = validate_task_root(root, allowed_parent)
@@ -932,6 +970,7 @@ def run_suite(
         number: signal.signal(number, stop_workers) for number in (signal.SIGINT, signal.SIGTERM)
     }
     manifest: dict[str, Any] | None = None
+    effective_workers = requested_workers
     worker_processes: list[subprocess.Popen[bytes]] = []
     process_evidence: list[dict[str, Any]] = []
     startup_error: str | None = None
@@ -970,8 +1009,11 @@ def run_suite(
             collection_error = "scheduler interrupted during pytest collection"
         elif collection_code != 0 or collection_plugin.failures:
             collection_error = "pytest collection failed; see scheduler/collect.log"
+        elif not nodeids:
+            collection_error = "pytest collection returned no node IDs"
         else:
-            partitions = split_nodeids(nodeids)
+            effective_workers = min(requested_workers, len(nodeids))
+            partitions = split_nodeids(nodeids, count=effective_workers)
             manifest = {
                 "schemaVersion": MANIFEST_SCHEMA_VERSION,
                 "taskId": task_id,
@@ -985,7 +1027,7 @@ def run_suite(
         if manifest is not None and collection_error is None:
             environment["PYTHONPATH"] = _pythonpath(repository, environment.get("PYTHONPATH", ""))
             environment["PYTHONDONTWRITEBYTECODE"] = "1"
-            for worker_index in range(PARTITION_COUNT):
+            for worker_index in range(effective_workers):
                 worker_dir = root / f"worker-{worker_index}"
                 worker_dir.mkdir(mode=0o700)
                 command = _worker_command(
@@ -1086,14 +1128,14 @@ def run_suite(
         and collection_error is None
         and startup_error is None
         and signal_number is None
-        and len(worker_processes) == PARTITION_COUNT
-        and len(process_evidence) == PARTITION_COUNT
+        and len(worker_processes) == effective_workers
+        and len(process_evidence) == effective_workers
     ):
         try:
             process_pids = [process.pid for process in worker_processes]
             if (
                 any(type(pid) is not int or pid <= 0 for pid in process_pids)
-                or len(set(process_pids)) != PARTITION_COUNT
+                or len(set(process_pids)) != effective_workers
             ):
                 raise PartitionError("worker Popen identities are missing or duplicated")
             validated: list[dict[str, Any]] = []
@@ -1122,7 +1164,13 @@ def run_suite(
                     )
                 )
             actual_lists = [proof["nodeIds"] for proof in validated]
-            intersection = sorted(set(actual_lists[0]) & set(actual_lists[1]))
+            overlap_set: set[str] = set()
+            seen_nodes: set[str] = set()
+            for part in actual_lists:
+                part_set = set(part)
+                overlap_set |= seen_nodes & part_set
+                seen_nodes |= part_set
+            intersection = sorted(overlap_set)
             actual_union = [nodeid for part in actual_lists for nodeid in part]
             if intersection:
                 raise PartitionError("worker execution evidence overlaps")
@@ -1176,13 +1224,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--task-id", default=os.environ.get("RWB_DELIVERY_TASK_ID", "local-ci-validation")
     )
+    parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("selection", nargs=argparse.REMAINDER)
     options = parser.parse_args(provided)
     selection = list(options.selection)
     if selection and selection[0] == "--":
         selection.pop(0)
     return run_suite(
-        selection, options.task_root, options.allowed_parent, Path.cwd(), options.task_id
+        selection,
+        options.task_root,
+        options.allowed_parent,
+        Path.cwd(),
+        options.task_id,
+        workers=options.workers,
     )
 
 

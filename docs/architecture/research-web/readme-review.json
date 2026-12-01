@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核现有资产观察、行情口径及 A 股 MCP 工具迁移入口。",
-  "reason": "个股日线、指数日线和基金查询沿用现有入口，数据源回退及会话恢复记录在 DataHub 和研究台文档。"
+  "summary": "复核公开 Web 安装入口和已审常驻升级入口。",
+  "reason": "README 中的安装和联动部署入口仍适用。主要变化在 CI 路由和实际候选证据核验，已更新安装和常驻升级手册。"
 }

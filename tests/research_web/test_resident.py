@@ -13,6 +13,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs
 
 import pytest
 
@@ -1736,3 +1737,218 @@ def test_unfinished_gateway_relocation_blocks_native_maintenance(resident):
     (run / "gateway-source-rehome.json").symlink_to(run / "missing")
     with pytest.raises(evidence.UpdateBlocked, match="gateway_source_recovery_required"):
         controller.configured(resident.parent)
+
+
+@pytest.fixture
+def reviewed_evidence(tmp_path, monkeypatch):
+    from research_workbench_entrypoint.resident import maintenance_evidence as maintenance
+
+    legacy, target = github_fixture(tmp_path, monkeypatch)
+    reader = maintenance.ReviewedGitHubEvidence(Path("/gh"), "owner/repo", legacy.common)
+    head, merge_checkout = "a" * 40, "c" * 40
+    branch = "codex/reviewed-upgrade"
+    passed = {"status": "completed", "conclusion": "success"}
+    runs, job_sets, logs = {}, {}, {}
+    trees = {target: "same", merge_checkout: "same"}
+
+    def add_run(workflow, commit, event, steps, number, *, labels=()):
+        branch_name = branch if event == "pull_request" else "master"
+        checkout = merge_checkout if event == "pull_request" else target
+        run = dict(
+            passed,
+            id=number,
+            run_attempt=2,
+            path=f".github/workflows/{workflow}",
+            head_sha=commit,
+            event=event,
+            head_branch=branch_name,
+            pull_requests=[],
+        )
+        runs[workflow, commit, event] = [run]
+        jobs = [
+            dict(
+                passed,
+                id=number * 10 + index,
+                name=name,
+                run_id=number,
+                run_attempt=2,
+                head_sha=commit,
+                labels=list(labels),
+                steps=[dict(passed, name=step) for step in ("Checkout", *required)],
+            )
+            for index, (name, required) in enumerate(steps.items())
+        ]
+        job_sets[number] = jobs
+        git = "/opt/homebrew/bin/git" if "macos-15" in labels else "/usr/bin/git"
+        logs[number] = {
+            name: (
+                "2026-12-01T00:00:00Z ##[group]Run actions/checkout@v4\n"
+                + (
+                    f"2026-12-01T00:00:01Z [command]{git} checkout "
+                    "--progress --force refs/remotes/pull/123/merge\n"
+                    if event == "pull_request"
+                    else ""
+                )
+                + f"2026-12-01T00:00:02Z [command]{git} log -1 --format=%H\n"
+                + f"2026-12-01T00:00:03Z {checkout}\n"
+                + "2026-12-01T00:00:04Z ##[group]Run next step\n"
+            )
+            for name in steps
+        }
+        return run
+
+    constraints, checks, bootstrap = maintenance.WORKFLOWS
+    add_run(constraints, head, "pull_request", {"check": ("Enforce project constraints",)}, 1)
+    full = add_run(checks, target, "push", maintenance._FULL_STEPS, 2)
+    add_run(bootstrap, head, "pull_request", maintenance._BOOTSTRAP_STEPS, 3, labels=["macos-15"])
+
+    def api(endpoint):
+        if endpoint.startswith("pulls/"):
+            return {**legacy.api(endpoint), "head": {"sha": head, "ref": branch}}
+        if endpoint.startswith("git/commits/"):
+            return {"tree": {"sha": trees[endpoint.rsplit("/", 1)[-1]]}}
+        if endpoint.startswith("actions/workflows/"):
+            workflow, query = endpoint.removeprefix("actions/workflows/").split("/runs?")
+            params = parse_qs(query)
+            return {
+                "workflow_runs": runs.get((workflow, params["head_sha"][0], params["event"][0]), [])
+            }
+        prefix, run, label, attempt, jobs = endpoint.rsplit("/", 4)
+        assert (prefix, label, attempt, jobs) == (
+            "actions/runs",
+            "attempts",
+            "2",
+            "jobs?per_page=100",
+        )
+        job_records = job_sets[int(run)]
+        return {"total_count": len(job_records), "jobs": job_records}
+
+    def download(argv):
+        path = argv[2].split("/")
+        assert path[3:5] == ["actions", "runs"]
+        assert path[-3:] == ["attempts", "2", "logs"]
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+            for index, (name, body) in enumerate(logs[int(path[5])].items()):
+                archive.writestr(f"{index}_{name}.txt", body)
+        return stream.getvalue()
+
+    monkeypatch.setattr(reader, "api", api)
+    monkeypatch.setattr(maintenance, "run_archive", download)
+    return SimpleNamespace(
+        reader=reader,
+        target=target,
+        head=head,
+        full=full,
+        runs=runs,
+        jobs=job_sets,
+        logs=logs,
+        trees=trees,
+        add_run=add_run,
+        bootstrap=bootstrap,
+        bootstrap_steps=maintenance._BOOTSTRAP_STEPS,
+    )
+
+
+def test_reviewed_evidence_binds_full_master_and_reuses_same_pr_bootstrap(reviewed_evidence):
+    f = reviewed_evidence
+    proof = f.reader.qualify(f.target)
+    assert proof["sha"] == f.target and proof["head"] == f.head and proof["pull_request"] == 123
+    constraints, checks, bootstrap = proof["ci"]
+    assert constraints["checkout"] == bootstrap["checkout"] == "c" * 40
+    assert checks["event"] == "push" and checks["branch"] == "master"
+    assert checks["checkout"] == checks["head_sha"] == f.target
+    assert checks["attempt"] == 2
+    assert set(checks["jobs"]) == {
+        "scope",
+        "checks",
+        "contracts-primary",
+        "contracts-secondary",
+        "contracts-tertiary",
+        "contracts-quaternary",
+    }
+
+
+@pytest.mark.parametrize(
+    ("case", "code"),
+    [
+        ("targeted_pr", "resident_ci_missing"),
+        ("dispatch", "resident_ci_missing"),
+        ("other_branch", "resident_ci_missing"),
+        ("other_commit", "resident_ci_missing"),
+        ("wrong_workflow", "resident_ci_missing"),
+        ("latest_failed", "resident_ci_pending_or_failed"),
+        ("missing_lane", "resident_ci_jobs_incomplete"),
+        ("stale_job_attempt", "resident_ci_job_unverified"),
+        ("skipped_contract", "resident_ci_steps_incomplete"),
+        ("wrong_checkout", "resident_ci_checkout_mismatch"),
+        ("forged_later_step", "resident_ci_checkout_unverified"),
+        ("wrong_constraints_pr", "resident_ci_pr_checkout_unverified"),
+        ("checkout_advice_only", "resident_ci_pr_checkout_unverified"),
+        ("checkout_ref_in_later_step", "resident_ci_pr_checkout_unverified"),
+        ("wrong_constraints_tree", "resident_ci_tree_mismatch"),
+        ("wrong_review", "resident_reviewed_delivery_missing"),
+    ],
+)
+def test_reviewed_evidence_rejects_incomplete_or_mismatched_proof(reviewed_evidence, case, code):
+    f = reviewed_evidence
+    if case == "targeted_pr":
+        f.full.update(event="pull_request")
+    elif case == "dispatch":
+        f.full.update(event="workflow_dispatch")
+    elif case == "other_branch":
+        f.full.update(head_branch="testing")
+    elif case == "other_commit":
+        f.full.update(head_sha=f.head)
+    elif case == "wrong_workflow":
+        f.full.update(path=".github/workflows/other.yml")
+    elif case == "latest_failed":
+        matching = next(items for items in f.runs.values() if items == [f.full])
+        matching.append(dict(f.full, id=99, conclusion="failure"))
+    elif case == "missing_lane":
+        f.jobs[2].pop()
+    elif case == "stale_job_attempt":
+        f.jobs[2][0].update(run_attempt=1)
+    elif case == "skipped_contract":
+        primary = next(job for job in f.jobs[2] if job["name"] == "contracts-primary")
+        next(
+            step for step in primary["steps"] if step["name"] == "Run Research Web Python contracts"
+        ).update(conclusion="skipped")
+    elif case == "wrong_checkout":
+        f.logs[2] = {name: body.replace(f.target, f.head) for name, body in f.logs[2].items()}
+    elif case == "forged_later_step":
+        body = f.logs[2]["checks"]
+        f.logs[2]["checks"] = "\n".join(
+            [*body.splitlines()[:1], *body.splitlines()[-1:], *body.splitlines()[1:-1]]
+        )
+    elif case == "wrong_constraints_pr":
+        f.logs[1]["check"] = f.logs[1]["check"].replace("pull/123/merge", "pull/999/merge")
+    elif case == "checkout_advice_only":
+        f.logs[1]["check"] = f.logs[1]["check"].replace(
+            "[command]/usr/bin/git checkout --progress --force refs/remotes/pull/123/merge",
+            "Note: switching to 'refs/remotes/pull/123/merge'.",
+        )
+    elif case == "checkout_ref_in_later_step":
+        start, checkout, *remaining = f.logs[1]["check"].splitlines()
+        f.logs[1]["check"] = "\n".join([start, *remaining, checkout])
+    elif case == "wrong_constraints_tree":
+        f.trees["c" * 40] = "different"
+    elif case == "wrong_review":
+        review = f.reader.common / "leon-engineering/git-safety/reviews/task.json"
+        review.write_text(json.dumps({"status": "PASS", "reviewedCommit": f.target}))
+    with pytest.raises(evidence.UpdateBlocked, match=code):
+        f.reader.qualify(f.target)
+
+
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
+def test_reviewed_evidence_bootstrap_fallback_requires_exact_mac_job(reviewed_evidence, event):
+    f = reviewed_evidence
+    f.logs[3]["Clean Web install (macos-15)"] = f.logs[3]["Clean Web install (macos-15)"].replace(
+        "c" * 40, "d" * 40
+    )
+    f.trees["d" * 40] = "different"
+    f.add_run(f.bootstrap, f.target, event, f.bootstrap_steps, 4, labels=["macos-14"])
+    with pytest.raises(evidence.UpdateBlocked, match="resident_macos_ci_missing"):
+        f.reader.qualify(f.target)
+    f.jobs[4][0]["labels"] = ["macos-15"]
+    assert f.reader.qualify(f.target)["ci"][-1]["event"] == event
