@@ -73,6 +73,16 @@ keeps each decoded workflow `run` value within GitHub's 21,000-character limit; 
 job, runner, dependency, test exemption or timeout.
 Its exact path is registered for the existing Checks pull-request and master-push events.
 
+### `scripts/research_web_full_ci_selectors.sh`
+
+Research Web Checks sources this Bash file only after focused scopes have exited.
+It sets the pytest selectors for the requested `primary`, `secondary`, `tertiary`,
+or `quaternary` lane and keeps selectors from each test module together. The workflow
+owns fixture fetching, partition execution, and the primary lane's unit suite. Keeping the list in a
+shell file avoids expanding a quote-heavy, interpolated Actions `run` expression
+past the 21,000-character limit. Changes to this exact path trigger the complete
+Checks scope for pull requests and `master` pushes.
+
 ### `scripts/run_ci_pytest_partitions.py`
 
 Purpose:
@@ -90,8 +100,8 @@ Purpose:
 Purpose:
 - Reads only the fixed Research Web Checks task roots and evidence filenames through owner-checked directory descriptors and `O_NOFOLLOW` file opens.
 - Rejects symlink, hardlink, non-regular, replaced, cross-device, or wrong-owner inputs. It verifies source inode/size/timestamps before staging and checks the parent directory identities again before returning.
-- Produces a fresh `artifacts/research-web-checks/` directory with sanitized JUnit nodeID properties, manifests, PID/status summaries, and redacted summary logs. For failed workers, it may include only the runner's fixed-schema `phase`, fixed-enumeration exception class (or `null`), and stable error code; arbitrary identifier-shaped classes are rejected. Raw result errors, JUnit output bodies, environment, and worker stdout remain unstaged.
-- Fails if staging paths already exist, if the output tree is replaced, or if sanitized evidence exceeds the 100 MiB per-run cap.
+- Produces a fresh `artifacts/research-web-checks/` directory with sanitized JUnit nodeID properties and per-test durations, manifests, PID/status summaries, and redacted summary logs. JUnit `time` is limited to pytest's millisecond-precision decimal seconds between 0 and 2,700. Group cases by the module in `rwb_nodeid` and sum their durations across both workers to compare module load. For failed workers, it may include only the runner's fixed-schema `phase`, fixed-enumeration exception class (or `null`), and stable error code. The stager rejects arbitrary exception class names and excludes raw result errors, JUnit output bodies, environment, and worker stdout.
+- Fails if staging paths already exist, if the output tree is replaced, or if sanitized evidence exceeds the configured cap. Four-runner workflows get 25 MiB per lane, and focused workflows get 100 MiB for the primary lane.
 
 `tests/unit/test_ci_pytest_evidence_staging.py` exercises ordinary staging, external symlinks, hardlinks, root symlinks, parent-directory replacement, raw schema-v3 taxonomy rejection, and a real worker failure whose private custom exception name must not reach the artifact.
 
@@ -266,11 +276,14 @@ Purpose:
 Research Web uses the repository-owned `scripts/check_research_architecture.mjs` core,
 also invoked by `.agents/project-constraints.mjs` and the existing Project Constraints CI.
 `check_doc_sync.py` accepts `--project`, `--base` and repeated `--changed-file`, using
-NUL-delimited Git output to include individual untracked files and failing closed on Git errors.
-The shared core checks all ten required diagrams, current API/source/test references,
+NUL-delimited Git output to include individual untracked files and both sides of renames.
+The wrapper passes `--base` to the shared core, and Git errors fail the check.
+The shared core checks all required diagrams, current API/source/test references,
 canonical links, byte hashes, showcase 9/9 receipts, four viewport containment receipts,
-and explicit same-hash human screenshot reviews. Source changes require mapped Markdown
-and an `architecture-review` marker in the review record; unknown Research Web source fails.
+and explicit same-hash user screenshot reviews. The Git baseline distinguishes registered test
+paths and newly recorded unchanged-structure decisions in an updated module document. Other
+source changes require mapped Markdown and the task review record. Unknown Research Web
+source fails.
 No global Archify installation or network is required. JSONL diagnostics are written under
 `logs/research-architecture-check.jsonl`; Python also uses the project logging facility.
 Invalid top-level maps and unsupported HTTP declaration syntax fail closed; literal positional

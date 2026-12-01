@@ -29,7 +29,7 @@ def _write_worker(root: Path, index: int, nodeids: list[str], plan_sha: str) -> 
         f"raw worker log {CANARY} {SECRET_CANARY}\n", encoding="utf-8"
     )
     cases = "".join(
-        f'<testcase name="case-{offset}"><properties>'
+        f'<testcase name="case-{offset}" time="1.250"><properties>'
         f'<property name="rwb_nodeid" value="{nodeid}" />'
         f"</properties><system-out>{CANARY} {SECRET_CANARY}</system-out></testcase>"
         for offset, nodeid in enumerate(nodeids)
@@ -344,6 +344,24 @@ def test_stages_only_sanitized_whitelisted_test_evidence(tmp_path: Path) -> None
     assert [item.attrib["value"] for item in safe_junit.findall(".//property")] == [
         "tests/research_web/test_fixture.py::test_one"
     ]
+    assert [case.attrib["time"] for case in safe_junit.findall("testcase")] == ["1.250"]
+
+
+@pytest.mark.parametrize("duration", ["", "-0.125", "NaN", "inf", "2700.001", CANARY])
+def test_junit_timing_omits_invalid_values(duration: str) -> None:
+    nodeid = "tests/research_web/test_fixture.py::test_one"
+    raw = (
+        f'<testsuite><testcase time="{duration}"><properties>'
+        f'<property name="rwb_nodeid" value="{nodeid}" />'
+        "</properties></testcase></testsuite>"
+    ).encode()
+
+    safe_xml, summary, _ = staging._sanitize_junit(raw, [nodeid], allow_partial=False)
+
+    assert summary["nodeIds"] == [nodeid]
+    testcase = ET.fromstring(safe_xml).find("testcase")
+    assert testcase is not None
+    assert "time" not in testcase.attrib
 
 
 def test_failed_worker_staging_keeps_safe_taxonomy_without_failure_body(tmp_path: Path) -> None:
