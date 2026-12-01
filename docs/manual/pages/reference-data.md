@@ -1,10 +1,12 @@
+查来源状态时，看「来源状态字段」。比较两次结果或写研究结论时，先核对单位、币种、时点、实际范围和缺失。第一次选来源，可先按[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)打开实例目录。
+
 ## 数据源清单与七域工具
 
 [数据源清单（docs/DATA_SOURCES.md）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
 是持续维护的选源入口，按行情数据和文本数据列出来源、覆盖、单位、访问条件和核验样例。
 [七域工具对照表](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md#七域工具缺口)
 列出当前工具、可复用的原生取数和缺口。
-当前账号开放的工具请查 [MCP 工具参考](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
+当前账号开放的工具请查 [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
 
 ## A 股研究数据在哪里取
 
@@ -12,30 +14,30 @@
 
 | 来源 | 七域工具 | 数据集与参数 |
 | --- | --- | --- |
-| 新浪全市场快照 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `market_page`，传 `page` |
-| 新浪日 K 线 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `daily_sample`，传 `asset`、`count` |
-| 腾讯前复权日 K 线 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `tencent_daily`，传 `asset` |
+| 新浪全市场快照 | [`get_stock_market_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-snapshot.html) | 传 `page` |
+| 新浪日 K 线 | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html) | `view=sina_recent`，传 `asset`、`count` |
+| 腾讯前复权日 K 线 | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html) | `view=tencent_qfq_recent`，传 `asset` |
 | 东财 push2his 前复权日 K 线 | 尚未开放 | 连接中断，暂无工具绑定。 |
-| 东财 push2delay clist | 尚未开放 | 已有市场页内部股票池，尚无此供应商的七域绑定。当前可用新浪 `market_page`。 |
-| 东财 push2delay 单股快照 | 尚未开放 | 样本返回 HTTP 502，暂无工具绑定。当前可用新浪 `sina_quote`。 |
-| 东财涨停池及连板 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `limit_up`，传交易日 `date` |
+| 东财 push2delay clist | 尚未开放 | 已有市场页内部股票池，尚无此供应商的七域绑定。当前可用新浪 `get_stock_market_snapshot`。 |
+| 东财 push2delay 单股快照 | 尚未开放 | 样本返回 HTTP 502，暂无工具绑定。当前可用新浪 `get_stock_quote(view=sina_source)`。 |
+| 东财涨停池及连板 | [`get_stock_limit_up_pool`](../../../outputs/research-web-architecture/reference-mcp-get-stock-limit-up-pool.html) | 传交易日 `date` |
 | 东财公告列表 | [`get_stock_disclosure`](../../../outputs/research-web-architecture/reference-mcp-get-stock-disclosure.html) | `list`，传 `asset` 与 `page` |
 | 东财公告正文 | [`get_stock_disclosure`](../../../outputs/research-web-architecture/reference-mcp-get-stock-disclosure.html) | `body`，传列表中的 `art_code` 作为 `article_id` |
-| 东财股东户数 | [`get_stock_activity`](../../../outputs/research-web-architecture/reference-mcp-get-stock-activity.html) | `holder_count_history`，传 `asset` 与 `page` |
-| 东财主要财务指标 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `financial_highlights`，传 `asset` 与 `page` |
-| 东财龙虎榜 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `billboard`，传 `asset` 与 `page` |
-| 东财十大流通股东 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `free_float_holders`，传 `asset` 与 `page` |
-| 东财 F10 公司概况 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `profile`，传 `asset` |
-| 东财 F10 经营分析 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `operations`，传 `asset`，读取东财经营要点 |
-| 新浪实时行情 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `sina_quote`，传 `asset` |
+| 东财股东户数 | [`get_stock_equity_holders`](../../../outputs/research-web-architecture/reference-mcp-get-stock-equity-holders.html) | `dataset=count_history`，传 `asset`、`page` |
+| 东财主要财务指标 | [`get_stock_financials`](../../../outputs/research-web-architecture/reference-mcp-get-stock-financials.html) | `dataset=financial_highlights`，传 `asset`、`page` |
+| 东财龙虎榜 | [`get_stock_billboard`](../../../outputs/research-web-architecture/reference-mcp-get-stock-billboard.html) | 传 `asset`、`page` |
+| 东财十大流通股东 | [`get_stock_equity_holders`](../../../outputs/research-web-architecture/reference-mcp-get-stock-equity-holders.html) | `dataset=historical_top10_free_float`，传 `asset`、`page` |
+| 东财 F10 公司概况 | [`get_stock_company_profile`](../../../outputs/research-web-architecture/reference-mcp-get-stock-company-profile.html) | `dataset=profile`，传 `asset` |
+| 东财 F10 经营分析 | [`get_stock_company_profile`](../../../outputs/research-web-architecture/reference-mcp-get-stock-company-profile.html) | `dataset=operations`，传 `asset` |
+| 新浪实时行情 | [`get_stock_quote`](../../../outputs/research-web-architecture/reference-mcp-get-stock-quote.html) | `view=sina_source`，`assets` 中传一只股票 |
 | 微信文章 | 尚未开放 | 样本超过现有正文读取上限。暂无七域正文工具，可读原链接或上传正文。 |
-| 新浪行业分组 | [`get_industry_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-industry-snapshot.html) | 只传 `request_id`，返回新浪口径。 |
+| 新浪行业分组 | [`get_industry_classification_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-industry-classification-snapshot.html) | 只传 `request_id`，返回新浪口径。 |
 
 ## 数据能力、来源与绑定
 
 数据能力说明能查什么；来源描述由谁提供；绑定声明某个来源已实现哪些能力和数据集。账户可调用性还受配置、依赖和授权影响。
 
-GET /api/research/data/catalog 是当前实例的目录入口。先按[数据指南](../../../outputs/research-web-architecture/guide-data.html)读取，再解释以下元信息。
+GET /api/research/data/catalog 是当前实例的目录入口。先按[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)读取，再解释以下元信息。
 
 ## 来源状态字段
 

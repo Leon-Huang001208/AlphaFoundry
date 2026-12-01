@@ -1,6 +1,6 @@
-## 安装前确认
+<a id="安装前确认"></a>
 
-本页提供 macOS 的现有安装入口。确认来源、模型和文件工具所需的账号与权限；具体平台能力以当前安装说明为准。
+在 macOS 安装 Research Web，打开主界面，再用 Doctor 查看本机运行状态。其他平台和部署方式请先核对安装说明与平台验收记录。
 
 ## 使用现有安装器
 
@@ -10,26 +10,25 @@
 ./setup-web.sh --runtime native
 ```
 
-需要 Docker 部署时使用安装器已有的 runtime 选项，而不是为文档另装一套服务。
-安装完成后按安装器输出的命令打开主界面并运行 Doctor 检查。
+安装完成后，按安装器输出打开主界面，返回终端执行：
+
+```bash
+./rwb web doctor
+```
+
+查看 Doctor 给出的检查结果和需要处理的项目。Docker 安装及其他平台入口见[完整安装说明](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-installation.md)。
 
 ## 配置顺序
 
-1. 访问实例并登录，确认当前账号。
-2. 按需配置模型；模型可选和本次调用成功分别确认。
-3. 配置需要的数据来源，查看依赖、权限、探测和范围限制。
-4. 外部客户端按 [MCP 指南](../../../outputs/research-web-architecture/guide-mcp.html) 完成应用登记与授权。
-5. 先完成一个小任务，再启用持续跟踪或自动化。
+1. 登录 Research Web，核对当前账号。
+2. 需要运行研究任务时，配置所用模型，发起一次小任务检查运行环境。
+3. 需要外部数据时，配置所用来源，再[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)。
+4. 需要外部客户端时，按[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)完成应用登记与授权。
 
-凭据只在本机设置或操作系统凭据库处理，不粘贴到文档、示例、聊天或日志中。
+凭据请通过本机设置或操作系统凭据库录入。配置完成后，可以[用一份资料完成第一次研究](../../../outputs/research-web-architecture/getting-started.html)验证日常工作路径。
+
+<a id="相关内容"></a>
 
 ## 日常检查
 
-服务健康不等于某项来源有数据；来源可调用不等于本次研究已经完成；任务结束不等于文件或质量门已经通过。
-出现问题时先查看具体错误与查询状态，不随意停止其他用户或任务。
-
-## 相关内容
-
-- [常见问题](../../../outputs/research-web-architecture/troubleshooting.html)
-- [数据来源状态](../../../outputs/research-web-architecture/reference-data.html)
-- [运行结构与部署](../../../outputs/research-web-architecture/01-deployment.html)
+用 Doctor 检查安装与运行环境，用来源详情确认配置和权限，再用具体任务的状态核对本次查询或交付。有异常时按症状查看[常见问题排查](../../../outputs/research-web-architecture/troubleshooting.html)。
