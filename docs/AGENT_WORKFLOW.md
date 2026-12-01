@@ -1,5 +1,6 @@
 # Agent 任务路由指南
 
+留存工具改动与资源迭代测试夹具的配套修正可进入 Research Web Checks 的留存专项。Project Constraints 仍执行资源留存与再生成测试。专项要求完整 base/head 差异及留存工具或其合同测试作为入口。
 技能目录的 Research Web Checks 根据 GitHub 的真实 base/head 差异选择范围。精确命中时复用原分片调度运行为能力目录、沙箱和文档登记的测试，固定 DSH 与实际 macOS 安装继续由 Bootstrap 验收。
 
 投资大师 Skill 沿既有 Web wheel 安装合同验证。Mac Bootstrap 核对已安装包中的指令、案例和引语资源，固定 DSH 的原生发现测试与模型推理验收分别记录。
