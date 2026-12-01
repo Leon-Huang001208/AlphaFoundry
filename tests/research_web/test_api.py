@@ -200,9 +200,14 @@ def seeded_store(tmp_path, seed_catalog, isolated_keyring):
 
 
 @pytest.fixture
-def api(seeded_store):
+def api(tmp_path, request):
+    # Other modules import api without registering our local seed fixtures.
+    if request.module is sys.modules[__name__]:
+        store = request.getfixturevalue("seeded_store")
+    else:
+        store = Store(tmp_path)
     native = NativeFixture()
-    service = ResearchService(native, seeded_store)
+    service = ResearchService(native, store)
     with TestClient(create_app(service)) as client:
         service.connected = {"mux", "host"}
         yield client, native, service
