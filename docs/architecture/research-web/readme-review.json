@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核资产观察查询修复及现有安装说明。",
+  "summary": "复核资产观察的个股日线、指数日线和基金查询修复，以及现有 Web 安装说明。",
   "reason": "个股及指数日线和基金查询继续使用现有资产观察与 DataHub 入口；来源回退及会话恢复的细节记录在模块文档。"
 }
