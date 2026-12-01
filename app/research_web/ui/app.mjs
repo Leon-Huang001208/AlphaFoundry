@@ -41,7 +41,7 @@ import { capabilityWorkspaceKindKey, renderCapabilityPage } from './capability-w
 import { renderClawNavigation, renderClawProject, renderAutomationDrafts, automationDraftBody, renderClawConnections, clawNavigationCurrent, renderClawSchedules, renderClawRunCards, positionClawAutomationCards, clawCases, captureAutomationDraftEdits } from './claw-workspace.mjs';
 import { mcpEnvironmentPayload, mcpInstallSelection, mcpMarketplaceTabKey, emptyMCPInstallation, mcpInstallationFor, mcpInstallationState } from './mcp-marketplace.mjs';
 import { readEditor, moveStepWithFeedback, newWorkflowStep } from './capability-editor.mjs';
-import { readWorkbenchQuery, renderWorkbench } from './workbench.mjs';
+import { readWorkbenchQuery, renderWorkbench, startWorkbenchQuery } from './workbench.mjs';
 import { readAssetObservation, updateAssetSummary, updateAssetTopic } from './asset-workspace.mjs';
 import { assetHref, assetTopicKey, selectAssetObservation } from './asset-navigation.mjs';
 import { createAssetWorkspaceController } from './asset-controller.mjs';
@@ -2565,8 +2565,7 @@ root.addEventListener('submit', async (event) => {
     workbenchDrafts.set(section === 'indexes' ? query.capability : section, query);
     workbenchBusy = true; state.error = ''; render();
     try {
-      const previous = workbenchQueries.filter(item => item.section === section).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0];
-      let record = await api.startDataQuery({ session_id: previous?.session_id || null, section, query }, crypto.randomUUID());
+      let record = await startWorkbenchQuery(api, section, query, workbenchQueries, current);
       if (!current()) return;
       workbenchQueries = [...workbenchQueries.filter(item => item.id !== record.id), record]; render();
       for (let attempt = 0; attempt < 80 && record.status === 'running' && current(); attempt++) {
