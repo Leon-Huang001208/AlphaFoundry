@@ -42,8 +42,8 @@ API Manual 通过固定白名单 `api-manual.html` 发布，架构阅读页和 H
 「参考手册 → 数据源清单」从 [数据源清单](DATA_SOURCES.md) 生成 `reference-data-sources.html`。
 该 Markdown 统一维护选源、行情数据、文本数据和维护规则。页内锚点保留，仓库相对链接转成
 GitHub 对应文件链接；使用指南和数据字段参考均直接链接到文档中心的清单页。
-修改 `docs/DATA_SOURCES.md` 后，运行 `node scripts/build_documentation_center.mjs .` 刷新静态页面，再运行
-`node scripts/build_documentation_center.mjs . --check` 核对。源文件和刷新后的页面应在同一提交中交付。
+修改 `docs/DATA_SOURCES.md` 后，运行 `node scripts/build_research_web_api_atlas.mjs .` 刷新静态页面，再运行
+`node scripts/build_research_web_api_atlas.mjs . --check` 核对。源文件和刷新后的页面应在同一提交中交付。
 
 API Atlas 为[策略验证](research-web-strategy-validation.md)单独归类上传、运行、历史和逐笔分页接口。
 
