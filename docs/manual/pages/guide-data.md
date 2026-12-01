@@ -52,7 +52,7 @@ console.table(catalog.sources.map(source => ({
 
 ## 相关参考
 
-- [数据源清单](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
+- [数据源清单](../../../outputs/research-web-architecture/reference-data-sources.html)
 - [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)
 - [HTTP API · DataHub 与交接](../../../outputs/research-web-architecture/reference-api-datahub.html)
 - [HTTP API · 资产观察](../../../outputs/research-web-architecture/reference-api-assets.html)

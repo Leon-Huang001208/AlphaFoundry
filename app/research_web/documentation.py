@@ -27,6 +27,7 @@ DOCUMENT_NAMES = frozenset(
         "guide-skills",
         "guide-mcp",
         "reference-data",
+        "reference-data-sources",
         "reference-skills",
         "reference-skills-document-research",
         "reference-skills-company",
