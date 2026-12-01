@@ -252,6 +252,7 @@ class GitHubEvidence(legacy.GitHubEvidence):
 
 
 _ACTION_GROUP = re.compile(r"^\S+ ##\[group\]Run (.*)$")
+_CHECKOUT_COMMAND = re.compile(r"^\S+ \[command\]/\S+/git checkout --progress --force (\S+)$")
 
 
 def _checkout_step(lines: list[str], pr_number: int | None) -> list[str]:
@@ -270,11 +271,10 @@ def _checkout_step(lines: list[str], pr_number: int | None) -> list[str]:
     start = runs[index][0]
     end = runs[index + 1][0] if index + 1 < len(runs) else len(lines)
     checkout = lines[start:end]
-    if pr_number is not None and not any(
-        line.endswith(f"Note: switching to 'refs/remotes/pull/{pr_number}/merge'.")
-        for line in checkout
-    ):
-        raise UpdateBlocked("resident_ci_pr_checkout_unverified")
+    if pr_number is not None:
+        refs = [match[1] for line in checkout if (match := _CHECKOUT_COMMAND.match(line))]
+        if refs != [f"refs/remotes/pull/{pr_number}/merge"]:
+            raise UpdateBlocked("resident_ci_pr_checkout_unverified")
     return checkout
 
 

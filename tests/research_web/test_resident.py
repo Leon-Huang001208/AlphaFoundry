@@ -1779,15 +1779,17 @@ def reviewed_evidence(tmp_path, monkeypatch):
             for index, (name, required) in enumerate(steps.items())
         ]
         job_sets[number] = jobs
+        git = "/opt/homebrew/bin/git" if "macos-15" in labels else "/usr/bin/git"
         logs[number] = {
             name: (
                 "2026-12-01T00:00:00Z ##[group]Run actions/checkout@v4\n"
                 + (
-                    "2026-12-01T00:00:01Z Note: switching to 'refs/remotes/pull/123/merge'.\n"
+                    f"2026-12-01T00:00:01Z [command]{git} checkout "
+                    "--progress --force refs/remotes/pull/123/merge\n"
                     if event == "pull_request"
                     else ""
                 )
-                + "2026-12-01T00:00:02Z [command]/usr/bin/git log -1 --format=%H\n"
+                + f"2026-12-01T00:00:02Z [command]{git} log -1 --format=%H\n"
                 + f"2026-12-01T00:00:03Z {checkout}\n"
                 + "2026-12-01T00:00:04Z ##[group]Run next step\n"
             )
@@ -1882,6 +1884,8 @@ def test_reviewed_evidence_binds_full_master_and_reuses_same_pr_bootstrap(review
         ("wrong_checkout", "resident_ci_checkout_mismatch"),
         ("forged_later_step", "resident_ci_checkout_unverified"),
         ("wrong_constraints_pr", "resident_ci_pr_checkout_unverified"),
+        ("checkout_advice_only", "resident_ci_pr_checkout_unverified"),
+        ("checkout_ref_in_later_step", "resident_ci_pr_checkout_unverified"),
         ("wrong_constraints_tree", "resident_ci_tree_mismatch"),
         ("wrong_review", "resident_reviewed_delivery_missing"),
     ],
@@ -1919,6 +1923,14 @@ def test_reviewed_evidence_rejects_incomplete_or_mismatched_proof(reviewed_evide
         )
     elif case == "wrong_constraints_pr":
         f.logs[1]["check"] = f.logs[1]["check"].replace("pull/123/merge", "pull/999/merge")
+    elif case == "checkout_advice_only":
+        f.logs[1]["check"] = f.logs[1]["check"].replace(
+            "[command]/usr/bin/git checkout --progress --force refs/remotes/pull/123/merge",
+            "Note: switching to 'refs/remotes/pull/123/merge'.",
+        )
+    elif case == "checkout_ref_in_later_step":
+        start, checkout, *remaining = f.logs[1]["check"].splitlines()
+        f.logs[1]["check"] = "\n".join([start, *remaining, checkout])
     elif case == "wrong_constraints_tree":
         f.trees["c" * 40] = "different"
     elif case == "wrong_review":
