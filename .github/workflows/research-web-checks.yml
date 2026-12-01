@@ -147,7 +147,12 @@ jobs:
           from scripts.fingpt_workspace_ci import selected
           fingpt_workspace = selected(files)
           tool = {"scripts/test_artifact_retention.py", "tests/research_web/test_test_artifact_retention.py"}
-          scope_files = tool | {".github/workflows/research-web-checks.yml", "tests/javascript/actions_quota_governance.test.mjs", "AGENTS.md"}
+          scope_files = tool | {
+              ".github/workflows/research-web-checks.yml",
+              "tests/javascript/actions_quota_governance.test.mjs",
+              "tests/research_web/test_iteration_resources.py",
+              "AGENTS.md",
+          }
           limited = bool(tool.intersection(files)) and all(name in scope_files or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/")) for name in files)
           pack_roots = ("app/research_web/scenarios/", "app/research_web/scenario_", "app/research_web/capabilities/pack")
           pack_interfaces = {

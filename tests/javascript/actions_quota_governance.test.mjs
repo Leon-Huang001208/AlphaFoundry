@@ -279,9 +279,11 @@ test('retention-only changes select their tool contracts while product changes r
   const toolFiles = ['scripts/test_artifact_retention.py', 'tests/research_web/test_test_artifact_retention.py',
     'AGENTS.md', 'docs/research-web-storage-retention.md', 'docs/generated/py_file_index.md',
     '.ai/reports/fix.md', '.github/workflows/research-web-checks.yml', 'tests/javascript/actions_quota_governance.test.mjs'];
+  const resourceFixture = 'tests/research_web/test_iteration_resources.py';
   for (const [files, base, expected] of [[toolFiles, 'a'.repeat(40), true],
-    [[...toolFiles, 'app/research_web/api.py'], 'a'.repeat(40), false],
-    [['.github/workflows/research-web-checks.yml'], 'a'.repeat(40), false], [toolFiles, '', false]]) {
+    [[...toolFiles, resourceFixture], 'a'.repeat(40), true],
+    [[...toolFiles, resourceFixture, 'app/research_web/api.py'], 'a'.repeat(40), false],
+    [[resourceFixture, '.github/workflows/research-web-checks.yml'], 'a'.repeat(40), false], [toolFiles, '', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
     const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    assert argv[-2:]==[os.environ['BASE_SHA'],os.environ['HEAD_SHA']]\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    assert argv[:4]==['git','diff','--name-only','-z']\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
