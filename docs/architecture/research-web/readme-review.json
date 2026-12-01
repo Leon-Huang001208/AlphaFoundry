@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "根 README 链接到正式 A 股 MCP 工具参考和客户端迁移表。保留资产观察、行情口径及 Skill 分类手册入口。",
-  "reason": "四个旧工具名退役，客户端按公开迁移表替换名称和参数。个股日线、指数日线和基金查询沿用现有入口，数据源回退及会话恢复记录在模块文档。"
+  "disposition": "unchanged",
+  "summary": "复核现有资产观察、行情口径及 A 股 MCP 工具迁移入口。",
+  "reason": "个股日线、指数日线和基金查询沿用现有入口，数据源回退及会话恢复记录在 DataHub 和研究台文档。"
 }
