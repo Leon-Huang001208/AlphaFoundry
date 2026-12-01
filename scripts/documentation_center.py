@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from documentation_markdown import render
+from documentation_markdown import slug as heading_slug
 
 CSS = """
 :root{color-scheme:light dark;--bg:#fff;--panel:#f6f7f8;--fg:#20252b;--muted:#606b77;--line:#dfe4e9;--link:#0969a0;--active:#e8f2f8;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
@@ -219,52 +220,151 @@ SKILL_CATEGORY_SLUGS = {
 }
 
 
-def split_skill_reference(markdown, parent):
-    """Build category pages and replace source catalogue rows with index links."""
+def render_skill_entry(capability_id, entry):
+    name = entry["name"]
+    lines = [
+        f"## {name}",
+        "",
+        f"`{capability_id}` · {entry['kind'].title()}",
+        "",
+        f"**用途** {entry['purpose']}",
+        "",
+        "**输入字段**",
+        "",
+        "| 字段 | 类型 | 必填 | 说明 |",
+        "| --- | --- | --- | --- |",
+        *(
+            f"| `{field['name']}` | `{field['type']}` | "
+            f"{'是' if field['required'] else '否'} | {field['label']} |"
+            for field in entry["inputs"]
+        ),
+        "",
+        f"**所需资料** {entry['materials']}",
+    ]
+    if "file_fields" in entry:
+        lines.extend(
+            ["", "**文件必填字段** " + ", ".join(f"`{key}`" for key in entry["file_fields"])]
+        )
+        if entry["parameters"]:
+            lines.extend(
+                ["", "**参数字段** " + ", ".join(f"`{key}`" for key in entry["parameters"])]
+            )
+    lines.extend(["", "**使用示例**", "", "> " + entry["example"]])
+    if "procedure" in entry:
+        lines.extend(["", "**方法步骤** " + " → ".join(entry["procedure"])])
+    if "steps" in entry:
+        lines.extend(["", "**流程步骤**", ""])
+        for step in entry["steps"]:
+            identifiers = [*step["tools"]]
+            if "skill_id" in step:
+                identifiers.append(step["skill_id"])
+            lines.append(f"- {step['title']} · " + ", ".join(f"`{key}`" for key in identifiers))
+    if entry["data_requirements"]:
+        lines.extend(
+            [
+                "",
+                "**数据合同**",
+                "",
+                "| 能力 / 数据集 | 必需 | 口径 |",
+                "| --- | --- | --- |",
+            ]
+        )
+        for requirement in entry["data_requirements"]:
+            scope = [
+                f"`{requirement[key]}`"
+                for key in ("frequency", "adjustment", "currency")
+                if key in requirement
+            ]
+            scope.extend(f"`{key}={unit}`" for key, unit in requirement.get("units", {}).items())
+            required = "是" if requirement.get("required", True) else "否"
+            lines.append(
+                f"| `{requirement['capability']}` / `{requirement['dataset']}` | "
+                f"{required} | {', '.join(scope) or '按当前数据授权'} |"
+            )
+    formats = ", ".join(f"`{value}`" for value in entry["default_formats"])
+    tools = ", ".join(f"`{value}`" for value in entry["required_tools"])
+    lines.extend(
+        [
+            "",
+            f"**输出与核对** {entry['output']}",
+            "",
+            f"**默认文件格式** {formats or '无预设文件格式。'}",
+            "",
+            f"**工具依赖** {tools or '无额外工具声明。'}",
+            "",
+            f"**适用限制** {entry['limits']}",
+        ]
+    )
+    return render("\n".join(lines)).replace(
+        f'<h2 id="{heading_slug(name)}">', f'<h2 id="{capability_id}">', 1
+    )
+
+
+def split_skill_reference(markdown, parent, entries):
+    """Render category indexes and searchable details from the checked reference source."""
+    categories = {title: [] for title in SKILL_CATEGORY_SLUGS}
+    for capability_id, entry in entries.items():
+        if entry["category"] not in categories:
+            raise ValueError(f"Unknown Skill category for {capability_id}: {entry['category']}")
+        categories[entry["category"]].append((capability_id, entry))
+
     subpages = []
     seen = set()
     overview = []
     for line in markdown.splitlines():
-        if line in {"| 分类 | 内置 Skill |", "| 分类 | 条目 |"}:
-            overview.append("| 分类 | 条目数 |")
-            continue
-        row = re.fullmatch(r"\| ([^|]+?) \| (.+) \|", line)
-        if not row or row[1] not in SKILL_CATEGORY_SLUGS:
+        row = re.fullmatch(r"\| ([^|]+?) \| \|", line)
+        if not row or row[1] not in categories:
             overview.append(line)
             continue
-        title, entries = row.groups()
-        if title in seen:
-            raise ValueError(f"Duplicate Skill category: {title}")
+        title = row[1]
+        items = categories[title]
+        if title in seen or not items:
+            raise ValueError(f"Duplicate or empty Skill category: {title}")
         seen.add(title)
         slug = "reference-skills-" + SKILL_CATEGORY_SLUGS[title]
-        names = entries.split("、")
-        overview.append(f"| [{title}]({slug}.html) | {len(names)} 项 |")
-        scope = {
-            "研究流程": "本页收录研究步骤模板（Workflow）。实际执行需要准备资料并检查关联技能、数据和工具。",
-            "推理方法": "本页收录推理方法（Method），供研究任务选择相应的分析方式。",
-        }.get(title, "")
-        body = "\n".join(
-            [
-                scope,
-                "",
-                "查阅[使用条件](reference-skills.html#使用条件)，并在能力中心核对当前账号的版本、依赖和准入状态。",
-                "",
-                "## 分类条目",
-                "",
-                *(f"- {name}" for name in names),
-            ]
+        overview.append(f"| [{title}]({slug}.html) | {len(items)} 项 |")
+        intro = {
+            "研究流程": (
+                "这四项内置流程均绑定文档阅读（`document-reading`）。当前内置绑定版本缺少 DataHub 数据契约，"
+                "因此准入会以 `data_contract_missing` 拒绝整条流程。实际运行前需核对运行账号下的绑定版本和每个步骤的工具准入。"
+            ),
+            "推理方法": "在研究任务中选择适用方法，按条目中的步骤和验收条件组织结论。",
+            "研究组合包": "从相应研究场景选择已获准资料。Host 冻结并绑定输入、版本和来源，再由固定研究脚本执行，计算回执和报告质量分别检查。",
+        }.get(title, "查阅[使用条件](reference-skills.html#使用条件)，并在能力中心核对当前账号的版本、依赖和准入状态。")
+        if title.startswith("投资大师 · "):
+            intro += "明确选择视角后，在研究草稿里写明对象、截止日与证据。使用锁定版本的案例资料，并注明公开出处。"
+        if any("file_fields" in entry for _, entry in items):
+            intro += "计算器默认停用，实际运行前须验证字段映射、数据权限及独立对照回执。"
+        index_rows = [
+            f"| [{entry['name']}](#{capability_id}) | {entry['purpose']} |"
+            for capability_id, entry in items
+        ]
+        index = render(
+            "\n".join(
+                [
+                    intro,
+                    "",
+                    "## 分类条目",
+                    "",
+                    "| 条目 | 用途 |",
+                    "| --- | --- |",
+                    *index_rows,
+                ]
+            )
         )
         subpages.append(
             {
                 "slug": slug,
                 "title": title,
                 "group": parent["group"],
-                "summary": f"{title}分类的内置条目。",
+                "summary": f"{title}分类的内置能力参考。",
                 "parent_crumbs": [(parent["slug"], parent["title"])],
-                "body": render(body),
+                "body": "\n".join(
+                    [index, *(render_skill_entry(cid, entry) for cid, entry in items)]
+                ),
             }
         )
-    missing = SKILL_CATEGORY_SLUGS.keys() - seen
+    missing = categories.keys() - seen
     if missing:
         raise ValueError(f"Missing Skill categories: {', '.join(sorted(missing))}")
     return "\n".join(overview), subpages
@@ -431,7 +531,12 @@ def build(root, legacy):
             )
             continue
         if page["slug"] == "reference-skills":
-            raw_md, skill_subpages = split_skill_reference(raw_md, page)
+            source = read(root, "docs/manual/skill-reference.md")
+            reference = re.search(r"^```json\n(.*?)^```$", source, re.MULTILINE | re.DOTALL)
+            if not reference:
+                raise ValueError("Missing Skill reference data block")
+            entries = json.loads(reference[1])
+            raw_md, skill_subpages = split_skill_reference(raw_md, page, entries)
         page["body"] = render(raw_md).replace(
             'href="../../../outputs/research-web-architecture/', 'href="'
         )
