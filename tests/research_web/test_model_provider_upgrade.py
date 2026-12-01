@@ -323,7 +323,7 @@ def test_reviewed_operate_rejects_changed_release_before_effects(
     if bad == "qualification":
         monkeypatch.setattr(
             upgrade,
-            "GitHubEvidence",
+            "ReviewedGitHubEvidence",
             lambda *_: SimpleNamespace(
                 latest=lambda: target,
                 qualify=lambda _sha: (_ for _ in ()).throw(
@@ -342,6 +342,33 @@ def test_reviewed_operate_rejects_changed_release_before_effects(
     assert system["executed"] == []
     assert not (home / "server/run/gateway-upgrade.json").exists()
     assert not (home / "resident/transaction.json").exists()
+
+
+def test_reviewed_operate_rechecks_full_evidence_before_execution(reviewed_operate, monkeypatch):
+    home, state, system, source = reviewed_operate
+    target = state["target"]
+    attempts = iter([1, 2])
+    observed = []
+
+    def qualify(sha):
+        observed.append(sha)
+        return {**state["proof"], "ci": [{"attempt": next(attempts)}]}
+
+    monkeypatch.setattr(
+        upgrade,
+        "ReviewedGitHubEvidence",
+        lambda *_: SimpleNamespace(latest=lambda: target, qualify=qualify),
+    )
+    with pytest.raises(upgrade.UpdateBlocked, match="resident_master_or_evidence_moved"):
+        upgrade.operate(
+            home,
+            source,
+            mode=upgrade.REVIEWED_MODE,
+            expected_previous=state["previous"],
+            expected_target=target,
+        )
+    assert observed == [target, target]
+    assert system["executed"] == []
 
 
 @pytest.mark.parametrize("failed", [None, "start_gateway"])
@@ -403,7 +430,7 @@ def test_dynamic_fingpt_rejects_release_drift_before_effects(reviewed_operate, m
     if bad == "qualification":
         monkeypatch.setattr(
             upgrade,
-            "GitHubEvidence",
+            "ReviewedGitHubEvidence",
             lambda *_: SimpleNamespace(
                 latest=lambda: state["target"],
                 qualify=lambda _sha: (_ for _ in ()).throw(
@@ -2402,6 +2429,7 @@ def attached_mcp_operate(real_operations, monkeypatch):
             return state["proof"]
 
     monkeypatch.setattr(upgrade, "GitHubEvidence", Evidence)
+    monkeypatch.setattr(upgrade, "ReviewedGitHubEvidence", Evidence)
     system.update(
         fence_entries=0,
         fenced=False,
