@@ -11,6 +11,8 @@ const readWorkflow = (name) => fs.readFileSync(
   'utf8',
 );
 
+const fullContractLanes = ['primary', 'secondary', 'tertiary', 'quaternary'];
+const fullContractMatrix = JSON.stringify(fullContractLanes);
 const fullSelectorPath = 'scripts/research_web_full_ci_selectors.sh';
 const fullSelectors = fs.readFileSync(new URL(`../../${fullSelectorPath}`, import.meta.url), 'utf8');
 
@@ -788,7 +790,7 @@ test('Mac clean installation verifies the installed Hot runtime without database
   assert.match(workflows.bootstrap, /"postgres", "pg-boss", "fast-xml-parser"/);
 });
 
-test('Research Web Checks selects one focused runner or two full runners and requires all results', () => {
+test('Research Web Checks selects one focused runner or four full runners and requires all results', () => {
   const source = workflows.checks;
   assert.deepEqual(workflowJobs(source), [
     {id: 'scope', runsOn: 'ubuntu-latest'},
@@ -806,7 +808,9 @@ test('Research Web Checks selects one focused runner or two full runners and req
     assert.ok(timeout > 0 && timeout <= 45);
   }
   const gate = checks.split('        run: |\n')[1].split('\n').map(line => line.slice(10)).join('\n');
-  for (const lanes of ['["primary"]', '["primary","secondary"]', '[]', '', '["secondary"]']) {
+  for (const lanes of ['["primary"]', fullContractMatrix, '[]', '', '["secondary"]',
+    '["primary","secondary"]', '["primary","secondary","tertiary"]',
+    '["primary","secondary","tertiary","tertiary"]', '["primary","secondary","tertiary","other"]']) {
     for (const [scope, contracts] of [['success', 'success'], ['failure', 'success'],
       ['skipped', 'success'], ['success', 'failure'], ['success', 'cancelled'],
       ['success', 'skipped'], ['success', '']]) {
@@ -815,7 +819,7 @@ test('Research Web Checks selects one focused runner or two full runners and req
           CI_CONTRACTS_RESULT: contracts},
       });
       assert.ifError(result.error);
-      const accepted = ['["primary"]', '["primary","secondary"]'].includes(lanes)
+      const accepted = ['["primary"]', fullContractMatrix].includes(lanes)
         && scope === 'success' && contracts === 'success';
       assert.equal(result.status === 0, accepted, JSON.stringify({lanes, scope, contracts}));
     }
@@ -953,10 +957,13 @@ test('full lane staging keeps partial failure evidence and requires complete suc
   addResult('research-web');
   assert.equal(stage('primary', 'success').status, 1);
   assert.equal(stage('primary', 'failure').status, 0);
-  assert.equal(stage('secondary', 'success').status, 0);
+  for (const lane of fullContractLanes.slice(1)) {
+    assert.equal(stage(lane, 'success').status, 0);
+    assert.equal(stage(lane, 'cancelled').status, 0);
+  }
   addResult('unit');
   assert.equal(stage('primary', 'success').status, 0);
-  assert.deepEqual(JSON.parse(fs.readFileSync(record, 'utf8')).slice(-2), ['--max-bytes', '52428800']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(record, 'utf8')).slice(-2), ['--max-bytes', '26214400']);
 });
 
 test('knowledge authority regressions execute once in each applicable CI branch', t => {
@@ -982,7 +989,7 @@ test('knowledge authority regressions execute once in each applicable CI branch'
       .replaceAll('${{ needs.scope.outputs.model_profiles_only }}','false');
     const callsByLane = {};
     const full = !retention && !packs && !fingpt;
-    for (const lane of full ? ['primary', 'secondary'] : ['primary']) {
+    for (const lane of full ? fullContractLanes : ['primary']) {
       const laneRecord = `${record}-${lane}`;
       const result = spawnSync('/bin/bash', ['-e', '-c', command], {
         cwd: root, env: {...process.env, PATH: path.join(root, 'bin') + path.delimiter + process.env.PATH,
@@ -993,23 +1000,29 @@ test('knowledge authority regressions execute once in each applicable CI branch'
       callsByLane[lane] = fs.readFileSync(laneRecord, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     }
     if (full) {
-      assert.equal(callsByLane.primary.length, 2);
-      assert.equal(callsByLane.secondary.length, 1);
-      for (const lane of ['primary', 'secondary']) {
+      const selectorOwner = new Map();
+      const moduleOwner = new Map();
+      for (const lane of fullContractLanes) {
+        assert.equal(callsByLane[lane].length, lane === 'primary' ? 2 : 1);
         assert.ok(callsByLane[lane][0].includes('--confcutdir=tests/research_web'));
+        const selectors = callsByLane[lane][0].filter(value => value.startsWith('tests/research_web/'));
+        assert.ok(selectors.length > 0);
+        for (const selector of selectors) {
+          assert.equal(selectorOwner.has(selector), false, selector);
+          selectorOwner.set(selector, lane);
+          const module = selector.split('::')[0];
+          assert.equal(moduleOwner.get(module) ?? lane, lane, module);
+          moduleOwner.set(module, lane);
+        }
       }
       assert.ok(callsByLane.primary[1].includes('--confcutdir=tests/unit'));
-      const fullSelectors = args => args.filter(value => value.startsWith('tests/research_web/'));
-      const primary = fullSelectors(callsByLane.primary[0]);
-      const secondary = fullSelectors(callsByLane.secondary[0]);
-      const selectors = [...primary, ...secondary];
-      assert.ok(primary.length > 0 && secondary.length > 0);
-      assert.equal(new Set(selectors).size, selectors.length);
-      const primaryFiles = new Set(primary.map(value => value.split('::')[0]));
-      assert.ok(secondary.every(value => !primaryFiles.has(value.split('::')[0])));
-      for (const name of ['test_gateway_upgrade.py', 'test_model_provider_upgrade.py']) {
-        assert.ok(selectors.includes(`tests/research_web/${name}`));
-      }
+      assert.equal(selectorOwner.size, 220);
+      const heavyModules = ['resident', 'model_provider_upgrade', 'service_manager', 'gateway_upgrade'];
+      assert.deepEqual(heavyModules.map(name => moduleOwner.get(`tests/research_web/test_${name}.py`)), fullContractLanes);
+      const unknown = spawnSync('/bin/bash', ['-e', '-c', `source ${fullSelectorPath}`], {
+        cwd: root, env: {...process.env, RWB_CONTRACT_LANE: 'unknown'}, encoding: 'utf8',
+      });
+      assert.equal(unknown.status, 1);
     }
     const calls = Object.values(callsByLane).flat();
     const argumentsFound=calls.filter(args=>args[0]==='scripts/run_ci_pytest_partitions.py').flatMap(args=>args.slice(args.indexOf('--')+1));
@@ -1161,7 +1174,7 @@ test('architecture-only changes select their owner contracts while product or un
     assert.equal(result.status, 0, result.stderr);
     const scope = Object.fromEntries(fs.readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
     assert.equal(scope.architecture_only, String(expected));
-    assert.equal(scope.lanes, expected ? '["primary"]' : '["primary","secondary"]');
+    assert.equal(scope.lanes, expected ? '["primary"]' : fullContractMatrix);
     assert.equal(scope.retention_only, 'false');
   }
 });
