@@ -266,10 +266,12 @@ Purpose:
 Research Web uses the repository-owned `scripts/check_research_architecture.mjs` core,
 also invoked by `.agents/project-constraints.mjs` and the existing Project Constraints CI.
 `check_doc_sync.py` accepts `--project`, `--base` and repeated `--changed-file`, using
-NUL-delimited Git output to include individual untracked files and failing closed on Git errors.
-The shared core checks all ten required diagrams, current API/source/test references,
+NUL-delimited Git output to include individual untracked files and both sides of renames.
+The wrapper passes `--base` to the shared core, and Git errors fail the check.
+The shared core checks all required diagrams, current API/source/test references,
 canonical links, byte hashes, showcase 9/9 receipts, four viewport containment receipts,
-and explicit same-hash human screenshot reviews. Source changes require mapped Markdown
+and explicit same-hash human screenshot reviews. The internal CI topology in view 08 has a
+narrow same-hash code review route backed by automated Reader evidence. Source changes require mapped Markdown
 and an `architecture-review` marker in the review record; unknown Research Web source fails.
 No global Archify installation or network is required. JSONL diagnostics are written under
 `logs/research-architecture-check.jsonl`; Python also uses the project logging facility.

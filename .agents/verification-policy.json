@@ -634,10 +634,12 @@
           "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.light.png",
           "outputs/research-web-architecture/08-iteration-docs.visual-check.html",
           "outputs/research-web-architecture/08-iteration-docs.visual-check.json",
+          "scripts/check_doc_sync.py",
           "scripts/check_research_architecture.mjs",
           "tests/javascript/actions_quota_governance.test.mjs",
           "tests/javascript/research_web_architecture.test.mjs",
-          "tests/javascript/verification_policy.test.mjs"
+          "tests/javascript/verification_policy.test.mjs",
+          "tests/research_web/test_doc_sync.py"
         ],
         "prefixes": [],
         "segments": [],
