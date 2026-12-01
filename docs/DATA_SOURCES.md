@@ -64,12 +64,12 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 | 股票、指数与板块 | 东财 `push2delay/api/qt/stock/get` → 已有 `ext_eastmoney/legacy-6`（`secid`） | 九阳原扫描样本：`f43` 价格为元 ×100。当前调用失败。 |
 | 股票 | 东财 `push2his/api/qt/stock/kline/get` | 原扫描用 `klt=101,fqt=1` 前复权。当前连接中断，仍作为参考。 |
 | 股票 | 东财 `push2ex/getTopicZTPool` → `ext_eastmoney/stock-limit-up-pool`（`date`，`YYYYMMDD`） | 2026-11-30 观测 226 条、源总数 226。保留 `p`（元 ×1000）、连板数、封板时间和开板次数。单页上限 400；历史实际覆盖以响应为准。 |
-| 股票 | 东财 `RPT_HOLDERNUM_DET` → `ext_eastmoney/stock-holder-count-history`（`code,page`），或 `get_stock_activity(dataset=holder_count_history)` | 九阳第 1 页 20／65。报告期 `END_DATE` 与披露日 `HOLD_NOTICE_DATE` 分列。2025 年底、2026 年 6 月末及 9 月末为 46,043／41,195／48,107 户。 |
+| 股票 | 东财 `RPT_HOLDERNUM_DET` → `ext_eastmoney/stock-holder-count-history`（`code,page`），或 `get_stock_equity_holders(dataset=count_history)` | 九阳第 1 页 20／65。报告期 `END_DATE` 与披露日 `HOLD_NOTICE_DATE` 分列。2025 年底、2026 年 6 月末及 9 月末为 46,043／41,195／48,107 户。 |
 | 股票 | 东财 `RPT_LICO_FN_CPD` → `ext_eastmoney/stock-financial-highlights`（`code,page`） | 九阳第 1 页 20／81。报告期字段为 `REPORTDATE`，含营业收入、归母净利和加权 ROE，保留此报表口径。 |
 | 股票 | 东财 `RPT_DAILYBILLBOARD_DETAILSNEW` → `ext_eastmoney/stock-billboard`（`code,page`） | 九阳第 1 页 20／66。含交易日、上榜原因和净买入（元）。按交易日查全榜仍需独立工具合同。 |
 | 股票 | 东财 `RPT_F10_EH_FREEHOLDERS` → `ext_eastmoney/stock-free-float-holders`（`code,page`） | 保龄宝第 1 页 20／697，可能跨多个报告期。保留排名和流通股持股比例；用前先按报告期分组。 |
 | 股票 | 东财 `PC_HSF10/CompanySurvey/PageAjax` → `ext_eastmoney/stock-company-profile`（`symbol`） | `SZ002242` 1 条，含简介、经营范围与行业。原扫描少量证券出现未声明压缩，不能据单样例推定全覆盖。 |
-| 股票 | 东财 `PC_HSF10/OperationsRequired/PageAjax` → `get_stock_research_data(dataset=operations)` | 2026-11-30 取得九阳 6 条、奥飞 7 条经营要点，保留 `hxtc` 原生字段。实际 IP 权利与归属据公司原始披露核验。 |
+| 股票 | 东财 `PC_HSF10/OperationsRequired/PageAjax` → `get_stock_company_profile(dataset=operations)` | 2026-11-30 取得九阳 6 条、奥飞 7 条经营要点，保留 `hxtc` 原生字段。实际 IP 权利与归属据公司原始披露核验。 |
 | 股票 | 腾讯 `fqkline/get` → `ext_tencent/cn-stock-qfq-daily`（`symbol`） | `sz002242` 返回一份前复权原生信封。原生列序为日期、开、收、高、低、量，成交量为手。保持与标准不复权工具隔离。 |
 
 历史接口只说明目前能查到历史记录。正式回测仍须建立当时可得证据。股东户数与流通股东明细

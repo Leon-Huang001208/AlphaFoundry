@@ -12,24 +12,24 @@
 
 | 来源 | 七域工具 | 数据集与参数 |
 | --- | --- | --- |
-| 新浪全市场快照 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `market_page`，传 `page` |
-| 新浪日 K 线 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `daily_sample`，传 `asset`、`count` |
-| 腾讯前复权日 K 线 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `tencent_daily`，传 `asset` |
+| 新浪全市场快照 | [`get_stock_market_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-snapshot.html) | 传 `page` |
+| 新浪日 K 线 | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html) | `view=sina_recent`，传 `asset`、`count` |
+| 腾讯前复权日 K 线 | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html) | `view=tencent_qfq_recent`，传 `asset` |
 | 东财 push2his 前复权日 K 线 | 尚未开放 | 连接中断，暂无工具绑定。 |
-| 东财 push2delay clist | 尚未开放 | 已有市场页内部股票池，尚无此供应商的七域绑定。当前可用新浪 `market_page`。 |
-| 东财 push2delay 单股快照 | 尚未开放 | 样本返回 HTTP 502，暂无工具绑定。当前可用新浪 `sina_quote`。 |
-| 东财涨停池及连板 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `limit_up`，传交易日 `date` |
+| 东财 push2delay clist | 尚未开放 | 已有市场页内部股票池，尚无此供应商的七域绑定。当前可用新浪 `get_stock_market_snapshot`。 |
+| 东财 push2delay 单股快照 | 尚未开放 | 样本返回 HTTP 502，暂无工具绑定。当前可用新浪 `get_stock_quote(view=sina_source)`。 |
+| 东财涨停池及连板 | [`get_stock_limit_up_pool`](../../../outputs/research-web-architecture/reference-mcp-get-stock-limit-up-pool.html) | 传交易日 `date` |
 | 东财公告列表 | [`get_stock_disclosure`](../../../outputs/research-web-architecture/reference-mcp-get-stock-disclosure.html) | `list`，传 `asset` 与 `page` |
 | 东财公告正文 | [`get_stock_disclosure`](../../../outputs/research-web-architecture/reference-mcp-get-stock-disclosure.html) | `body`，传列表中的 `art_code` 作为 `article_id` |
-| 东财股东户数 | [`get_stock_activity`](../../../outputs/research-web-architecture/reference-mcp-get-stock-activity.html) | `holder_count_history`，传 `asset` 与 `page` |
-| 东财主要财务指标 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `financial_highlights`，传 `asset` 与 `page` |
-| 东财龙虎榜 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `billboard`，传 `asset` 与 `page` |
-| 东财十大流通股东 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `free_float_holders`，传 `asset` 与 `page` |
-| 东财 F10 公司概况 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `profile`，传 `asset` |
-| 东财 F10 经营分析 | [`get_stock_research_data`](../../../outputs/research-web-architecture/reference-mcp-get-stock-research-data.html) | `operations`，传 `asset`，读取东财经营要点 |
-| 新浪实时行情 | [`get_stock_market_sample`](../../../outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html) | `sina_quote`，传 `asset` |
+| 东财股东户数 | [`get_stock_equity_holders`](../../../outputs/research-web-architecture/reference-mcp-get-stock-equity-holders.html) | `dataset=count_history`，传 `asset`、`page` |
+| 东财主要财务指标 | [`get_stock_financials`](../../../outputs/research-web-architecture/reference-mcp-get-stock-financials.html) | `dataset=financial_highlights`，传 `asset`、`page` |
+| 东财龙虎榜 | [`get_stock_billboard`](../../../outputs/research-web-architecture/reference-mcp-get-stock-billboard.html) | 传 `asset`、`page` |
+| 东财十大流通股东 | [`get_stock_equity_holders`](../../../outputs/research-web-architecture/reference-mcp-get-stock-equity-holders.html) | `dataset=historical_top10_free_float`，传 `asset`、`page` |
+| 东财 F10 公司概况 | [`get_stock_company_profile`](../../../outputs/research-web-architecture/reference-mcp-get-stock-company-profile.html) | `dataset=profile`，传 `asset` |
+| 东财 F10 经营分析 | [`get_stock_company_profile`](../../../outputs/research-web-architecture/reference-mcp-get-stock-company-profile.html) | `dataset=operations`，传 `asset` |
+| 新浪实时行情 | [`get_stock_quote`](../../../outputs/research-web-architecture/reference-mcp-get-stock-quote.html) | `view=sina_source`，`assets` 中传一只股票 |
 | 微信文章 | 尚未开放 | 样本超过现有正文读取上限。暂无七域正文工具，可读原链接或上传正文。 |
-| 新浪行业分组 | [`get_industry_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-industry-snapshot.html) | 只传 `request_id`，返回新浪口径。 |
+| 新浪行业分组 | [`get_industry_classification_snapshot`](../../../outputs/research-web-architecture/reference-mcp-get-industry-classification-snapshot.html) | 只传 `request_id`，返回新浪口径。 |
 
 ## 数据能力、来源与绑定
 
