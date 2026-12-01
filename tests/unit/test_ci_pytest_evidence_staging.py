@@ -580,3 +580,159 @@ def test_replaced_parent_directory_is_detected_before_staging(tmp_path: Path, mo
     assert replaced
     assert not (tmp_path / "workspace" / "artifacts" / "research-web-checks").exists()
     assert (outside / "pytest.log").read_text(encoding="utf-8") == "REPLACEMENT_SENTINEL"
+
+
+def test_stage_evidence_supports_four_workers(tmp_path: Path) -> None:
+    runner_temp = tmp_path / "runner-temp"
+    runner_temp.mkdir()
+    root = runner_temp / "rwb-ci-pytest-research-web"
+    root.mkdir(mode=0o700)
+    info = root.stat()
+    task_id = "fixture-research-web"
+    (root / partitions.ROOT_MARKER).write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "taskId": task_id,
+                "uid": os.getuid(),
+                "pid": os.getpid(),
+                "device": info.st_dev,
+                "inode": info.st_ino,
+                "argv": ["fixture"],
+                "createdAtNs": 1,
+            }
+        ),
+        encoding="utf-8",
+    )
+    nodeids = [f"tests/research_web/test_fixture.py::test_{index}" for index in range(6)]
+    selection = ["tests/research_web/test_fixture.py", "--confcutdir=tests/research_web", "-q"]
+    split = partitions.split_nodeids(nodeids, count=4)
+    plan_sha = partitions._plan_sha256(task_id, selection, nodeids, split)
+    (root / "partitions.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "taskId": task_id,
+                "selection": selection,
+                "nodeIds": nodeids,
+                "partitions": split,
+                "planSha256": plan_sha,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (root / "scheduler").mkdir(mode=0o700)
+    (root / "scheduler" / "collect.log").write_text("collected\n", encoding="utf-8")
+    for index, assigned in enumerate(split):
+        worker_dir = root / f"worker-{index}"
+        worker_dir.mkdir(mode=0o700)
+        (worker_dir / "pytest.log").write_text(f"ok-{index}\n", encoding="utf-8")
+        cases = "".join(
+            f'<testcase classname="fixture" name="test_{i}"><properties>'
+            f'<property name="rwb_nodeid" value="{nodeid}" /></properties></testcase>'
+            for i, nodeid in enumerate(assigned)
+        )
+        junit_bytes = f'<testsuite tests="{len(assigned)}">{cases}</testsuite>'.encode()
+        (worker_dir / "junit.xml").write_bytes(junit_bytes)
+        (worker_dir / "result.json").write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 3,
+                    "taskId": task_id,
+                    "workerIndex": index,
+                    "pid": 41000 + index,
+                    "uid": os.getuid(),
+                    "rootDevice": info.st_dev,
+                    "rootInode": info.st_ino,
+                    "planSha256": plan_sha,
+                    "expectedNodeIds": nodeids,
+                    "assignedNodeIds": assigned,
+                    "execution": [
+                        {
+                            "nodeId": nodeid,
+                            "phases": [
+                                {"phase": "setup", "outcome": "passed"},
+                                {"phase": "call", "outcome": "passed"},
+                                {"phase": "teardown", "outcome": "passed"},
+                            ],
+                        }
+                        for nodeid in assigned
+                    ],
+                    "collectionFailures": [],
+                    "junit": {
+                        "sha256": hashlib.sha256(junit_bytes).hexdigest(),
+                        "nodeIds": assigned,
+                        "tests": len(assigned),
+                        "failures": 0,
+                        "errors": 0,
+                        "skipped": 0,
+                    },
+                    "pytestExitCode": 0,
+                    "status": "passed",
+                    "error": None,
+                    "failureTaxonomy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (root / f"worker-{index}.owner.json").write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "name": f"worker-{index}",
+                    "pid": 41000 + index,
+                    "uid": os.getuid(),
+                    "device": info.st_dev,
+                    "inode": info.st_ino,
+                    "argv": ["fixture", str(index)],
+                    "registeredAtNs": 1,
+                }
+            ),
+            encoding="utf-8",
+        )
+    (root / "scheduler-result.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "taskId": task_id,
+                "selection": selection,
+                "status": "passed",
+                "partitionSha256": plan_sha,
+                "expectedNodeIds": nodeids,
+                "actualNodeIds": nodeids,
+                "partitionIntersection": [],
+                "workerProcesses": [
+                    {"pid": 41000 + index, "returnCode": 0, "waited": True} for index in range(4)
+                ],
+                "workers": [
+                    {
+                        "workerIndex": index,
+                        "pid": 41000 + index,
+                        "processReturnCode": 0,
+                        "processWaited": True,
+                        "status": "passed",
+                        "pytestExitCode": 0,
+                        "actualNodeIds": assigned,
+                        "junit": {
+                            "sha256": hashlib.sha256(
+                                (root / f"worker-{index}" / "junit.xml").read_bytes()
+                            ).hexdigest(),
+                            "tests": len(assigned),
+                            "failures": 0,
+                            "errors": 0,
+                            "skipped": 0,
+                            "nodeIds": assigned,
+                        },
+                    }
+                    for index, assigned in enumerate(split)
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    staged = staging.stage_evidence(runner_temp, workspace)
+    assert staged["staged"] is True
+    for index in range(4):
+        assert (Path(staged["outputPath"]) / "research-web" / f"worker-{index}" / "junit.xml").is_file()

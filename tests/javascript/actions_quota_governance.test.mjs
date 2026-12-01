@@ -265,11 +265,11 @@ test('Docker runtime test paths retain required Native bootstrap coverage', () =
   }
 });
 
-test('documentation-only changes use only the lightweight constraints workflow', () => {
+test('documentation-only pushes retain the mainline regression workflow', () => {
   const file = 'docs/README.md';
   assert.equal(triggersForPath(workflows.constraints, 'push', file), true);
   assert.equal(triggersForPath(workflows.bootstrap, 'push', file), false);
-  assert.equal(triggersForPath(workflows.checks, 'push', file), false);
+  assert.equal(triggersForPath(workflows.checks, 'push', file), true);
   assert.equal(triggersForPath(workflows.windows, 'push', file), false);
   assert.equal(triggersForPath(workflows.desktop, 'push', file), false);
 });
@@ -282,16 +282,15 @@ test('retention-only changes select their tool contracts while product changes r
   assert.ok(match);
   const code = match[1].split('\n').map(line => line.slice(10)).join('\n');
   const toolFiles = ['scripts/test_artifact_retention.py', 'tests/research_web/test_test_artifact_retention.py',
-    'AGENTS.md', 'docs/research-web-storage-retention.md', 'docs/generated/py_file_index.md',
-    '.ai/reports/fix.md', 'tests/javascript/actions_quota_governance.test.mjs'];
+    'docs/research-web-storage-retention.md', 'docs/generated/py_file_index.md', '.ai/reports/fix.md'];
   for (const [files, base, expected] of [[toolFiles, 'a'.repeat(40), true],
     [[...toolFiles, '.github/workflows/research-web-checks.yml'], 'a'.repeat(40), false],
     [[...toolFiles, 'app/research_web/api.py'], 'a'.repeat(40), false],
     [['.github/workflows/research-web-checks.yml'], 'a'.repeat(40), false], [toolFiles, '', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    assert argv[-2:]==[os.environ['BASE_SHA'],os.environ['HEAD_SHA']]\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    assert argv[:5]==['git','diff','--name-only','--no-renames','-z']\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    assert argv[-2:]==[os.environ['BASE_SHA'],os.environ['HEAD_SHA']]\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    assert argv[:5]==['git','diff','--name-status','--no-renames','-z']\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output, SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output, SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.readFileSync(output, 'utf8').trim().split('\n')[0], `retention_only=${expected}`);
@@ -316,9 +315,9 @@ test('research pack changes select Host interfaces while unrelated product chang
     'tests/research_web/test_pack_execution_host.py', 'docs/research-web-research-packs.md'];
   for (const [files, expected] of [[packFiles, true], [[...packFiles, 'app/research_web/market_service.py'], false], [['app/research_web/capabilities/pack_execution.py', 'tests/unit/test_ci_pytest_partitions.py'], false], [['app/research_web/main.py'], false], [[], false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: 'a'.repeat(40), HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output, SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: 'a'.repeat(40), HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output, SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.readFileSync(output, 'utf8').trim().split('\n').find(line => line.startsWith('research_packs_only=')), `research_packs_only=${expected}`);
@@ -341,9 +340,9 @@ test('reviewed upgrades select only their maintenance and account UI contracts',
     'tests/javascript/research_web_multiuser_session.test.mjs', 'tests/javascript/research_web_mcp_login.test.mjs',
     'app/research_web/ui/progress-data.json', 'docs/CHANGELOG.md', 'docs/architecture/research-web/readme-review.json',
     '.ai/reports/fix.md',
-    'scripts/git_safety.mjs', 'tests/javascript/git_safety.test.mjs', 'tests/javascript/backup_snapshot_capacity.test.mjs', 'AGENTS.md',
-    'tests/javascript/actions_quota_governance.test.mjs'];
+    'scripts/git_safety.mjs', 'tests/javascript/git_safety.test.mjs', 'tests/javascript/backup_snapshot_capacity.test.mjs'];
   for (const [paths, base, gitFailure, expected] of [[files, 'a'.repeat(40), '', true],
+    [[...files, 'AGENTS.md'], 'a'.repeat(40), '', false],
     [[...files, 'app/research_web/workbench.py'], 'a'.repeat(40), '', false],
     [['.github/workflows/research-web-bootstrap.yml', ...files], 'a'.repeat(40), '', false],
     [[...files, '.github/workflows/desktop-verify.yml'], 'a'.repeat(40), '', false],
@@ -351,9 +350,9 @@ test('reviewed upgrades select only their maintenance and account UI contracts',
     [[files[4], 'docs/research-web-ui.md'], 'a'.repeat(40), '', false],
     [files, '', '', false], [files, 'a'.repeat(40), 'fetch', false], [files, 'a'.repeat(40), 'diff', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='fetch' else 0)\n    return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='diff' else 0,stdout=bytes([0]).join(name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='fetch' else 0)\n    return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='diff' else 0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output,
         SCOPE_FILES: JSON.stringify(paths), SCOPE_GIT_FAILURE: gitFailure}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -486,26 +485,31 @@ test('FinGPT source reports select the actual reviewed diff and reject unrelated
     "tests/research_web/test_research_quality.py",
   ];
   const anchor = 'app/research_web/discovery/fed.py';
-  const repair = ['tests/javascript/actions_quota_governance.test.mjs',
+  const contractPaths = original.filter(name => ![
+    'scripts/check_research_architecture.mjs', 'tests/javascript/research_web_architecture.test.mjs',
+  ].includes(name));
+  const repair = [
     'tests/javascript/research_web_capability_categories.test.mjs', 'tests/research_web/test_service_manager.py'];
-  for (const [paths, base, failure, expected] of [[original, 'a'.repeat(40), '', true],
-    [[...original, ...repair], 'a'.repeat(40), '', true],
+  for (const [paths, base, failure, expected] of [[original, 'a'.repeat(40), '', false],
+    [contractPaths, 'a'.repeat(40), '', true],
+    [[...contractPaths, ...repair], 'a'.repeat(40), '', true],
     ...['.github/workflows/research-web-checks.yml', 'scripts/run_ci_pytest_partitions.py',
+      'scripts/check_research_architecture.mjs', 'tests/javascript/actions_quota_governance.test.mjs',
       'scripts/stage_ci_pytest_evidence.py', 'tests/unit/test_ci_pytest_partitions.py',
       'tests/unit/test_ci_pytest_evidence_staging.py', 'requirements/research-test.in',
       'scripts/model_profile_ci.py', 'scripts/documentation_ci_scope.py', 'scripts/mcp_datahub_ci.py',
       'scripts/skill_catalog_ci.py', 'scripts/fingpt_workspace_ci.py', 'scripts/run_fingpt_source_ci.sh',
       fullSelectorPath]
-      .map(name => [[...original, name], 'a'.repeat(40), '', false]),
-    ...original.filter(name => name.startsWith('app/') && !name.endsWith('.md')).map(name => [[anchor, name], 'a'.repeat(40), '', true]),
+      .map(name => [[...contractPaths, name], 'a'.repeat(40), '', false]),
+    ...contractPaths.filter(name => name.startsWith('app/') && !name.endsWith('.md')).map(name => [[anchor, name], 'a'.repeat(40), '', true]),
     ...['app/research_web/market_service.py', 'app/research_web/discovery/unknown.py',
-      'scripts/run_fingpt_source_ci_extra.sh', 'tests/research_web/fixtures/unreviewed.json', '.github/workflows/desktop-verify.yml'].map(name => [[...original, name], 'a'.repeat(40), '', false]),
+      'scripts/run_fingpt_source_ci_extra.sh', 'tests/research_web/fixtures/unreviewed.json', '.github/workflows/desktop-verify.yml'].map(name => [[...contractPaths, name], 'a'.repeat(40), '', false]),
     [['app/research_web/service.py'], 'a'.repeat(40), '', false],
-    [original, '', '', false], [original, 'a'.repeat(40), 'fetch', false], [original, 'a'.repeat(40), 'diff', false]]) {
+    [contractPaths, '', '', false], [contractPaths, 'a'.repeat(40), 'fetch', false], [contractPaths, 'a'.repeat(40), 'diff', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='fetch' else 0)\n    return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='diff' else 0,stdout=bytes([0]).join(name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='fetch' else 0)\n    return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='diff' else 0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output,
         SCOPE_FILES: JSON.stringify(paths), SCOPE_GIT_FAILURE: failure}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -808,20 +812,30 @@ test('Research Web Checks selects one focused runner or four full runners and re
     assert.ok(timeout > 0 && timeout <= 45);
   }
   const gate = checks.split('        run: |\n')[1].split('\n').map(line => line.slice(10)).join('\n');
-  for (const lanes of ['["primary"]', fullContractMatrix, '[]', '', '["secondary"]',
-    '["primary","secondary"]', '["primary","secondary","tertiary"]',
-    '["primary","secondary","tertiary","tertiary"]', '["primary","secondary","tertiary","other"]']) {
+  for (const [event, mode, lanes, valid] of [
+    ['pull_request', 'targeted', '["primary"]', true],
+    ['pull_request', 'specialized', '["primary"]', true],
+    ['pull_request', 'full', fullContractMatrix, true],
+    ['push', 'full', fullContractMatrix, true],
+    ['workflow_dispatch', 'full', fullContractMatrix, true],
+    ['push', 'specialized', '["primary"]', false],
+    ['workflow_dispatch', 'targeted', '["primary"]', false],
+    ['push', 'full', '["primary"]', false],
+    ['workflow_dispatch', 'full', '["primary","secondary","tertiary"]', false],
+    ['pull_request', 'targeted', fullContractMatrix, false],
+    ['pull_request', 'full', '["primary","secondary","tertiary","tertiary"]', false],
+    ['pull_request', '', '', false],
+  ]) {
     for (const [scope, contracts] of [['success', 'success'], ['failure', 'success'],
       ['skipped', 'success'], ['success', 'failure'], ['success', 'cancelled'],
       ['success', 'skipped'], ['success', '']]) {
       const result = spawnSync('/bin/bash', ['-e', '-c', gate], {
-        encoding: 'utf8', env: {...process.env, CI_LANES: lanes, CI_SCOPE_RESULT: scope,
-          CI_CONTRACTS_RESULT: contracts},
+        encoding: 'utf8', env: {...process.env, GITHUB_EVENT_NAME: event, CI_MODE: mode,
+          CI_LANES: lanes, CI_SCOPE_RESULT: scope, CI_CONTRACTS_RESULT: contracts},
       });
       assert.ifError(result.error);
-      const accepted = ['["primary"]', fullContractMatrix].includes(lanes)
-        && scope === 'success' && contracts === 'success';
-      assert.equal(result.status === 0, accepted, JSON.stringify({lanes, scope, contracts}));
+      const accepted = valid && scope === 'success' && contracts === 'success';
+      assert.equal(result.status === 0, accepted, JSON.stringify({event, mode, lanes, scope, contracts}));
     }
   }
 });
@@ -975,7 +989,14 @@ test('knowledge authority regressions execute once in each applicable CI branch'
   fs.mkdirSync(path.join(root,'.venv/bin'),{recursive:true});fs.mkdirSync(path.join(root,'bin'));
   fs.mkdirSync(path.join(root,'scripts'));
   fs.copyFileSync(new URL('../../scripts/run_fingpt_source_ci.sh',import.meta.url),path.join(root,'scripts/run_fingpt_source_ci.sh'));
-  fs.writeFileSync(path.join(root, fullSelectorPath), fullSelectors);
+  for (const name of [fullSelectorPath, 'scripts/select_ci_pytest_shard.py', 'scripts/ci_pytest_weights.json']) {
+    fs.copyFileSync(new URL(`../../${name}`, import.meta.url), path.join(root, name));
+  }
+  fs.mkdirSync(path.join(root, 'tests/research_web'), {recursive: true});
+  fs.copyFileSync(new URL('../../tests/research_web/test_api.py', import.meta.url),
+    path.join(root, 'tests/research_web/test_api.py'));
+  fs.symlinkSync(spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-c', 'import sys; print(sys.executable)'],
+    {encoding: 'utf8'}).stdout.trim(), path.join(root, 'bin/python'));
   for (const event of ['pull_request', 'push']) assert.equal(triggersForPath(workflows.checks, event, fullSelectorPath), true);
   fs.writeFileSync(path.join(root,'.venv/bin/python'),`#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(process.env.CI_SCOPE_RECORD,JSON.stringify(process.argv.slice(2))+'\\n');\n`,{mode:0o700});
   fs.writeFileSync(path.join(root,'bin/git'),'#!/bin/sh\nexit 0\n',{mode:0o700});
@@ -1011,18 +1032,24 @@ test('knowledge authority regressions execute once in each applicable CI branch'
           assert.equal(selectorOwner.has(selector), false, selector);
           selectorOwner.set(selector, lane);
           const module = selector.split('::')[0];
-          assert.equal(moduleOwner.get(module) ?? lane, lane, module);
+          if (module !== 'tests/research_web/test_api.py') {
+            assert.equal(moduleOwner.get(module) ?? lane, lane, module);
+          }
           moduleOwner.set(module, lane);
         }
       }
       assert.ok(callsByLane.primary[1].includes('--confcutdir=tests/unit'));
-      assert.equal(selectorOwner.size, 220);
-      const heavyModules = ['resident', 'model_provider_upgrade', 'service_manager', 'gateway_upgrade'];
-      assert.deepEqual(heavyModules.map(name => moduleOwner.get(`tests/research_web/test_${name}.py`)), fullContractLanes);
-      const unknown = spawnSync('/bin/bash', ['-e', '-c', `source ${fullSelectorPath}`], {
-        cwd: root, env: {...process.env, RWB_CONTRACT_LANE: 'unknown'}, encoding: 'utf8',
-      });
-      assert.equal(unknown.status, 1);
+      const inventory = [...fullSelectors.matchAll(/'((?:tests\/research_web\/)[a-z0-9_]+\.py(?:::[A-Za-z0-9_]+)*)'/g)]
+        .map(match => match[1]);
+      assert.equal(inventory.length, 220);
+      assert.equal(moduleOwner.size, 218);
+      assert.deepEqual([...selectorOwner.keys()].filter(name => !name.startsWith('tests/research_web/test_api.py::')).sort(),
+        inventory.filter(name => name !== 'tests/research_web/test_api.py').sort());
+      assert.equal(new Set([...selectorOwner].filter(([name]) => name.startsWith('tests/research_web/test_api.py::'))
+        .map(([, lane]) => lane)).size, 4);
+      const unknown = spawnSync(process.env.RWB_TEST_PYTHON || 'python3',
+        ['scripts/select_ci_pytest_shard.py', '--lane', 'unknown'], {cwd: root, encoding: 'utf8'});
+      assert.equal(unknown.status, 2);
     }
     const calls = Object.values(callsByLane).flat();
     const argumentsFound=calls.filter(args=>args[0]==='scripts/run_ci_pytest_partitions.py').flatMap(args=>args.slice(args.indexOf('--')+1));
@@ -1055,7 +1082,6 @@ test('gateway documentation scope stays exact and mixed changes retain the full 
     'tests/research_web/test_documentation.py', 'docs/architecture/research-web/04-api.md',
     'docs/architecture/research-web/05-security-validation.md',
     'docs/architecture/research-web/readme-review.json', 'docs/generated/py_file_index.md',
-    'tests/javascript/actions_quota_governance.test.mjs',
     '.ai/reports/2026-11-24-rwb-documentation-navigation.md'];
   for (const [files, base, expected] of [[tool, 'a'.repeat(40), true],
     [[gateway], 'a'.repeat(40), true],
@@ -1069,12 +1095,12 @@ test('gateway documentation scope stays exact and mixed changes retain the full 
     [['outputs/research-web-architecture/api-manual.html'], 'a'.repeat(40), true],
     [[...tool, 'app/research_web/main.py'], 'a'.repeat(40), false],
     [[...tool, 'tests/research_web/test_api.py'], 'a'.repeat(40), false],
-    [[...tool, 'scripts/check_research_architecture.mjs'], 'a'.repeat(40), true],
+    [[...tool, 'scripts/check_research_architecture.mjs'], 'a'.repeat(40), false],
     [tool, '', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output,
         SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -1104,7 +1130,6 @@ test('API documentation scope stays exact and runs only its owner contracts', t 
     'docs/architecture/research-web/architecture-map.json',
     'docs/architecture/research-web/readme-review.json', 'docs/generated/py_file_index.md',
     'outputs/research-web-architecture/index.html', 'outputs/research-web-architecture/api-atlas.html',
-    'tests/javascript/actions_quota_governance.test.mjs',
     '.ai/reports/2026-11-24-api-response-schemas.md'];
   for (const [files, base, expected] of [[tool, 'a'.repeat(40), true],
     [[core], 'a'.repeat(40), true],
@@ -1116,9 +1141,9 @@ test('API documentation scope stays exact and runs only its owner contracts', t 
     [[...tool, 'scripts/check_research_architecture.mjs'], 'a'.repeat(40), false],
     [tool, '', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output,
         SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -1152,12 +1177,11 @@ test('architecture-only changes select their owner contracts while product or un
   const match = step?.match(/          python - <<'PY'\n([^]*?)\n          PY/);
   assert.ok(match);
   const code = match[1].split('\n').map(line => line.slice(10)).join('\n');
-  const toolFiles = ['scripts/check_research_architecture.mjs', 'tests/javascript/research_web_architecture.test.mjs',
+  const toolFiles = [
     'docs/AGENT_WORKFLOW.md', 'docs/research-web-documentation.md', '.ai/reports/fix.md',
-    'tests/javascript/actions_quota_governance.test.mjs', '.agents/project-constraints.json',
-    '.agents/verification-policy.json', 'tests/javascript/verification_policy.test.mjs',
     'outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.dark.png'];
   for (const [files, base, gitFailure, expected] of [[toolFiles, 'a'.repeat(40), '', true],
+    [[...toolFiles, '.agents/verification-policy.json'], 'a'.repeat(40), '', false],
     [[...toolFiles, '.github/workflows/research-web-checks.yml'], 'a'.repeat(40), '', false],
     [[...toolFiles, 'app/research_web/api.py'], 'a'.repeat(40), '', false],
     [['.github/workflows/research-web-checks.yml'], 'a'.repeat(40), '', false],
@@ -1166,9 +1190,9 @@ test('architecture-only changes select their owner contracts while product or un
     [toolFiles, '', '', false], [toolFiles, 'a'.repeat(40), 'fetch', false],
     [toolFiles, 'a'.repeat(40), 'diff', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    assert argv[-2:]==[os.environ['BASE_SHA'],os.environ['HEAD_SHA']]\n    if 'fetch' in argv: return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='fetch' else 0)\n    assert argv[:5]==['git','diff','--name-only','--no-renames','-z']\n    return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='diff' else 0,stdout=bytes([0]).join(name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv, **kwargs):\n    assert argv[-2:]==[os.environ['BASE_SHA'],os.environ['HEAD_SHA']]\n    if 'fetch' in argv: return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='fetch' else 0)\n    assert argv[:5]==['git','diff','--name-status','--no-renames','-z']\n    return SimpleNamespace(returncode=1 if os.environ['SCOPE_GIT_FAILURE']=='diff' else 0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output,
         SCOPE_FILES: JSON.stringify(files), SCOPE_GIT_FAILURE: gitFailure}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -1212,9 +1236,9 @@ test('G2B release scope accepts only its explicit interfaces and sends mixed or 
     [[...releaseFiles, 'scripts/test_artifact_retention.py'], 'a'.repeat(40), false],
     [['app/research_web/service.py'], 'a'.repeat(40), false], [releaseFiles, '', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
-    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const harness = `import json, os, subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv, **kwargs):\n    if 'fetch' in argv: return SimpleNamespace(returncode=0)\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', harness], {
-      env: {...process.env, BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output, SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
+      env: {...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: base, HEAD_SHA: 'b'.repeat(40), GITHUB_OUTPUT: output, SCOPE_FILES: JSON.stringify(files)}, encoding: 'utf8', timeout: 10000,
     });
     assert.equal(result.status, 0, result.stderr);
     const lines = fs.readFileSync(output, 'utf8').trim().split('\n');
@@ -1266,15 +1290,15 @@ test('model profile scope uses exact interfaces and rejects mixed or unknown cha
   const code = step.match(/          python - <<'PY'\n([^]*?)\n          PY/)[1].split('\n').map(line => line.slice(10)).join('\n');
   const owned = ['app/research_web/model_profiles.py', 'app/research_web/ui/model-settings.mjs',
     'tests/research_web/test_model_profiles.py', 'tests/research_web/test_model_connections.py', 'tests/javascript/research_web_model_profiles.test.mjs',
-    'tests/javascript/actions_quota_governance.test.mjs',
     'docs/architecture/research-web/readme-review.json', 'docs/research-web-ui.md', '.ai/reports/repair.md'];
   for (const [files, base, expected] of [[owned,'a'.repeat(40),true],
+    [[...owned,'tests/javascript/actions_quota_governance.test.mjs'],'a'.repeat(40),false],
     [[...owned,'app/research_web/service.py'],'a'.repeat(40),false],
     [[...owned,'tests/unit/test_unknown.py'],'a'.repeat(40),false],
     [[], 'a'.repeat(40),false], [owned,'',false]]) {
     const output = path.join(root, `out-${fs.readdirSync(root).length}`);
-    const harness = `import json,os,subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv,**kwargs):\n if 'fetch' in argv:return SimpleNamespace(returncode=0)\n return SimpleNamespace(returncode=0,stdout=bytes([0]).join(n.encode() for n in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
-    const result=spawnSync(process.env.RWB_TEST_PYTHON || 'python3',['-B','-c',harness],{env:{...process.env,BASE_SHA:base,HEAD_SHA:'b'.repeat(40),GITHUB_OUTPUT:output,SCOPE_FILES:JSON.stringify(files)},encoding:'utf8',timeout:10000});
+    const harness = `import json,os,subprocess\nfrom types import SimpleNamespace\ndef fake_run(argv,**kwargs):\n if 'fetch' in argv:return SimpleNamespace(returncode=0)\n return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + n.encode() for n in json.loads(os.environ['SCOPE_FILES']))+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const result=spawnSync(process.env.RWB_TEST_PYTHON || 'python3',['-B','-c',harness],{env:{...process.env,GITHUB_EVENT_NAME:'pull_request',BASE_SHA:base,HEAD_SHA:'b'.repeat(40),GITHUB_OUTPUT:output,SCOPE_FILES:JSON.stringify(files)},encoding:'utf8',timeout:10000});
     assert.equal(result.status,0,result.stderr);
     assert.match(fs.readFileSync(output,'utf8'),new RegExp(`model_profiles_only=${expected}\\n`));
   }
@@ -1307,13 +1331,12 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
   const match=step?.match(/          python - <<'PY'\n([^]*?)\n          PY/);assert.ok(match);
   const code=match[1].split('\n').map(line=>line.slice(10)).join('\n');
   const files=['app/research_web/mcp_facade/backend.py','app/research_web/datahub/providers_finance_mcp.py','app/research_web/datahub/providers_openbb.py','app/research_web/datahub/public_worker.py','app/research_web/datahub/worker_activity.py','tests/research_web/test_datahub_openbb.py',
-    'app/research_web/datahub/connections.py','.agents/verification-policy.json',
+    'app/research_web/datahub/connections.py',
     'docs/architecture/research-web/readme-review.json','docs/research-web-finance-mcp.md',
     'README.md','app/research_web/datahub/__init__.py','app/research_web/datahub/broker.py','app/research_web/datahub/catalog.py','app/research_web/datahub/warehouse.py','app/research_web/datahub/research_warehouse.py','app/research_web/datahub/planning.py','app/research_web/datahub/providers_finance_market.py','app/research_web/datahub/providers_wind.py','app/research_web/mcp_facade/domains.py','app/research_web/mcp_facade/task_contracts.py','tests/research_web/test_datahub_planning.py','tests/research_web/test_finance_market_contract.py','tests/research_web/test_mcp_task_contracts.py','scripts/architecture/build_weknora_skill_layer_reader.mjs','outputs/weknora-datahub-skill-layer/index.html',
-    'tests/javascript/actions_quota_governance.test.mjs'];
+    ];
   const assetContract=['app/research_web/datahub/contracts.py','app/research_web/mcp_facade/task_contracts.py','app/research_web/asset_workspace.py'];
   const assetPaths=[...assetContract,'app/research_web/asset_history_jobs.py','tests/research_web/test_asset_loading.py','tests/research_web/test_asset_workspace.py','tests/research_web/test_asset_history.py',
-    'tests/javascript/actions_quota_governance.test.mjs',
     'docs/ARCHITECTURE.md','docs/DEVELOPMENT_MAP.md','docs/generated/py_file_index.md','docs/architecture/research-web/readme-review.json',
     'docs/research-web-asset-research.md','docs/research-web-business-tools.md','docs/research-web-datahub.md','docs/research-web-mcp-datahub.md','docs/actions-budget.md','.ai/reports/2026-11-25-asset-business-query.md'];
   const observationCore = [
@@ -1323,7 +1346,7 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     'app/research_web/schemas_responses.py', 'app/research_web/datahub/providers_cjpy.py',
     ...['app.mjs','asset-navigation.mjs','core.mjs','dossiers.mjs','module-navigation.mjs','navigation-catalog.mjs','progress-data.json'].map(name=>`app/research_web/ui/${name}`),
     'docs/architecture/research-web/readme-review.json', 'docs/generated/py_file_index.md',
-    'tests/javascript/actions_quota_governance.test.mjs', 'tests/javascript/research_web_workbench.test.mjs',
+    'tests/javascript/research_web_workbench.test.mjs',
     'tests/research_web/test_asset_workspace.py', 'tests/research_web/test_datahub_cjpy.py', 'tests/research_web/test_workbench_operations.py',
     'docs/research-web-ui.md',
   ];
@@ -1336,6 +1359,8 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
   const retiredMcpPaths = [...retiredMcpPages, 'app/research_web/mcp_facade/domains.py'];
   for (const [paths,base,gitFailure,expected] of [[files,'a'.repeat(40),'',true],
     [observationPaths,'a'.repeat(40),'',true],
+    [[...files,'.agents/verification-policy.json'],'a'.repeat(40),'',false],
+    [[...observationPaths, 'tests/javascript/actions_quota_governance.test.mjs'],'a'.repeat(40),'',false],
     [[...observationPaths, '.github/workflows/research-web-bootstrap.yml'],'a'.repeat(40),'',false],
     [[...observationPaths,'app/research_web/main.py'],'a'.repeat(40),'',false],
     [[...observationPaths,'app/research_web/ui/asset-controller.mjs'],'a'.repeat(40),'',false],
@@ -1361,8 +1386,8 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     [['scripts/mcp_datahub_ci.py'],'a'.repeat(40),'',false],
     [files,'','',false],[files,'a'.repeat(40),'1',false]]) {
     const output=path.join(root,`scope-${fs.readdirSync(root).length}`);
-    const harness=`import json,os,subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv,**kwargs):\n    if os.environ.get('SCOPE_GIT_FAILURE'):return SimpleNamespace(returncode=1)\n    if 'fetch' in argv:return SimpleNamespace(returncode=0)\n    assert argv[:5]==['git','diff','--name-only','--no-renames','-z']\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(x.encode() for x in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
-    const result=spawnSync(process.env.RWB_TEST_PYTHON||'python3',['-B','-c',harness],{env:{...process.env,BASE_SHA:base,HEAD_SHA:'b'.repeat(40),SCOPE_FILES:JSON.stringify(paths),SCOPE_GIT_FAILURE:gitFailure,GITHUB_OUTPUT:output},encoding:'utf8'});
+    const harness=`import json,os,subprocess\nfrom types import SimpleNamespace\nfixture_files=json.loads(os.environ['SCOPE_FILES'])\ndef fake_run(argv,**kwargs):\n    if os.environ.get('SCOPE_GIT_FAILURE'):return SimpleNamespace(returncode=1)\n    if 'fetch' in argv:return SimpleNamespace(returncode=0)\n    assert argv[:5]==['git','diff','--name-status','--no-renames','-z']\n    return SimpleNamespace(returncode=0,stdout=bytes([0]).join(b'M' + bytes([0]) + x.encode() for x in fixture_files)+bytes([0]))\nsubprocess.run=fake_run\nexec(${JSON.stringify(code)})`;
+    const result=spawnSync(process.env.RWB_TEST_PYTHON||'python3',['-B','-c',harness],{env:{...process.env,GITHUB_EVENT_NAME:'pull_request',BASE_SHA:base,HEAD_SHA:'b'.repeat(40),SCOPE_FILES:JSON.stringify(paths),SCOPE_GIT_FAILURE:gitFailure,GITHUB_OUTPUT:output},encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);
     assert.match(fs.readFileSync(output,'utf8'),new RegExp(`mcp_datahub_only=${expected}`));
   }
@@ -1411,7 +1436,7 @@ from types import SimpleNamespace
 def fake_run(argv, **kwargs):
     if 'fetch' in argv:
         return SimpleNamespace(returncode=int(os.environ['FETCH_STATUS']))
-    return SimpleNamespace(returncode=0, stdout=bytes([0]).join(name.encode() for name in json.loads(os.environ['CHANGED_FILES'])))
+    return SimpleNamespace(returncode=0, stdout=bytes([0]).join(b'M' + bytes([0]) + name.encode() for name in json.loads(os.environ['CHANGED_FILES']))+bytes([0]))
 subprocess.run = fake_run
 exec(${JSON.stringify(python)})`;
   for (const [paths, expected, fetchStatus = '0'] of [
@@ -1420,7 +1445,7 @@ exec(${JSON.stringify(python)})`;
     [[...files, 'app/research_web/skills/investor-perspectives/extra/scripts/program.py'], false],
   ]) {
     const result = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['-B', '-c', code], {
-      env: { ...process.env, BASE_SHA: 'a'.repeat(40), HEAD_SHA: 'b'.repeat(40),
+      env: { ...process.env, GITHUB_EVENT_NAME: 'pull_request', BASE_SHA: 'a'.repeat(40), HEAD_SHA: 'b'.repeat(40),
         CHANGED_FILES: JSON.stringify(paths), FETCH_STATUS: fetchStatus, GITHUB_OUTPUT: output },
       encoding: 'utf8',
     });

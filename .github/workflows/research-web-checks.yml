@@ -3,141 +3,14 @@ name: Research Web Checks
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "scripts/run_mcp_datahub_ci.sh"
-      - "scripts/skill_catalog_ci.py"
-      - "scripts/run_skill_catalog_ci.sh"
-      - "scripts/mcp_datahub_ci.py"
-      - "deploy/weknora/patches/0004-retrieval-only-native-upload.patch"
-      - "deploy/weknora/patches/native-upload-manifest.json"
-      - "outputs/research-web-architecture/04-data-file-flow.delivery.json"
-      - "outputs/research-web-architecture/04-data-file-flow.html"
-      - "outputs/research-web-architecture/04-data-file-flow.receipt.json"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.1440x900.dark.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.1440x900.light.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.2048x1320.dark.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.2048x1320.light.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.html"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.json"
-      - "outputs/research-web-architecture/api-atlas.html"
-      - "outputs/research-web-architecture/api-manual.html"
-      - "outputs/research-web-architecture/index.html"
-      - "scripts/check_doc_sync.py"
-      - "scripts/check_research_architecture.mjs"
-      - "app/research_web/**"
-      - "app/cli/**"
-      - "research_workbench_entrypoint/**"
-      - "scripts/run_ci_pytest_partitions.py"
-      - "scripts/research_web_full_ci_selectors.sh"
-      - "scripts/run_fingpt_source_ci.sh"
-      - "scripts/run_fingpt_workspace_ci.sh"
-      - "scripts/fingpt_workspace_ci.py"
-      - "integrations/weknora/**"
-      - "scripts/run_model_profile_ci.sh"
-      - "scripts/model_profile_ci.py"
-      - "scripts/documentation_ci_scope.py"
-      - "scripts/run_gateway_documentation_ci.sh"
-      - "scripts/run_api_documentation_ci.sh"
-      - "scripts/stage_ci_pytest_evidence.py"
-      - "scripts/test_artifact_retention.py"
-      - "tests/research_web/**"
-      - "tests/unit/test_ci_pytest_partitions.py"
-      - "tests/unit/test_ci_pytest_evidence_staging.py"
-      - "tests/javascript/research_web*.test.mjs"
-      - "requirements/web.in"
-      - "requirements/research-test.in"
-      - "requirements/web.lock"
-      - "pyproject.toml"
-      - ".agents/project-constraints.json"
-      - ".agents/project-constraints.mjs"
-      - ".agents/verification-policy.json"
-      - "docs/architecture/research-web/diagrams/08-iteration-docs.json"
-      - "outputs/research-web-architecture/08-iteration-docs.html"
-      - "outputs/research-web-architecture/08-iteration-docs.receipt.json"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.dark.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.light.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.dark.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.light.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.html"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.json"
-      - "tests/javascript/verification_policy.test.mjs"
-      - ".github/workflows/project-constraints.yml"
-      - ".github/workflows/research-web-checks.yml"
-      - ".github/workflows/research-web-bootstrap.yml"
-      - ".github/workflows/research-web-windows-verify.yml"
-      - "tests/javascript/actions_quota_governance.test.mjs"
   push:
-    branches:
-      - master
-    paths:
-      - "scripts/run_mcp_datahub_ci.sh"
-      - "scripts/skill_catalog_ci.py"
-      - "scripts/run_skill_catalog_ci.sh"
-      - "scripts/mcp_datahub_ci.py"
-      - "deploy/weknora/patches/0004-retrieval-only-native-upload.patch"
-      - "deploy/weknora/patches/native-upload-manifest.json"
-      - "outputs/research-web-architecture/04-data-file-flow.delivery.json"
-      - "outputs/research-web-architecture/04-data-file-flow.html"
-      - "outputs/research-web-architecture/04-data-file-flow.receipt.json"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.1440x900.dark.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.1440x900.light.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.2048x1320.dark.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.2048x1320.light.png"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.html"
-      - "outputs/research-web-architecture/04-data-file-flow.visual-check.json"
-      - "outputs/research-web-architecture/api-atlas.html"
-      - "outputs/research-web-architecture/api-manual.html"
-      - "outputs/research-web-architecture/index.html"
-      - "scripts/check_doc_sync.py"
-      - "scripts/check_research_architecture.mjs"
-      - "app/research_web/**"
-      - "app/cli/**"
-      - "research_workbench_entrypoint/**"
-      - "scripts/run_ci_pytest_partitions.py"
-      - "scripts/research_web_full_ci_selectors.sh"
-      - "scripts/run_fingpt_source_ci.sh"
-      - "scripts/run_fingpt_workspace_ci.sh"
-      - "scripts/fingpt_workspace_ci.py"
-      - "integrations/weknora/**"
-      - "scripts/run_model_profile_ci.sh"
-      - "scripts/model_profile_ci.py"
-      - "scripts/documentation_ci_scope.py"
-      - "scripts/run_gateway_documentation_ci.sh"
-      - "scripts/run_api_documentation_ci.sh"
-      - "scripts/stage_ci_pytest_evidence.py"
-      - "scripts/test_artifact_retention.py"
-      - "tests/research_web/**"
-      - "tests/unit/test_ci_pytest_partitions.py"
-      - "tests/unit/test_ci_pytest_evidence_staging.py"
-      - "tests/javascript/research_web*.test.mjs"
-      - "requirements/web.in"
-      - "requirements/research-test.in"
-      - "requirements/web.lock"
-      - "pyproject.toml"
-      - ".agents/project-constraints.json"
-      - ".agents/project-constraints.mjs"
-      - ".agents/verification-policy.json"
-      - "docs/architecture/research-web/diagrams/08-iteration-docs.json"
-      - "outputs/research-web-architecture/08-iteration-docs.html"
-      - "outputs/research-web-architecture/08-iteration-docs.receipt.json"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.dark.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.light.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.dark.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.light.png"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.html"
-      - "outputs/research-web-architecture/08-iteration-docs.visual-check.json"
-      - "tests/javascript/verification_policy.test.mjs"
-      - ".github/workflows/project-constraints.yml"
-      - ".github/workflows/research-web-checks.yml"
-      - ".github/workflows/research-web-bootstrap.yml"
-      - ".github/workflows/research-web-windows-verify.yml"
-      - "tests/javascript/actions_quota_governance.test.mjs"
+    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
-  group: research-web-checks-${{ github.event.pull_request.number || github.ref }}
+  group: research-web-checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -158,6 +31,8 @@ jobs:
       gateway_documentation_only: ${{ steps.contract-scope.outputs.gateway_documentation_only }}
       api_doc_only: ${{ steps.contract-scope.outputs.api_doc_only }}
       lanes: ${{ steps.contract-scope.outputs.lanes }}
+      mode: ${{ steps.contract-scope.outputs.mode }}
+      targeted_tests: ${{ steps.contract-scope.outputs.targeted_tests }}
 
     steps:
       - name: Checkout
@@ -175,18 +50,13 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           python - <<'PY'
+          import json
           import os
-          import subprocess
           from pathlib import Path
+          from scripts.ci_scope import changed_pr_files, classify_scope, is_supporting_doc
 
-          base, head = os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", "")
-          files = []
-          if base and head and base != "0" * 40:
-              fetched = subprocess.run(["git", "-c", "gc.auto=0", "fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--depth=1", "origin", base, head], capture_output=True)
-              if fetched.returncode == 0:
-                  diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", base, head], capture_output=True)
-                  if diff.returncode == 0:
-                      files = [name for name in diff.stdout.decode().split("\0") if name]
+          event = os.environ.get("GITHUB_EVENT_NAME", "")
+          files = changed_pr_files(os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", "")) if event == "pull_request" else []
           from scripts.mcp_datahub_ci import selected as selected_mcp
           mcp_datahub = selected_mcp(files)
           from scripts.skill_catalog_ci import selected as selected_skills
@@ -400,6 +270,8 @@ jobs:
           api_doc_core = {"app/research_web/schemas_responses.py", "app/research_web/api_parameter_docs.py"}
           api_doc_paths = api_doc_core | {"app/research_web/workbench.py", "app/research_web/asset_routes.py", "app/research_web/main.py", "tests/research_web/test_workbench_operations.py", "tests/research_web/test_asset_loading.py", "tests/research_web/test_asset_directory.py", "tests/research_web/test_api_parameter_docs.py", "docs/architecture/research-web/architecture-map.json", "docs/architecture/research-web/readme-review.json", "docs/generated/py_file_index.md", "outputs/research-web-architecture/index.html", "outputs/research-web-architecture/api-atlas.html", "scripts/run_api_documentation_ci.sh", ".github/workflows/research-web-checks.yml", "tests/javascript/actions_quota_governance.test.mjs"}
           api_documentation = bool(api_doc_core.intersection(files)) and all(name in api_doc_paths or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/")) for name in files) and ("app/research_web/main.py" not in files or "app/research_web/api_parameter_docs.py" in files)
+          if files and all(is_supporting_doc(name) for name in files):
+              architecture_only = True
           scopes = {
               "retention_only": limited,
               "research_packs_only": packs,
@@ -414,37 +286,16 @@ jobs:
               "gateway_documentation_only": gateway_documentation,
               "api_doc_only": api_documentation,
           }
-          full_scope_paths = {
-              "scripts/research_web_full_ci_selectors.sh",
-              "scripts/check_doc_sync.py",
-              "tests/research_web/test_doc_sync.py",
-              "scripts/run_ci_pytest_partitions.py",
-              "scripts/run_fingpt_source_ci.sh",
-              "scripts/run_fingpt_workspace_ci.sh",
-              "scripts/run_model_profile_ci.sh",
-              "scripts/run_mcp_datahub_ci.sh",
-              "scripts/run_skill_catalog_ci.sh",
-              "scripts/run_api_documentation_ci.sh",
-              "scripts/run_gateway_documentation_ci.sh",
-              "scripts/stage_ci_pytest_evidence.py",
-              "scripts/model_profile_ci.py",
-              "scripts/documentation_ci_scope.py",
-              "scripts/mcp_datahub_ci.py",
-              "scripts/skill_catalog_ci.py",
-              "scripts/fingpt_workspace_ci.py",
-              "tests/unit/test_ci_pytest_partitions.py",
-              "tests/unit/test_ci_pytest_evidence_staging.py",
-              "requirements/research-test.in",
-          }
-          force_full = any(name.startswith(".github/workflows/") or name in full_scope_paths for name in files)
-          if force_full:
+          mode, lanes, targeted_tests = classify_scope(files, event, scopes)
+          if mode == "full":
               scopes = dict.fromkeys(scopes, False)
-          lanes = '["primary"]' if any(scopes.values()) else '["primary","secondary","tertiary","quaternary"]'
+          print(f"Research Web verification mode: {mode}")
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
               for name, enabled in scopes.items():
                   output.write(f"{name}={str(enabled).lower()}\n")
-              output.write(f"lanes={lanes}\n")
-          print("Contract scope: " + ("full Research Web" if force_full else "MCP and configured DataHub" if mcp_datahub else "retention tool" if limited else "architecture checker" if architecture_only else "G2B release and Host admission" if release else "research packs and Host interfaces" if packs else "reviewed maintenance upgrade" if reviewed_upgrade else "gateway documentation navigation" if gateway_documentation else "API response docs" if api_documentation else "FinGPT source reports and Fed tracking" if fingpt_source else "model profile configuration" if model_profiles else "investor skill catalog and sandbox" if skill_catalog else "full Research Web"))
+              output.write(f"lanes={json.dumps(lanes, separators=(',', ':'))}\n")
+              output.write(f"mode={mode}\n")
+              output.write(f"targeted_tests={json.dumps(targeted_tests)}\n")
           PY
 
   contracts:
@@ -593,6 +444,8 @@ jobs:
         id: python-contracts
         env:
           RWB_CONTRACT_LANE: ${{ matrix.lane }}
+          RWB_PYTEST_WORKERS: "2"
+          RWB_CI_TARGETED_TESTS: ${{ needs.scope.outputs.targeted_tests }}
           RWB_SKILL_CATALOG_ONLY: ${{ needs.scope.outputs.skill_catalog_only }}
           RWB_MCP_DATAHUB_ONLY: ${{ needs.scope.outputs.mcp_datahub_only }}
           RWB_API_DOC_ONLY: ${{ needs.scope.outputs.api_doc_only }}
@@ -739,14 +592,24 @@ jobs:
           fi
           if [ "${RWB_GATEWAY_DOC_ONLY}" = "true" ]; then bash scripts/run_gateway_documentation_ci.sh; exit 0; fi
           if [ "${RWB_API_DOC_ONLY}" = "true" ]; then bash scripts/run_api_documentation_ci.sh; exit 0; fi
-          source scripts/research_web_full_ci_selectors.sh
+          if [ -n "${RWB_CI_TARGETED_TESTS:-}" ] && [ "$RWB_CI_TARGETED_TESTS" != '[]' ]; then
+            selectors=$(python -m scripts.ci_scope --write-selectors)
+          else
+            selectors=$(python scripts/select_ci_pytest_shard.py --lane "$RWB_CONTRACT_LANE")
+          fi
+          if [ -z "$selectors" ]; then
+            echo "::error::Research Web checks selected no tests"
+            exit 1
+          fi
+          tests=()
+          while IFS= read -r selector; do tests+=("$selector"); done <<< "$selectors"
           fetch_fixture_commits
           PYTEST_PLUGINS=tests.research_web.event_test_support PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
             --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
             --allowed-parent "$RUNNER_TEMP" \
             --task-id "github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-research-web" \
             -- "${tests[@]}" --confcutdir=tests/research_web -q
-          if [ "$RWB_CONTRACT_LANE" != "primary" ]; then exit 0; fi
+          if [ "$RWB_CONTRACT_LANE" != "primary" ] || [ "${RWB_CI_TARGETED_TESTS:-[]}" != '[]' ]; then exit 0; fi
           PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
             --task-root "$RUNNER_TEMP/rwb-ci-pytest-unit" \
             --allowed-parent "$RUNNER_TEMP" \
@@ -755,12 +618,14 @@ jobs:
             tests/unit/test_wind_excel_instances.py \
             tests/unit/test_fingpt_legacy_cutover.py \
             tests/unit/test_ci_pytest_partitions.py \
+            tests/unit/test_ci_scope.py \
+            tests/unit/test_select_ci_pytest_shard.py \
             tests/unit/test_research_web_test_env.py \
             tests/unit/test_ci_pytest_evidence_staging.py \
             --confcutdir=tests/unit -q
 
       - name: Run Research Web JavaScript contracts
-        if: matrix.lane == 'primary' && needs.scope.outputs.retention_only != 'true' && needs.scope.outputs.architecture_only != 'true'
+        if: matrix.lane == 'primary' && needs.scope.outputs.retention_only != 'true' && needs.scope.outputs.architecture_only != 'true' && needs.scope.outputs.mode != 'targeted'
         shell: bash
         run: |
           # Project Constraints owns the portable architecture contract.
@@ -797,7 +662,7 @@ jobs:
           fi
 
       - name: Verify pinned editorial engine without model or paid requests
-        if: matrix.lane == 'primary' && needs.scope.outputs.retention_only != 'true' && needs.scope.outputs.research_packs_only != 'true' && needs.scope.outputs.architecture_only != 'true' && needs.scope.outputs.g2b_release_only != 'true' && needs.scope.outputs.reviewed_upgrade_only != 'true' && needs.scope.outputs.gateway_documentation_only != 'true' && needs.scope.outputs.api_doc_only != 'true' && needs.scope.outputs.model_profiles_only != 'true' && needs.scope.outputs.mcp_datahub_only != 'true'
+        if: matrix.lane == 'primary' && needs.scope.outputs.retention_only != 'true' && needs.scope.outputs.research_packs_only != 'true' && needs.scope.outputs.architecture_only != 'true' && needs.scope.outputs.g2b_release_only != 'true' && needs.scope.outputs.reviewed_upgrade_only != 'true' && needs.scope.outputs.gateway_documentation_only != 'true' && needs.scope.outputs.api_doc_only != 'true' && needs.scope.outputs.model_profiles_only != 'true' && needs.scope.outputs.mcp_datahub_only != 'true' && needs.scope.outputs.mode != 'targeted'
         run: |
           npm ci --ignore-scripts --no-audit --no-fund --prefix services/ai_news/vendor/aihot
           node --test services/ai_news/tests/*.test.mjs
@@ -859,15 +724,20 @@ jobs:
         shell: bash
         env:
           CI_LANES: ${{ needs.scope.outputs.lanes }}
+          CI_MODE: ${{ needs.scope.outputs.mode }}
           CI_SCOPE_RESULT: ${{ needs.scope.result }}
           CI_CONTRACTS_RESULT: ${{ needs.contracts.result }}
         run: |
-          case "$CI_LANES" in
-            '["primary"]'|'["primary","secondary","tertiary","quaternary"]') ;;
-            *) echo "::error::Invalid or missing Research Web contract lane selection"; exit 1 ;;
+          case "$CI_MODE:$CI_LANES" in
+            'full:["primary","secondary","tertiary","quaternary"]'|'specialized:["primary"]'|'targeted:["primary"]') ;;
+            *) echo "::error::Invalid or missing Research Web contract mode or lane selection"; exit 1 ;;
           esac
           if [ "$CI_SCOPE_RESULT" != "success" ] || [ "$CI_CONTRACTS_RESULT" != "success" ]; then
             echo "::error::Research Web contracts incomplete (scope=$CI_SCOPE_RESULT, contracts=$CI_CONTRACTS_RESULT)"
+            exit 1
+          fi
+          if [ "${GITHUB_EVENT_NAME:-}" != "pull_request" ] && [ "${CI_MODE:-}" != "full" ]; then
+            echo "::error::Mainline and manual runs require complete Research Web checks"
             exit 1
           fi
           echo "Completed Research Web contract lanes: $CI_LANES"
