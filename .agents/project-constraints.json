@@ -119,7 +119,7 @@
       "requireAll": [
         "ubuntu-latest",
         ".agents/project-constraints.mjs",
-        "--changed-file",
+        "--base",
         "check_documentation_governance.mjs",
         "generate_py_file_index.py --check",
         "actions_quota_governance.test.mjs",
@@ -153,12 +153,19 @@
         "ubuntu-latest",
         "timeout-minutes: 45",
         "cancel-in-progress: true",
+        "source scripts/research_web_full_ci_selectors.sh",
+        "tests/javascript/research_web*.test.mjs"
+      ]
+    },
+    {
+      "name": "Research Web 完整 Python 合同必须保留关键选择器",
+      "workflow": "scripts/research_web_full_ci_selectors.sh",
+      "requireAll": [
         "tests/research_web/test_protocol.py",
         "tests/research_web/test_integration_coordinator.py",
         "tests/research_web/test_documentation.py",
         "tests/research_web/test_doc_sync.py",
-        "tests/research_web/test_cli_lazy.py",
-        "tests/javascript/research_web*.test.mjs"
+        "tests/research_web/test_cli_lazy.py"
       ]
     },
     {

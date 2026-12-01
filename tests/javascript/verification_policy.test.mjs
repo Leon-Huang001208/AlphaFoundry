@@ -986,7 +986,7 @@ test("native upgrade catalog and selectors remain exact and preserve generic ful
   assert.ok(native.documentation.includes("documentation-governance"));
   assert.equal(
     actual.catalogs.tests["research-web-verification-full"].value,
-    "node --test tests/javascript/research_web_architecture.test.mjs tests/javascript/documentation_governance.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/repository_cross_platform_contract.test.mjs",
+    "node --test tests/javascript/documentation_governance.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/repository_cross_platform_contract.test.mjs",
   );
 });
 
@@ -1231,7 +1231,6 @@ test("Web installation code and tests require the focused test plus native boots
 for (const file of [
   ".github/workflows/research-web-bootstrap.yml",
   ".github/workflows/research-web-windows-verify.yml",
-  "tests/javascript/actions_quota_governance.test.mjs",
 ]) {
   test(`focused Research Web CI path requires current macOS Web gates: ${file}`, () => {
     const plan = success(run(repositoryRoot, [file]));
@@ -1325,7 +1324,7 @@ test("contract schema dependency CI security and release changes require full de
     ["contracts/public-api.json", "public_contract_change"],
     ["schemas/result.schema.json", "schema_change"],
     ["requirements/web.lock", "dependency_change"],
-    [".github/workflows/checks.yml", "ci_change"],
+    [".github/workflows/desktop-verify.yml", "ci_change"],
     ["security/policy.md", "security_change"],
     ["release/manifest.json", "release_change"],
   ]);
@@ -1945,10 +1944,8 @@ test("verification policy change cannot fall below L4", () => {
   assert.equal(plan.risk, "full-delivery");
   assert.equal(plan.requiredLevel, "L4");
   assert.deepEqual(plan.uncoveredRisks, []);
-  assert.equal(plan.receiptTemplate.requiredValidationIds.includes("research-web-verification-full"), true);
-  assert.equal(plan.receiptTemplate.externalGateIds.includes("project-constraints"), true);
-  const full = plan.tests.find(item => item.id === "research-web-verification-full").value;
-  assert.doesNotMatch(full, /verification_policy|verification_receipt|incremental_validation_skill/);
+  assert.ok(plan.receiptTemplate.requiredValidationIds.includes("research-web-ci-preflight"));
+  assert.ok(plan.receiptTemplate.externalGateIds.includes("project-constraints"));
 });
 
 test("managed shared verification runtime is a known L4 verification-system boundary", () => {
@@ -2406,7 +2403,7 @@ test("knowledge scope catalogs declare offline focused commands with original fu
     "L2", "python -m pytest tests/research_web/test_weknora_kb_settings_patch.py --confcutdir=tests/research_web",
   ));
   assert.equal(actual.catalogs.tests["research-web-verification-full"].value,
-    "node --test tests/javascript/research_web_architecture.test.mjs tests/javascript/documentation_governance.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/repository_cross_platform_contract.test.mjs");
+    "node --test tests/javascript/documentation_governance.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/repository_cross_platform_contract.test.mjs");
   for (const [file, ruleId] of knowledgeScopeRoutes) {
     const match = actual.rules.find(item => item.id === ruleId).match;
     assert.ok(match.files.includes(file));
@@ -2486,22 +2483,35 @@ test("generated architecture mapping is an exact artifact list and does not acce
   }
 });
 
-for (const file of ["scripts/check_research_architecture.mjs", "tests/javascript/research_web_architecture.test.mjs"]) {
-  test(`architecture checker changes retain their full verification closure: ${file}`, () => {
-    assertKnowledgeScopeRoute(success(run(repositoryRoot, [file])), file, "research-web-architecture-checker", "research-web-architecture");
-  });
-}
-
-test("architecture checker mapping remains exact and does not admit neighboring tools", () => {
+test("known internal CI paths select targeted preflight and general CI", () => {
   const actual = JSON.parse(fs.readFileSync(path.join(repositoryRoot, ".agents/verification-policy.json"), "utf8"));
-  assert.deepEqual(actual.rules.find(item => item.id === "research-web-architecture-checker").match, {
-    files: ["scripts/check_research_architecture.mjs", "tests/javascript/research_web_architecture.test.mjs"],
-    prefixes: [], segments: [], suffixes: [],
-  });
-  for (const file of ["scripts/check_future_architecture.mjs", "tests/javascript/future_architecture.test.mjs"]) {
+  const rule = actual.rules.find(item => item.id === "research-web-ci-topology");
+  assert.deepEqual(rule.match.prefixes, []);
+  assert.deepEqual(rule.match.segments, []);
+  assert.deepEqual(rule.match.suffixes, []);
+  for (const file of rule.match.files) {
     const plan = success(run(repositoryRoot, [file]));
-    assert.deepEqual(plan.changeSummary.ruleIds, ["fallback"], file);
-    assert.deepEqual(plan.uncoveredRisks, ["unknown_impact_boundary"], file);
     assert.equal(plan.requiredLevel, "L4", file);
+    assert.ok(plan.changeSummary.ruleIds.includes(rule.id), file);
+    assert.ok(plan.local.some(item => item.id === "research-web-ci-preflight"), file);
+    assert.ok(plan.local.some(item => item.id === "project-constraints-local"), file);
+    assert.ok(!plan.local.some(item => item.id === "research-web-architecture" || item.id === "research-web-verification-full"), file);
+    assert.deepEqual(plan.ci.map(item => item.id).sort(), ["project-constraints", "research-web-checks"], file);
   }
+});
+
+test("CI scope preserves unknown fallback and selected installation or platform gates", () => {
+  const workflow = ".github/workflows/research-web-checks.yml";
+  for (const file of ["scripts/check_future_architecture.mjs", "tests/javascript/future_architecture.test.mjs",
+    "outputs/research-web-architecture/08-iteration-docs.extra.receipt.json", `${workflow}.unknown`]) {
+    const plan = success(run(repositoryRoot, [workflow, file]));
+    assert.ok(plan.changeSummary.ruleIds.includes("fallback"), file);
+    assert.deepEqual(plan.uncoveredRisks, ["unknown_impact_boundary"], file);
+    assert.ok(plan.local.some(item => item.id === "research-web-verification-full"), file);
+  }
+  const mixed = success(run(repositoryRoot, [workflow, ".github/workflows/research-web-bootstrap.yml", "scripts/setup_web.py"]));
+  assert.ok(mixed.ci.some(item => item.id === "research-web-bootstrap"));
+  assert.ok(mixed.ci.some(item => item.id === "research-web-windows-verify"));
+  assert.ok(mixed.platforms.includes("macos"));
+  assert.ok(mixed.local.some(item => item.id === "research-web-installation"));
 });

@@ -482,6 +482,11 @@ def _sanitize_junit(
         safe_case = ET.SubElement(
             safe_root, "testcase", {"classname": "pytest", "name": f"case-{index}"}
         )
+        # pytest emits seconds to millisecond precision. Keep a bounded
+        # numeric time so successful evidence can be grouped by module.
+        duration = cases[index].attrib.get("time", "")
+        if re.fullmatch(r"[0-9]{1,4}\.[0-9]{3}", duration) and float(duration) <= 2700:
+            safe_case.set("time", duration)
         properties = ET.SubElement(safe_case, "properties")
         ET.SubElement(properties, "property", {"name": "rwb_nodeid", "value": nodeid})
         if outcomes[nodeid]["failure"]:

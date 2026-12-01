@@ -364,7 +364,16 @@ node scripts/git_safety.mjs delivery --project /absolute/RWB --task-id TASK --st
 
 `configure` 先保存仓库本地 `gc.auto` 和 `maintenance.auto` 的原值（含原先不存在），再设置为 `0` 和 `false`；配置只留在本机 Git common directory，不进入代码包。回滚仅恢复这两个配置项，并确认它们没有被其他任务改动，禁止整体覆盖旧 `.git/config`。自动维护暂停期间对象库可能增长；活动Git对象库不执行GC；备份独立存储的迁移和事件轮转按下述专项入口执行，不能删改活动仓库对象。
 
-实现、提交和本地验收后，仍按完整 changed set 的 Router 结果执行所有必需检查：
+提交后用完整 changed set 规划候选。本机发布前执行 Router 的 `local` 预检，PR 在受管入口上保持精确 SHA 的独立审阅、受保护 `check`、已选 CI 和最新基线。Project Constraints 负责可移植的架构合同，纯 CI 拓扑走额度、路由和变更集预检。依赖、安装和 Runtime 的变化仍按各自命中项执行本机验证及 macOS 干净安装；由 CI 出证的门通过远端实际 run 记录。
+
+| 交付动作 | 证据 |
+| --- | --- |
+| 本机预检 | Router 的 `local` 门及本宿主的适用运行时检查 |
+| PR 合并 | 独立 CODE REVIEW 绑定最终候选，Project Constraints 与 Router 选中的 CI，满足分支保护 |
+| Native 部署 | 合并树的 Project Constraints、Research Web Checks、macOS Bootstrap，及受管操作员的目标身份、健康和回滚证据 |
+| Docker、Windows、Linux 发布 | 各平台实际选中的 CI、对应宿主真机证据和交接；通过相应正式入口操作 |
+
+部署须独立授权。PR 合并回执记录 `mergeReady`，各平台发布证据记录 `releaseReady` 和实际交接状态。按以下入口交付：
 
 ```bash
 node scripts/git_safety.mjs delivery --project /absolute/RWB --task-id TASK --prepare
@@ -652,7 +661,11 @@ node scripts/summarize_verification_delivery.mjs --project . \
 Research Web Checks 使用同一测试边界。这样本机 `.env`、根 `tests/conftest.py` 的兼容平台数据库
 fixture 和旧平台依赖不会污染 Research Web 验收；根 conftest 与非 Research Web 测试本身保持不变。
 
-Research Web Checks 将两条原 Python scope 交给 `scripts/run_ci_pytest_partitions.py` 调度；文件、nodeID、pytest 配置和第二条 unit scope 保持原选择。两个并行 Ubuntu job 各自完整收集同一 ordered node 集合，先按 `suite[index::2]` 取得自己的 job shard，再由原父进程确定性分成两个 worker；因此每个 job 仍只持有两个 Popen，峰值合计四个 pytest worker，原 45 分钟 job 上限不延长。worker 各自核对完整 suite collection、job/worker 两层分配、执行阶段与带 `rwb_nodeid` 属性的 JUnit；父进程按 PID、UID、根 inode、worker index、完整 schema 与计划摘要验证本 job 的无交叉完整并集。最终同名 `checks` 门下载两份短期安全 artifact；每份必须含 `status.json`、`research-web` 与 `unit` 两 scope，再验证两 job 对各自原 suite 的精确无交叉并集，并逐 worker 要求 final、JUnit、退出码与真实 PASS。最终 artifact 根、scope、worker 和文件沿 owner/device/inode 绑定 dirfd、`O_NOFOLLOW` 与单链接/大小限制读取，并在 held fd 期间及成功前复核路径身份；根/中间/文件 symlink、hardlink、替换或超限均拒绝。JS/editorial 仅在 shard 0 执行一次且位于 Python 前；普通失败仍继续收集后续合同，取消不强行起跑后续大步骤，matrix 任一失败也会使统一门失败。worker 的临时目录、pytest cache、JUnit、结果和日志分开保存；collection/test/worker/报告错误和中断均失败退出，skip 在 JUnit 保留。首个 hosted 失败定位为测试模块用 frozenset 生成 23 个参数的顺序跨独立 Python 进程变化；该模块现显式排序并保留全部案例与有序 collection 门。Worker result schema v3 为失败结果附加固定字段的 `phase/errorClass/errorCode`；producer 与 stager 共用同一固定内建异常／`PartitionError`／`UnknownError` 枚举，未知 identifier 形消息归零、未知异常对象泛化，stager 拒绝枚举外值。stager 不读取或上传原始 `pytest.log`；已有 final 时只重建安全分类及脱敏 JUnit/nodeID/manifest/摘要日志，没有 final 时也不打开可能仍在写的 JUnit，只允许原子 progress 诊断。缺 final/JUnit、progress-only、目录/文件身份变化、软硬链接或任一非 PASS 均不能通过最终门。完整 CI 时长、两 runner 成本和统一门仍须由候选运行实测，不由本机夹具或 progress 推断。
+完整 Research Web Checks 将 `scripts/research_web_full_ci_selectors.sh` 中互不重叠的模块组分配给四个 Ubuntu 合同作业。每个作业由 `scripts/run_ci_pytest_partitions.py` 收集本组 node ID，并按有序集合轮询分给两个 worker。已登记的专项范围只使用 `primary` 作业，按各自的 Python 和 JavaScript 步骤运行。完整范围的 `primary` 在 Research Web Python 后运行 unit、JavaScript 和固定编辑引擎校验。单作业 45 分钟上限保持，四个作业合计最多八个 Research Web pytest worker。
+
+worker 核对本组完整收集、自己的分配和 JUnit `rwb_nodeid`。父进程按 PID、UID、根 inode、worker index、完整 schema 与计划摘要验证本组执行并集。各 worker 的临时目录、pytest cache、JUnit、结果和日志独立保存。收集、执行、报告和中断错误使该作业失败，跳过保留在 JUnit。首个 hosted 分片曾因 `frozenset` 产生 23 个参数的跨进程顺序差异而失败，对应模块已显式排序并保留所有参数。
+
+各作业独立暂存安全产物。成功的完整范围 `primary` 必须暂存通过的 `research-web` 和 `unit`，其余作业必须暂存通过的 `research-web`。产物总上限为 100 MiB，完整范围每作业 25 MiB。stager 用 owner、device、inode、大小和目录 FD 核对原件，拒绝软硬链接及替换。失败分类仅保留固定 `phase/errorClass/errorCode`，原始日志、错误正文和 JUnit 输出正文不进入产物。清洗后的 JUnit 只在 `time` 为 0 至 2,700 秒的毫秒级十进制值时保留该字段，可结合同一 testcase 的 `rwb_nodeid` 聚合模块耗时。同名 `checks` 门依赖范围解析和所选 matrix 作业成功。失败、取消或跳过所需作业均不可通过。实际关键路径、runner 占用和产物状态用候选 GitHub 运行记录核对。
 
 每个worker另在startup、collection、首次执行阶段及其后最多每5秒原子更新私有同目录
 `progress.json`。hook只更新内存中唯一assigned node的最坏outcome和单次teardown完成；持久快照是

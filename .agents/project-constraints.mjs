@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {checkResearchArchitecture, MAP_PATH, writeCheckLog} from "../scripts/check_research_architecture.mjs";
+import {checkResearchArchitecture, collectChangedFiles, MAP_PATH, writeCheckLog} from "../scripts/check_research_architecture.mjs";
 
 const CONFIGURATION_PATH = ".agents/project-constraints.json";
 const TOP_LEVEL_KEYS = new Set(["schemaVersion", "requiredFiles", "changeRules", "contentRules", "dependencyRules", "ciRules", "researchArchitectureMap", "readmeReview"]);
@@ -155,10 +155,11 @@ function readReadmeReview(root, rule, violations) {
   }
 }
 
-export function checkProjectConstraints({projectRoot, changedFiles = []}) {
+export function checkProjectConstraints({projectRoot, changedFiles = [], base}) {
   const root = rootDirectory(projectRoot);
   if (!Array.isArray(changedFiles)) throw new Error("invalid changed files");
-  const checkedFiles = [...new Set(changedFiles.map(file => normalizeRelative(file, "changed file")))];
+  const completeFiles = base ? [...collectChangedFiles(root, base), ...changedFiles] : changedFiles;
+  const checkedFiles = [...new Set(completeFiles.map(file => normalizeRelative(file, "changed file")))];
   const configuration = loadConfiguration(root);
   const violations = [];
 
@@ -223,7 +224,7 @@ export function checkProjectConstraints({projectRoot, changedFiles = []}) {
     }
   }
   if (configuration.researchArchitectureMap) {
-    const architecture = checkResearchArchitecture({projectRoot: root, changedFiles: checkedFiles});
+    const architecture = checkResearchArchitecture({projectRoot: root, changedFiles: checkedFiles, base});
     violations.push(...architecture.violations);
     writeCheckLog(root, architecture);
   }
@@ -234,10 +235,11 @@ function parseArgs(args) {
   const options = {changedFiles: []};
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (argument === "--project" || argument === "--changed-file") {
+    if (["--project", "--changed-file", "--base"].includes(argument)) {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw new Error(`${argument} requires a value`);
       if (argument === "--project") options.project = value;
+      else if (argument === "--base") options.base = value;
       else options.changedFiles.push(value);
       index += 1;
     } else {
@@ -250,7 +252,7 @@ function parseArgs(args) {
 
 function main(args) {
   const options = parseArgs(args);
-  const result = checkProjectConstraints({projectRoot: options.project, changedFiles: options.changedFiles});
+  const result = checkProjectConstraints({projectRoot: options.project, changedFiles: options.changedFiles, base: options.base});
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   if (result.violations.length > 0) process.exitCode = 1;
 }
