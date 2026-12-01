@@ -44,7 +44,8 @@ def passed_bundle(root: Path, logs: Path, *, exact_checkout: bool = True) -> dic
     junit = logs / "passed.xml"
     junit.write_text(
         '<testsuites><testsuite tests="1" failures="0" errors="0">'
-        '<testcase name="test_pass"/></testsuite></testsuites>'
+        '<testcase classname="tests.research_web.test_fixture" name="test_pass"/>'
+        '</testsuite></testsuites>'
     )
     raw = logs / "raw.log"
     raw.write_text("reproducible local pass output")
