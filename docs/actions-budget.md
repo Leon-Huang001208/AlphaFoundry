@@ -1,5 +1,7 @@
 # GitHub Actions 免费额度治理
 
+Research Web Checks 从事件基线与实际 checkout 选择范围，同时保留文件重命名前后的路径。已登记的产品精确范围运行一个合同作业。CI 工作流与共用合同脚本改动、混合改动或无法读取差异时走完整路径，两组 Python 合同并行执行，单组作业上限维持 45 分钟。汇总作业只有在范围选择和所有选中合同成功后才通过。两组作业分别上传独立命名的安全证据，Node 架构合同由 Project Constraints 执行。按实际工作流记录墙钟、各 job 运行时间与 rerun，峰值 runner 数可用于容量观察。
+
 资产观察分类的 `asset_workspace.py` 和 `ui/workbench.mjs` 纳入原 macOS Bootstrap 的 PR 和 master 路径。原静态资源校验增加实际提供给浏览器的 `workbench.mjs`、`core.mjs`，并与源码逐字节比较。沿用原 macos-15 runner、安装步骤和 3081／8088 健康检查。
 
 PR #375 的 `5ee5114a` 在全量 Python 回归中达到 45 分钟作业上限，测试未完成，证据暂存因日志仍在写入而拒绝。资产观察的工作台前后端与股票快照同时修改，且完整差异属于登记路径时，改用现有 MCP/DataHub 回归分支。执行范围包括资产加载、工作台、历史快照、DataHub Providers、OAuth 和网关，JavaScript 仍跑原全量 Web 合同。未知文件或缺少任一入口源码仍走全量。Project Constraints、macOS 安装、现有 runner、测试退出码、证据和超时保持原合同。

@@ -1,17 +1,18 @@
 {
   "schemaVersion": 1,
+  "receiptId": "404c7730-9207-4469-9df0-72287a0a933e",
   "ok": true,
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/leon/.codex/workspaces/rwb-seek-parity-control-3af31de6-worktrees/storage-retention-20261031-6a44/docs/architecture/research-web/diagrams/08-iteration-docs.json",
-  "output": "/Users/leon/.codex/workspaces/rwb-seek-parity-control-3af31de6-worktrees/storage-retention-20261031-6a44/outputs/research-web-architecture/08-iteration-docs.html",
+  "input": "/Volumes/WorkDisk/Projects/ResearchWorkbench/worktrees/managed/ci-acceptance-streamline-20261201/docs/architecture/research-web/diagrams/08-iteration-docs.json",
+  "output": "/Volumes/WorkDisk/Projects/ResearchWorkbench/worktrees/managed/ci-acceptance-streamline-20261201/outputs/research-web-architecture/08-iteration-docs.html",
   "specification": {
-    "sha256": "fd33880e3289f757f178224e1d4d0c3f283a0424618f8e3433cc5bd7df30d7a7",
-    "bytes": 6437
+    "sha256": "f94cf349745b2017bc794d10b28a5e3d181b310646e33bf44544e37c496e4540",
+    "bytes": 8125
   },
   "artifact": {
-    "sha256": "d527966ae90f583ce5aa4ef64143b366270bbb39cf6b9749dc1970c832e3b8e7",
-    "bytes": 644838
+    "sha256": "662eac29cdf9b6ae7d0ad284e2633b8ba5c92c1963b329be2fbe64d718e18d5c",
+    "bytes": 863217
   },
   "validation": {
     "checksPassed": 9,
@@ -20,5 +21,18 @@
     "compositionStatus": "pass",
     "errors": 0,
     "warnings": 0
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.2",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.2",
+    "severity": "normal",
+    "summary": "Includes archify-pr in default installs, adds offline in-page update notices with Agent prompts, speeds slow update checks, and polishes PR diagrams.",
+    "checkedAt": "2026-12-01T00:11:52.452Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.2. A previous check at 2026-12-01T00:11:52.452Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.2. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:932d915f83fdbf44796cc6b20b085455a763491306e1b8dee92047e11dddc0ea"
   }
 }

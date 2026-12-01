@@ -32,6 +32,10 @@ on:
       - "scripts/fingpt_workspace_ci.py"
       - "integrations/weknora/**"
       - "scripts/run_model_profile_ci.sh"
+      - "scripts/model_profile_ci.py"
+      - "scripts/documentation_ci_scope.py"
+      - "scripts/run_gateway_documentation_ci.sh"
+      - "scripts/run_api_documentation_ci.sh"
       - "scripts/stage_ci_pytest_evidence.py"
       - "scripts/test_artifact_retention.py"
       - "tests/research_web/**"
@@ -42,6 +46,20 @@ on:
       - "requirements/research-test.in"
       - "requirements/web.lock"
       - "pyproject.toml"
+      - ".agents/project-constraints.json"
+      - ".agents/project-constraints.mjs"
+      - ".agents/verification-policy.json"
+      - "docs/architecture/research-web/diagrams/08-iteration-docs.json"
+      - "outputs/research-web-architecture/08-iteration-docs.html"
+      - "outputs/research-web-architecture/08-iteration-docs.receipt.json"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.dark.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.light.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.dark.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.light.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.html"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.json"
+      - "tests/javascript/verification_policy.test.mjs"
+      - ".github/workflows/project-constraints.yml"
       - ".github/workflows/research-web-checks.yml"
       - ".github/workflows/research-web-bootstrap.yml"
       - ".github/workflows/research-web-windows-verify.yml"
@@ -78,6 +96,10 @@ on:
       - "scripts/fingpt_workspace_ci.py"
       - "integrations/weknora/**"
       - "scripts/run_model_profile_ci.sh"
+      - "scripts/model_profile_ci.py"
+      - "scripts/documentation_ci_scope.py"
+      - "scripts/run_gateway_documentation_ci.sh"
+      - "scripts/run_api_documentation_ci.sh"
       - "scripts/stage_ci_pytest_evidence.py"
       - "scripts/test_artifact_retention.py"
       - "tests/research_web/**"
@@ -88,6 +110,20 @@ on:
       - "requirements/research-test.in"
       - "requirements/web.lock"
       - "pyproject.toml"
+      - ".agents/project-constraints.json"
+      - ".agents/project-constraints.mjs"
+      - ".agents/verification-policy.json"
+      - "docs/architecture/research-web/diagrams/08-iteration-docs.json"
+      - "outputs/research-web-architecture/08-iteration-docs.html"
+      - "outputs/research-web-architecture/08-iteration-docs.receipt.json"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.dark.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.light.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.dark.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.light.png"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.html"
+      - "outputs/research-web-architecture/08-iteration-docs.visual-check.json"
+      - "tests/javascript/verification_policy.test.mjs"
+      - ".github/workflows/project-constraints.yml"
       - ".github/workflows/research-web-checks.yml"
       - ".github/workflows/research-web-bootstrap.yml"
       - ".github/workflows/research-web-windows-verify.yml"
@@ -101,9 +137,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    outputs:
+      retention_only: ${{ steps.contract-scope.outputs.retention_only }}
+      research_packs_only: ${{ steps.contract-scope.outputs.research_packs_only }}
+      architecture_only: ${{ steps.contract-scope.outputs.architecture_only }}
+      g2b_release_only: ${{ steps.contract-scope.outputs.g2b_release_only }}
+      reviewed_upgrade_only: ${{ steps.contract-scope.outputs.reviewed_upgrade_only }}
+      fingpt_workspace_only: ${{ steps.contract-scope.outputs.fingpt_workspace_only }}
+      fingpt_source_only: ${{ steps.contract-scope.outputs.fingpt_source_only }}
+      model_profiles_only: ${{ steps.contract-scope.outputs.model_profiles_only }}
+      mcp_datahub_only: ${{ steps.contract-scope.outputs.mcp_datahub_only }}
+      skill_catalog_only: ${{ steps.contract-scope.outputs.skill_catalog_only }}
+      gateway_documentation_only: ${{ steps.contract-scope.outputs.gateway_documentation_only }}
+      api_doc_only: ${{ steps.contract-scope.outputs.api_doc_only }}
+      lanes: ${{ steps.contract-scope.outputs.lanes }}
 
     steps:
       - name: Checkout
@@ -113,19 +163,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Setup Node 24.19
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.19.0"
 
       - name: Choose contract test scope
         id: contract-scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           python - <<'PY'
           import os
@@ -137,7 +180,7 @@ jobs:
           if base and head and base != "0" * 40:
               fetched = subprocess.run(["git", "-c", "gc.auto=0", "fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--depth=1", "origin", base, head], capture_output=True)
               if fetched.returncode == 0:
-                  diff = subprocess.run(["git", "diff", "--name-only", "-z", base, head], capture_output=True)
+                  diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", base, head], capture_output=True)
                   if diff.returncode == 0:
                       files = [name for name in diff.stdout.decode().split("\0") if name]
           from scripts.mcp_datahub_ci import selected as selected_mcp
@@ -250,9 +293,16 @@ jobs:
           }
           pack_support = ("docs/", ".ai/reports/", "outputs/research-web-architecture/")
           packs = any(name.startswith(pack_roots) for name in files) and all(name.startswith(pack_roots + pack_support) or name in pack_interfaces or name in pack_tests or name in pack_fixtures or name in manual_fixtures or name in {"README.md", "AGENTS.md", ".github/workflows/research-web-checks.yml", ".github/workflows/research-web-bootstrap.yml"} for name in files)
-          architecture = {"scripts/check_research_architecture.mjs", "tests/javascript/research_web_architecture.test.mjs"}
-          architecture_files = architecture | {".github/workflows/research-web-checks.yml", "tests/javascript/actions_quota_governance.test.mjs"}
-          architecture_only = bool(architecture.intersection(files)) and all(name in architecture_files or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/")) for name in files)
+          ci_diagram = "outputs/research-web-architecture/08-iteration-docs"
+          architecture = {
+              ".agents/project-constraints.json", ".agents/project-constraints.mjs", ".agents/verification-policy.json",
+              "scripts/check_research_architecture.mjs", "tests/javascript/research_web_architecture.test.mjs",
+              "tests/javascript/verification_policy.test.mjs", "tests/javascript/actions_quota_governance.test.mjs",
+              "docs/architecture/research-web/diagrams/08-iteration-docs.json",
+              *(ci_diagram + suffix for suffix in (".html", ".receipt.json", ".visual-check.html", ".visual-check.json")),
+              *(f"{ci_diagram}.visual-check.{size}.{theme}.png" for size in ("1440x900", "2048x1320") for theme in ("dark", "light")),
+          }
+          architecture_only = bool(architecture.intersection(files)) and all(name in architecture or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/")) for name in files)
           release_core = {"docker/release.py", "docker/Dockerfile.release", "docker/release-schema.json", "app/research_web/maintenance.py"}
           release_paths = release_core | {
               "docker/manage.py", "rwb-docker", "app/research_web/automation/service.py", "app/research_web/client.py", "app/research_web/main.py", "app/research_web/report_studio.py", "app/research_web/report_workflows/runtime.py", "app/research_web/service.py",
@@ -346,23 +396,80 @@ jobs:
           api_doc_core = {"app/research_web/schemas_responses.py", "app/research_web/api_parameter_docs.py"}
           api_doc_paths = api_doc_core | {"app/research_web/workbench.py", "app/research_web/asset_routes.py", "app/research_web/main.py", "tests/research_web/test_workbench_operations.py", "tests/research_web/test_asset_loading.py", "tests/research_web/test_asset_directory.py", "tests/research_web/test_api_parameter_docs.py", "docs/architecture/research-web/architecture-map.json", "docs/architecture/research-web/readme-review.json", "docs/generated/py_file_index.md", "outputs/research-web-architecture/index.html", "outputs/research-web-architecture/api-atlas.html", "scripts/run_api_documentation_ci.sh", ".github/workflows/research-web-checks.yml", "tests/javascript/actions_quota_governance.test.mjs"}
           api_documentation = bool(api_doc_core.intersection(files)) and all(name in api_doc_paths or name.endswith(".md") and name.startswith(("docs/", ".ai/reports/")) for name in files) and ("app/research_web/main.py" not in files or "app/research_web/api_parameter_docs.py" in files)
+          scopes = {
+              "retention_only": limited,
+              "research_packs_only": packs,
+              "architecture_only": architecture_only,
+              "g2b_release_only": release,
+              "reviewed_upgrade_only": reviewed_upgrade,
+              "fingpt_workspace_only": fingpt_workspace,
+              "fingpt_source_only": fingpt_source,
+              "model_profiles_only": model_profiles,
+              "mcp_datahub_only": mcp_datahub,
+              "skill_catalog_only": skill_catalog,
+              "gateway_documentation_only": gateway_documentation,
+              "api_doc_only": api_documentation,
+          }
+          full_scope_paths = {
+              "scripts/run_ci_pytest_partitions.py",
+              "scripts/run_fingpt_source_ci.sh",
+              "scripts/run_fingpt_workspace_ci.sh",
+              "scripts/run_model_profile_ci.sh",
+              "scripts/run_mcp_datahub_ci.sh",
+              "scripts/run_skill_catalog_ci.sh",
+              "scripts/run_api_documentation_ci.sh",
+              "scripts/run_gateway_documentation_ci.sh",
+              "scripts/stage_ci_pytest_evidence.py",
+              "scripts/model_profile_ci.py",
+              "scripts/documentation_ci_scope.py",
+              "scripts/mcp_datahub_ci.py",
+              "scripts/skill_catalog_ci.py",
+              "scripts/fingpt_workspace_ci.py",
+              "tests/unit/test_ci_pytest_partitions.py",
+              "tests/unit/test_ci_pytest_evidence_staging.py",
+              "requirements/research-test.in",
+          }
+          force_full = any(name.startswith(".github/workflows/") or name in full_scope_paths for name in files)
+          if force_full:
+              scopes = dict.fromkeys(scopes, False)
+          lanes = '["primary"]' if any(scopes.values()) else '["primary","secondary"]'
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
-              output.write("retention_only=" + str(limited).lower() + "\n")
-              output.write("research_packs_only=" + str(packs).lower() + "\n")
-              output.write("architecture_only=" + str(architecture_only).lower() + "\n")
-              output.write("g2b_release_only=" + str(release).lower() + "\n")
-              output.write("reviewed_upgrade_only=" + str(reviewed_upgrade).lower() + "\n")
-              output.write("fingpt_workspace_only=" + str(fingpt_workspace).lower() + "\n")
-              output.write("fingpt_source_only=" + str(fingpt_source).lower() + "\n")
-              output.write("model_profiles_only=" + str(model_profiles).lower() + "\n")
-              output.write("mcp_datahub_only=" + str(mcp_datahub).lower() + "\n")
-              output.write("skill_catalog_only=" + str(skill_catalog).lower() + "\n")
-              output.write("gateway_documentation_only=" + str(gateway_documentation).lower() + "\n")
-              output.write("api_doc_only=" + str(api_documentation).lower() + "\n")
-          print("Contract scope: " + ("MCP and configured DataHub" if mcp_datahub else "retention tool" if limited else "architecture checker" if architecture_only else "G2B release and Host admission" if release else "research packs and Host interfaces" if packs else "reviewed maintenance upgrade" if reviewed_upgrade else "gateway documentation navigation" if gateway_documentation else "API response docs" if api_documentation else "FinGPT source reports and Fed tracking" if fingpt_source else "model profile configuration" if model_profiles else "investor skill catalog and sandbox" if skill_catalog else "full Research Web"))
+              for name, enabled in scopes.items():
+                  output.write(f"{name}={str(enabled).lower()}\n")
+              output.write(f"lanes={lanes}\n")
+          print("Contract scope: " + ("full Research Web" if force_full else "MCP and configured DataHub" if mcp_datahub else "retention tool" if limited else "architecture checker" if architecture_only else "G2B release and Host admission" if release else "research packs and Host interfaces" if packs else "reviewed maintenance upgrade" if reviewed_upgrade else "gateway documentation navigation" if gateway_documentation else "API response docs" if api_documentation else "FinGPT source reports and Fed tracking" if fingpt_source else "model profile configuration" if model_profiles else "investor skill catalog and sandbox" if skill_catalog else "full Research Web"))
           PY
 
+  contracts:
+    name: contracts-${{ matrix.lane }}
+    needs: scope
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.scope.outputs.lanes) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        if: needs.scope.outputs.architecture_only != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Setup Node 24.19
+        if: needs.scope.outputs.architecture_only != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.19.0"
+
       - name: Install declared test dependencies
+        if: needs.scope.outputs.architecture_only != 'true'
         run: |
           python -m venv .venv
           # Use the production Web closure, excluding root legacy runtime extras.
@@ -476,12 +583,14 @@ jobs:
           PY_ADMISSION
 
       - name: Run Research Web Python contracts
+        id: python-contracts
         env:
-          RWB_SKILL_CATALOG_ONLY: ${{ steps.contract-scope.outputs.skill_catalog_only }}
-          RWB_MCP_DATAHUB_ONLY: ${{ steps.contract-scope.outputs.mcp_datahub_only }}
-          RWB_API_DOC_ONLY: ${{ steps.contract-scope.outputs.api_doc_only }}
-          RWB_GATEWAY_DOC_ONLY: ${{ steps.contract-scope.outputs.gateway_documentation_only }}
-          RWB_FINGPT_WORKSPACE_ONLY: ${{ steps.contract-scope.outputs.fingpt_workspace_only }}
+          RWB_CONTRACT_LANE: ${{ matrix.lane }}
+          RWB_SKILL_CATALOG_ONLY: ${{ needs.scope.outputs.skill_catalog_only }}
+          RWB_MCP_DATAHUB_ONLY: ${{ needs.scope.outputs.mcp_datahub_only }}
+          RWB_API_DOC_ONLY: ${{ needs.scope.outputs.api_doc_only }}
+          RWB_GATEWAY_DOC_ONLY: ${{ needs.scope.outputs.gateway_documentation_only }}
+          RWB_FINGPT_WORKSPACE_ONLY: ${{ needs.scope.outputs.fingpt_workspace_only }}
         run: |
           fetch_fixture_commits() {
             git -c gc.auto=0 -c maintenance.auto=false fetch --no-tags --no-write-fetch-head --no-auto-maintenance --depth=1 origin \
@@ -497,12 +606,15 @@ jobs:
             bash scripts/run_mcp_datahub_ci.sh
             exit 0
           fi
-          [ "${{ steps.contract-scope.outputs.model_profiles_only }}" = true ] && bash scripts/run_model_profile_ci.sh && exit 0
-          if [ "${{ steps.contract-scope.outputs.architecture_only }}" = "true" ]; then
+          if [ "${{ needs.scope.outputs.model_profiles_only }}" = "true" ]; then
+            bash scripts/run_model_profile_ci.sh
+            exit 0
+          fi
+          if [ "${{ needs.scope.outputs.architecture_only }}" = "true" ]; then
             echo "Architecture checker scope: no Python product changes"
             exit 0
           fi
-          if [ "${{ steps.contract-scope.outputs.retention_only }}" = "true" ]; then
+          if [ "${{ needs.scope.outputs.retention_only }}" = "true" ]; then
             PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
               --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
               --allowed-parent "$RUNNER_TEMP" \
@@ -510,7 +622,7 @@ jobs:
               -- tests/research_web/test_test_artifact_retention.py --confcutdir=tests/research_web -q
             exit 0
           fi
-          if [ "${{ steps.contract-scope.outputs.g2b_release_only }}" = "true" ]; then
+          if [ "${{ needs.scope.outputs.g2b_release_only }}" = "true" ]; then
             PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
               --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
               --allowed-parent "$RUNNER_TEMP" \
@@ -543,7 +655,7 @@ jobs:
               --confcutdir=tests/research_web -q
             exit 0
           fi
-          if [ "${{ steps.contract-scope.outputs.research_packs_only }}" = "true" ]; then
+          if [ "${{ needs.scope.outputs.research_packs_only }}" = "true" ]; then
             PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
               --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
               --allowed-parent "$RUNNER_TEMP" \
@@ -605,11 +717,11 @@ jobs:
             exit 0
           fi
           if [ "${RWB_FINGPT_WORKSPACE_ONLY}" = "true" ]; then bash scripts/run_fingpt_workspace_ci.sh; exit 0; fi
-          if [ "${{ steps.contract-scope.outputs.fingpt_source_only }}" = "true" ]; then
+          if [ "${{ needs.scope.outputs.fingpt_source_only }}" = "true" ]; then
             bash scripts/run_fingpt_source_ci.sh
             exit 0
           fi
-          if [ "${{ steps.contract-scope.outputs.reviewed_upgrade_only }}" = "true" ]; then
+          if [ "${{ needs.scope.outputs.reviewed_upgrade_only }}" = "true" ]; then
             fetch_fixture_commits
             PYTEST_PLUGINS=tests.research_web.event_test_support PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
               --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
@@ -620,230 +732,136 @@ jobs:
           fi
           if [ "${RWB_GATEWAY_DOC_ONLY}" = "true" ]; then bash scripts/run_gateway_documentation_ci.sh; exit 0; fi
           if [ "${RWB_API_DOC_ONLY}" = "true" ]; then bash scripts/run_api_documentation_ci.sh; exit 0; fi
+          # Keep every selector from a test file in the same runner.
+          case "$RWB_CONTRACT_LANE" in
+            primary)
+              tests=(
+            'tests/research_web/test_protocol.py' 'tests/research_web/test_docker_build_queue.py'
+            'tests/research_web/test_research_bots.py' 'tests/research_web/test_automation_routes.py'
+            'tests/research_web/test_automation_schedule.py' 'tests/research_web/test_weknora_client.py'
+            'tests/research_web/test_weknora_api.py' 'tests/research_web/test_weknora_integrity.py'
+            'tests/research_web/test_weknora_upstream_patch.py' 'tests/research_web/test_weknora_retrieval_profile.py'
+            'tests/research_web/test_weknora_sync_client.py' 'tests/research_web/test_weknora_current.py'
+            'tests/research_web/test_weknora_current_api.py' 'tests/research_web/test_weknora_plain_text.py'
+            'tests/research_web/test_event_api.py' 'tests/research_web/test_event_studies_prediction.py'
+            'tests/research_web/test_event_studies_service.py' 'tests/research_web/test_event_studies_validation.py'
+            'tests/research_web/test_strategy_validation_api.py' 'tests/research_web/test_event_timeline.py'
+            'tests/research_web/test_event_timeline_relevance.py' 'tests/research_web/test_market_scoring_native_inputs.py'
+            'tests/research_web/test_research_scenarios_catalog.py' 'tests/research_web/test_scenario_review_round2.py'
+            'tests/research_web/test_scenario_final_review.py' 'tests/research_web/test_asset_research_workspace.py'
+            'tests/research_web/test_discovery_routes.py' 'tests/research_web/test_dossiers.py'
+            'tests/research_web/test_dossier_api.py' 'tests/research_web/test_dossier_scans.py'
+            'tests/research_web/test_dossier_signal_api.py' 'tests/research_web/test_mcp_seek_alpha.py'
+            'tests/research_web/test_model_profiles.py' 'tests/research_web/test_alphadesk_qa.py'
+            'tests/research_web/test_alphadesk_qa_formats.py' 'tests/research_web/test_qa_acceptance_budget.py'
+            'tests/research_web/test_fingpt_comparison.py' 'tests/research_web/test_specialists_api.py'
+            'tests/research_web/test_specialist_evidence.py' 'tests/research_web/test_report_delivery_links.py'
+            'tests/research_web/test_research_report.py' 'tests/research_web/test_report_revision.py'
+            'tests/research_web/test_report_calculations.py' 'tests/research_web/test_report_formats.py'
+            'tests/research_web/test_report_rendering.py' 'tests/research_web/test_report_weekly_economic_fields.py'
+            'tests/research_web/test_report_weekly_quality.py' 'tests/research_web/test_report_weekly_owner.py'
+            'tests/research_web/test_report_weekly_evidence.py' 'tests/research_web/test_report_weekly_rendering.py'
+            'tests/research_web/test_report_weekly_historical_acceptance.py' 'tests/research_web/test_legacy_weekly_monitoring.py'
+            'tests/research_web/test_datahub_wind_excel_weekly.py' 'tests/research_web/test_integration_coordinator.py'
+            'tests/research_web/test_connection_center.py' 'tests/research_web/test_asset_workspace.py'
+            'tests/research_web/test_watchlist_import.py' 'tests/research_web/test_asset_history.py'
+            'tests/research_web/test_asset_indicator_preferences.py' 'tests/research_web/test_asset_loading.py'
+            'tests/research_web/test_datahub.py' 'tests/research_web/test_cjpy_asset_data.py'
+            'tests/research_web/test_market_dashboard_http_contract.py' 'tests/research_web/test_market_terminal.py'
+            'tests/research_web/test_docker_resources.py' 'tests/research_web/test_docker_manager.py'
+            'tests/research_web/test_market_service.py' 'tests/research_web/test_market_financial_calendar.py'
+            'tests/research_web/test_market_reader.py' 'tests/research_web/test_market_reader_live_postgres.py'
+            'tests/research_web/test_plugins.py' 'tests/research_web/test_plugins_mcp_security.py'
+            'tests/research_web/test_plugins_runtime_restart.py' 'tests/research_web/test_mcp_managed_sandbox.py'
+            'tests/research_web/test_datahub_warehouse.py' 'tests/research_web/test_baostock_reference.py'
+            'tests/research_web/test_datahub_public_worker.py' 'tests/research_web/test_reference_evidence.py'
+            'tests/research_web/test_research_warehouse_management.py' 'tests/research_web/test_datahub_numeric_sources.py'
+            'tests/research_web/test_nyfed_sofrai_reference.py' 'tests/research_web/test_datahub_spdr.py'
+            'tests/research_web/test_datahub_bea_archive.py' 'tests/research_web/test_datahub_financial_time_contract.py'
+            'tests/research_web/test_datahub_execution_health.py' 'tests/research_web/test_warehouse_diagnostics.py'
+            'tests/research_web/test_market_store_operation.py' 'tests/research_web/test_market_store_live_postgres.py'
+            'tests/research_web/test_documentation.py' 'tests/research_web/test_aihot.py'
+            'tests/research_web/test_resident_volume_identity.py' 'tests/research_web/test_gateway_source.py'
+            'tests/research_web/test_source_inventory.py' 'tests/research_web/test_trial_discard_backup.py'
+            'tests/research_web/test_trial_retirement.py' 'tests/research_web/test_trial_retirement_upgrade.py'
+            'tests/research_web/test_trial_successor.py' 'tests/research_web/test_model_provider_upgrade.py'
+            'tests/research_web/test_multiuser_accounts.py' 'tests/research_web/test_multiuser_cli.py'
+            'tests/research_web/test_mcp_facade_store.py' 'tests/research_web/test_mcp_facade_config.py'
+            'tests/research_web/test_datahub_finance_mcp.py' 'tests/research_web/test_external_sources.py'
+            'tests/research_web/test_mcp_facade_http.py' 'tests/research_web/test_mcp_facade_tools.py'
+            'tests/research_web/test_mcp_facade_lifecycle.py'
+              )
+              ;;
+            secondary)
+              tests=(
+            'tests/research_web/test_api.py' 'tests/research_web/test_automation_research_task.py'
+            'tests/research_web/test_capabilities_admission.py::test_research_bot_native_skill_loading_is_bound_to_frozen_capabilities' 'tests/research_web/test_weknora_service.py'
+            'tests/research_web/test_weknora_formal_scope.py' 'tests/research_web/test_store.py'
+            'tests/research_web/test_capabilities_native.py' 'tests/research_web/test_weknora_candidate.py'
+            'tests/research_web/test_weknora_cli.py' 'tests/research_web/test_weknora_kb_settings_patch.py'
+            'tests/research_web/test_weknora_sync.py' 'tests/research_web/test_weknora_sync_scaling.py'
+            'tests/research_web/test_event_datahub_bridge.py' 'tests/research_web/test_event_studies.py'
+            'tests/research_web/test_event_studies_events.py' 'tests/research_web/test_event_studies_forecast.py'
+            'tests/research_web/test_event_studies_index_description.py' 'tests/research_web/test_event_studies_scoring.py'
+            'tests/research_web/test_strategy_validation_engine.py' 'tests/research_web/test_event_timeline_scheduler.py'
+            'tests/research_web/test_event_timeline_storage.py' 'tests/research_web/test_market_daily_sources.py'
+            'tests/research_web/test_market_scoring.py' 'tests/research_web/test_market_daily_scores.py'
+            'tests/research_web/test_market_scoring_native_matrix.py' 'tests/research_web/test_market_scoring_native_temporal.py'
+            'tests/research_web/test_market_scoring_service.py' 'tests/research_web/test_scenario_handoffs.py'
+            'tests/research_web/test_scenario_review_regressions.py' 'tests/research_web/test_discovery.py'
+            'tests/research_web/test_discovery_tracking.py' 'tests/research_web/test_dossier_browser_fixture.py'
+            'tests/research_web/test_dossier_signals.py' 'tests/research_web/test_dossier_preservation.py'
+            'tests/research_web/test_mcp_transport.py' 'tests/research_web/test_fingpt_dsh_fusion.py'
+            'tests/research_web/test_research_quality.py' 'tests/research_web/test_specialists.py'
+            'tests/research_web/test_research_arithmetic.py' 'tests/research_web/test_fingpt_evidence_contract.py'
+            'tests/research_web/test_research_calculations.py' 'tests/research_web/test_research_business_evidence.py'
+            'tests/research_web/test_research_quality_scope.py' 'tests/research_web/test_delivery_cache.py'
+            'tests/research_web/test_report_system_flow.py' 'tests/research_web/test_report_workflows.py'
+            'tests/research_web/test_report_workflow_integration.py' 'tests/research_web/test_report_weekly_data.py'
+            'tests/research_web/test_report_weekly_gold_supplement.py' 'tests/research_web/test_report_weekly_acceptance.py'
+            'tests/research_web/test_report_weekly_admission.py' 'tests/research_web/test_bound_analysis.py'
+            'tests/research_web/test_research_source_reading.py' 'tests/research_web/test_research_report_binding.py'
+            'tests/research_web/test_session_search.py' 'tests/research_web/test_asset_intraday.py'
+            'tests/research_web/test_asset_minute_k.py' 'tests/research_web/test_asset_chip_inputs.py'
+            'tests/research_web/test_asset_directory.py' 'tests/research_web/test_asset_provider_normalization.py'
+            'tests/research_web/test_datahub_catalog.py' 'tests/research_web/test_datahub_cjpy.py'
+            'tests/research_web/test_datahub_broker.py' 'tests/research_web/test_market_indices.py'
+            'tests/research_web/test_global_market_indices.py' 'tests/research_web/test_builder_reconcile.py'
+            'tests/research_web/test_iteration_resources.py' 'tests/research_web/test_test_artifact_retention.py'
+            'tests/research_web/test_market_provider.py' 'tests/research_web/test_datahub_wind.py'
+            'tests/research_web/test_datahub_wind_api.py' 'tests/research_web/test_service_manager.py'
+            'tests/research_web/test_service_manager_graceful.py'
+            'tests/research_web/test_datahub_reliability.py' 'tests/research_web/test_datahub_storage_activity.py'
+            'tests/research_web/test_datahub_akshare_semantics.py' 'tests/research_web/test_datahub_baostock.py'
+            'tests/research_web/test_baostock_financial_integration.py' 'tests/research_web/test_datahub_baostock_cashflow.py'
+            'tests/research_web/test_cashflow_warehouse_integration.py' 'tests/research_web/test_ak_native_binding.py'
+            'tests/research_web/test_research_snapshot_store.py' 'tests/research_web/test_quantapi_authorization.py'
+            'tests/research_web/test_datahub_official_numeric.py' 'tests/research_web/test_datahub_wgc.py'
+            'tests/research_web/test_datahub_kapsarc.py' 'tests/research_web/test_kapsarc_warehouse_integration.py'
+            'tests/research_web/test_wgc_warehouse_integration.py' 'tests/research_web/test_spdr_warehouse_integration.py'
+            'tests/research_web/test_market_store.py' 'tests/research_web/test_market_store_postgres.py'
+            'tests/research_web/test_capabilities.py::test_builtin_dependency_inventory_is_scoped_to_initialization' 'tests/research_web/test_methods.py'
+            'tests/research_web/test_capabilities.py::test_catalog_save_uses_one_write_with_identical_json' 'tests/research_web/test_capabilities.py::test_catalog_save_failure_preserves_previous_index'
+            'tests/research_web/test_doc_sync.py' 'tests/research_web/test_cli_lazy.py'
+            'tests/research_web/test_ai_news_host.py' 'tests/research_web/test_ai_news_multiuser.py'
+            'tests/research_web/test_ai_news_eval.py' 'tests/research_web/test_resident.py'
+            'tests/research_web/test_delivery_transfer.py' 'tests/research_web/test_maintenance_job_identity_v3.py'
+            'tests/research_web/test_repository_lock_recovery.py' 'tests/research_web/test_wind_recovery_activity.py'
+            'tests/research_web/test_wind_cleanup_recovery.py' 'tests/research_web/test_gateway_upgrade.py'
+            'tests/research_web/test_multiuser_gateway.py' 'tests/research_web/test_multiuser_runtime.py'
+            'tests/research_web/test_multiuser_resident.py' 'tests/research_web/test_mcp_facade_datahub.py'
+            'tests/research_web/test_mcp_facade_oauth.py' 'tests/research_web/test_mcp_facade_read_policy.py'
+              )
+              ;;
+            *) echo "::error::Unexpected full contract lane"; exit 1 ;;
+          esac
           fetch_fixture_commits
           PYTEST_PLUGINS=tests.research_web.event_test_support PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
             --task-root "$RUNNER_TEMP/rwb-ci-pytest-research-web" \
             --allowed-parent "$RUNNER_TEMP" \
             --task-id "github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-research-web" \
-            -- \
-            tests/research_web/test_protocol.py \
-            tests/research_web/test_docker_build_queue.py \
-            tests/research_web/test_api.py \
-            tests/research_web/test_research_bots.py \
-            tests/research_web/test_automation_routes.py \
-            tests/research_web/test_automation_schedule.py \
-            tests/research_web/test_automation_research_task.py \
-            tests/research_web/test_capabilities_admission.py::test_research_bot_native_skill_loading_is_bound_to_frozen_capabilities \
-            tests/research_web/test_weknora_client.py \
-            tests/research_web/test_weknora_service.py \
-            tests/research_web/test_weknora_api.py \
-            tests/research_web/test_weknora_formal_scope.py \
-            tests/research_web/test_store.py \
-            tests/research_web/test_capabilities_native.py \
-            tests/research_web/test_weknora_integrity.py \
-            tests/research_web/test_weknora_candidate.py \
-            tests/research_web/test_weknora_upstream_patch.py \
-            tests/research_web/test_weknora_retrieval_profile.py \
-            tests/research_web/test_weknora_cli.py \
-            tests/research_web/test_weknora_kb_settings_patch.py \
-            tests/research_web/test_weknora_sync.py \
-            tests/research_web/test_weknora_sync_scaling.py \
-            tests/research_web/test_weknora_sync_client.py \
-            tests/research_web/test_weknora_current.py \
-            tests/research_web/test_weknora_current_api.py \
-            tests/research_web/test_weknora_plain_text.py \
-            tests/research_web/test_event_api.py \
-            tests/research_web/test_event_datahub_bridge.py \
-            tests/research_web/test_event_studies.py \
-            tests/research_web/test_event_studies_events.py \
-            tests/research_web/test_event_studies_forecast.py \
-            tests/research_web/test_event_studies_index_description.py \
-            tests/research_web/test_event_studies_prediction.py \
-            tests/research_web/test_event_studies_scoring.py \
-            tests/research_web/test_event_studies_service.py \
-            tests/research_web/test_event_studies_validation.py \
-            tests/research_web/test_strategy_validation_engine.py \
-            tests/research_web/test_strategy_validation_api.py \
-            tests/research_web/test_event_timeline.py \
-            tests/research_web/test_event_timeline_relevance.py \
-            tests/research_web/test_event_timeline_scheduler.py \
-            tests/research_web/test_event_timeline_storage.py \
-            tests/research_web/test_market_daily_sources.py \
-            tests/research_web/test_market_scoring.py \
-            tests/research_web/test_market_daily_scores.py \
-            tests/research_web/test_market_scoring_native_inputs.py \
-            tests/research_web/test_market_scoring_native_matrix.py \
-            tests/research_web/test_market_scoring_native_temporal.py \
-            tests/research_web/test_market_scoring_service.py \
-            tests/research_web/test_research_scenarios_catalog.py \
-            tests/research_web/test_scenario_handoffs.py \
-            tests/research_web/test_scenario_review_regressions.py \
-            tests/research_web/test_scenario_review_round2.py \
-            tests/research_web/test_scenario_final_review.py \
-            tests/research_web/test_asset_research_workspace.py \
-            tests/research_web/test_discovery.py \
-            tests/research_web/test_discovery_tracking.py \
-            tests/research_web/test_discovery_routes.py \
-            tests/research_web/test_dossiers.py \
-            tests/research_web/test_dossier_api.py \
-            tests/research_web/test_dossier_browser_fixture.py \
-            tests/research_web/test_dossier_scans.py \
-            tests/research_web/test_dossier_signals.py \
-            tests/research_web/test_dossier_signal_api.py \
-            tests/research_web/test_dossier_preservation.py \
-            tests/research_web/test_mcp_seek_alpha.py \
-            tests/research_web/test_mcp_transport.py \
-            tests/research_web/test_model_profiles.py \
-            tests/research_web/test_fingpt_dsh_fusion.py \
-            tests/research_web/test_alphadesk_qa.py \
-            tests/research_web/test_alphadesk_qa_formats.py \
-            tests/research_web/test_qa_acceptance_budget.py \
-            tests/research_web/test_fingpt_comparison.py \
-            tests/research_web/test_research_quality.py \
-            tests/research_web/test_specialists.py \
-            tests/research_web/test_specialists_api.py \
-            tests/research_web/test_specialist_evidence.py \
-            tests/research_web/test_research_arithmetic.py \
-            tests/research_web/test_report_delivery_links.py \
-            tests/research_web/test_fingpt_evidence_contract.py \
-            tests/research_web/test_research_calculations.py \
-            tests/research_web/test_research_business_evidence.py \
-            tests/research_web/test_research_quality_scope.py \
-            tests/research_web/test_delivery_cache.py \
-            tests/research_web/test_research_report.py \
-            tests/research_web/test_report_revision.py \
-            tests/research_web/test_report_calculations.py \
-            tests/research_web/test_report_formats.py \
-            tests/research_web/test_report_system_flow.py \
-            tests/research_web/test_report_workflows.py \
-            tests/research_web/test_report_workflow_integration.py \
-            tests/research_web/test_report_rendering.py \
-            tests/research_web/test_report_weekly_data.py \
-            tests/research_web/test_report_weekly_gold_supplement.py \
-            tests/research_web/test_report_weekly_economic_fields.py \
-            tests/research_web/test_report_weekly_quality.py \
-            tests/research_web/test_report_weekly_owner.py \
-            tests/research_web/test_report_weekly_evidence.py \
-            tests/research_web/test_report_weekly_rendering.py \
-            tests/research_web/test_report_weekly_acceptance.py \
-            tests/research_web/test_report_weekly_historical_acceptance.py \
-            tests/research_web/test_report_weekly_admission.py tests/research_web/test_legacy_weekly_monitoring.py \
-            tests/research_web/test_datahub_wind_excel_weekly.py \
-            tests/research_web/test_bound_analysis.py \
-            tests/research_web/test_research_source_reading.py \
-            tests/research_web/test_research_report_binding.py \
-            tests/research_web/test_session_search.py \
-            tests/research_web/test_integration_coordinator.py \
-            tests/research_web/test_connection_center.py \
-            tests/research_web/test_asset_workspace.py \
-            tests/research_web/test_watchlist_import.py \
-            tests/research_web/test_asset_history.py \
-            tests/research_web/test_asset_intraday.py \
-            tests/research_web/test_asset_minute_k.py \
-            tests/research_web/test_asset_chip_inputs.py \
-            tests/research_web/test_asset_indicator_preferences.py \
-            tests/research_web/test_asset_directory.py \
-            tests/research_web/test_asset_loading.py \
-            tests/research_web/test_asset_provider_normalization.py \
-            tests/research_web/test_datahub.py \
-            tests/research_web/test_datahub_catalog.py \
-            tests/research_web/test_datahub_cjpy.py \
-            tests/research_web/test_cjpy_asset_data.py \
-            tests/research_web/test_datahub_broker.py \
-            tests/research_web/test_market_indices.py \
-            tests/research_web/test_global_market_indices.py \
-            tests/research_web/test_market_dashboard_http_contract.py \
-            tests/research_web/test_market_terminal.py \
-            tests/research_web/test_builder_reconcile.py \
-            tests/research_web/test_iteration_resources.py \
-            tests/research_web/test_test_artifact_retention.py \
-            tests/research_web/test_docker_resources.py \
-            tests/research_web/test_docker_manager.py \
-            tests/research_web/test_market_provider.py \
-            tests/research_web/test_market_service.py \
-            tests/research_web/test_market_financial_calendar.py \
-            tests/research_web/test_market_reader.py \
-            tests/research_web/test_market_reader_live_postgres.py \
-            tests/research_web/test_datahub_wind.py \
-            tests/research_web/test_datahub_wind_api.py \
-            tests/research_web/test_service_manager.py \
-            tests/research_web/test_service_manager_graceful.py \
-            tests/research_web/test_plugins.py \
-            tests/research_web/test_plugins_mcp_security.py \
-            tests/research_web/test_plugins_runtime_restart.py \
-            tests/research_web/test_mcp_managed_sandbox.py \
-            tests/research_web/test_datahub_reliability.py \
-            tests/research_web/test_datahub_storage_activity.py \
-            tests/research_web/test_datahub_warehouse.py \
-            tests/research_web/test_datahub_akshare_semantics.py \
-            tests/research_web/test_datahub_baostock.py \
-            tests/research_web/test_baostock_financial_integration.py \
-            tests/research_web/test_baostock_reference.py \
-            tests/research_web/test_datahub_baostock_cashflow.py \
-            tests/research_web/test_cashflow_warehouse_integration.py \
-            tests/research_web/test_datahub_public_worker.py \
-            tests/research_web/test_ak_native_binding.py \
-            tests/research_web/test_reference_evidence.py \
-            tests/research_web/test_research_warehouse_management.py \
-            tests/research_web/test_research_snapshot_store.py \
-            tests/research_web/test_quantapi_authorization.py \
-            tests/research_web/test_datahub_numeric_sources.py \
-            tests/research_web/test_datahub_official_numeric.py \
-            tests/research_web/test_nyfed_sofrai_reference.py \
-            tests/research_web/test_datahub_spdr.py \
-            tests/research_web/test_datahub_wgc.py \
-            tests/research_web/test_datahub_kapsarc.py \
-            tests/research_web/test_kapsarc_warehouse_integration.py \
-            tests/research_web/test_wgc_warehouse_integration.py \
-            tests/research_web/test_spdr_warehouse_integration.py \
-            tests/research_web/test_datahub_bea_archive.py \
-            tests/research_web/test_datahub_financial_time_contract.py \
-            tests/research_web/test_datahub_execution_health.py \
-            tests/research_web/test_warehouse_diagnostics.py \
-            tests/research_web/test_market_store.py \
-            tests/research_web/test_market_store_postgres.py \
-            tests/research_web/test_market_store_operation.py \
-            tests/research_web/test_market_store_live_postgres.py \
-            tests/research_web/test_capabilities.py::test_builtin_dependency_inventory_is_scoped_to_initialization \
-            tests/research_web/test_methods.py \
-            tests/research_web/test_capabilities.py::test_catalog_save_uses_one_write_with_identical_json \
-            tests/research_web/test_capabilities.py::test_catalog_save_failure_preserves_previous_index \
-            tests/research_web/test_documentation.py \
-            tests/research_web/test_doc_sync.py \
-            tests/research_web/test_cli_lazy.py \
-            tests/research_web/test_ai_news_host.py \
-            tests/research_web/test_ai_news_multiuser.py \
-            tests/research_web/test_ai_news_eval.py \
-            tests/research_web/test_aihot.py \
-            tests/research_web/test_resident.py \
-            tests/research_web/test_resident_volume_identity.py tests/research_web/test_gateway_source.py \
-            tests/research_web/test_delivery_transfer.py \
-            tests/research_web/test_source_inventory.py \
-            tests/research_web/test_maintenance_job_identity_v3.py \
-            tests/research_web/test_repository_lock_recovery.py \
-            tests/research_web/test_wind_recovery_activity.py \
-            tests/research_web/test_wind_cleanup_recovery.py \
-            tests/research_web/test_trial_discard_backup.py \
-            tests/research_web/test_trial_retirement.py \
-            tests/research_web/test_trial_retirement_upgrade.py \
-            tests/research_web/test_trial_successor.py \
-            tests/research_web/test_gateway_upgrade.py tests/research_web/test_model_provider_upgrade.py \
-            tests/research_web/test_multiuser_accounts.py \
-            tests/research_web/test_multiuser_gateway.py \
-            tests/research_web/test_multiuser_runtime.py \
-            tests/research_web/test_multiuser_resident.py \
-            tests/research_web/test_multiuser_cli.py \
-            tests/research_web/test_mcp_facade_store.py \
-            tests/research_web/test_mcp_facade_config.py \
-            tests/research_web/test_mcp_facade_datahub.py \
-            tests/research_web/test_datahub_finance_mcp.py \
-            tests/research_web/test_external_sources.py \
-            tests/research_web/test_mcp_facade_oauth.py \
-            tests/research_web/test_mcp_facade_http.py \
-            tests/research_web/test_mcp_facade_read_policy.py \
-            tests/research_web/test_mcp_facade_tools.py \
-            tests/research_web/test_mcp_facade_lifecycle.py \
-            --confcutdir=tests/research_web -q
+            -- "${tests[@]}" --confcutdir=tests/research_web -q
+          if [ "$RWB_CONTRACT_LANE" = "secondary" ]; then exit 0; fi
           PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
             --task-root "$RUNNER_TEMP/rwb-ci-pytest-unit" \
             --allowed-parent "$RUNNER_TEMP" \
@@ -857,59 +875,114 @@ jobs:
             --confcutdir=tests/unit -q
 
       - name: Run Research Web JavaScript contracts
-        if: steps.contract-scope.outputs.retention_only != 'true'
+        if: matrix.lane == 'primary' && needs.scope.outputs.retention_only != 'true' && needs.scope.outputs.architecture_only != 'true'
         shell: bash
         run: |
-          if [ "${{ steps.contract-scope.outputs.architecture_only }}" = "true" ]; then
-            node --test tests/javascript/research_web_architecture.test.mjs
-          elif [ "${{ steps.contract-scope.outputs.g2b_release_only }}" = "true" ]; then
-            RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test tests/javascript/docker_runtime_contract.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/research_web_architecture.test.mjs
-          elif [ "${{ steps.contract-scope.outputs.research_packs_only }}" = "true" ]; then
+          # Project Constraints owns the portable architecture contract.
+          contracts=()
+          for test in tests/javascript/research_web*.test.mjs; do
+            if [ "$test" != "tests/javascript/research_web_architecture.test.mjs" ]; then
+              contracts+=("$test")
+            fi
+          done
+          if [ "${{ needs.scope.outputs.g2b_release_only }}" = "true" ]; then
+            RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test tests/javascript/docker_runtime_contract.test.mjs tests/javascript/actions_quota_governance.test.mjs
+          elif [ "${{ needs.scope.outputs.research_packs_only }}" = "true" ]; then
             RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test tests/javascript/actions_quota_governance.test.mjs tests/javascript/research_web_capabilities_ui.test.mjs tests/javascript/research_web_ci_admission.test.mjs tests/javascript/research_web_guard.test.mjs tests/javascript/research_web_method_tool.test.mjs tests/javascript/research_web_packs_ui.test.mjs tests/javascript/research_web_public_data.test.mjs tests/javascript/research_web_scenarios.test.mjs tests/javascript/research_web_source_picker.test.mjs
-          elif [ "${{ steps.contract-scope.outputs.model_profiles_only }}" = "true" ]; then
-            RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test tests/javascript/research_web*.test.mjs tests/javascript/legacy_fingpt_cutover.test.mjs tests/javascript/actions_quota_governance.test.mjs
-          elif [ "${{ steps.contract-scope.outputs.reviewed_upgrade_only }}" = "true" ]; then
+          elif [ "${{ needs.scope.outputs.model_profiles_only }}" = "true" ]; then
+            RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test "${contracts[@]}" tests/javascript/legacy_fingpt_cutover.test.mjs tests/javascript/actions_quota_governance.test.mjs
+          elif [ "${{ needs.scope.outputs.reviewed_upgrade_only }}" = "true" ]; then
             RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test \
               tests/javascript/research_web_multiuser_session.test.mjs tests/javascript/research_web_mcp_login.test.mjs \
               tests/javascript/research_web_account_menu.test.mjs tests/javascript/research_web_account_workspace.test.mjs \
               tests/javascript/research_web_module_navigation.test.mjs tests/javascript/research_web_progress.test.mjs \
               tests/javascript/actions_quota_governance.test.mjs
-          elif [ "${{ steps.contract-scope.outputs.gateway_documentation_only }}" = "true" ]; then
+          elif [ "${{ needs.scope.outputs.gateway_documentation_only }}" = "true" ]; then
             RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test \
               tests/javascript/research_web_multiuser_session.test.mjs \
-              tests/javascript/research_web_architecture.test.mjs \
               tests/javascript/research_web_settings_ui.test.mjs \
               tests/javascript/actions_quota_governance.test.mjs
-          elif [ "${{ steps.contract-scope.outputs.api_doc_only }}" = "true" ]; then
+          elif [ "${{ needs.scope.outputs.api_doc_only }}" = "true" ]; then
             RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test \
               tests/javascript/research_web_workbench.test.mjs \
               tests/javascript/research_web_asset_loading.test.mjs \
               tests/javascript/actions_quota_governance.test.mjs
           else
-            RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test tests/javascript/research_web*.test.mjs tests/javascript/legacy_fingpt_cutover.test.mjs
+            RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test "${contracts[@]}" tests/javascript/legacy_fingpt_cutover.test.mjs
           fi
 
       - name: Verify pinned editorial engine without model or paid requests
-        if: steps.contract-scope.outputs.retention_only != 'true' && steps.contract-scope.outputs.research_packs_only != 'true' && steps.contract-scope.outputs.architecture_only != 'true' && steps.contract-scope.outputs.g2b_release_only != 'true' && steps.contract-scope.outputs.reviewed_upgrade_only != 'true' && steps.contract-scope.outputs.gateway_documentation_only != 'true' && steps.contract-scope.outputs.api_doc_only != 'true' && steps.contract-scope.outputs.model_profiles_only != 'true' && steps.contract-scope.outputs.mcp_datahub_only != 'true'
+        if: matrix.lane == 'primary' && needs.scope.outputs.retention_only != 'true' && needs.scope.outputs.research_packs_only != 'true' && needs.scope.outputs.architecture_only != 'true' && needs.scope.outputs.g2b_release_only != 'true' && needs.scope.outputs.reviewed_upgrade_only != 'true' && needs.scope.outputs.gateway_documentation_only != 'true' && needs.scope.outputs.api_doc_only != 'true' && needs.scope.outputs.model_profiles_only != 'true' && needs.scope.outputs.mcp_datahub_only != 'true'
         run: |
           npm ci --ignore-scripts --no-audit --no-fund --prefix services/ai_news/vendor/aihot
           node --test services/ai_news/tests/*.test.mjs
 
       - name: Stage safe pytest evidence
         id: stage-safe-evidence
-        if: always() && steps.contract-scope.outputs.architecture_only != 'true'
+        if: always() && needs.scope.outputs.architecture_only != 'true'
         shell: bash
+        env:
+          CI_LANE: ${{ matrix.lane }}
+          CI_PYTHON_OUTCOME: ${{ steps.python-contracts.outcome }}
+          CI_FULL: ${{ needs.scope.outputs.lanes == '["primary","secondary"]' }}
         run: |
+          max_bytes=104857600
+          if [ "$CI_FULL" = "true" ]; then
+            max_bytes=52428800
+          fi
           .venv/bin/python scripts/stage_ci_pytest_evidence.py \
             --runner-temp "$RUNNER_TEMP" \
             --workspace "$GITHUB_WORKSPACE" \
-            --max-bytes 104857600
+            --max-bytes "$max_bytes"
+          if [ "$CI_FULL" = "true" ] && [ "$CI_PYTHON_OUTCOME" = "success" ]; then
+            .venv/bin/python - <<'PY_EVIDENCE'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / "artifacts/research-web-checks"
+          scopes = ["research-web", "unit"] if os.environ["CI_LANE"] == "primary" else ["research-web"]
+          for scope in scopes:
+              try:
+                  result = json.loads((root / scope / "scheduler-result.json").read_bytes())
+                  if result.get("status") != "passed":
+                      raise ValueError("staged scheduler did not pass")
+              except (OSError, ValueError, AttributeError):
+                  raise SystemExit(f"::error::Missing or unsuccessful staged pytest result: {scope}")
+          PY_EVIDENCE
+          fi
 
       - name: Upload safe pytest evidence
-        if: always() && steps.contract-scope.outputs.architecture_only != 'true' && steps.stage-safe-evidence.outcome == 'success'
+        if: always() && needs.scope.outputs.architecture_only != 'true' && steps.stage-safe-evidence.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: research-web-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          name: research-web-checks-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.lane }}
           path: artifacts/research-web-checks
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 3
+
+  checks:
+    if: always()
+    needs: [scope, contracts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require all selected contracts
+        shell: bash
+        env:
+          CI_LANES: ${{ needs.scope.outputs.lanes }}
+          CI_SCOPE_RESULT: ${{ needs.scope.result }}
+          CI_CONTRACTS_RESULT: ${{ needs.contracts.result }}
+        run: |
+          case "$CI_LANES" in
+            '["primary"]'|'["primary","secondary"]') ;;
+            *) echo "::error::Invalid or missing Research Web contract lane selection"; exit 1 ;;
+          esac
+          if [ "$CI_SCOPE_RESULT" != "success" ] || [ "$CI_CONTRACTS_RESULT" != "success" ]; then
+            echo "::error::Research Web contracts incomplete (scope=$CI_SCOPE_RESULT, contracts=$CI_CONTRACTS_RESULT)"
+            exit 1
+          fi
+          echo "Completed Research Web contract lanes: $CI_LANES"
