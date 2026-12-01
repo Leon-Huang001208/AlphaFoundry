@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-11-30",
+  "asOf": "2026-12-01",
   "features": [
     {
       "id": "asset-observation-by-class",
@@ -8,10 +8,10 @@
       "title": "个股、指数、基金与债券分类",
       "summary": "按资产类型进入观察，沪深个股概览复用统一快照合同。",
       "scope": "指数查询报价和历史日线，基金保留净值和披露数据。债券显示待接入。",
-      "next": "完成本地和 GitHub 验收，再接财务与公告对应的工具合同。",
+      "next": "对个股日线、指数日线与基金查询修复执行候选和常驻验收。",
       "owner": "RWB 项目维护者",
       "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
-      "updated": "2026-11-30",
+      "updated": "2026-12-01",
       "status": "validating",
       "platforms": [
         "macos"

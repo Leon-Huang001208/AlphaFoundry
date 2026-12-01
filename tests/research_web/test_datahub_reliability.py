@@ -324,6 +324,39 @@ class DataHubExecutionTests(unittest.IsolatedAsyncioTestCase):
         receipt = self.hub.snapshots.receipt(self.sid, "bounded-storage")
         self.assertEqual(receipt["failure_code"], "deadline")
 
+    async def test_index_circuit_does_not_block_stock_daily_bars(self):
+        calls = []
+
+        async def fetch(query, **_kwargs):
+            asset_type = query.parameters["asset_type"]
+            calls.append(asset_type)
+            if asset_type == "index":
+                return Result(status="failed", limitations=["vendor_unreachable"])
+            return Result(status="complete", rows=[{"date": "2026-11-30", "close": 1500}])
+
+        def bars(asset, asset_type):
+            return BusinessQuery(
+                capability="market_bars",
+                source="akshare",
+                refresh=True,
+                parameters={
+                    "asset": asset,
+                    "asset_type": asset_type,
+                    "frequency": "daily",
+                    "adjustment": "none",
+                },
+            )
+
+        with patch("app.research_web.datahub.providers.fetch", fetch):
+            for attempt in range(3):
+                result = await self.hub.query(
+                    self.sid, f"index-fail-{attempt}", bars("000300.SH", "index")
+                )
+                self.assertEqual(result["status"], "failed")
+            result = await self.hub.query(self.sid, "stock-after-index", bars("600519.SH", "stock"))
+        self.assertEqual(result["row_count"], 1)
+        self.assertEqual(calls, ["index", "index", "index", "stock"])
+
     async def test_runtime_failure_uses_backup_and_preserves_idempotency(self):
         calls = []
 
