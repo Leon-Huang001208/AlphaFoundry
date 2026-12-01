@@ -1243,6 +1243,7 @@ def _sina_index_daily(symbol, start_date, end_date):
     if (
         not start
         or not end
+        or end >= datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
         or not re.fullmatch(r"sh(?:000[0-9]{3}|93[0-9]{4})|sz399[0-9]{3}", symbol)
     ):
         return None
@@ -1280,7 +1281,7 @@ def _sina_index_daily(symbol, start_date, end_date):
             ):
                 raise ProviderError("vendor_schema_invalid")
             rows.append({"date": day, **prices, "volume": _number(item.get("volume"))})
-        if rows[0]["date"] > start:
+        if rows[0]["date"] > start or rows[-1]["date"] < end:
             log.info("datahub_sina_index_range_not_covered")
             return None
         return DataFrame([row for row in rows if start <= row["date"] <= end]), _FeedNormalizer(
@@ -1344,23 +1345,18 @@ def _invoke_sdk(query: BusinessQuery):
         if asset_type == "index":
             symbol = _exchange_symbol(str(parameters["asset"]))
             frame = None
-            # Public index feeds throttle bursts; one bounded retry plus an
-            # alternate feed keeps the query inside the provider deadline.
-            for attempt in range(2):
-                if attempt:
-                    time.sleep(1.5)
-                try:
-                    candidate = ak.stock_zh_index_daily(symbol=symbol)
-                except Exception:  # noqa: BLE001 - upstream HTML or shape drift
-                    log.warning("datahub_akshare_index_feed_failed", attempt=attempt + 1)
-                    candidate = None
-                if candidate is not None and not candidate.empty and "date" in candidate.columns:
-                    frame = candidate
-                    break
-                if attempt == 0:
-                    backup = _sina_index_daily(symbol, start_date, end_date)
-                    if backup is not None:
-                        return backup
+            # Leave time for both alternates within the owned public worker deadline.
+            try:
+                candidate = ak.stock_zh_index_daily(symbol=symbol)
+            except Exception:  # noqa: BLE001 - upstream HTML or shape drift
+                log.warning("datahub_akshare_index_feed_failed")
+                candidate = None
+            if candidate is not None and not candidate.empty and "date" in candidate.columns:
+                frame = candidate
+            else:
+                backup = _sina_index_daily(symbol, start_date, end_date)
+                if backup is not None:
+                    return backup
             if frame is None:
                 try:
                     candidate = ak.stock_zh_index_daily_em(symbol=symbol)
