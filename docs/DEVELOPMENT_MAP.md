@@ -718,7 +718,8 @@ Docker 控制测试使用临时端口，真实端口冲突断言继续执行，�
 - `.agents/runtime/leon-engineering/manifest.json`：共享验收内核固定版本、source commit、协议和受管文件哈希；不拥有项目策略。
 - `.agents/skills/incremental-validation/`：Codex/Claude 共用的项目增量验收流程；只引用策略和脚本，不复制路由表。
 - `docs/actions-budget.md`：GitHub Actions 免费额度、冻结状态、平台路由与保留策略。
-- `.github/workflows/research-web-checks.yml` 先按事件 base 与实际 checkout 判断范围。产品专用合同使用登记范围，完整合同选择两组 Python 文件并行运行，主作业执行 Unit、JS 与编辑引擎合同。每组用既有 pytest 分片与安全证据暂存入口，上传名称包含 lane。独立 `checks` 作业要求范围成功且所选矩阵整体成功。Project Constraints 单独负责架构 Node 合同，候选变更集仍由实际 Git base 完整核对。
+- `.github/workflows/research-web-checks.yml` 通过 `scripts/ci_scope.py` 从事件 base/head 与实际 checkout 识别登记的 PR 专项范围。`master` push、手动运行及高风险、混合或未知 PR 使用四路全量。`scripts/select_ci_pytest_shard.py` 按 `scripts/ci_pytest_weights.json` 的实测权重分片，使用既有 pytest 分区与安全暂存入口；主作业另跑 unit、JS 与固定编辑引擎。`checks` 汇总范围及所选作业状态，Project Constraints 负责架构 Node 合同。
+- `resident/maintenance_evidence.py` 为 `resident/model_provider_upgrade.py` 的 `apply-reviewed` 与显式 FinGPT 升级核对受管交付回执、独评、实际合入 SHA 的 `master` push 四路全量，以及合入树的 macOS 安装证据。旧 controller capsule 继续按历史合同运行。补取 macOS 证据使用 Bootstrap 的 `expected_sha` 输入，见[常驻联合升级](research-web-gateway-upgrade.md#候选交付与-ci-证据)。
 - 同一 worker 在 startup、collection、首次执行阶段及其后最多每5秒，以私有同目录原子写 schema v1
   `progress.json`；每个hook只更新内存中的唯一assigned node状态、最坏outcome与单次teardown完成。
   字段仅含固定phase/outcome、worker index、plan SHA、已分配nodeID和有限整数lower-bound计数；
