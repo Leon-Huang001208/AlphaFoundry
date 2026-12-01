@@ -10,7 +10,7 @@ import re
 import sys
 import zlib
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from documentation_markdown import render
 from documentation_markdown import slug as heading_slug
@@ -479,49 +479,84 @@ def read(root, name):
     return candidate.read_text(encoding="utf-8")
 
 
+# The retained source is the published 17-section snapshot. Slugs are rendered
+# by the same parser as before so old deep links keep their exact spelling.
+DESIGN_SNAPSHOT = "docs/manual/design-weknora-datahub.md"
+DESIGN_TOPICS = {
+    1: "架构与职责",
+    2: "选源与数据口径",
+    3: "选源与数据口径",
+    4: "工具目录与技能",
+    5: "历史设计与实施记录",
+    6: "历史设计与实施记录",
+    7: "运行与验收",
+    8: "历史设计与实施记录",
+    9: "历史设计与实施记录",
+    10: "股票-k-线与快照",
+    11: "架构与职责",
+    12: "工具目录与技能",
+    13: "历史设计与实施记录",
+    14: "选源与数据口径",
+    15: "股票-k-线与快照",
+    16: "股票-k-线与快照",
+    17: "架构与职责",
+}
+
+
+def design_guide(root, body):
+    aliases = {topic: [] for topic in DESIGN_TOPICS.values()}
+    snapshot_body = render(read(root, DESIGN_SNAPSHOT).split("\n", 1)[1])
+    topic = "工具目录与技能"
+    for heading in re.finditer(r'<h([2-6]) id="([^"]+)">(.*?)</h\1>', snapshot_body):
+        level, fragment, label = heading.groups()
+        if level == "2" and (chapter := re.match(r"^(\d+)\.", label)):
+            topic = DESIGN_TOPICS[int(chapter[1])]
+        aliases[topic].append(f'<a id="{html.escape(fragment, quote=True)}"></a>')
+    for topic, anchors in aliases.items():
+        heading = f'<h2 id="{topic}">'
+        if heading not in body:
+            raise ValueError(f"Missing DataHub design topic: {topic}")
+        body = body.replace(heading, "".join(anchors) + heading, 1)
+    return body
+
+
+def data_sources(root):
+    def source_link(match):
+        url = urlsplit(html.unescape(match[1]))
+        if url.scheme or url.netloc or not url.path:
+            return match[0]
+        path = posixpath.normpath(posixpath.join("docs", unquote(url.path)))
+        if path.startswith(("../", "/")) or not (root / path).is_file():
+            raise ValueError(f"Invalid data source reference: {url.path}")
+        href = urlunsplit((
+            "https", "github.com",
+            "/Leon-Huang001208/ResearchWorkbench/blob/master/" + quote(path),
+            url.query, url.fragment,
+        ))
+        return f'href="{html.escape(href, quote=True)}"'
+
+    markdown = read(root, "docs/DATA_SOURCES.md").split("\n", 1)[1]
+    return re.sub(r'href="([^"]+)"', source_link, render(markdown))
+
+
 def build(root, legacy):
     navigation = json.loads(read(root, "docs/manual/navigation.json"))
     api = json.loads(read(root, "docs/manual/api-reference.json"))
     pages = navigation["pages"]
-    section_pages = [page for page in pages if page.get("show_in_navigation", True)]
+    section_pages = pages.copy()
+    architecture_map = json.loads(read(root, "docs/architecture/research-web/architecture-map.json"))
+    architecture_links = [("architecture", "完整架构阅读页")]
+    for diagram in architecture_map["diagrams"]:
+        graph = json.loads(read(root, diagram["source"]))
+        architecture_links.append((diagram["id"], graph["meta"]["title"]))
     skill_subpages = []
     mcp_domains = []
     mcp_subpages = []
     for page in pages:
         if not re.fullmatch(r"[a-z0-9-]+", page["slug"]):
             raise ValueError("Invalid documentation page name")
-        source = page.get("source")
-        if source is not None:
-            if (page["slug"], source) != (
-                "design-weknora-datahub",
-                "docs/manual/design-weknora-datahub.md",
-            ) or not re.fullmatch(r"[a-f0-9]{40}", page.get("source_revision", "")):
-                raise ValueError("Unregistered documentation source")
-            markdown = read(root, source).split("\n", 1)[1]
-            page["body"] = render(markdown)
-
-            def source_link(match, revision=page["source_revision"]):
-                href = html.unescape(match.group(1))
-                url = urlsplit(href)
-                if url.scheme or url.netloc or not url.path:
-                    return match.group(0)
-                target = posixpath.normpath(posixpath.join("docs/plans", url.path))
-                if target.startswith(("../", "/")):
-                    raise ValueError("Invalid design source link")
-                return (
-                    'href="https://github.com/Leon-Huang001208/ResearchWorkbench/blob/'
-                    + revision
-                    + "/"
-                    + html.escape(target, quote=True)
-                    + ("#" + html.escape(url.fragment, quote=True) if url.fragment else "")
-                    + '"'
-                )
-
-            page["body"] = re.sub(r'href="([^"]+)"', source_link, page["body"])
-            page["body"] = (
-                '<blockquote><p>设计与实施记录：本页为用户指定的8765讨论稿2026-11-25快照，完整保留17节与历史候选记录，尚未全部部署。七域与12个候选工具是早期目标设计，后续目录扩展见原文落实表；当前可用工具请查<a href="reference-mcp.html">MCP 工具</a>与实际授权发现结果。工程资料链接对齐主线7a3e5c43。</p></blockquote>'
-                + page["body"]
-            )
+        if page["slug"] == "reference-data-sources":
+            page["body"] = data_sources(root)
             continue
         raw_md = read(root, f"docs/manual/pages/{page['slug']}.md")
         if page["slug"] == "reference-mcp":
@@ -540,6 +575,8 @@ def build(root, legacy):
         page["body"] = render(raw_md).replace(
             'href="../../../outputs/research-web-architecture/', 'href="'
         )
+        if page["slug"] == "design-weknora-datahub":
+            page["body"] = design_guide(root, page["body"])
     skill_parent_index = next(
         index for index, page in enumerate(pages) if page["slug"] == "reference-skills"
     )
@@ -649,6 +686,10 @@ def build(root, legacy):
             + "</nav>"
         )
 
+    def navigation_child(child_slug, title, current_slug):
+        current = ' aria-current="page"' if child_slug == current_slug else ""
+        return f'<a class="nav-child"{current} href="{child_slug}.html">{html.escape(title)}</a>'
+
     def shell(page, content):
         slug = page["slug"]
         sidebar = '<a class="home" href="index.html">全部文档</a>'
@@ -669,27 +710,26 @@ def build(root, legacy):
                     + "</a>"
                 )
                 if item["slug"] == "reference-api":
-                    api_open = (
-                        " open"
-                        if slug == "reference-api" or slug.startswith("reference-api-")
-                        else ""
-                    )
+                    api_open = " open" if slug.startswith("reference-api") or slug == "api-manual" else ""
                     sidebar += (
                         f'<details class="nav-branch"{api_open}>'
                         f"<summary>{link_html}{CHEVRON_SVG}</summary>"
                         '<div class="nav-children">'
                     )
                     for domain in api["domains"]:
-                        domain_slug = "reference-api-" + domain["slug"]
-                        sidebar += (
-                            '<a class="nav-child"'
-                            + (' aria-current="page"' if slug == domain_slug else "")
-                            + ' href="'
-                            + domain_slug
-                            + '.html">'
-                            + html.escape(domain["title"])
-                            + "</a>"
-                        )
+                        sidebar += navigation_child("reference-api-" + domain["slug"], domain["title"], slug)
+                    sidebar += navigation_child("api-manual", "HTTP API · 单页兼容版", slug)
+                    sidebar += navigation_child("api-atlas", "接口与源码索引（API Atlas）", slug)
+                    sidebar += "</div></details>"
+                elif item["slug"] == "architecture-guide":
+                    architecture_open = " open" if slug == "architecture-guide" else ""
+                    sidebar += (
+                        f'<details class="nav-branch"{architecture_open}>'
+                        f"<summary>{link_html}{CHEVRON_SVG}</summary>"
+                        '<div class="nav-children">'
+                    )
+                    for child_slug, title in architecture_links:
+                        sidebar += navigation_child(child_slug, title, slug)
                     sidebar += "</div></details>"
                 elif item["slug"] == "reference-skills":
                     skills_open = (
@@ -767,8 +807,6 @@ def build(root, legacy):
         for heading in re.finditer(
             r'<h([23])[^>]*id="([^"]+)"[^>]*>(.*?)</h[23]>', content, re.DOTALL
         ):
-            if page.get("source") and heading.group(1) != "2":
-                continue
             toc.append(
                 "<a"
                 + (' class="toc-sub"' if heading.group(1) == "3" else "")

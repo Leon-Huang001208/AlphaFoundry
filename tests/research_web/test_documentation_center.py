@@ -15,6 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "outputs/research-web-architecture"
+DOCUMENT_PREFIX = "/api/research/documentation/"
 
 
 def search_entries(content):
@@ -150,6 +151,7 @@ def test_header_and_sidebar_follow_document_sections():
     assert re.findall(r"<a [^>]+>([^<]+)</a>", reference) == [
         "HTTP API",
         "数据字段与口径",
+        "数据源清单",
         "研究技能",
         "MCP 工具",
         "术语表",
@@ -160,8 +162,8 @@ def test_header_and_sidebar_follow_document_sections():
     assert shortcuts.count("<a ") == 1
     assert 'href="/">返回 Research Web</a>' in shortcuts
     assert 'href="documentation-version.html"' in header
-    assert 'href="documentation-version.html"' not in sections
-    assert 'href="design-weknora-datahub.html"' not in sections
+    assert 'href="documentation-version.html"' in sections
+    assert 'href="design-weknora-datahub.html"' in sections
 
 
 def test_home_lists_task_entry_points_without_reference_subpages():
@@ -175,6 +177,7 @@ def test_home_lists_task_entry_points_without_reference_subpages():
         "guide-mcp",
         "reference-api",
         "reference-data",
+        "reference-data-sources",
         "reference-skills",
         "reference-mcp",
         "glossary",
@@ -184,8 +187,8 @@ def test_home_lists_task_entry_points_without_reference_subpages():
     ):
         assert f'href="{slug}.html"' in body
     assert not re.search(r'href="reference-(?:api|skills|mcp)-[^"#]+\.html"', body)
-    assert 'href="design-weknora-datahub.html"' not in body
-    assert 'href="documentation-version.html"' not in body
+    assert 'href="design-weknora-datahub.html"' in body
+    assert 'href="documentation-version.html"' in body
 
 
 def test_rewritten_guides_keep_published_heading_fragments():
@@ -332,14 +335,35 @@ def test_retired_stock_mcp_pages_are_unpublished():
         assert not (ARTIFACTS / name).exists()
 
 
+def test_every_fixed_document_has_a_navigation_path_from_home():
+    homepage = (ARTIFACTS / "index.html").read_text()
+    sections = homepage.split('id="doc-sections"', 1)[1].split("</nav>", 1)[0]
+    first_level = Document()
+    first_level.feed(sections)
+    # Desktop home hides the sidebar. Each first-level link is visible through
+    # the global section menu. Its sidebar exposes that section's descendants.
+    start_pages = {urlsplit(href).path for href in first_level.links}
+    reached = {"index.html"} | start_pages
+    for name in start_pages:
+        page = (ARTIFACTS / name).read_text()
+        sidebar = page.split('id="doc-sidebar"', 1)[1].split("</aside>", 1)[0]
+        section_links = Document()
+        section_links.feed(sidebar)
+        reached.update(urlsplit(href).path.removeprefix(DOCUMENT_PREFIX) for href in section_links.links)
+    assert reached == approved_names()
+
+
 def test_center_links_and_legacy_fragments_have_destinations():
     failures = []
     for name in center_names():
         for target in document(name).links:
             url = urlsplit(target)
-            if url.scheme or url.netloc or url.path.startswith("/"):
+            if url.scheme or url.netloc:
                 continue
-            filename = unquote(url.path) or name
+            path = unquote(url.path)
+            if path.startswith("/") and not path.startswith(DOCUMENT_PREFIX):
+                continue
+            filename = path.removeprefix(DOCUMENT_PREFIX) or name
             if filename not in approved_names():
                 failures.append((name, target, "unregistered"))
             elif not (ARTIFACTS / filename).is_file():
@@ -371,28 +395,44 @@ def test_one_snapshot_preserves_all_operation_anchors():
     assert operations == document("api-manual.html").operations
 
 
-def test_design_contains_business_domains_tools_and_source_status():
+def test_design_routes_legacy_anchors_to_short_topics():
+    snapshot = (ROOT / "docs/manual/design-weknora-datahub.md").read_text()
+    source = subprocess.run(
+        [sys.executable, "-c", "import sys; from documentation_markdown import render; print(render(sys.stdin.read()))"],
+        input=snapshot.split("\n", 1)[1],
+        text=True,
+        cwd=ROOT / "scripts",
+        capture_output=True,
+        check=True,
+    ).stdout
+    old_headings = set(re.findall(r'<h[2-6] id="([^"]+)">', source))
+    assert len(old_headings) == 104
     content = (ARTIFACTS / "design-weknora-datahub.html").read_text()
-    for name in (
-        "stock_data",
-        "fund_data",
-        "index_data",
-        "bond_data",
-        "financial_docs",
-        "economic_data",
-        "analytics_data",
-        "get_stock_kline",
-        "get_stock_quote",
-        "get_stock_financials",
-        "get_stock_activity",
-        "adjustment_base_date",
+    body = content.split('<main id="content">', 1)[1].split("</main>", 1)[0]
+    headings = re.findall(r'<h2 id="([^"]+)">', body)
+    assert len(headings) == 6
+    assert old_headings <= set(document("design-weknora-datahub.html").ids)
+    for anchor, topic in (
+        ("41-工具面", "工具目录与技能"),
+        ("12-工具输入契约12-个", "工具目录与技能"),
+        ("17-资产观察首条接入的源码候选", "架构与职责"),
     ):
-        assert name in content
-    assert "12个候选工具" in content and "尚未全部部署" in content
-    assert "41-工具面" in document("design-weknora-datahub.html").ids
-    assert "12-工具输入契约12-个" in document("design-weknora-datahub.html").ids
-    assert "17-资产观察首条接入的源码候选" in document("design-weknora-datahub.html").ids
-    assert "7a3e5c43239fb39c84df75e2afa8b7d27c7b3292" in content
+        assert re.search(fr'<a id="{anchor}"></a>(?:<a id="[^"]+"></a>)*<h2 id="{topic}">', body)
+    assert "docs/manual/design-weknora-datahub.md" in body
+    assert "get_stock_activity" not in re.sub(r"<[^>]+>", "", body)
+
+
+def test_data_source_page_uses_repository_inventory_and_maintenance_rules():
+    name = "reference-data-sources.html"
+    page = document(name)
+    assert {"怎么选源", "行情数据", "文本数据", "维护规则"} <= set(page.ids)
+    assert {"#行情数据", "#文本数据"} <= set(page.links)
+    assert (
+        "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/"
+        "docs/research-web-datahub.md#查询与来源"
+    ) in page.links
+    assert name in document("guide-data.html").links
+    assert name in document("reference-data.html").links
 
 
 def test_search_is_inline_and_includes_body_fields_and_tools():

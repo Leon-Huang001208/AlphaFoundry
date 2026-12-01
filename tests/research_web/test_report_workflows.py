@@ -912,7 +912,7 @@ def test_refresh_timeout_budget_is_shared_across_provider_phases(tmp_path: Path,
         return {"status": "ready"}
 
     def refresh(provider, path, policy, mappings, cancellation_event=None, **kwargs):
-        observed.append(kwargs.get("timeout_seconds", policy.timeout_seconds))
+        observed.append(kwargs["timeout_seconds"])
         return {"status": "ready"}
 
     monkeypatch.setattr(

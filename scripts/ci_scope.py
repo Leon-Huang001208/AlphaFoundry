@@ -134,7 +134,10 @@ def select_targeted_tests(paths: Sequence[str], root: Path) -> list[str]:
         elif (
             TEST_PATH.fullmatch(name)
             and name in full_modules
-            and name != "tests/research_web/test_api.py"
+            and name not in {
+                "tests/research_web/test_api.py",
+                "tests/research_web/test_iteration_resources.py",
+            }
         ):
             selected.add(name)
         else:
