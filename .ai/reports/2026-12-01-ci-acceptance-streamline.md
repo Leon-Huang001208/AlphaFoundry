@@ -19,4 +19,6 @@
 
 独立审查发现 Python 文档入口未向 Node 传基线。已修正并运行 `python scripts/check_doc_sync.py --project . --base 7a65a7723aa6ff651d1cdcc83b716d6e430ce4fc`，用受管 pytest 批次实际运行 `test_doc_sync.py` 四项测试。路由保持 CI-only，Research Web Checks 在两条完整 lane 中执行原有 Python 测试清单。
 
+首个远端候选的 [Checks 46565022448](https://github.com/Leon-Huang001208/ResearchWorkbench/actions/runs/46565022448) 在创建作业前被 GitHub 拒绝。Python `run` 的解码长度是 20,749 字符，插值处理会额外转义引号，GitHub 判定超过 21,000 字符。按插值转义估算，修复前后分别为 21,223 和 9,452 字符。完整 lane 的选择器移入 `scripts/research_web_full_ci_selectors.sh`，远端订阅与强制完整范围均覆盖此文件。回归按插值转义后的长度核对限制，并从 workflow 运行真实 shell 选择器。
+
 本机未跑完整产品 pytest。本轮未执行或更改部署，平台验收状态由实际远端运行和对应平台任务提供。

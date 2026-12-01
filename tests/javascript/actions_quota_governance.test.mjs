@@ -11,6 +11,9 @@ const readWorkflow = (name) => fs.readFileSync(
   'utf8',
 );
 
+const fullSelectorPath = 'scripts/research_web_full_ci_selectors.sh';
+const fullSelectors = fs.readFileSync(new URL(`../../${fullSelectorPath}`, import.meta.url), 'utf8');
+
 const workflows = {
   bootstrap: readWorkflow('research-web-bootstrap.yml'),
   checks: readWorkflow('research-web-checks.yml'),
@@ -489,7 +492,8 @@ test('FinGPT source reports select the actual reviewed diff and reject unrelated
       'scripts/stage_ci_pytest_evidence.py', 'tests/unit/test_ci_pytest_partitions.py',
       'tests/unit/test_ci_pytest_evidence_staging.py', 'requirements/research-test.in',
       'scripts/model_profile_ci.py', 'scripts/documentation_ci_scope.py', 'scripts/mcp_datahub_ci.py',
-      'scripts/skill_catalog_ci.py', 'scripts/fingpt_workspace_ci.py', 'scripts/run_fingpt_source_ci.sh']
+      'scripts/skill_catalog_ci.py', 'scripts/fingpt_workspace_ci.py', 'scripts/run_fingpt_source_ci.sh',
+      fullSelectorPath]
       .map(name => [[...original, name], 'a'.repeat(40), '', false]),
     ...original.filter(name => name.startsWith('app/') && !name.endsWith('.md')).map(name => [[anchor, name], 'a'.repeat(40), '', true]),
     ...['app/research_web/market_service.py', 'app/research_web/discovery/unknown.py',
@@ -509,7 +513,20 @@ test('FinGPT source reports select the actual reviewed diff and reject unrelated
   }
 });
 
-test('Checks decoded run blocks fit the GitHub 21000-character expression limit', () => {
+test('Checks run blocks fit the GitHub expression limit after interpolation escaping', () => {
+  function parsedLength(value) {
+    const parts = value.split(/\$\{\{([^]*?)\}\}/);
+    if (parts.length === 1) return value.length;
+    const segments = parts.filter((_, index) => index % 2 === 0);
+    const expressions = parts.filter((_, index) => index % 2 === 1);
+    const literal = segments.map(segment => segment.replace(/['{}]/g, quote => quote + quote))
+      .reduce((result, segment, index) => index ? `${result}{${index - 1}}${segment}` : segment, '');
+    return `format('${literal}', ${expressions.map(value => value.trim()).join(', ')})`.length;
+  }
+
+  const quoteHeavyRun = "'x'".repeat(6800) + '${{ needs.scope.outputs.lanes }}';
+  assert.ok(quoteHeavyRun.length < 21000 && parsedLength(quoteHeavyRun) > 21000);
+
   const lines = workflows.checks.split('\n');
   const blocks = [];
   for (let index = 0; index < lines.length; index++) {
@@ -524,10 +541,10 @@ test('Checks decoded run blocks fit the GitHub 21000-character expression limit'
     const contentIndentation = Math.min(...body.filter(line => line.trim()).map(line => line.match(/^ */)[0].length));
     const decoded = body.map(line => line.slice(contentIndentation)).join('\n').replace(/\n*$/, '\n');
     const name = lines.slice(0, index).reverse().find(line => /^ +\- name: /.test(line))?.trim();
-    blocks.push({name, length: decoded.length});
+    blocks.push({name, length: parsedLength(decoded)});
   }
   assert.equal(blocks.length, lines.filter(line => /^ +run:/.test(line)).length, 'check every run declaration');
-  for (const block of blocks) assert.ok(block.length <= 21000, `${block.name}: decoded run length ${block.length} exceeds 21000`);
+  for (const block of blocks) assert.ok(block.length <= 21000, `${block.name}: expanded run expression length ${block.length} exceeds 21000`);
 });
 
 test('FinGPT CI commands use the fixed shell script without expanding the workflow block', () => {
@@ -832,7 +849,7 @@ test('automatic workflows cancel stale runs and use bounded jobs', () => {
     'test_multiuser_runtime.py',
     'test_multiuser_cli.py',
   ]) {
-    assert.match(workflows.checks, new RegExp(contract.replace('.', '\\.')));
+    assert.match(fullSelectors, new RegExp(contract.replace('.', '\\.')));
   }
   assert.match(workflows.checks, /RWB_TEST_PYTHON="\$PWD\/\.venv\/bin\/python"/);
 });
@@ -951,6 +968,8 @@ test('knowledge authority regressions execute once in each applicable CI branch'
   fs.mkdirSync(path.join(root,'.venv/bin'),{recursive:true});fs.mkdirSync(path.join(root,'bin'));
   fs.mkdirSync(path.join(root,'scripts'));
   fs.copyFileSync(new URL('../../scripts/run_fingpt_source_ci.sh',import.meta.url),path.join(root,'scripts/run_fingpt_source_ci.sh'));
+  fs.writeFileSync(path.join(root, fullSelectorPath), fullSelectors);
+  for (const event of ['pull_request', 'push']) assert.equal(triggersForPath(workflows.checks, event, fullSelectorPath), true);
   fs.writeFileSync(path.join(root,'.venv/bin/python'),`#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(process.env.CI_SCOPE_RECORD,JSON.stringify(process.argv.slice(2))+'\\n');\n`,{mode:0o700});
   fs.writeFileSync(path.join(root,'bin/git'),'#!/bin/sh\nexit 0\n',{mode:0o700});
   for(const [retention,packs,fingpt] of [[false,false,false],[false,true,false],[true,false,false],[false,false,true]]) {

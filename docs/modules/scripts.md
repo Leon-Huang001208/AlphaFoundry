@@ -73,6 +73,16 @@ keeps each decoded workflow `run` value within GitHub's 21,000-character limit; 
 job, runner, dependency, test exemption or timeout.
 Its exact path is registered for the existing Checks pull-request and master-push events.
 
+### `scripts/research_web_full_ci_selectors.sh`
+
+Research Web Checks sources this Bash file only after focused scopes have exited.
+It sets the pytest selectors for the requested `primary` or `secondary` lane and
+keeps selectors from each test module together. The workflow owns fixture fetching,
+partition execution, and the primary lane's unit suite. Keeping the list in a
+shell file avoids expanding a quote-heavy, interpolated Actions `run` expression
+past the 21,000-character limit. Changes to this exact path trigger the complete
+Checks scope for pull requests and `master` pushes.
+
 ### `scripts/run_ci_pytest_partitions.py`
 
 Purpose:
