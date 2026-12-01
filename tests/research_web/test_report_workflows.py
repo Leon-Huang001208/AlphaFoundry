@@ -903,16 +903,22 @@ def test_refresh_timeout_budget_is_shared_across_provider_phases(tmp_path: Path,
         poll_interval_seconds=0,
     )
     observed: list[float] = []
+    now = 10.0
 
     def readiness(provider, timeout_seconds, cancellation_event=None):
+        nonlocal now
         observed.append(timeout_seconds)
-        time.sleep(0.05)
+        now += 0.05
         return {"status": "ready"}
 
     def refresh(provider, path, policy, mappings, cancellation_event=None, **kwargs):
         observed.append(kwargs.get("timeout_seconds", policy.timeout_seconds))
         return {"status": "ready"}
 
+    monkeypatch.setattr(
+        workbook_module, "time", SimpleNamespace(monotonic=lambda: now, sleep=time.sleep)
+    )
+    monkeypatch.setattr(workbook_module, "_GLOBAL_EXCEL_LOCK_PATH", tmp_path / "excel.lock")
     monkeypatch.setattr(workbook_module, "_run_provider_readiness", readiness)
     monkeypatch.setattr(workbook_module, "_run_provider_refresh", refresh)
     result = WorkbookRefreshService(
@@ -923,8 +929,7 @@ def test_refresh_timeout_budget_is_shared_across_provider_phases(tmp_path: Path,
     ).refresh(source, tmp_path / "run", policy)
 
     assert result.status == "ready"
-    assert len(observed) == 3
-    assert observed[0] > observed[1] > observed[2] > 0
+    assert observed == pytest.approx([0.5, 0.45, 0.4])
 
 
 def test_refresh_timeout_fails_closed_before_next_provider_phase(tmp_path: Path, monkeypatch):
