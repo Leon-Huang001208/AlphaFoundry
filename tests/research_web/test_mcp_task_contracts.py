@@ -164,25 +164,47 @@ class BusinessContractTests(unittest.TestCase):
                 },
             )
 
-    def test_openbb_us_stock_kline_and_financials_routing(self):
+    def test_hk_stock_kline_uses_explicit_source_adjustment(self):
+        args = {
+            "request_id": "hk-kline",
+            "asset": "00700.HK",
+            "start_date": "2025-05-13",
+            "end_date": "2025-05-19",
+        }
+        for mode in ("raw", "qfq", "hfq"):
+            request = args if mode == "raw" else {**args, "adjustment": mode}
+            _, query = business_query("get_stock_kline", request)
+            self.assertEqual(query.source, "ext_tencent")
+            self.assertEqual(query.parameters["dataset"], f"hk-stock-{mode}-daily")
+            self.assertEqual(query.purpose, "research")
+            self.assertFalse(query.allow_fallback)
+        with self.assertRaisesRegex(ValueError, "invalid_date_range"):
+            business_query("get_stock_kline", {**args, "start_date": "2024-01-01"})
+        with self.assertRaisesRegex(ValueError, "invalid_overseas_quote_asset"):
+            business_query("get_stock_kline", {**args, "asset": "0700.HK"})
+
+    def test_sina_us_stock_kline_and_openbb_financials_routing(self):
         import json
 
-        key, q = business_query(
-            "get_stock_kline",
-            {
-                "request_id": "us-kline-1",
-                "asset": "AAPL.US",
-                "start_date": "2025-01-02",
-                "end_date": "2025-01-10",
-            },
-        )
-        self.assertEqual(key, "us-kline-1")
-        self.assertEqual(q.capability, "external_data")
-        self.assertEqual(q.source, "openbb")
-        self.assertEqual(q.parameters["dataset"], "equity_daily")
-        args = json.loads(q.parameters["arguments_json"])
-        self.assertEqual(args["params"], {"symbol": "AAPL", "provider": "cboe"})
-        self.assertEqual(args["query"], {"start_date": "2025-01-02", "end_date": "2025-01-10"})
+        request = {
+            "request_id": "us-kline-1",
+            "asset": "BRK.B.US",
+            "start_date": "2020-01-02",
+            "end_date": "2025-01-10",
+        }
+        for adjustment, dataset in (("none", "raw"), ("qfq", "qfq")):
+            key, q = business_query("get_stock_kline", {**request, "adjustment": adjustment})
+            self.assertEqual(key, "us-kline-1")
+            self.assertEqual((q.capability, q.source), ("external_data", "ext_sina"))
+            self.assertEqual(q.parameters["dataset"], f"us-stock-{dataset}-daily")
+            self.assertFalse(q.allow_fallback)
+            args = json.loads(q.parameters["arguments_json"])
+            self.assertEqual(args["params"], {"symbol": "BRK.B"})
+            self.assertEqual(args["query"], {"start_date": "2020-01-02", "end_date": "2025-01-10"})
+        with self.assertRaisesRegex(ValueError, "invalid_adjustment"):
+            business_query("get_stock_kline", {**request, "adjustment": "hfq"})
+        with self.assertRaisesRegex(ValueError, "invalid_date_range"):
+            business_query("get_stock_kline", {**request, "start_date": "20250102"})
 
         for dataset, expected_openbb in (
             ("income_statement", "equity_income"),
@@ -190,25 +212,24 @@ class BusinessContractTests(unittest.TestCase):
             ("cash_flow", "equity_cash"),
             ("ratios", "equity_ratios"),
         ):
-            with self.subTest(dataset=dataset):
-                _, fq = business_query(
-                    "get_stock_financials",
-                    {
-                        "request_id": f"us-fin-{dataset}",
-                        "asset": "AAPL.US",
-                        "dataset": dataset,
-                        "periods": 2,
-                        "period": "quarter",
-                    },
-                )
-                self.assertEqual(fq.capability, "external_data")
-                self.assertEqual(fq.source, "openbb")
-                self.assertEqual(fq.parameters["dataset"], expected_openbb)
-                fargs = json.loads(fq.parameters["arguments_json"])
-                self.assertEqual(
-                    fargs["params"],
-                    {"symbol": "AAPL", "provider": "nasdaq", "period": "quarter", "limit": 2},
-                )
+            _, fq = business_query(
+                "get_stock_financials",
+                {
+                    "request_id": f"us-fin-{dataset}",
+                    "asset": "AAPL.US",
+                    "dataset": dataset,
+                    "periods": 2,
+                    "period": "quarter",
+                },
+            )
+            self.assertEqual(fq.capability, "external_data")
+            self.assertEqual(fq.source, "openbb")
+            self.assertEqual(fq.parameters["dataset"], expected_openbb)
+            fargs = json.loads(fq.parameters["arguments_json"])
+            self.assertEqual(
+                fargs["params"],
+                {"symbol": "AAPL", "provider": "nasdaq", "period": "quarter", "limit": 2},
+            )
 
         with self.assertRaises(ValueError):
             business_query(
@@ -220,6 +241,49 @@ class BusinessContractTests(unittest.TestCase):
                 "get_stock_financials",
                 {"request_id": "cn-bad", "asset": "600519.SH", "dataset": "balance_sheet"},
             )
+
+    def test_financial_statement_distinguishes_cash_flow_from_ratios(self):
+        for asset, statement, periods in (
+            ("AAPL.US", "cash_flow_statement", 2),
+            ("600519.SH", "cash_flow_ratios", ["2025-06-30"]),
+        ):
+            options = {"request_id": "cash-flow", "asset": asset, "periods": periods}
+            _, canonical = business_query(
+                "get_stock_financials", dict(options, statement=statement)
+            )
+            _, legacy = business_query("get_stock_financials", dict(options, dataset="cash_flow"))
+            self.assertEqual(canonical, legacy)
+            with self.assertRaisesRegex(ValueError, "financial_statement_conflict"):
+                business_query(
+                    "get_stock_financials",
+                    dict(options, statement="income_statement", dataset="cash_flow"),
+                )
+        with self.assertRaisesRegex(ValueError, "unsupported_cn_financial_dataset"):
+            business_query(
+                "get_stock_financials",
+                {
+                    "request_id": "no-full-cash-flow",
+                    "asset": "600519.SH",
+                    "statement": "cash_flow_statement",
+                },
+            )
+
+    def test_overseas_quote_routes_only_valid_assets_and_fields(self):
+        import json
+
+        arguments = {"request_id": "overseas", "assets": ["00700.HK", "AAPL.US"]}
+        _, quote = business_query("get_stock_quote", arguments)
+        self.assertEqual((quote.capability, quote.source), ("external_data", "ext_tencent"))
+        self.assertFalse(quote.allow_fallback)
+        self.assertEqual(quote.parameters["dataset"], "overseas-stock-quote")
+        self.assertEqual(
+            json.loads(quote.parameters["arguments_json"]),
+            {"params": {"symbols": "hk00700,usAAPL"}, "query": {"fields": "price"}},
+        )
+        with self.assertRaisesRegex(ValueError, "invalid_quote_field"):
+            business_query("get_stock_quote", dict(arguments, fields=["turnover"]))
+        with self.assertRaisesRegex(ValueError, "invalid_overseas_quote_asset"):
+            business_query("get_stock_quote", dict(arguments, assets=["600519.SH", "AAPL.US"]))
 
     def test_index_kline_and_official_macro_series_routing(self):
         import json

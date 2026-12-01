@@ -6,6 +6,8 @@ PR #387 的双路运行 `46565825469` 在 45 分钟上限取消两条合同作�
 
 PR #386 的 Research Web Checks `46541650779` 因资源留存测试夹具未列入专项范围，进入全量 Python 并达到 45 分钟作业上限。留存工具或其合同测试有改动时，原专项范围现在允许同批修正 `test_iteration_resources.py`。工具专项继续运行原留存合同，资源留存与再生成测试由 Project Constraints 执行。只改单个资源测试夹具、混入产品代码或无法读取完整差异时仍走完整检查。当前候选修改了 CI 工作流，按主线规则执行四路完整检查。
 
+股票 Phase 7 的能力矩阵和新浪日线模块登记在现有 MCP/DataHub 检查和 macOS Bootstrap 路径。Mac Bootstrap 核对已安装 wheel 中的矩阵 JSON 和三个 Python 模块，并用一根离线合成日线验证已安装的新浪解码器。检查复用原安装和 CI 作业。
+
 资产观察分类的 `asset_workspace.py` 和 `ui/workbench.mjs` 纳入原 macOS Bootstrap 的 PR 和 master 路径。原静态资源校验增加实际提供给浏览器的 `workbench.mjs`、`core.mjs`，并与源码逐字节比较。沿用原 macos-15 runner、安装步骤和 3081／8088 健康检查。
 
 PR #375 的 `5ee5114a` 在全量 Python 回归中达到 45 分钟作业上限，测试未完成，证据暂存因日志仍在写入而拒绝。资产观察的工作台前后端与股票快照同时修改，且完整差异属于登记路径时，改用现有 MCP/DataHub 回归分支。执行范围包括资产加载、工作台、历史快照、DataHub Providers、OAuth 和网关，JavaScript 仍跑原全量 Web 合同。未知文件或缺少任一入口源码仍走全量。Project Constraints、macOS 安装、现有 runner、测试退出码、证据和超时保持原合同。

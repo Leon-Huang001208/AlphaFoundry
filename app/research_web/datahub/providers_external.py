@@ -20,7 +20,8 @@ import httpx
 
 from core.observability import get_logger
 
-from .contracts import BusinessQuery
+from . import providers_sina_daily
+from .contracts import STOCK_QUOTE_MAX_ASSETS, BusinessQuery
 from .external_sources import (
     EXTERNAL_SOURCES,
     credential_transport_blocked,
@@ -57,6 +58,13 @@ from .providers_wgc import (
     wgc_projection,
 )
 from .providers_wscn import WSCN_DATASETS, wscn_projection
+from .stock_capabilities import (
+    HK_DAILY,
+    OVERSEAS_QUOTE,
+    SINA_US_DAILY,
+    quote_identity,
+    validate_daily_window,
+)
 
 log = get_logger(__name__)
 OFFICIAL_NUMERIC_CONTRACT = "official-numeric-v2"
@@ -302,6 +310,139 @@ _STOCK_SOURCE_DATASETS = {
     },
     "ext_tencent": {"cn-stock-qfq-daily"},
 }
+
+
+HK_DAILY_DATASETS = {details["dataset"]: mode for mode, details in HK_DAILY["adjustments"].items()}
+
+
+def hk_daily_request(args, query):
+    if query.as_of is not None or query.purpose == "backtest" or query.required_semantics:
+        raise ProviderError("stock_source_historical_semantics_unsupported")
+    try:
+        params = args["params"]
+        if (
+            set(params) != {"symbol", "start_date", "end_date"}
+            or args.get("query")
+            or args.get("body")
+        ):
+            raise ValueError("unsupported_parameters")
+        asset, _, _ = quote_identity(params["symbol"])
+        if not asset.endswith(".HK"):
+            raise ValueError("invalid_hk_stock_symbol")
+        validate_daily_window(
+            params["start_date"], params["end_date"], HK_DAILY["max_calendar_days"]
+        )
+        return asset, params["start_date"], params["end_date"]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        log.warning("datahub_hk_daily_request_invalid")
+        raise ProviderError("stock_source_arguments_invalid") from None
+
+
+def hk_daily_projection(raw, symbol, window, adjustment):
+    asset, start, end = window
+    try:
+        payload = json.loads(raw)
+        if payload["code"] != 0:
+            raise ProviderError("stock_source_upstream_failed")
+        series = HK_DAILY["adjustments"][adjustment]["series"]
+        values = payload["data"][symbol][series]
+        if not isinstance(values, list) or len(values) > HK_DAILY["max_source_rows"]:
+            raise ValueError("invalid_rows")
+        rows = []
+        dates = set()
+        for value in values:
+            if not isinstance(value, list) or len(value) < 6:
+                raise ValueError("invalid_row")
+            day = _day(value[0])
+            if not start <= day <= end:
+                continue
+            row = {"asset": asset, "date": day}
+            for field, column in HK_DAILY["columns"].items():
+                if not _number(value[column]):
+                    raise ValueError("missing_value")
+                row[field] = float(value[column])
+            if (
+                day in dates
+                or row["volume"] < 0
+                or row["low"] > min(row["open"], row["close"])
+                or row["high"] < max(row["open"], row["close"])
+                or (adjustment == "none" and row["low"] <= 0)
+            ):
+                raise ValueError("invalid_bar")
+            dates.add(day)
+            rows.append(row)
+        return sorted(rows, key=lambda row: row["date"])
+    except (
+        AttributeError,
+        IndexError,
+        KeyError,
+        OverflowError,
+        RecursionError,
+        TypeError,
+        ValueError,
+    ):
+        log.warning("datahub_hk_daily_payload_invalid", adjustment=adjustment)
+        raise ProviderError("stock_source_payload_invalid") from None
+
+
+def overseas_quote_request(args, query):
+    if query.as_of is not None or query.purpose == "backtest" or query.required_semantics:
+        raise ProviderError("stock_source_historical_semantics_unsupported")
+    try:
+        params = args["params"]
+        if set(params) != {"symbols"} or args.get("body"):
+            raise ValueError("unsupported_parameters")
+        symbols = params["symbols"].split(",")
+        if not 1 <= len(symbols) <= STOCK_QUOTE_MAX_ASSETS or len(set(symbols)) != len(symbols):
+            raise ValueError("invalid_symbols")
+        for symbol in symbols:
+            quote_identity(symbol)
+        options = args.pop("query", {})
+        if set(options) - {"fields"}:
+            raise ValueError("unsupported_query")
+        fields = options.get("fields", "price").split(",")
+        if len(set(fields)) != len(fields) or any(
+            field not in OVERSEAS_QUOTE["fields"] for field in fields
+        ):
+            raise ValueError("unsupported_fields")
+    except (AttributeError, KeyError, TypeError, ValueError):
+        log.warning("datahub_overseas_quote_request_invalid")
+        raise ProviderError("stock_source_arguments_invalid") from None
+    return symbols, fields
+
+
+def overseas_quote_projection(raw, symbols, selected_fields):
+    try:
+        rows = {}
+        for line in raw.decode("gb18030").splitlines():
+            match = re.fullmatch(r'v_([a-zA-Z0-9]+)="([^"\r\n]*)";', line.strip())
+            if match is None:
+                raise ValueError("invalid_quote_line")
+            symbol, values = match.groups()
+            if symbol not in symbols or symbol in rows:
+                raise ValueError("unexpected_symbol")
+            asset, ticker, profile = quote_identity(symbol)
+            columns = values.split("~")
+            native_ticker = columns[2]
+            if profile["prefix"] == "us":
+                native_ticker = native_ticker.partition(".")[0]
+            if columns[0] != profile["marker"] or native_ticker != ticker:
+                raise ValueError("unexpected_instrument")
+            source_time = columns[30]
+            datetime.strptime(source_time, profile["timestamp"])
+            row = {"asset": asset, "source_timestamp": source_time}
+            for field in selected_fields:
+                value = columns[OVERSEAS_QUOTE["fields"][field]["index"]]
+                if not _number(value) or (field == "price" and float(value) <= 0):
+                    raise ValueError("invalid_quote_value")
+                row[field] = float(value)
+            rows[symbol] = row
+        if rows.keys() != set(symbols):
+            raise ValueError("missing_symbols")
+    except (IndexError, ValueError, TypeError):
+        log.warning("datahub_overseas_quote_payload_invalid")
+        raise ProviderError("stock_source_payload_invalid") from None
+    return [rows[symbol] for symbol in symbols]
 
 
 def stock_source_request(args, query):
@@ -1256,6 +1397,21 @@ async def fetch(
         args = arguments(query.parameters.get("arguments_json"))
         args, phase6_filter = public_request(source_id, dataset, args)
         endpoint_key = (source_id, dataset)
+        overseas_quote = endpoint_key == (OVERSEAS_QUOTE["source"], OVERSEAS_QUOTE["dataset"])
+        if overseas_quote:
+            quote_symbols, quote_fields = overseas_quote_request(args, query)
+        hk_adjustment = HK_DAILY_DATASETS.get(dataset) if source_id == HK_DAILY["source"] else None
+        if hk_adjustment is not None:
+            hk_window = hk_daily_request(args, query)
+        sina_adjustment = (
+            providers_sina_daily.DATASETS.get(dataset)
+            if source_id == SINA_US_DAILY["source"]
+            else None
+        )
+        factors_url = None
+        if sina_adjustment is not None:
+            sina_window = providers_sina_daily.daily_request(args, query)
+            factors_url = providers_sina_daily.factor_url(sina_adjustment, sina_window[0])
         stock_source = dataset in _STOCK_SOURCE_DATASETS.get(source_id, ())
         if stock_source:
             stock_source_request(args, query)
@@ -1293,6 +1449,7 @@ async def fetch(
             raise ProviderError("external_limit_invalid")
         reflected: list[str] = []
         metadata_raw = b""
+        factor_raw = None
         async with asyncio.timeout(DEADLINE):
             async with httpx.AsyncClient(
                 transport=transport,
@@ -1330,6 +1487,12 @@ async def fetch(
                     )
                 if (source_id, dataset) == ("ext_kapsarc", "production"):
                     metadata_raw, _, _ = await bounded_response(client, "GET", KAPSARC_METADATA_URL)
+                if factors_url is not None:
+                    factor_raw, _, _ = await bounded_response(client, "GET", factors_url)
+            if sina_adjustment is not None:
+                sina_rows = await providers_sina_daily.daily_projection(
+                    raw, sina_window, factor_raw
+                )
         if any(value and value.encode() in raw for value in reflected):
             raise ProviderError("credential_reflection")
         if reflected:
@@ -1344,7 +1507,15 @@ async def fetch(
                 if _rows_reflect_credentials(decoded, reflected):
                     raise ProviderError("credential_reflection")
         calendar_bounds = None
-        if stock_source:
+        if overseas_quote:
+            projected = overseas_quote_projection(raw, quote_symbols, quote_fields)
+            business = (projected, len(projected), True)
+        elif sina_adjustment is not None:
+            business = (sina_rows, None, None)
+        elif hk_adjustment is not None:
+            projected = hk_daily_projection(raw, args["params"]["symbol"], hk_window, hk_adjustment)
+            business = (projected, None, None)
+        elif stock_source:
             business = stock_source_projection(source_id, dataset, raw, args)
         elif endpoint_key == STOCK_NEWS:
             projected = project_news(raw, phase6_filter)
@@ -1425,6 +1596,70 @@ async def fetch(
                 "formal_backtest_eligible": False,
                 "units": dict(SPDR_METRIC_UNITS),
             }
+        if overseas_quote:
+            result.fields["source_timestamp"] = {"type": "string", "unit": "provider_local_time"}
+            result.fields.update(
+                {
+                    field: {"type": "number", "unit": OVERSEAS_QUOTE["fields"][field]["unit"]}
+                    for field in quote_fields
+                }
+            )
+            result.metadata = {
+                "upstream_id": "tencent",
+                "schema_version": "tencent-overseas-stock-quote-v1",
+                "frequency": OVERSEAS_QUOTE["frequency"],
+                "adjustment": OVERSEAS_QUOTE["adjustment"],
+                "historical_point_in_time": OVERSEAS_QUOTE["pit"],
+                "formal_backtest_eligible": False,
+            }
+            result.limitations = [
+                "provider_timestamp_timezone_unverified",
+                "provider_delay_unverified",
+                "provider_quote_currency_unverified",
+            ]
+        if hk_adjustment is not None or sina_adjustment is not None:
+            result.fields = {
+                "asset": {"type": "string", "unit": "instrument_id"},
+                "date": {"type": "date", "unit": "exchange_date"},
+                **{
+                    name: {"type": "number", "unit": "provider_currency_per_share"}
+                    for name in ("open", "high", "low", "close")
+                },
+                "volume": {"type": "number", "unit": "provider_defined"},
+            }
+        if sina_adjustment is not None:
+            result.metadata = {
+                "upstream_id": "sina",
+                "schema_version": "sina-us-daily-v1",
+                "requested_range": {"start_date": sina_window[1], "end_date": sina_window[2]},
+                "frequency": SINA_US_DAILY["frequency"],
+                "adjustment": sina_adjustment,
+                "historical_point_in_time": SINA_US_DAILY["pit"],
+                "formal_backtest_eligible": False,
+            }
+            result.limitations = ["provider_coverage_unreported", "provider_native_volume"]
+            if factor_raw is not None:
+                result.raw.append(factor_raw)
+                result.raw_bytes += len(factor_raw)
+                result.pages_fetched += 1
+                result.metadata["adjustment_factor_url"] = factors_url
+                result.metadata["adjustment_formula"] = "raw_price * factor + cash"
+                result.limitations.extend(
+                    ["provider_current_qfq_factors", "adjusted_prices_may_be_nonpositive"]
+                )
+        if hk_adjustment is not None:
+            result.metadata = {
+                "upstream_id": "tencent",
+                "schema_version": "tencent-hk-daily-v1",
+                "requested_range": {"start_date": hk_window[1], "end_date": hk_window[2]},
+                "frequency": HK_DAILY["frequency"],
+                "adjustment": hk_adjustment,
+                "historical_point_in_time": HK_DAILY["pit"],
+                "formal_backtest_eligible": False,
+            }
+            result.limitations = ["provider_coverage_unreported", "provider_native_volume"]
+            if hk_adjustment != "none":
+                result.limitations.append("source_adjustment_factors_unavailable")
         if stock_source:
             result.metadata = {
                 "upstream_id": source_id.removeprefix("ext_"),

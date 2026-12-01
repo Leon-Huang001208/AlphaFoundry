@@ -4449,6 +4449,7 @@ Imports:
 - `providers_baostock`
 - `providers_wind`
 - `providers_wind_api`
+- `stock_capabilities`
 - `store`
 
 Classes:
@@ -5129,6 +5130,7 @@ Imports:
 - `providers_wgc`
 - `providers_wscn`
 - `re`
+- `stock_capabilities`
 - `time`
 - `typing`
 - `urllib.parse`
@@ -5147,6 +5149,10 @@ Functions:
 - `spdr_fields`
   - Fresh field metadata for the bounded source-native projection.
 - `endpoint_request`
+- `hk_daily_request`
+- `hk_daily_projection`
+- `overseas_quote_request`
+- `overseas_quote_projection`
 - `stock_source_request`
   - Keep the case-study datasets bound to their named filters and source contracts.
 - `_eastmoney_report_row`
@@ -5438,6 +5444,7 @@ Imports:
 - `pathlib`
 - `providers`
 - `re`
+- `stock_capabilities`
 - `subprocess`
 - `sys`
 - `tempfile`
@@ -5513,6 +5520,34 @@ Functions:
 - `sina_reference_dictionary`
 - `enrich_sina_reference`
   - Deterministic row metadata, bound again by the shared raw snapshot parser.
+
+
+## `app/research_web/datahub/providers_sina_daily.py`
+
+Module docstring:
+> Project Sina US daily data and supplier adjustment factors without running source scripts.
+
+Imports:
+- `asyncio`
+- `bisect`
+- `core.observability`
+- `json`
+- `math`
+- `os`
+- `pathlib`
+- `providers`
+- `re`
+- `stock_capabilities`
+- `sys`
+
+Functions:
+- `daily_request`
+- `factor_url`
+- `_variable`
+- `_encoded_history`
+- `_factors`
+- `_decode`
+- `daily_projection`
 
 
 ## `app/research_web/datahub/providers_wgc.py`
@@ -5964,6 +5999,22 @@ Functions:
   - Startup/service-owned fixed file. Existing abnormal permissions fail closed.
 
 
+## `app/research_web/datahub/sina_history_decoder.py`
+
+Module docstring:
+> Decode a bounded Sina stock-history literal in an owned Python process.
+
+Imports:
+- `datetime`
+- `json`
+- `math`
+- `re`
+- `sys`
+
+Functions:
+- `decode`
+
+
 ## `app/research_web/datahub/snapshots.py`
 
 Module docstring:
@@ -5991,6 +6042,23 @@ Classes:
 Functions:
 - `sha`
 - `csv_bytes`
+
+
+## `app/research_web/datahub/stock_capabilities.py`
+
+Module docstring:
+> Reviewed stock route dimensions and fixed source field mappings.
+
+Imports:
+- `datetime`
+- `json`
+- `pathlib`
+- `re`
+
+Functions:
+- `validate_daily_window`
+- `quote_symbol`
+- `quote_identity`
 
 
 ## `app/research_web/datahub/storage_activity.py`
@@ -9815,6 +9883,7 @@ Imports:
 - `dataclasses`
 - `datahub.contracts`
 - `datahub.providers`
+- `datahub.stock_capabilities`
 - `datetime`
 - `domains`
 - `json`

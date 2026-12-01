@@ -1,0 +1,91 @@
+{
+  "canonical_daily": {
+    "market": "CN",
+    "exchanges": ["SH", "SZ"],
+    "frequency": ["1d", "day", "daily"],
+    "adjustment": "none",
+    "sources": ["wind", "akshare", "baostock", "ext_finance_mcp"],
+    "fields": ["date", "open", "high", "low", "close", "volume"],
+    "pit": false
+  },
+  "hk_daily": {
+    "market": "HK",
+    "source": "ext_tencent",
+    "frequency": "daily",
+    "max_calendar_days": 366,
+    "max_source_rows": 320,
+    "pit": false,
+    "adjustments": {
+      "none": {"dataset": "hk-stock-raw-daily", "series": "day"},
+      "qfq": {"dataset": "hk-stock-qfq-daily", "series": "qfqday"},
+      "hfq": {"dataset": "hk-stock-hfq-daily", "series": "hfqday"}
+    },
+    "columns": {"open": 1, "close": 2, "high": 3, "low": 4, "volume": 5}
+  },
+  "sina_us_daily": {
+    "market": "US",
+    "source": "ext_sina",
+    "frequency": "daily",
+    "symbol_pattern": "[A-Z][A-Z0-9.\\-]{0,15}",
+    "pit": false,
+    "adjustments": {
+      "none": {"dataset": "us-stock-raw-daily"},
+      "qfq": {
+        "dataset": "us-stock-qfq-daily",
+        "factor_url": "https://finance.sina.com.cn/us_stock/company/reinstatement/{symbol}_qfq.js"
+      }
+    }
+  },
+  "us_daily": {
+    "market": "US",
+    "frequency": "daily",
+    "request_adjustment": "none",
+    "adjustment": "provider_native_unverified",
+    "source": "openbb",
+    "dataset": "equity_daily",
+    "provider": "nasdaq",
+    "fields": {
+      "date": {"type": "date", "unit": "date"},
+      "open": {"type": "number", "unit": "currency_per_share"},
+      "high": {"type": "number", "unit": "currency_per_share"},
+      "low": {"type": "number", "unit": "currency_per_share"},
+      "close": {"type": "number", "unit": "currency_per_share"},
+      "volume": {"type": "number", "unit": "share"}
+    },
+    "pit": false
+  },
+  "overseas_quote": {
+    "source": "ext_tencent",
+    "dataset": "overseas-stock-quote",
+    "frequency": "latest_available",
+    "adjustment": "not_applicable",
+    "pit": false,
+    "markets": {
+      "HK": {"prefix": "hk", "marker": "100", "symbol": "[0-9]{5}", "timestamp": "%Y/%m/%d %H:%M:%S"},
+      "US": {"prefix": "us", "marker": "200", "symbol": "[A-Z][A-Z0-9]{0,15}", "timestamp": "%Y-%m-%d %H:%M:%S"}
+    },
+    "fields": {
+      "price": {"index": 3, "unit": "provider_quote_currency"},
+      "change_pct": {"index": 32, "unit": "percent"}
+    }
+  },
+  "financials": {
+    "CN": {
+      "summary": "summary",
+      "income_statement": "income_statement",
+      "profitability": "quarterly_profitability",
+      "cash_flow_ratios": "quarterly_cash_flow_ratios"
+    },
+    "US": {
+      "source": "openbb",
+      "provider": "nasdaq",
+      "pit": false,
+      "statements": {
+        "income_statement": "equity_income",
+        "balance_sheet": "equity_balance",
+        "cash_flow_statement": "equity_cash",
+        "ratios": "equity_ratios"
+      }
+    }
+  }
+}

@@ -28,13 +28,14 @@ from core.observability import get_logger
 
 from .contracts import BusinessQuery
 from .providers import MAX_QUERY_BYTES, MAX_ROWS, ProviderError, Result
+from .stock_capabilities import FINANCIALS, US_DAILY
 
 log = get_logger(__name__)
 DEADLINE = 30
 PROBE_DEADLINE = 12
 CONTRACT = "openbb-equity-v2"
 PYTHON_ENV = "RWB_OPENBB_PYTHON"
-PRICE_DATASET = "equity_daily"
+PRICE_DATASET = US_DAILY["dataset"]
 FUNDAMENTAL_DATASETS = {
     "equity_income": ("income", "income_statement"),
     "equity_balance": ("balance", "balance_sheet"),
@@ -253,11 +254,15 @@ async def fetch(query: BusinessQuery, *, connections=None) -> Result:
     future = _submit(query)
     if future is None:
         raise ProviderError("datahub_busy")
+    wrapped = asyncio.wrap_future(future)
     try:
-        return await asyncio.shield(asyncio.wrap_future(future))
+        return await asyncio.shield(wrapped)
     except asyncio.CancelledError:
         # The child is bounded by DEADLINE below and will exit on its own; keep
         # capacity held until it actually ends so a retry never overlaps it.
+        wrapped.add_done_callback(
+            lambda drained: drained.exception() if not drained.cancelled() else None
+        )
         log.info("datahub_openbb_cancelled")
         raise
 
@@ -272,7 +277,7 @@ async def probe() -> dict:
             "dataset": PRICE_DATASET,
             "arguments_json": json.dumps(
                 {
-                    "params": {"symbol": "AAPL", "provider": "nasdaq"},
+                    "params": {"symbol": "AAPL", "provider": US_DAILY["provider"]},
                     "query": {"start_date": start.isoformat(), "end_date": end.isoformat()},
                 }
             ),
@@ -309,15 +314,8 @@ def invoke(query: BusinessQuery) -> Result:
             symbol, start_date=inputs["start"], end_date=inputs["end"], provider=provider
         )
         source_url = "https://docs.openbb.co/python/reference/equity/price/historical"
-        dataset_fields = {
-            "date": {"type": "date", "unit": "date"},
-            "open": {"type": "number", "unit": "currency_per_share"},
-            "high": {"type": "number", "unit": "currency_per_share"},
-            "low": {"type": "number", "unit": "currency_per_share"},
-            "close": {"type": "number", "unit": "currency_per_share"},
-            "volume": {"type": "number", "unit": "share"},
-        }
-        extra_limitations = ["未声明币种，未认证历史修订与 PIT。"]
+        dataset_fields = US_DAILY["fields"]
+        extra_limitations = ["复权与币种沿用来源原始口径，历史修订与 PIT 未认证。"]
     else:
         if inputs.get("start") or inputs.get("end"):
             raise ProviderError("openbb_arguments_unsupported")
@@ -375,6 +373,15 @@ def invoke(query: BusinessQuery) -> Result:
             "openbb_limit": inputs["limit"] if dataset != PRICE_DATASET else None,
             "transport": "openbb_sdk_subprocess",
             "independent_source": False,
+            "historical_point_in_time": (
+                US_DAILY["pit"] if dataset == PRICE_DATASET else FINANCIALS["US"]["pit"]
+            ),
+            "formal_backtest_eligible": False,
+            **(
+                {"frequency": US_DAILY["frequency"], "adjustment": US_DAILY["adjustment"]}
+                if dataset == PRICE_DATASET
+                else {}
+            ),
         },
     )
     return result

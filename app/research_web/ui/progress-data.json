@@ -3,6 +3,25 @@
   "asOf": "2026-12-01",
   "features": [
     {
+      "id": "datahub-stock-overseas-routing",
+      "module": "数据与工具",
+      "title": "港美股票日线、快照与财务报表选择",
+      "summary": "股票工具新增港美日线及复权选项，继续提供港美最新可得价格、涨跌幅及财务报表选择。",
+      "scope": "腾讯港股日线支持不复权、前复权、后复权。新浪美股支持不复权和前复权。财务兼容旧 dataset。",
+      "next": "完成候选 CI、macOS 干净安装及认证 MCP 验证。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/manual/pages/reference-mcp.md",
+      "updated": "2026-11-30",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": false,
+      "activation": "unknown",
+      "limitations": "实际日线和快照样本已冻结。历史 PIT、美股后复权、港股因子及财务科目跨源等价仍待取证。",
+      "evidence": []
+    },
+    {
       "id": "asset-observation-by-class",
       "module": "资产观察",
       "title": "个股、指数、基金与债券分类",

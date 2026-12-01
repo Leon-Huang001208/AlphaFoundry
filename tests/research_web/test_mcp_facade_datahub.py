@@ -1146,3 +1146,143 @@ def test_business_economic_series_routes_us_fred_through_frozen_snapshot(gateway
     assert result["result"]["items"][0]["DFF"] == "5.33"
     assert len(calls) == 1
     assert "id=DFF" in calls[0]
+
+
+def test_business_overseas_quote_uses_configured_tool_and_frozen_status(gateway):
+    env = gateway
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    tools = {tool["name"] for tool in mcp(env, token)["tools"]}
+    assert {"get_stock_quote", "rwb_datahub_status"} <= tools
+    columns = [""] * 33
+    columns[0], columns[2], columns[3], columns[30], columns[32] = (
+        "100",
+        "00700",
+        "359.20",
+        "2026/11/30 16:08:22",
+        "-1.25",
+    )
+    raw = ('v_hk00700="' + "~".join(columns) + '";').encode("gb18030")
+    calls = []
+
+    def provider(request):
+        calls.append(str(request.url))
+        return httpx.Response(200, content=raw)
+
+    env.service.datahub.transport = httpx.MockTransport(provider)
+    submitted = content(
+        mcp(
+            env,
+            token,
+            "get_stock_quote",
+            request_id="business-hk-quote-1",
+            assets=["00700.HK"],
+            fields=["price", "change_pct"],
+        )
+    )
+    result = completed(env, token, submitted["id"])
+    assert result["status"] == "completed"
+    assert result["data_success"] is True
+    assert result["result"]["manifest"]["provider"] == "ext_tencent"
+    assert result["result"]["manifest"]["files"]
+    assert result["result"]["rows_sha256"]
+    assert result["result"]["items"] == [
+        {
+            "asset": "00700.HK",
+            "price": 359.2,
+            "change_pct": -1.25,
+            "source_timestamp": "2026/11/30 16:08:22",
+        }
+    ]
+    assert completed(env, token, submitted["id"])["result"] == result["result"]
+    assert calls == ["https://qt.gtimg.cn/q=hk00700"]
+
+
+def test_business_hk_daily_distinguishes_requested_and_returned_dates(gateway):
+    token = grant(gateway.store, gateway.user, [*SCOPES, "rwb.data.configured"]).access_token
+
+    def provider(request):
+        assert request.url.host == "web.ifzq.gtimg.cn"
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {"hk00700": {"qfqday": [["2025-05-15", "10", "11", "12", "9", "100"]]}},
+            },
+        )
+
+    gateway.service.datahub.transport = httpx.MockTransport(provider)
+    submitted = content(
+        mcp(
+            gateway,
+            token,
+            "get_stock_kline",
+            request_id="tencent-hk-qfq-range",
+            asset="00700.HK",
+            start_date="2025-05-15",
+            end_date="2025-05-19",
+            adjustment="qfq",
+        )
+    )
+    result = completed(gateway, token, submitted["id"])
+    assert result["data_success"] is True
+    manifest = result["result"]["manifest"]
+    assert manifest["provider"] == "ext_tencent"
+    assert manifest["requested_range"] == {"start_date": "2025-05-15", "end_date": "2025-05-19"}
+    assert manifest["actual_range"] == {"start_date": "2025-05-15", "end_date": "2025-05-15"}
+    assert "provider_coverage_unreported" in manifest["limitations"]
+
+
+def test_business_us_adjusted_daily_keeps_explicit_mode_and_both_originals(gateway, monkeypatch):
+    from app.research_web.datahub import providers_sina_daily
+
+    token = grant(gateway.store, gateway.user, [*SCOPES, "rwb.data.configured"]).access_token
+    raw = b'var KLC_K2_AAPL="ABC123";'
+    factors = b'var AAPL_qfq={"total":1,"data":[{"d":"2020-08-01","f":"0.25","c":"-6.02"}]}'
+    calls = []
+
+    async def decode(encoded, start, end):
+        assert (encoded, start, end) == (b"ABC123", "2020-08-28", "2020-08-28")
+        return [
+            {
+                "date": start,
+                "open": 504.05,
+                "high": 505.77,
+                "low": 498.31,
+                "close": 499.23,
+                "volume": 46907479,
+            }
+        ]
+
+    def provider(request):
+        assert request.url.host == "finance.sina.com.cn"
+        calls.append(request.url.path)
+        return httpx.Response(
+            200, content=raw if request.url.path.startswith("/staticdata/") else factors
+        )
+
+    monkeypatch.setattr(providers_sina_daily, "_decode", decode)
+    gateway.service.datahub.transport = httpx.MockTransport(provider)
+    submitted = content(
+        mcp(
+            gateway,
+            token,
+            "get_stock_kline",
+            request_id="sina-us-qfq-1",
+            asset="AAPL.US",
+            start_date="2020-08-28",
+            end_date="2020-08-28",
+            adjustment="qfq",
+        )
+    )
+    result = completed(gateway, token, submitted["id"])
+    assert result["data_success"] is True
+    manifest = result["result"]["manifest"]
+    assert manifest["provider"] == "ext_sina"
+    assert manifest["requested_range"] == {"start_date": "2020-08-28", "end_date": "2020-08-28"}
+    assert manifest["provider_metadata"]["adjustment"] == "qfq"
+    assert not manifest["provider_metadata"]["historical_point_in_time"]
+    assert [f["sha256"] for f in manifest["raw_files"]] == [
+        hashlib.sha256(item).hexdigest() for item in (raw, factors)
+    ]
+    assert result["result"]["items"][0]["close"] == pytest.approx(118.7875)
+    assert calls == ["/staticdata/us/AAPL", "/us_stock/company/reinstatement/AAPL_qfq.js"]

@@ -7,12 +7,12 @@ Wind 七域目录（`rwb.business_directory.v1`）是入站 MCP 唯一对外取�
 
 ## `stock_data` · 股票数据
 
-状态：`available` · 覆盖沪深 A 股（日 K、快照、财务、个股活动、身份检索、交易日历）及经 OpenBB 接入的美股（`.US` 日 K 与三大报表/财务比率）。
+状态：`available` · 沪深 A 股提供日 K、快照、财务、个股活动、身份检索及交易日历。港股和美股提供日 K 与最新可得快照，美股三大报表及财务比率经 OpenBB 取数。
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_stock_kline` | 获取单只沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
-| `get_stock_quote` | 获取 1–20 只沪深 A 股最新可得行情快照 |
+| `get_stock_kline` | 获取单只沪深、港股或美股日 K 线 |
+| `get_stock_quote` | 获取 1–20 只沪深或港美股票的最新可得行情快照 |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
 | `get_stock_market_snapshot` | 分页获取沪深 A 股全市场行情快照 |
 | `get_stock_limit_up_pool` | 获取指定交易日的涨停池 |
@@ -33,13 +33,13 @@ get_stock_kline(
     start_date: str | None = None,
     end_date: str | None = None,
     frequency: Literal["daily"] = "daily",
-    adjustment: Literal["none"] | None = None,
+    adjustment: Literal["none", "qfq", "hfq"] | None = None,
     view: Literal["history", "sina_recent", "tencent_qfq_recent"] = "history",
     count: int | None = None,
 ) -> dict
 ```
 
-获取单只沪深 A 股截至昨日的不复权日 K 线，或美股（显式 `.US` 后缀）历史日 K 线。当日实时/盘中行情请改用 `get_stock_quote`。
+获取单只股票源已提供的历史日 K。沪深 A 股截至昨日，港股与美股按供应商最近响应为准。盘中行情请使用 `get_stock_quote`。
 
 `view=history` 是默认日期窗口，要求 `start_date`、`end_date`，并继续使用下述历史口径。
 若要读取字段未经归一的来源样本，可明确选择另一个 `view`，与日期窗口、`adjustment` 互斥：
@@ -54,11 +54,11 @@ get_stock_kline(
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `asset` | `string` | 必填 | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `^[A-Z][A-Z0-9.\-]{0,15}\.US$` | 证券代码，如 `600519.SH`、`000001.SZ`、`AAPL.US`、`BRK.B.US`；北交所暂不走本共享合同。 |
-| `start_date` | `string` | `history` 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期，必须满足 `start_date <= end_date`。 |
-| `end_date` | `string` | `history` 必填 | ISO 日期 `YYYY-MM-DD` | 截止日期；A 股须严格早于上海当前自然日（截至昨日）。 |
-| `frequency` | `string` | 可选，默认 `"daily"` | 仅接受 `"daily"` | K 线周期；周/月/分钟 K 暂未开放。 |
-| `adjustment` | `string` | 可选，默认 `"none"` | 仅接受 `"none"` | 仅 `history` 接受。未验证跨源复权锚点前拒绝 `qfq`/`hfq`。 |
+| `asset` | `string` | 必填 | 沪深 6 位代码加 `.SH` 或 `.SZ`，港股 5 位代码加 `.HK`，美股 1–16 位大写 ticker 加 `.US` | 如 `000001.SZ`、`00700.HK`、`AAPL.US`、`BRK.B.US`。北交所使用其他入口。 |
+| `start_date` | `string` | `history` 必填 | ISO 日期 `YYYY-MM-DD` | 起始日期须小于或等于截止日期。 |
+| `end_date` | `string` | `history` 必填 | ISO 日期 `YYYY-MM-DD` | A 股须早于上海当前自然日，港股单次最多 366 个自然日（含首尾）。 |
+| `frequency` | `string` | 可选，默认 `"daily"` | `"daily"` | 日线。 |
+| `adjustment` | `string` | `history` 默认 `"none"` | 沪深 `none`，港股 `none`／`qfq`／`hfq`，美股 `none`／`qfq` | 分别为不复权、供应商前复权及供应商后复权。近端视图禁止传入。 |
 | `view` | `string` | 默认 `history` | `history`、`sina_recent`、`tencent_qfq_recent` | 两个近端视图走 `external_data`。 |
 | `count` | `integer` | `sina_recent` 默认 20 | 1–999 | 仅用于新浪近端样本。 |
 
@@ -66,13 +66,13 @@ get_stock_kline(
 
 | 字段名 | 类型 | 单位 / 口径 | 说明 |
 | --- | --- | --- | --- |
-| `asset` | `string` | 规范代码 | 沪深 A 股规范代码（美股返回原 OpenBB ticker）。 |
+| `asset` | `string` | 规范代码 | 带市场后缀的证券标识。 |
 | `date` | `string` | `YYYY-MM-DD` | 交易日期。 |
-| `open` / `high` / `low` / `close` | `number` | A 股：`CNY/股`；美股：原值 | 开盘价、最高价、最低价、收盘价（不复权）。 |
-| `volume` | `number` | A 股：`股`；美股：原值 | 成交量。 |
-| `turnover` | `number` | A 股：`CNY（元）` | 成交额（美股 OpenBB 日线无此列）。 |
-| `turnover_rate_pct` | `number \| null` | `%` | 换手率；源未提供时为 `null`。 |
-| `adjustment` | `string` | `"none"` | 显式标注不复权。 |
+| `open` / `high` / `low` / `close` | `number` | A 股 `CNY/股`，港美为供应商价格单位 | 港股以指定腾讯序列返回。美股前复权用新浪原价乘当日适用因子再加现金修正，远期历史样本可能含零或负值。 |
+| `volume` | `number` | A 股 `股`，港美保留供应商量单位 | 新浪复权沿用原始成交量。 |
+| `turnover` | `number` | A 股 `CNY（元）` | 港美日 K 不提供。 |
+| `turnover_rate_pct` | `number \| null` | `%` | A 股未提供时为 `null`。 |
+| `adjustment` | `string` | 供应商复权方式 | 沪深记录于行中，港美记录于快照 `provider_metadata`。 |
 
 #### 调用示例（get_stock_kline）
 
@@ -97,9 +97,12 @@ get_stock_kline(
 | 3（A 股） | `ext_finance_mcp`（岗底斯） | 金融 MCP Bearer 令牌 | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`（`turnover_rate_pct` 为 `null`） | 单次最多 367 自然日；已上调至免费爬虫之前，复权与 PIT 未认证。 |
 | 4（A 股） | `akshare` | 免费 + `akshare` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 底层经新浪/东财公开口，受上游限流影响。 |
 | 5（A 股） | `baostock` | 免费 + `baostock` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 偶发连接超时（12s 预算）。 |
-| 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` 独立 venv | 美股 `.US` 历史日 K（`cboe`） | `date`, `open`, `high`, `low`, `close`, `volume`（及源原生列） | 独立子进程执行（约 8–10s）；币种与 PIT 未认证。 |
+| 独立（港股） | `ext_tencent` | 公开端点 | 港股日线 `none`／`qfq`／`hfq` | OHLCV、交易日期 | 固定序列 `day`／`qfqday`／`hfqday`，保留来源原件。样本已核对，腾讯未提供复权因子或完整覆盖保证。 |
+| 独立（美股） | `ext_sina` | 公开端点及 Web 锁中 AKShare 解码器 | 美股日线 `none`／`qfq` | OHLCV、交易日期 | 仅按请求日期截取上游静态包，最多返回 5,000 行，超限标记 `partial`。`qfq` 冻结原始行情和采集时因子，缺少适用因子即失败。 |
 | 专用 | `ext_sina` | 公开接口 | `sina_recent` | `day`, `open`, `high`, `low`, `close`, `volume` | 复权口径未认证，成交量为股。 |
 | 专用 | `ext_tencent` | 公开接口 | `tencent_qfq_recent` | `qfqday` 中的日期、开、收、高、低、量 | 量为手，固定申请 320 条。 |
+
+港美日线以当次来源快照交付，历史 PIT、持续覆盖及转售授权待核。原 `openbb/equity_daily` 仍是独立 DataHub 数据集，来源原生复权属性未认证。
 
 ---
 
@@ -114,7 +117,7 @@ get_stock_quote(
 ) -> dict
 ```
 
-获取 1–20 只沪深 A 股最新可得行情快照；未请求字段不强行拉取，源缺失所选字段时自动跳过该源或拒绝。
+获取 1–20 只股票的最新可得行情快照。沪深 A 股独立查询；港股与美股可在同一请求查询。港美仅开放 `price` 和 `change_pct`，并保留供应商的 `source_timestamp` 原文。
 
 `view=snapshot` 为默认，使用下述标准字段。`view=sina_source` 要求 `assets` 恰好包含一只沪深股票，禁止传 `fields`。状态查询返回原生新浪报价 `text` 及原始响应，源文本使用 GBK 系编码。
 
@@ -123,7 +126,7 @@ get_stock_quote(
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
-| `assets` | `list[string]` | 必填 | 长度 `1..20`，元素不重复，格式 `^[0-9]{6}\.(SH\|SZ)$` | 待查沪深 A 股代码列表。 |
+| `assets` | `list[string]` | 必填 | 长度 `1..20`，元素不重复 | 沪深如 `600519.SH`，港股为五位代码如 `00700.HK`，美股为 1–16 位字母数字且以字母开头，如 `AAPL.US`。 |
 | `fields` | `list[string]` | 可选，默认 `["price"]` | 枚举子集：`price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | 仅 `snapshot` 接受，`turnover` 指成交额。 |
 | `view` | `string` | 默认 `snapshot` | `snapshot`、`sina_source` | 新浪原文视图走 `external_data`，仅单股。 |
 
@@ -132,12 +135,13 @@ get_stock_quote(
 | 字段名 | 类型 | 单位 / 口径 | 说明 |
 | --- | --- | --- | --- |
 | `asset` | `string` | 规范代码 | 股票代码。 |
-| `price` | `number` | `CNY/股` | 最新价（Wind 侧映射自 `close`）。 |
+| `price` | `number` | 沪深 `CNY/股`；港美保留来源价格单位 | 最新价（Wind 侧映射自 `close`）。 |
 | `change_pct` | `number \| null` | `%` | 涨跌幅。 |
 | `volume` | `number \| null` | `股` | 成交量。 |
 | `turnover` | `number \| null` | `CNY（元）` | 成交额。 |
 | `pe_ttm` / `pb` | `number \| null` | 倍 | 市盈率 TTM、市净率。 |
-| `total_shares` | `number \| null` | `股` | 总股本。 |
+| `total_shares` | `number \| null` | `股` | 沪深总股本。 |
+| `source_timestamp` | `string` | 港美原始时间文本 | 与采集时间分开保存。时区、延迟和报价币种未核实。 |
 
 #### 调用示例（get_stock_quote）
 
@@ -159,6 +163,7 @@ get_stock_quote(
 | 1 | `tinysoft` | `CJ_KEY` + `cjpy` | 单只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | **仅支持单股**；多股请求自动跳过天软。 |
 | 2 | `wind` | 本机 Wind Excel | 1–20 只沪深 A 股 | `price`（映射 `close`）, `pe_ttm`, `pb`, `total_shares` | 不提供成交额 `turnover` 与部分量价字段；请求未提供字段时自动跳过。 |
 | 3 | `akshare` | 免费 + `akshare` SDK | 1–20 只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover` | 底层取最近一条日线报价，属日频而非逐笔实时。 |
+| 独立（港美） | `ext_tencent` | 固定公开端点 | 港股 `.HK`、美股 `.US` | `price`, `change_pct`, `source_timestamp` | 最新可得，时区及延迟待核实，不提供历史 PIT。 |
 | 专用 | `ext_sina` | 公开接口 | `sina_source` | `text` | 单股原生报价文本。 |
 
 ---
@@ -169,14 +174,15 @@ get_stock_quote(
 get_stock_financials(
     request_id: str,
     asset: str,
-    dataset: Literal["summary", "income_statement", "balance_sheet", "profitability", "cash_flow", "ratios", "financial_highlights"],
+    statement: str | None = None,
+    dataset: str | None = None,
     periods: list[str] | int | None = None,
     period: Literal["annual", "quarter"] | None = None,
     page: int | None = None,
 ) -> dict
 ```
 
-获取单只沪深 A 股或美股（`.US`）的财务摘要、三大报表或财务比率。不同 `dataset` 保留各自真实字段形状，不将比率冒充完整报表。
+获取单只沪深 A 股或美股的财务摘要、报表或比率。`statement` 和兼容参数 `dataset` 至少传一个；同时提供时必须指向同一口径。
 
 A 股 `dataset=financial_highlights` 使用东财主要财务指标原生字段，包含 `REPORTDATE`、营收、归母净利和加权 ROE。只接受沪深 `asset` 和 `page`（默认 1，范围 1–9999，每页最多 20 条）。通过 `provider_metadata.next_page` 与 `provider_total` 判断后续覆盖。报表分支继续使用下表的期间参数，主要财务指标分支禁止传 `period`、`periods`。
 
@@ -186,14 +192,15 @@ A 股 `dataset=financial_highlights` 使用东财主要财务指标原生字段�
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
 | `asset` | `string` | 必填 | 沪深 `.SH`/`.SZ` 或美股 `.US` | 股票代码。 |
-| `dataset` | `string` | 必填 | A 股限 `summary`/`income_statement`/`profitability`/`cash_flow`/`financial_highlights`；美股 `.US` 限 `income_statement`/`balance_sheet`/`cash_flow`/`ratios` | 财务数据集类别；跨市场传不支持项显式拒绝。 |
-| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | A 股 `profitability`/`cash_flow` 必填单元素季末 `["YYYY-MM-DD"]`（2017 起）；A 股 `income_statement` 限 `1..8` 期；美股限整数 `1..20`（默认 `4`） | 报告期或返回期数上限。 |
-| `period` | `string` | 可选，默认 `"annual"` | `"annual"` 或 `"quarter"` | 美股 OpenBB 财报周期（年报/季报）；A 股的其他财务分支忽略此参数。 |
+| `statement` | `string` | 优先使用 | 沪深 `summary`/`income_statement`/`profitability`/`cash_flow_ratios`；美股 `income_statement`/`balance_sheet`/`cash_flow_statement`/`ratios` | 报表或指标口径。 |
+| `dataset` | `string` | 兼容旧调用 | 旧 `cash_flow` 在沪深对应 `cash_flow_ratios`，在美股对应 `cash_flow_statement` | 其余现役值保持原义，包括 `financial_highlights`。 |
+| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | A 股 `profitability`/`cash_flow_ratios` 必填单元素季末 `["YYYY-MM-DD"]`（2017 起）；A 股 `income_statement` 限 `1..8` 期；美股限整数 `1..20`（默认 `4`） | 报告期或返回期数上限。 |
+| `period` | `string` | 可选，默认 `"annual"` | `"annual"` 或 `"quarter"` | 美股 OpenBB 财报周期（年报/季报）；A 股忽略此参数。 |
 | `page` | `integer` | `financial_highlights` 默认 1 | 1–9999 | 仅供东财主要财务指标分页。 |
 
 #### 返回字段（get_stock_financials）
 
-各 `dataset` 真实返回列由 `manifest.fields` 随响应声明，核心列见下表「底层已接入数据源」逐源明细。
+各报表的源字段由 `manifest.fields` 随响应声明，核心列见下表「底层已接入数据源」逐源明细。
 
 #### 调用示例（get_stock_financials）
 
@@ -203,7 +210,7 @@ A 股 `dataset=financial_highlights` 使用东财主要财务指标原生字段�
   "arguments": {
     "request_id": "fin-aapl-001",
     "asset": "AAPL.US",
-    "dataset": "income_statement",
+    "statement": "income_statement",
     "periods": 2,
     "period": "annual"
   }
@@ -218,7 +225,7 @@ A 股 `dataset=financial_highlights` 使用东财主要财务指标原生字段�
 | 2（A 股 `summary`） | `wind` | 本机 Wind Excel | 沪深 A 股摘要 | `revenue`, `net_profit`, `eps`, `roe`（区分 CNY、CNY/股、percent） | 仅支持最新一期或显式单期。 |
 | 专用（A 股 `income_statement`） | `akshare` | 免费 + `akshare` SDK | 新浪披露利润表 | `report_period`, `publication_date`, `publication_precision`, `data[].item_title`, `data[].item_value` | 最多 8 期；保留原文与币种，未知单位不换算。 |
 | 专用（A 股 `profitability`） | `baostock` | 免费 + `baostock` SDK | 单季末盈利能力 | `roeAvg`, `npMargin`, `gpMargin`, `netProfit`, `epsTTM`, `MBRevenue`, `totalShare`, `liqaShare` | 必传单个季末日期（2017 起）；除 `netProfit`/`MBRevenue` 外其余单位保持 `null`。 |
-| 专用（A 股 `cash_flow`） | `baostock` | 免费 + `baostock` SDK | 单季末现金流比率 | `CAToAsset`, `NCAToAsset`, `tangibleAssetToAsset`, `ebitToInterest`, `CFOToOR`, `CFOToNP`, `CFOToGr` | **仅为原生比率**，禁止当作元或完整现金流量表。 |
+| 专用（A 股 `cash_flow_ratios`） | `baostock` | 免费 + `baostock` SDK | 单季末现金流比率 | `CAToAsset`, `NCAToAsset`, `tangibleAssetToAsset`, `ebitToInterest`, `CFOToOR`, `CFOToNP`, `CFOToGr` | **仅为原生比率**，禁止当作元或完整现金流量表。 |
 | 独立（美股 `.US`） | `openbb` | `RWB_OPENBB_PYTHON` | 美股四类基本面（`nasdaq`） | `equity_income`（`revenue`, `gross_profit`, `net_income` 等）、`equity_balance`（`total_assets`, `total_liabilities` 等）、`equity_cash`、`equity_ratios`（`current_ratio`, `net_profit_margin` 等） | 币种、金额尺度（美元/千元）与历史 PIT 均未认证；单次约 8–10s。 |
 | 专用 | `ext_eastmoney` | 公开接口 | `financial_highlights` | `REPORTDATE`、营收、归母净利、加权 ROE 等原生列 | 单页最多 20 行；历史 PIT 未认证。 |
 
@@ -1276,7 +1283,7 @@ get_economic_calendar(
 | **Phase 4（已完成源码）** | 路由优先级与旧代码退场 | 1. 已上调 `ext_finance_mcp`（岗底斯）在 `market_bars` 中的优先级至 `3`（排在免费爬虫之前）；<br>2. 已对隐藏的旧 `rwb_datahub_query` / `rwb_datahub_business_query` 标注 `DEPRECATED`，待外部零调用后彻底删除代码。 | `catalog.py` 优先级调整、旧入口退场准备。 |
 | **Phase 5（已完成源码）** | `index_data` & `economic_data` | 1. `index_data` 已新增 `get_index_kline`（复用 `akshare` 指数日线）；<br>2. `economic_data` 已接入 `us_sofr`（`ext_nyfed`）、`us_tga`（`ext_treasury`）、`world_cpi`（`ext_worldbank`）；下一步统一窄表 `value` 列并补接 `bea_archive`。 | 指数日 K 工具、三大官方宏观源接入。 |
 | **Phase 6（已完成源码）** | `financial_docs`、`economic_data` | 岗底斯公告与研报、Golddata 个股资讯和 Forex Factory 跨市场日历。 | 公告与研报列表、资讯快照及本周财经排期。 |
-| **Phase 7（中期）** | `stock_data` & 声明式能力矩阵 | 1. 将 `broker.py` 演进为完整声明式 Capability Matrix（市场×频率×复权×字段×PIT）+ YAML/JSON 字段映射；<br>2. `get_stock_financials` 去 `dataset` 泄漏、统一会计科目口径；补齐港股/美股实时快照与复权因子计算。 | 声明式能力矩阵路由、跨源财务规范化。 |
+| **Phase 7（候选验证）** | `stock_data` 与声明式能力矩阵 | 1. 沪深原始日线等价候选、腾讯港股日线和港美快照、新浪美股日线均按市场、复权及字段路由。<br>2. 财务支持 `statement`，兼容 `dataset`，按市场区分现金流报表与比率。<br>3. 已实取 AAPL 拆股与港股三个日线序列。美股后复权、港股因子验证、跨源会计科目等价和历史 PIT 待取证。 | 固定股票来源、可复核港美样本、显式财务口径。 |
 | **Phase 8（长期）** | `bond_data` & 本地数据湖 | 1. 接入债券档案与收益率曲线工具（`get_bond_detail` / `get_yield_curve`）；<br>2. 在 DataHub 下层引入 `DuckDB + Parquet`（MIT）承接高频历史缓存、离线兜底与“付费源 vs 公开源”自动化对拍。 | 债券域点亮、本地列式缓存与跨源一致性审计。 |
 
 ---

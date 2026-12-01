@@ -43,7 +43,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="stock_data",
         name="股票数据",
-        description="A 股日 K、行情快照、财务与个股活动，以及经 OpenBB 接入的美股日 K 与三大报表/财务比率。",
+        description="沪深 A 股日 K、快照、财务与个股活动，港美日 K 与最新快照，以及经 OpenBB 接入的美股三大报表和财务比率。",
         tools=(
             "get_stock_kline",
             "get_stock_quote",
