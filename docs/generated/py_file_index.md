@@ -9825,9 +9825,12 @@ Classes:
 - `StockKline`
 - `StockQuote`
 - `StockFinancials`
-- `StockActivity`
-- `StockMarketSample`
-- `StockResearchData`
+- `StockMarketSnapshot`
+- `StockLimitUpPool`
+- `StockAssetPage`
+- `StockCompanyProfile`
+- `StockEquityHolders`
+- `StockActivityWindow`
 - `StockDisclosure`
 - `FundDetail`
 - `IndexQuote`
