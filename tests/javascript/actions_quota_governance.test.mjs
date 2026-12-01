@@ -1333,7 +1333,7 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     'outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html',
     'outputs/research-web-architecture/reference-mcp-get-stock-research-data.html',
   ];
-  const retiredMcpPaths = [...retiredMcpPages, 'app/research_web/mcp_facade/domains.py', 'scripts/mcp_datahub_ci.py'];
+  const retiredMcpPaths = [...retiredMcpPages, 'app/research_web/mcp_facade/domains.py'];
   for (const [paths,base,gitFailure,expected] of [[files,'a'.repeat(40),'',true],
     [observationPaths,'a'.repeat(40),'',true],
     [[...observationPaths, '.github/workflows/research-web-bootstrap.yml'],'a'.repeat(40),'',false],
@@ -1343,6 +1343,7 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     ...observationCore.map(missing=>[observationPaths.filter(name=>name!==missing),'a'.repeat(40),'',false]),
     [retiredMcpPaths,'a'.repeat(40),'',true],
     [retiredMcpPages,'a'.repeat(40),'',false],
+    [[...retiredMcpPaths,'scripts/mcp_datahub_ci.py'],'a'.repeat(40),'',false],
     [[...retiredMcpPaths,'outputs/research-web-architecture/reference-mcp-unknown.html'],'a'.repeat(40),'',false],
     [['app/research_web/mcp_facade/domains.py'],'a'.repeat(40),'',true],
     [['app/research_web/mcp_facade/server.py'],'a'.repeat(40),'',true],
