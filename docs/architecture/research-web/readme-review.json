@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "根 README 链接到正式 A 股 MCP 工具参考和客户端迁移表。 保留资产观察、行情口径及 Skill 分类手册入口。",
-  "reason": "四个旧工具名退役，静态绑定客户端按公开迁移表替换名称和参数。"
+  "disposition": "unchanged",
+  "summary": "复核根 README 的产品入口、安装启动和 MCP 业务工具说明。",
+  "reason": "RWB 内的文档中心继续使用原入口。本轮补齐的是文档中心栏目的检索路径、旧设计页导览及数据源清单，发布合同和工程门户已同步。"
 }

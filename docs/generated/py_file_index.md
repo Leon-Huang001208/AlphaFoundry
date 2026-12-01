@@ -26697,6 +26697,8 @@ Functions:
   - Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages.
 - `plain`
 - `read`
+- `design_guide`
+- `data_sources`
 - `build`
 
 
