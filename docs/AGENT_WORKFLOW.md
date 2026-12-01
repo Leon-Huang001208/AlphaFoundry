@@ -364,7 +364,16 @@ node scripts/git_safety.mjs delivery --project /absolute/RWB --task-id TASK --st
 
 `configure` 先保存仓库本地 `gc.auto` 和 `maintenance.auto` 的原值（含原先不存在），再设置为 `0` 和 `false`；配置只留在本机 Git common directory，不进入代码包。回滚仅恢复这两个配置项，并确认它们没有被其他任务改动，禁止整体覆盖旧 `.git/config`。自动维护暂停期间对象库可能增长；活动Git对象库不执行GC；备份独立存储的迁移和事件轮转按下述专项入口执行，不能删改活动仓库对象。
 
-实现、提交和本地验收后，仍按完整 changed set 的 Router 结果执行所有必需检查：
+提交后用完整 changed set 规划候选。本机发布前执行 Router 的 `local` 预检，PR 在受管入口上保持精确 SHA 的独立审阅、受保护 `check`、已选 CI 和最新基线。Project Constraints 负责可移植的架构合同，纯 CI 拓扑走额度、路由和变更集预检。依赖、安装和 Runtime 的变化仍按各自命中项执行本机验证及 macOS 干净安装；由 CI 出证的门通过远端实际 run 记录。
+
+| 交付动作 | 证据 |
+| --- | --- |
+| 本机预检 | Router 的 `local` 门及本宿主的适用运行时检查 |
+| PR 合并 | 独立 CODE REVIEW 绑定最终候选，Project Constraints 与 Router 选中的 CI，满足分支保护 |
+| Native 部署 | 合并树的 Project Constraints、Research Web Checks、macOS Bootstrap，及受管操作员的目标身份、健康和回滚证据 |
+| Docker、Windows、Linux 发布 | 各平台实际选中的 CI、对应宿主真机证据和交接；通过相应正式入口操作 |
+
+部署须独立授权。PR 合并回执记录 `mergeReady`，各平台发布证据记录 `releaseReady` 和实际交接状态。按以下入口交付：
 
 ```bash
 node scripts/git_safety.mjs delivery --project /absolute/RWB --task-id TASK --prepare

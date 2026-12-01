@@ -1,5 +1,7 @@
 # Research Web 文档门禁与安全入口
 
+Project Constraints 用实际 Git 基线核对 08 的内部 CI 拓扑例外，包括重命名前后的路径。例外需要独立候选代码审阅及当前图源、HTML、四视口和截图证据。完整规则见[图文同步合同](architecture/research-web/06-documentation-contract.md#更新检查规则)。
+
 ## 文档中心
 
 使用者首页按快速开始、使用指南、参考手册、架构与设计、安装运维排错分组。

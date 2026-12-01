@@ -2794,6 +2794,19 @@
         },
         {
           "subjects": [
+            "ci",
+            "ci-primary",
+            "ci-secondary",
+            "ci-checks",
+            "ci-scope-primary",
+            "ci-scope-secondary",
+            "ci-primary-checks",
+            "ci-secondary-checks"
+          ],
+          "source": ".github/workflows/research-web-checks.yml"
+        },
+        {
+          "subjects": [
             "entry",
             "html-entry"
           ],

@@ -119,7 +119,7 @@
       "requireAll": [
         "ubuntu-latest",
         ".agents/project-constraints.mjs",
-        "--changed-file",
+        "--base",
         "check_documentation_governance.mjs",
         "generate_py_file_index.py --check",
         "actions_quota_governance.test.mjs",

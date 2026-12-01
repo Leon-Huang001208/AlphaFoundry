@@ -68,14 +68,87 @@ export function collectChangedFiles(projectRoot, base) {
     try { return execFileSync('git',args,{cwd:projectRoot,encoding:'utf8',stdio:['ignore','pipe','pipe']}).split('\0').filter(Boolean); }
     catch { throw new Error('git change detection failed; check the project and base revision'); }
   };
-  const files = [...git(['diff','--name-only','-z']),...git(['diff','--cached','--name-only','-z']),...git(['ls-files','--others','--exclude-standard','-z'])];
-  if (base) files.push(...git(['diff','--name-only','-z',base,'HEAD','--']));
+  const files = [...git(['diff','--no-renames','--name-only','-z']),...git(['diff','--cached','--no-renames','--name-only','-z']),...git(['ls-files','--others','--exclude-standard','-z'])];
+  if (base) files.push(...git(['diff','--no-renames','--name-only','-z',base,'HEAD','--']));
   return [...new Set(files)].sort();
 }
 
 const matches = (file, patterns) => patterns.some(pattern => pattern.endsWith('/') ? file.startsWith(pattern) : file === pattern);
 const digest = bytes => ({sha256:createHash('sha256').update(bytes).digest('hex'),bytes:bytes.length});
 const sameHash = (record, actual) => record?.sha256 === actual.sha256 && record?.bytes === actual.bytes;
+
+const CI_DIAGRAM = '08-iteration-docs';
+const CI_DIAGRAM_SPEC = `docs/architecture/research-web/diagrams/${CI_DIAGRAM}.json`;
+const CI_WORKFLOW = '.github/workflows/research-web-checks.yml';
+const CI_REVIEW_FILE = 'docs/architecture/research-web/visual-review.json';
+const CI_TOPOLOGY_PATHS = new Set([
+  CI_DIAGRAM_SPEC,
+  ...['.html', '.receipt.json', '.visual-check.html', '.visual-check.json',
+    '.visual-check.1440x900.dark.png', '.visual-check.1440x900.light.png',
+    '.visual-check.2048x1320.dark.png', '.visual-check.2048x1320.light.png']
+    .map(suffix => `${ARTIFACT_ROOT}/${CI_DIAGRAM}${suffix}`),
+]);
+const CI_COMPANION_PATHS = new Set([
+  CI_WORKFLOW, CI_REVIEW_FILE,
+  '.github/workflows/project-constraints.yml',
+  '.agents/project-constraints.json',
+  '.agents/project-constraints.mjs',
+  '.agents/verification-policy.json',
+  'scripts/check_research_architecture.mjs',
+  'tests/javascript/research_web_architecture.test.mjs',
+  'tests/javascript/actions_quota_governance.test.mjs',
+  'tests/javascript/verification_policy.test.mjs',
+  'docs/AGENT_WORKFLOW.md',
+  'docs/README.md',
+  'docs/research-web-documentation.md',
+  'docs/research-web-fingpt-comparison.md',
+  'docs/DEVELOPMENT_MAP.md',
+  'docs/actions-budget.md',
+  'docs/architecture/research-web/06-documentation-contract.md',
+  MAP_PATH,
+]);
+const CI_NODE_IDS = new Set(['ci', 'ci-primary', 'ci-secondary', 'ci-checks']);
+const CI_CAPTURE_STATES = ['1440x900', '2048x1320'].flatMap(size =>
+  ['dark', 'light'].map(theme => `${size}.${theme}`));
+
+function withoutCITopology(graph) {
+  const {components, connections, meta, ...rest} = graph;
+  const {output, ...sharedMeta} = meta ?? {};
+  return {
+    ...rest,
+    meta: sharedMeta,
+    components: components.filter(node => !CI_NODE_IDS.has(node.id)),
+    connections: connections.filter(edge => !CI_NODE_IDS.has(edge.from) || !CI_NODE_IDS.has(edge.to)),
+  };
+}
+
+function gitJSON(root, revision, file) {
+  return JSON.parse(execFileSync('git', ['show', `${revision}:${file}`],
+    {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}));
+}
+
+function permitsCITopologyReview(root, base, changed, graph, human) {
+  try {
+    const scope = base ? changed : new Set([...changed, ...collectChangedFiles(root)]);
+    const diagramChanged = [...scope].some(file => CI_TOPOLOGY_PATHS.has(file));
+    if (!diagramChanged && !scope.has(CI_REVIEW_FILE)) return true;
+    if (!base) return false;
+    execFileSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], {cwd: root, stdio: 'ignore'});
+    const previousReview = gitJSON(root, base, CI_REVIEW_FILE);
+    const {ciTopology: previousTopology, ...previousHuman} = previousReview;
+    const {ciTopology: currentTopology, ...currentHuman} = human;
+    if (!diagramChanged) return isDeepStrictEqual(previousTopology, currentTopology);
+    if (![CI_WORKFLOW, CI_DIAGRAM_SPEC, CI_REVIEW_FILE].every(file => changed.has(file))) return false;
+    if ([...changed].some(file => !CI_TOPOLOGY_PATHS.has(file) && !CI_COMPANION_PATHS.has(file) &&
+        !/^\.ai\/reports\/[^/]+\.md$/.test(file))) return false;
+    const previousGraph = gitJSON(root, base, CI_DIAGRAM_SPEC);
+    return !isDeepStrictEqual(previousGraph, graph) &&
+      isDeepStrictEqual(withoutCITopology(previousGraph), withoutCITopology(graph)) &&
+      isDeepStrictEqual(previousHuman, currentHuman);
+  } catch {
+    return false;
+  }
+}
 
 const READER_CONTAINMENT_POLICY = 'fit-or-reader-declared-readable-vertical-scroll';
 const viewportSize = viewport => `${viewport?.width}x${viewport?.height}`;
@@ -177,9 +250,10 @@ export function collectGatewayProxyAPIs(content, source) {
     expected.map(method=>({source,method,path:declaredPath,declaredPath,prefix:'',condition:declaredPath==='/{path:path}'?'mcp-disabled':'mcp-enabled'})));
 }
 
-export function checkResearchArchitecture({projectRoot,changedFiles=[]}) {
+export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
   const root = fs.realpathSync(projectRoot);
-  const checkedFiles = [...new Set(changedFiles.map(relative))];
+  const completeFiles = base ? [...collectChangedFiles(root, base), ...changedFiles] : changedFiles;
+  const checkedFiles = [...new Set(completeFiles.map(relative))];
   const changed = new Set(checkedFiles);
   const violations = [];
   const issue = (code,file,message) => violations.push({code,path:file,message});
@@ -388,7 +462,16 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[]}) {
     }
     const reviewsForDiagram=human?.diagrams?.filter(item=>item.id===diagram.id) || [];
     const review=reviewsForDiagram[0];
-    if (reviewsForDiagram.length!==1 || review?.status!=='reviewed' || !review?.reviewer || !review?.date || !review?.notes || !artifactBytes || !specBytes || review.artifactSha256!==digest(artifactBytes).sha256 || review.specificationSha256!==digest(specBytes).sha256 || !Array.isArray(review.captures) || new Set(review.captures).size<2 || review.captures.some(file=>!captureNames.has(file))) issue('human_review',map.visualReview,`Require explicit same-hash human screenshot review: ${diagram.id}`);
+    const topology = diagram.id === CI_DIAGRAM && diagram.source === CI_DIAGRAM_SPEC && map.visualReview === CI_REVIEW_FILE
+      ? human?.ciTopology : null;
+    const ciReview = topology?.mode === 'code-review' && specBytes && artifactBytes && reader && containmentOK &&
+      visual?.provenance === 'current' && visual?.visualReview === 'pending' &&
+      topology.specificationSha256 === digest(specBytes).sha256 &&
+      topology.artifactSha256 === digest(artifactBytes).sha256 &&
+      captures.length === CI_CAPTURE_STATES.length &&
+      CI_CAPTURE_STATES.every(state => captures.some(capture => `${viewportSize(capture)}.${capture.theme}` === state)) &&
+      permitsCITopologyReview(root, base, changed, graph, human);
+    if (!ciReview && (reviewsForDiagram.length!==1 || review?.status!=='reviewed' || !review?.reviewer || !review?.date || !review?.notes || !artifactBytes || !specBytes || review.artifactSha256!==digest(artifactBytes).sha256 || review.specificationSha256!==digest(specBytes).sha256 || !Array.isArray(review.captures) || new Set(review.captures).size<2 || review.captures.some(file=>!captureNames.has(file)))) issue('human_review',map.visualReview,`Require explicit same-hash human screenshot review: ${diagram.id}`);
   }
 
   // Restrict link checking to current canonical/module Markdown and the generated entry, not legacy docs.
@@ -435,8 +518,8 @@ function main(args) {
     if(!['--project','--base','--changed-file'].includes(argument) || !args[index+1] || args[index+1].startsWith('--')) throw new Error('invalid arguments; use --help');
     const value=args[++index];if(argument==='--project')projectRoot=value;else if(argument==='--base')base=value;else files.push(value);
   }
-  const changedFiles=base || !files.length ? [...new Set([...collectChangedFiles(projectRoot,base),...files])] : files;
-  const result=checkResearchArchitecture({projectRoot,changedFiles});
+  const changedFiles=base || files.length ? files : collectChangedFiles(projectRoot);
+  const result=checkResearchArchitecture({projectRoot,changedFiles,base});
   writeCheckLog(projectRoot,result);
   process.stdout.write(JSON.stringify(result,null,2)+'\n');
   if(result.violations.length)process.exitCode=1;

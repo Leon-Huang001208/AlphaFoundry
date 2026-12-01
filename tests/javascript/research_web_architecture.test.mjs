@@ -59,14 +59,14 @@ function fixture(t) {
   return {root,write,read};
 }
 
-async function check(f, changedFiles=[]) {
+async function check(f, changedFiles=[], base) {
   assert.ok(fs.existsSync(checkerURL), 'repository-owned architecture checker must exist');
   const {checkResearchArchitecture} = await import(checkerURL);
-  return checkResearchArchitecture({projectRoot:f.root,changedFiles});
+  return checkResearchArchitecture({projectRoot:f.root,changedFiles,base});
 }
 
-function readerFixture(f) {
-  const diagram=f.read(mapPath).diagrams[0],visual=f.read(diagram.visualReceipt);
+function readerFixture(f, id=ids[0]) {
+  const diagram=f.read(mapPath).diagrams.find(item=>item.id===id),visual=f.read(diagram.visualReceipt);
   const delivery=f.read(diagram.receipt);delivery.receiptId='fixture-current-delivery';f.write(diagram.receipt,delivery);
   const compositions=[[12,52,78,870],[64,60,84,870],[64,60,84,870],[64,68,94,1082]];
   const viewports=visual.containment.viewports.map((viewport,index)=>{
@@ -87,6 +87,108 @@ function readerFixture(f) {
   f.write(diagram.visualReceipt,visual);
   return {diagram,visual};
 }
+
+function ciTopologyFixture(t) {
+  const f = fixture(t);
+  const {diagram, visual} = readerFixture(f, '08-iteration-docs');
+  const workflow = '.github/workflows/research-web-checks.yml';
+  const visualReview = f.read(mapPath).visualReview;
+  const git = (...args) => {
+    const result = spawnSync('git', args, {cwd: f.root, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-q');
+  f.write(workflow, 'before');
+  const base = commit();
+  f.write(workflow, 'after');
+  const artifactRoot = path.posix.dirname(diagram.artifact);
+  visual.captures.screenshots = [0, 3].flatMap(index => ['dark', 'light'].map(theme => {
+    const viewport = visual.containment.viewports[index];
+    const file = `${diagram.id}.visual-check.${viewport.width}x${viewport.height}.${theme}.png`;
+    f.write(`${artifactRoot}/${file}`, `fixture capture ${file}`);
+    return {...structuredClone(viewport), file, theme, resolvedTheme: theme};
+  }));
+  visual.sidecars.files = visual.captures.screenshots.map(({file}) => ({file, ...hash(`fixture capture ${file}`)}));
+  f.write(diagram.visualReceipt, visual);
+  const graph = f.read(diagram.source);
+  graph.components.push({id: 'ci-primary'}, {id: 'ci-checks'});
+  graph.connections.push({id: 'ci-lane', from: 'ci-primary', to: 'ci-checks'});
+  const map = f.read(mapPath);
+  map.diagrams.find(item => item.id === diagram.id).evidence[0].subjects.push('ci-primary', 'ci-checks', 'ci-lane');
+  f.write(mapPath, map);
+  const writeDiagram = () => {
+    const html = '<!doctype html><title>Fixture CI lanes</title>';
+    f.write(diagram.source, graph);
+    f.write(diagram.artifact, html);
+    const receipt = f.read(diagram.receipt);
+    receipt.specification = hash(JSON.stringify(graph));
+    receipt.artifact = hash(html);
+    f.write(diagram.receipt, receipt);
+    visual.artifact = receipt.artifact;
+    f.write(diagram.visualReceipt, visual);
+    const human = f.read(visualReview);
+    human.ciTopology = {mode: 'code-review', specificationSha256: receipt.specification.sha256, artifactSha256: receipt.artifact.sha256};
+    f.write(visualReview, human);
+  };
+  writeDiagram();
+  return {f, base, diagram, visual, graph, visualReview, writeDiagram, commit, workflow};
+}
+
+const requiresHumanReview = (violations, diagramId) =>
+  violations.some(item => item.code === 'human_review' && item.message.includes(diagramId));
+
+test('only current CI topology with a complete repository diff can use code review', async t => {
+  const {f, base, diagram, workflow} = ciTopologyFixture(t);
+  assert.deepEqual((await check(f, [], base)).violations, []);
+  assert.ok(requiresHumanReview((await check(f, [workflow])).violations, diagram.id));
+  const rejected = spawnSync(process.execPath, [checkerURL.pathname, '--project', f.root, '--changed-file', workflow], {encoding: 'utf8'});
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.ok(requiresHumanReview(JSON.parse(rejected.stdout).violations, diagram.id));
+  f.write('app/research_web/unrelated.py', '# mixed scope');
+  assert.ok(requiresHumanReview((await check(f, [workflow], base)).violations, diagram.id));
+});
+
+test('changes to non-CI structure still require human review of diagram 08', async t => {
+  const {f, base, diagram, graph, writeDiagram} = ciTopologyFixture(t);
+  graph.components[0].label = 'changed outside CI';
+  writeDiagram();
+  assert.ok(requiresHumanReview((await check(f, [], base)).violations, diagram.id));
+});
+
+test('CI topology cannot substitute different capture states or stale evidence', async t => {
+  const {f, base, diagram, visual, visualReview} = ciTopologyFixture(t);
+  const [first, second] = visual.captures.screenshots;
+  visual.captures.screenshots[1] = {...first, file: second.file};
+  f.write(diagram.visualReceipt, visual);
+  assert.ok(requiresHumanReview((await check(f, [], base)).violations, diagram.id));
+  visual.captures.screenshots[1] = second;
+  f.write(diagram.visualReceipt, visual);
+  const human = f.read(visualReview);
+  human.ciTopology.specificationSha256 = '0'.repeat(64);
+  f.write(visualReview, human);
+  assert.ok(requiresHumanReview((await check(f, [], base)).violations, diagram.id));
+});
+
+test('accepted CI topology carries forward while other diagrams keep human review', async t => {
+  const {f, base, diagram, visualReview, commit} = ciTopologyFixture(t);
+  assert.deepEqual((await check(f, [], base)).violations, []);
+  const accepted = commit();
+  const human = f.read(visualReview);
+  human.diagrams[0].status = 'pending';
+  f.write(visualReview, human);
+  const first = (await check(f, [], accepted)).violations;
+  assert.ok(requiresHumanReview(first, ids[0]));
+  assert.ok(!requiresHumanReview(first, diagram.id));
+  human.ciTopology.notes = 'unsanctioned change';
+  f.write(visualReview, human);
+  assert.ok(requiresHumanReview((await check(f, [], accepted)).violations, diagram.id));
+});
 
 test('declared Reader accepts readable vertical scroll with matching current browser evidence', async t=>{
   const f=fixture(t);readerFixture(f);
@@ -847,22 +949,26 @@ function runCI(f,base,head) {
   const workflow=fs.readFileSync(new URL('../../.github/workflows/project-constraints.yml',import.meta.url),'utf8');
   const body=workflow.split('      - name: Enforce project constraints')[1].split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
   const script=body.replaceAll('${{ github.event.before }}',base).replaceAll('${{ github.event.pull_request.base.sha }}',base);
-  f.write('.agents/project-constraints.mjs','console.log(JSON.stringify(process.argv.slice(2)));');
+  const cli = fileURLToPath(new URL('../../.agents/project-constraints.mjs', import.meta.url));
+  f.write('.agents/project-constraints.mjs', `import {execFileSync} from 'node:child_process';\nexecFileSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], {stdio:'inherit'});`);
   return spawnSync('bash',['-c',script],{cwd:f.root,encoding:'utf8',env:{...process.env,GITHUB_EVENT_NAME:'push',GITHUB_WORKSPACE:f.root,GITHUB_SHA:head,RUNNER_TEMP:f.root}});
 }
 
 test('actual CI shell stops when git diff cannot resolve the base',t=>{
-  const f=fixture(t);const result=runCI(f,'missing-base','HEAD');
+  const f=fixture(t);configureReadmeReview(f);
+  const result=runCI(f,'missing-base','HEAD');
   assert.notEqual(result.status,0,'git failure must not become zero changed files and a successful gate');
-  assert.doesNotMatch(result.stdout,/--project/,'the downstream checker must not run with partial input');
+  assert.match(result.stderr,/git change detection failed/);
+  assert.equal(result.stdout,'');
 });
 
 test('actual CI shell preserves NUL-delimited filenames as single arguments',t=>{
   const f=fixture(t);const git=(...args)=>{const result=spawnSync('git',args,{cwd:f.root,encoding:'utf8'});assert.equal(result.status,0,result.stderr);return result.stdout.trim();};
   git('init','-q');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');const base=git('rev-parse','HEAD');
-  const filename='app/research_web/space and\nnewline.mjs';f.write(filename,'export const value = 1;');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','change');
+  configureReadmeReview(f);
+  const filename='tests/space and\nnewline.mjs';f.write(filename,'export const value = 1;');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','change');
   const result=runCI(f,base,'HEAD');assert.equal(result.status,0,result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout),['--project',f.root,'--changed-file',filename]);
+  assert.deepEqual(JSON.parse(result.stdout).checkedFiles.filter(file=>file.startsWith('tests/')), [filename]);
 });
 
 
