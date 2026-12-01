@@ -439,7 +439,7 @@ jobs:
           force_full = any(name.startswith(".github/workflows/") or name in full_scope_paths for name in files)
           if force_full:
               scopes = dict.fromkeys(scopes, False)
-          lanes = '["primary"]' if any(scopes.values()) else '["primary","secondary"]'
+          lanes = '["primary"]' if any(scopes.values()) else '["primary","secondary","tertiary","quaternary"]'
           with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
               for name, enabled in scopes.items():
                   output.write(f"{name}={str(enabled).lower()}\n")
@@ -746,7 +746,7 @@ jobs:
             --allowed-parent "$RUNNER_TEMP" \
             --task-id "github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-research-web" \
             -- "${tests[@]}" --confcutdir=tests/research_web -q
-          if [ "$RWB_CONTRACT_LANE" = "secondary" ]; then exit 0; fi
+          if [ "$RWB_CONTRACT_LANE" != "primary" ]; then exit 0; fi
           PYTHONDONTWRITEBYTECODE=1 .venv/bin/python scripts/run_ci_pytest_partitions.py \
             --task-root "$RUNNER_TEMP/rwb-ci-pytest-unit" \
             --allowed-parent "$RUNNER_TEMP" \
@@ -809,11 +809,11 @@ jobs:
         env:
           CI_LANE: ${{ matrix.lane }}
           CI_PYTHON_OUTCOME: ${{ steps.python-contracts.outcome }}
-          CI_FULL: ${{ needs.scope.outputs.lanes == '["primary","secondary"]' }}
+          CI_FULL: ${{ needs.scope.outputs.lanes == '["primary","secondary","tertiary","quaternary"]' }}
         run: |
           max_bytes=104857600
           if [ "$CI_FULL" = "true" ]; then
-            max_bytes=52428800
+            max_bytes=26214400
           fi
           .venv/bin/python scripts/stage_ci_pytest_evidence.py \
             --runner-temp "$RUNNER_TEMP" \
@@ -863,7 +863,7 @@ jobs:
           CI_CONTRACTS_RESULT: ${{ needs.contracts.result }}
         run: |
           case "$CI_LANES" in
-            '["primary"]'|'["primary","secondary"]') ;;
+            '["primary"]'|'["primary","secondary","tertiary","quaternary"]') ;;
             *) echo "::error::Invalid or missing Research Web contract lane selection"; exit 1 ;;
           esac
           if [ "$CI_SCOPE_RESULT" != "success" ] || [ "$CI_CONTRACTS_RESULT" != "success" ]; then

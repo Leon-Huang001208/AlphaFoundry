@@ -194,7 +194,7 @@
     {
       "id": "ci-secondary",
       "type": "external",
-      "label": "并行合同作业",
+      "label": "三个并行合同作业",
       "sublabel": "完整范围的 Python 分片",
       "row": 3,
       "col": 1,

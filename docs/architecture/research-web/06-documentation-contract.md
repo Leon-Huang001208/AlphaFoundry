@@ -117,6 +117,8 @@ JSON 改动需要重新生成对应 HTML 和交付回执。检查实际字节的
 
 检查支持显式变更文件列表或 Git base，用于本地交付及现有 Project Constraints CI；CI 只运行仓库内检查器，无需生成图或调用全局 Archify。检查不会访问模型或上游金融数据。
 
+Research Web Checks 从真实 Git 差异选择单个专项作业或四个完整合同作业。完整范围由主作业执行 Python、unit、JavaScript 和固定编辑引擎，其余三个作业各执行独立的 Python 模块组。汇总作业要求选中作业全部成功。
+
 `08-iteration-docs` 的内部 CI 拓扑可使用独立 CODE REVIEW。`visual-review.json` 的 `ciTopology` 记录同一图源和 HTML 的哈希，自动视觉回执继续为 `pending`。四视口检查、四张截图及其字节哈希仍需校验，独立评审绑定实际交付候选。变更该图时，检查器从真实 Git base 校验完整路径和旧图，只有对应内部工作流、受控配套文件和图中的 CI 节点及节点间关系可进入此例外。其他图或 08 的非 CI 结构变更继续由实际用户确认。既有 `diagrams` 审阅记录继续保留。显式文件列表只能提供普通检查输入，启用例外需要真实 `--base`。
 
 ## 必须提供的负向证据

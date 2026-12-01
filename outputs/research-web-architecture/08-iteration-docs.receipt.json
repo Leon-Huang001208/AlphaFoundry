@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "receiptId": "404c7730-9207-4469-9df0-72287a0a933e",
+  "receiptId": "bb8988d4-34d6-4a95-b0ce-0652bffcfd9b",
   "ok": true,
   "command": "deliver",
   "type": "architecture",
   "input": "/Volumes/WorkDisk/Projects/ResearchWorkbench/worktrees/managed/ci-acceptance-streamline-20261201/docs/architecture/research-web/diagrams/08-iteration-docs.json",
   "output": "/Volumes/WorkDisk/Projects/ResearchWorkbench/worktrees/managed/ci-acceptance-streamline-20261201/outputs/research-web-architecture/08-iteration-docs.html",
   "specification": {
-    "sha256": "f94cf349745b2017bc794d10b28a5e3d181b310646e33bf44544e37c496e4540",
-    "bytes": 8125
+    "sha256": "7d0ab80b6c5b6376dd77efc76cef361ed2b7d47ae1696234f6bdc98dcf45a24d",
+    "bytes": 8131
   },
   "artifact": {
-    "sha256": "662eac29cdf9b6ae7d0ad284e2633b8ba5c92c1963b329be2fbe64d718e18d5c",
-    "bytes": 863217
+    "sha256": "151170b344ded7a3239f8b81dd5d4af1be2d6b96fba5531d099824afe22dabae",
+    "bytes": 863241
   },
   "validation": {
     "checksPassed": 9,

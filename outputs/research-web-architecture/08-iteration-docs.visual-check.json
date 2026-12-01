@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "pending",
   "provenance": "current",
-  "deliveryReceiptId": "404c7730-9207-4469-9df0-72287a0a933e",
+  "deliveryReceiptId": "bb8988d4-34d6-4a95-b0ce-0652bffcfd9b",
   "artifact": {
     "path": "/Volumes/WorkDisk/Projects/ResearchWorkbench/worktrees/managed/ci-acceptance-streamline-20261201/outputs/research-web-architecture/08-iteration-docs.html",
-    "sha256": "662eac29cdf9b6ae7d0ad284e2633b8ba5c92c1963b329be2fbe64d718e18d5c",
-    "bytes": 863217
+    "sha256": "151170b344ded7a3239f8b81dd5d4af1be2d6b96fba5531d099824afe22dabae",
+    "bytes": 863241
   },
   "state": {
     "detail": "read",
@@ -928,7 +928,7 @@
     "contactSheet": "08-iteration-docs.visual-check.html"
   },
   "sidecars": {
-    "directory": "/Users/leon/.t3/userdata/providers/antigravity/cd308255c8c5cee5753da3bb81a380f621474dfb54d2434352be3edac2b0b3d8/antigravity-acp/brain/d36a543e-8279-41e4-9ecf-abe832cef8f2/scratch/ci-topology-captures-final",
+    "directory": "/Volumes/WorkDisk/Projects/ResearchWorkbench/worktrees/managed/ci-acceptance-streamline-20261201/logs/ci-four-lane-visual/portable",
     "receipt": "08-iteration-docs.visual-check.json",
     "contactSheet": "08-iteration-docs.visual-check.html",
     "files": [
@@ -938,23 +938,23 @@
         "file": "08-iteration-docs.visual-check.html"
       },
       {
-        "sha256": "621e34f3d416c934ad137e6ae5f616d2d2115ee12b818a8ad96689ed3536164f",
-        "bytes": 115127,
+        "sha256": "e7fd5e97bbe599cfdb19d7ef542d006a8f055d0a817830dfe14da740dd2c673c",
+        "bytes": 115651,
         "file": "08-iteration-docs.visual-check.1440x900.light.png"
       },
       {
-        "sha256": "3fceb9442ffdce811855a7c97a93373c909186b7fa2c8d9b26219b30f6c4c860",
-        "bytes": 128042,
+        "sha256": "e9de040cad28b6097817b2b9af57c44afcfac842b63063aef0a876f5949be5e2",
+        "bytes": 128550,
         "file": "08-iteration-docs.visual-check.1440x900.dark.png"
       },
       {
-        "sha256": "b6fec19ccc65509d17abdcd2e7a8d87cb1f806d4de72d4e2cb4848daefc2e00c",
-        "bytes": 175141,
+        "sha256": "497e049b833a1e69200470b1e1810259020843daa65e158d34a984a36947cd29",
+        "bytes": 175524,
         "file": "08-iteration-docs.visual-check.2048x1320.light.png"
       },
       {
-        "sha256": "36774087c686dfb7951c913953ad33adae7f3b1398e6f9339c4a729a7166f59d",
-        "bytes": 196543,
+        "sha256": "7be4fb5775f0b7edeabfce8378d75d9cb3fe631b59fab7ac4088b58d02bcd111",
+        "bytes": 196939,
         "file": "08-iteration-docs.visual-check.2048x1320.dark.png"
       }
     ]
