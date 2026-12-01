@@ -1,21 +1,21 @@
-## 要完成什么
+<a id="要完成什么"></a>
 
-从外部 MCP 客户端发现 RWB 工具，完成一次获准材料的只读发现。此样板不取新数据、不执行 Skill 或模型。
+使用支持远程 MCP 的客户端连接 RWB，授权后查找一份已批准分享的数据集，再读它的前 10 行。这个流程使用 `rwb.read` 授权读取已冻结的材料。
 
-## 前置条件
+<a id="前置条件"></a>
+<a id="连接步骤"></a>
 
-- RWB 管理员已经启用入站 MCP；客户端能访问实例的私网 HTTPS 地址。
-- 客户端已按该实例的应用登记完成 OAuth/PKCE，并获 rwb.read 授权。
-- 要读取原件，还需要明确批准的材料与可用后端。只有连接成功并不足以取得所有资料。
+## 连接并完成授权
 
-## 连接步骤
+1. 请 RWB 管理员确认入站 MCP 已启用、客户端可以访问实例的私网 HTTPS 地址，且应用已登记。如果要读取数据行，还需账号获准访问对应材料。
+2. 在客户端填写 RWB 实例的规范 HTTPS 地址，路径为 `/mcp`，用已登记的应用身份完成 OAuth/PKCE 登录。
+3. 在同意页核对账号、应用和 `rwb.read` 授权。连接成功后，先在客户端查看当前令牌的工具列表。
 
-1. 在支持远程 MCP 的客户端填写你自己的 RWB 规范地址，路径为 /mcp。
-2. 使用该实例登记的应用身份完成登录；不要把浏览器 Cookie 或厂商密钥当作 MCP 凭据。
-3. 在同意页核对账号、应用与权限；先发现工具，再调用当前令牌实际能看到的工具。
-4. 阅读或撤销授权可回到 RWB 的已授权应用入口。
+要回看或撤销授权，在 RWB 打开已授权应用入口。
 
-## 最小工具调用
+<a id="最小工具调用"></a>
+
+## 发现当前授权的工具
 
 下面是客户端的工具调用对象，**不是直接发送到 HTTP 接口的完整协议报文**。认证和 MCP 初始化由客户端处理。
 
@@ -26,7 +26,9 @@
 }
 ```
 
-## 预期结果
+<a id="预期结果"></a>
+
+## 列出获准数据集并读取前 10 行
 
 工具返回当前授权可见的能力元数据：scope 为 rwb.read，execution 为 false，并列出 contexts。没有获准材料时 contexts 可以为空。
 
@@ -71,6 +73,6 @@
 
 ## 相关参考
 
-- [MCP 角色与工具参考](../../../outputs/research-web-architecture/reference-mcp.html)
+- [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)
 - [入站 MCP 的授权数据流](../../../outputs/research-web-architecture/15-inbound-mcp.html)
-- [数据目录与结果语义](../../../outputs/research-web-architecture/reference-data.html)
+- [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)

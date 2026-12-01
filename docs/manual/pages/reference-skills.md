@@ -1,3 +1,5 @@
+按研究任务查找内置技能，再到能力中心核对当前账号能用的版本、所需资料和工具。本页也列出步骤模板（Workflow）和研究方法（Method）。需要开始使用时，见[把一个研究技能加入草稿](../../../outputs/research-web-architecture/guide-skills.html)。
+
 ## 内置技能分类
 
 能力中心的「分类」读取已发布版本的类别。「状态 → 当前可用」按当前账号的执行准入筛选。快览显示数据源、模型工具、关联版本和场景入口等使用条件。按类别进入手册子页可查阅该类条目。
@@ -43,7 +45,7 @@
 ## Skill 的输入与依赖
 
 Skill 是任务方法，不是数据源。每个版本都应说明用途、适用范围、输入参数、所需资料/数据、执行步骤和输出。
-实际字段定义从 [能力中心 API](../../../outputs/research-web-architecture/reference-api-capabilities.html) 的 DraftInput、VersionInput 等模型查阅，避免另写一套冲突的参数表。
+实际字段定义从 [HTTP API · 能力中心](../../../outputs/research-web-architecture/reference-api-capabilities.html) 的 DraftInput、VersionInput 等模型查阅，避免另写一套冲突的参数表。
 
 ## 状态与版本
 
@@ -92,6 +94,6 @@ CPU 有界计算器只处理声明的输入和字段映射；缺少必要资料�
 
 ## 相关指南
 
-- [选择并使用技能](../../../outputs/research-web-architecture/guide-skills.html)
-- [数据依赖与字段口径](../../../outputs/research-web-architecture/reference-data.html)
-- [能力中心完整 API](../../../outputs/research-web-architecture/reference-api-capabilities.html)
+- [把一个研究技能加入草稿](../../../outputs/research-web-architecture/guide-skills.html)
+- [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)
+- [HTTP API · 能力中心](../../../outputs/research-web-architecture/reference-api-capabilities.html)
