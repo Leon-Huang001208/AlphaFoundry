@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "unchanged",
-  "summary": "复核资产观察与行情口径说明，以及 Skill 分类手册的根入口。",
-  "reason": "资产分类与报价适配沿原 Web 和 DataHub 入口。技能分类链接仍指向父级参考入口，现有能力介绍和安装步骤继续适用。"
+  "disposition": "updated",
+  "summary": "根 README 链接到正式 A 股 MCP 工具参考和客户端迁移表。 保留资产观察、行情口径及 Skill 分类手册入口。",
+  "reason": "四个旧工具名退役，静态绑定客户端按公开迁移表替换名称和参数。"
 }
