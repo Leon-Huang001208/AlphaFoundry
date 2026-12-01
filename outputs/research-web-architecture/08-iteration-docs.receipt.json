@@ -1,17 +1,18 @@
 {
   "schemaVersion": 1,
+  "receiptId": "ed9d23aa-e373-473b-a7d4-ed9cc9e95c4b",
   "ok": true,
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/leon/.codex/workspaces/rwb-seek-parity-control-3af31de6-worktrees/storage-retention-20261031-6a44/docs/architecture/research-web/diagrams/08-iteration-docs.json",
-  "output": "/Users/leon/.codex/workspaces/rwb-seek-parity-control-3af31de6-worktrees/storage-retention-20261031-6a44/outputs/research-web-architecture/08-iteration-docs.html",
+  "input": "/Users/leon/.t3/userdata/providers/antigravity/cd308255c8c5cee5753da3bb81a380f621474dfb54d2434352be3edac2b0b3d8/antigravity-acp/brain/c648f75b-2888-4b42-a20c-7721aebe42ba/scratch/iteration-diagram/final/08-iteration-docs.json",
+  "output": "/Users/leon/.t3/userdata/providers/antigravity/cd308255c8c5cee5753da3bb81a380f621474dfb54d2434352be3edac2b0b3d8/antigravity-acp/brain/c648f75b-2888-4b42-a20c-7721aebe42ba/scratch/iteration-diagram/final/08-iteration-docs.html",
   "specification": {
-    "sha256": "fd33880e3289f757f178224e1d4d0c3f283a0424618f8e3433cc5bd7df30d7a7",
-    "bytes": 6437
+    "sha256": "4f7ea2fb288ce60159a0ae060537e6d31b9144aa9cea2ca9fd08f88f45ac9a99",
+    "bytes": 3629
   },
   "artifact": {
-    "sha256": "d527966ae90f583ce5aa4ef64143b366270bbb39cf6b9749dc1970c832e3b8e7",
-    "bytes": 644838
+    "sha256": "5b8b8691e580289fb29ffa0878db50877ad439bd4cc9d427c936c268349a00fc",
+    "bytes": 834721
   },
   "validation": {
     "checksPassed": 9,
@@ -20,5 +21,23 @@
     "compositionStatus": "pass",
     "errors": 0,
     "warnings": 0
+  },
+  "evidence": {
+    "verified": true,
+    "repository": "git@github.com:Leon-Huang001208/ResearchWorkbench",
+    "revision": "7a65a7723aa6ff651d1cdcc83b716d6e430ce4fc",
+    "references": 8,
+    "linkMode": "local-only"
+  },
+  "update": {
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
+    "releaseNotes": null,
+    "checkedAt": null,
+    "source": null,
+    "noticeRequired": false,
+    "noticeText": null,
+    "reason": "disabled"
   }
 }

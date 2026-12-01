@@ -2729,79 +2729,46 @@
         {
           "subjects": [
             "change",
-            "source-map",
-            "mapping",
-            "map-gate",
-            "gate",
-            "visual-gate"
+            "scope",
+            "change-scope"
           ],
           "source": "scripts/check_research_architecture.mjs"
         },
         {
           "subjects": [
-            "markdown",
-            "map-docs",
-            "graph",
-            "docs-graph",
-            "graph-html"
+            "scope",
+            "gate",
+            "result",
+            "scope-gate",
+            "gate-result"
           ],
-          "source": "docs/architecture/research-web/06-documentation-contract.md"
+          "source": "docs/AGENT_WORKFLOW.md"
         },
         {
           "subjects": [
-            "tests",
-            "source-tests",
-            "tests-gate"
-          ],
-          "source": "tests/javascript/research_web_architecture.test.mjs"
-        },
-        {
-          "subjects": [
-            "temp-retirement",
-            "tests-temp-retirement",
-            "temp-retirement-ci"
-          ],
-          "source": "scripts/test_artifact_retention.py"
-        },
-        {
-          "subjects": [
-            "selected-evidence",
-            "evidence-selection",
-            "selection-ci"
-          ],
-          "source": "research_workbench_entrypoint/iteration_resources.py"
-        },
-        {
-          "subjects": [
-            "html",
-            "evidence",
-            "html-visual"
-          ],
-          "source": "outputs/research-web-architecture/08-iteration-docs.receipt.json"
-        },
-        {
-          "subjects": [
-            "gate-ci",
-            "ci"
-          ],
-          "source": ".agents/project-constraints.mjs"
-        },
-        {
-          "subjects": [
-            "ci"
+            "gate",
+            "gate-result"
           ],
           "source": ".github/workflows/project-constraints.yml"
         },
         {
           "subjects": [
-            "entry",
-            "html-entry"
+            "result",
+            "gate-result"
           ],
-          "source": "app/research_web/documentation.py"
+          "source": ".agents/project-constraints.mjs"
+        },
+        {
+          "subjects": [
+            "documentation",
+            "scope-docs",
+            "docs-gate"
+          ],
+          "source": "docs/architecture/research-web/06-documentation-contract.md"
         }
       ],
       "level": "details",
-      "summary": "源码、图文、测试和离线门禁。"
+      "summary": "按变更影响选择检查，按需同步文档，核对验收结果。"
     },
     {
       "id": "11-hot-events",
