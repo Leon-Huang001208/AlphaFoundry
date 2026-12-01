@@ -12,7 +12,8 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from documentation_markdown import render, slug as heading_slug
+from documentation_markdown import render
+from documentation_markdown import slug as heading_slug
 
 CSS = """
 :root{color-scheme:light dark;--bg:#fff;--panel:#f6f7f8;--fg:#20252b;--muted:#606b77;--line:#dfe4e9;--link:#0969a0;--active:#e8f2f8;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
@@ -323,7 +324,10 @@ def split_skill_reference(markdown, parent, entries):
         slug = "reference-skills-" + SKILL_CATEGORY_SLUGS[title]
         overview.append(f"| [{title}]({slug}.html) | {len(items)} 项 |")
         intro = {
-            "研究流程": "选择流程后核对每个步骤的工具和关联技能准入。",
+            "研究流程": (
+                "这四项内置流程均绑定文档阅读（`document-reading`）。当前内置绑定版本缺少 DataHub 数据契约，"
+                "因此准入会以 `data_contract_missing` 拒绝整条流程。实际运行前需核对运行账号下的绑定版本和每个步骤的工具准入。"
+            ),
             "推理方法": "在研究任务中选择适用方法，按条目中的步骤和验收条件组织结论。",
             "研究组合包": "从相应研究场景选择已获准资料。Host 冻结并绑定输入、版本和来源，再由固定研究脚本执行，计算回执和报告质量分别检查。",
         }.get(title, "查阅[使用条件](reference-skills.html#使用条件)，并在能力中心核对当前账号的版本、依赖和准入状态。")
