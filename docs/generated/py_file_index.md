@@ -27743,6 +27743,7 @@ Imports:
 - `logging`
 - `os`
 - `pathlib`
+- `posixpath`
 - `re`
 - `shutil`
 - `signal`
@@ -27767,6 +27768,9 @@ Functions:
 - `_load`
 - `_owner`
 - `_evidence`
+- `_subtest_totals_match`
+- `_collected_node_ids`
+- `_junit_cases_match`
 - `_junit_passed`
 - `_batch_result`
 - `_has_open_files`
@@ -27780,6 +27784,9 @@ Functions:
 - `_capacity_reason`
 - `_checkout_identity`
 - `_terminate_owned`
+- `pytest_collection_finish`
+  - Enforce the managed batch size after pytest expands selectors.
+- `_run_pytest`
 - `run_batch`
 - `_retire_root_under_lock`
 - `retire_root`

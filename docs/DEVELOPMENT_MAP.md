@@ -1,5 +1,6 @@
 # Research Workbench Development Map
 
+留存专项文件范围由 `research-web-checks.yml` 的 `scope_files` 定义。`test_iteration_resources.py` 可作为配套夹具，与留存工具及其合同测试同批修正。完整差异分流由 `actions_quota_governance.test.mjs` 验证。
 `git_safety.mjs`正式CLI通过`--backup-root`把外盘恢复点目录传给原执行器，
 写WorkDisk前核对UUID/APFS/挂载点；跨设备跳过APFS克隆，仍由原容量准入和hash复制。
 原Constraints执行完整GitSafety/快照容量测试，Checks维护分支接受这些确切配套文件，
