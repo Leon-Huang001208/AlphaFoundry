@@ -15,19 +15,30 @@ from typing import Any
 
 SCOPES = ("research-web", "unit")
 ROOT_MARKER = ".rwb-ci-pytest-root.json"
-SOURCE_ALLOWLIST = (
-    "partitions.json",
-    "scheduler-result.json",
-    "scheduler/collect.log",
-    "worker-0.owner.json",
-    "worker-1.owner.json",
-    "worker-0/result.json",
-    "worker-0/junit.xml",
-    "worker-0/pytest.log",
-    "worker-1/result.json",
-    "worker-1/junit.xml",
-    "worker-1/pytest.log",
-)
+MAX_WORKERS = 16
+
+
+def source_allowlist_for_workers(worker_count: int) -> tuple[str, ...]:
+    if worker_count < 1 or worker_count > MAX_WORKERS:
+        raise ValueError(f"worker_count must be between 1 and {MAX_WORKERS}, got {worker_count}")
+    entries: list[str] = [
+        "partitions.json",
+        "scheduler-result.json",
+        "scheduler/collect.log",
+    ]
+    for index in range(worker_count):
+        entries.append(f"worker-{index}.owner.json")
+        entries.extend(
+            (
+                f"worker-{index}/result.json",
+                f"worker-{index}/junit.xml",
+                f"worker-{index}/pytest.log",
+            )
+        )
+    return tuple(entries)
+
+
+SOURCE_ALLOWLIST = source_allowlist_for_workers(MAX_WORKERS)
 MAX_FILE_BYTES = 100 * 1024 * 1024
 WORKER_RESULT_FIELDS = {
     "schemaVersion",
@@ -403,11 +414,12 @@ def _validate_manifest(manifest: dict[str, Any], task_id: str) -> dict[str, Any]
         or any(not isinstance(nodeid, str) or not nodeid.startswith("tests/") for nodeid in nodeids)
         or len(set(nodeids)) != len(nodeids)
         or not isinstance(partitions, list)
-        or len(partitions) != 2
+        or not (1 <= len(partitions) <= MAX_WORKERS)
         or any(not isinstance(partition, list) for partition in partitions)
     ):
         raise StagingError("partition manifest node ID data is invalid")
-    expected = [nodeids[index::2] for index in range(2)]
+    worker_count = len(partitions)
+    expected = [nodeids[index::worker_count] for index in range(worker_count)]
     if partitions != expected or any(not partition for partition in partitions):
         raise StagingError("partition manifest is not a complete deterministic split")
     payload = {
@@ -482,6 +494,11 @@ def _sanitize_junit(
         safe_case = ET.SubElement(
             safe_root, "testcase", {"classname": "pytest", "name": f"case-{index}"}
         )
+        # pytest emits seconds to millisecond precision. Keep a bounded
+        # numeric time so successful evidence can be grouped by module.
+        duration = cases[index].attrib.get("time", "")
+        if re.fullmatch(r"[0-9]{1,4}\.[0-9]{3}", duration) and float(duration) <= 2700:
+            safe_case.set("time", duration)
         properties = ET.SubElement(safe_case, "properties")
         ET.SubElement(properties, "property", {"name": "rwb_nodeid", "value": nodeid})
         if outcomes[nodeid]["failure"]:
@@ -785,7 +802,8 @@ def _scope_artifacts(
 
     safe_workers: list[dict[str, Any]] = []
     artifacts: dict[str, bytes] = {}
-    for index in range(2):
+    worker_count = len(manifest["partitions"]) if manifest is not None else 2
+    for index in range(worker_count):
         worker, worker_files = _safe_worker_summary(
             index=index,
             task_id=task_id,
@@ -837,12 +855,12 @@ def _scope_artifacts(
             or scheduler_result.get("selection") != manifest["selection"]
             or type(scheduler_result.get("partitionIntersection")) is not list
             or scheduler_result["partitionIntersection"] != []
-            or len(safe_workers) != 2
+            or len(safe_workers) != worker_count
             or any(worker["status"] != "passed" for worker in safe_workers)
             or not isinstance(processes, list)
-            or len(processes) != 2
+            or len(processes) != worker_count
             or not isinstance(worker_summaries, list)
-            or len(worker_summaries) != 2
+            or len(worker_summaries) != worker_count
         ):
             raise StagingError("PASS scheduler summary lacks exact safe partition evidence")
         process_pids: list[int] = []
@@ -857,7 +875,7 @@ def _scope_artifacts(
             ):
                 raise StagingError("PASS scheduler summary has invalid worker Popen evidence")
             process_pids.append(process["pid"])
-        if len(set(process_pids)) != 2:
+        if len(set(process_pids)) != worker_count:
             raise StagingError("PASS scheduler summary duplicates worker PIDs")
         for index, summary in enumerate(worker_summaries):
             expected_worker = {

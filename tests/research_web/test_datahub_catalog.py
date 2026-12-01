@@ -1022,7 +1022,6 @@ async def test_akshare_index_fallback_is_bounded_and_retains_unknown_volume_unit
     package.stock_zh_index_daily_em = alternate
     monkeypatch.setitem(sys.modules, "akshare", package)
     monkeypatch.setattr(provider, "_invoke", provider.invoke_public)
-    monkeypatch.setattr(provider.time, "sleep", lambda _delay: None)
     result = await provider.fetch(
         BusinessQuery(
             capability="market_bars",
@@ -1036,7 +1035,7 @@ async def test_akshare_index_fallback_is_bounded_and_retains_unknown_volume_unit
         )
     )
     assert result.status == "complete"
-    assert calls == [("primary", "sh000300"), ("primary", "sh000300"), ("alternate", "sh000300")]
+    assert calls == [("primary", "sh000300"), ("alternate", "sh000300")]
     assert result.rows[0]["volume"] == 123
     assert result.fields["volume"]["unit"] == "provider_defined"
 
@@ -1271,3 +1270,75 @@ async def test_akshare_fund_flow_unverifiable_or_excessive_rows_fail_closed(
     )
     assert result.status == "failed" and result.limitations[-1] == reason
     assert result.rows == [] and result.raw == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("end_date", ["2026-11-24", "2026-11-30"], ids=["covered", "stale"])
+async def test_index_daily_uses_bounded_sina_feed_when_sdk_is_unreachable(monkeypatch, end_date):
+    import app.research_web.datahub.providers_akshare as provider
+
+    package = ModuleType("akshare")
+
+    def unavailable(**_kwargs):
+        raise ValueError("upstream failure")
+
+    def response(request):
+        assert request.url.host == "money.finance.sina.com.cn"
+        assert request.url.params["symbol"] == "sh000300"
+        assert request.url.params["scale"] == "240"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "day": "2026-11-23",
+                    "open": "3900",
+                    "close": "4000",
+                    "high": "4050",
+                    "low": "3850",
+                    "volume": "123",
+                },
+                {
+                    "day": "2026-11-24",
+                    "open": "4000",
+                    "close": "4100",
+                    "high": "4150",
+                    "low": "3950",
+                    "volume": "456",
+                },
+            ],
+        )
+
+    package.stock_zh_index_daily = unavailable
+    package.stock_zh_index_daily_em = unavailable
+    monkeypatch.setitem(sys.modules, "akshare", package)
+    monkeypatch.setattr(provider, "_invoke", provider.invoke_public)
+    client = httpx.Client(transport=httpx.MockTransport(response))
+    monkeypatch.setattr(
+        provider.httpx,
+        "stream",
+        lambda method, url, **opts: client.stream(method, url, params=opts["params"]),
+    )
+    with client:
+        result = await provider.fetch(
+            BusinessQuery(
+                capability="market_bars",
+                source="akshare",
+                parameters={
+                    "asset": "000300.SH",
+                    "asset_type": "index",
+                    "frequency": "daily",
+                    "adjustment": "none",
+                    "start_date": "2026-11-24",
+                    "end_date": end_date,
+                },
+            )
+        )
+    if end_date == "2026-11-30":
+        assert result.status == "failed"
+        assert not result.rows
+        return
+    assert result.status == "complete"
+    assert [(row["date"], row["close"]) for row in result.rows] == [("2026-11-24", 4100)]
+    assert result.metadata["upstream_id"] == "sina"
+    assert "money.finance.sina.com.cn" in result.source_url
+    assert result.fields["volume"]["unit"] == "provider_defined"

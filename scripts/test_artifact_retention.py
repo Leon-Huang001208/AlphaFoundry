@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import posixpath
 import re
 import shutil
 import signal
@@ -33,6 +34,7 @@ TASK_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,79}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 MAX_EVIDENCE_BYTES = 64 * 1024 * 1024
 MAX_ACTIVE_ROOT_BYTES = 512 * 1024 * 1024
+MAX_BATCH_CASES = 20
 FREE_FLOOR_BYTES = 3 * 1024**3
 
 
@@ -177,7 +179,94 @@ def _evidence(path: Path, proof_root: Path, *, failed: bool = False) -> dict:
     return {"path": str(path), "sha256": digest, "bytes": info.st_size}
 
 
-def _junit_passed(path: Path) -> dict:
+def _subtest_totals_match(
+    stdout: Path, *, cases: int, skipped: int, missing: int, collection_recorded: bool
+) -> bool:
+    if missing < 1:
+        return False
+    with stdout.open("rb") as stream:
+        stream.seek(max(0, stream.seek(0, os.SEEK_END) - 4096))
+        lines = re.sub(rb"\x1b\[[0-9;]*m", b"", stream.read()).rstrip().splitlines()
+    summary = (
+        re.fullmatch(rb"(?:=+ )?(.+) in [0-9.]+s(?: \([^)]*\))?(?: =+)?", lines[-1])
+        if lines
+        else None
+    )
+    if summary is None:
+        return False
+    totals = {}
+    for item in summary[1].split(b", "):
+        entry = re.fullmatch(
+            rb"([1-9][0-9]*) (passed|skipped|xfailed|xpassed|warnings?|subtests passed)", item
+        )
+        if entry is None or entry[2] in totals:
+            return False
+        totals[entry[2]] = int(entry[1])
+    passed = totals.get(b"passed", 0) + totals.get(b"xpassed", 0)
+    subtests_passed = totals.get(b"subtests passed", 0)
+    return (
+        subtests_passed <= missing <= subtests_passed + (skipped if collection_recorded else 0)
+        and passed + subtests_passed + skipped == cases + missing
+        and totals.get(b"skipped", 0) + totals.get(b"xfailed", 0) == skipped
+    )
+
+
+COLLECTION_PREFIX = b"rwb-managed-pytest-collection "
+
+
+def _collected_node_ids(stdout: Path) -> list[str] | None:
+    nodes = None
+    with stdout.open("rb") as stream:
+        for line in stream:
+            if not line.startswith(COLLECTION_PREFIX):
+                continue
+            if nodes is not None:
+                raise RetentionError("junit_not_passed")
+            nodes = json.loads(line[len(COLLECTION_PREFIX) :])
+            if (
+                not isinstance(nodes, list)
+                or not 1 <= len(nodes) <= MAX_BATCH_CASES
+                or any(not isinstance(node, str) or "::" not in node for node in nodes)
+                or len(set(nodes)) != len(nodes)
+            ):
+                raise RetentionError("junit_not_passed")
+    return nodes
+
+
+def _junit_cases_match(
+    cases: list[ElementTree.Element], node_ids: list[str], *, exact: bool = False
+) -> bool:
+    identities = [(case.get("classname", ""), case.get("name", "")) for case in cases]
+    if len(set(identities)) != len(cases) or (exact and len(node_ids) != len(cases)):
+        return False
+    covered = set()
+    for node_id in node_ids:
+        path, _, address = node_id.partition("::")
+        test, bracket, params = address.partition("[")
+        *parents, name = test.split("::")
+        module = posixpath.normpath(path).removesuffix(".py").replace("/", ".")
+        classname = ".".join([module, *parents])
+        class_selector = f"{classname}.{name}"
+        pattern = re.escape(name + bracket + params)
+        if not exact and not bracket:
+            pattern += r"(?:\[.*\])?"
+        matched = {
+            (case_class, case_name)
+            for case_class, case_name in identities
+            if (case_class == classname and re.fullmatch(pattern, case_name, re.DOTALL))
+            or (
+                not exact
+                and not bracket
+                and (case_class == class_selector or case_class.startswith(class_selector + "."))
+            )
+        }
+        if not matched:
+            return False
+        covered.update(matched)
+    return len(covered) == len(cases)
+
+
+def _junit_passed(path: Path, stdout: Path, node_ids: list[str]) -> dict:
     try:
         xml = ElementTree.parse(path).getroot()
         suites = list(xml.iter("testsuite"))
@@ -185,24 +274,36 @@ def _junit_passed(path: Path) -> dict:
             name: sum(int(suite.attrib.get(name, "0")) for suite in suites)
             for name in ("tests", "failures", "errors", "skipped")
         }
-        cases = sum(1 for _ in xml.iter("testcase"))
+        cases = list(xml.iter("testcase"))
         embedded_failures = any(node.tag in {"failure", "error"} for node in xml.iter())
+        missing = counts["tests"] - len(cases)
+        collected = _collected_node_ids(stdout)
+        if (
+            not 1 <= len(cases) <= MAX_BATCH_CASES
+            or counts["failures"]
+            or counts["errors"]
+            or embedded_failures
+            or counts["skipped"] != sum(1 for case in cases for _ in case.iter("skipped"))
+            or not _junit_cases_match(cases, node_ids)
+            or (collected is not None and not _junit_cases_match(cases, collected, exact=True))
+            or (
+                missing
+                and not _subtest_totals_match(
+                    stdout,
+                    cases=len(cases),
+                    skipped=counts["skipped"],
+                    missing=missing,
+                    collection_recorded=collected is not None,
+                )
+            )
+        ):
+            raise RetentionError("junit_not_passed")
     except (OSError, ValueError, ElementTree.ParseError) as error:
         raise RetentionError("junit_invalid") from error
-    if (
-        counts["tests"] < 1
-        or counts["tests"] != cases
-        or counts["failures"]
-        or counts["errors"]
-        or embedded_failures
-    ):
-        raise RetentionError("junit_not_passed")
     return counts
 
 
-def _batch_result(
-    path: Path, proof_root: Path, record: dict, files: dict, counts: dict | None, *, failed=False
-) -> dict:
+def _batch_result(path: Path, proof_root: Path, record: dict, files: dict, *, failed=False) -> dict:
     identity = _evidence(path, proof_root, failed=failed)
     try:
         value = json.loads(Path(identity["path"]).read_text(encoding="utf-8"))
@@ -229,7 +330,6 @@ def _batch_result(
         or value["rootNonce"] != record["nonce"]
         or value["batchId"] != record["batchId"]
         or value["nodeIds"] != record["nodeIds"]
-        or (not failed and (counts is None or len(record["nodeIds"]) != counts["tests"]))
         or type(value["exitCode"]) is not int
         or (not failed and value["exitCode"] != 0)
         or value["junitSha256"] != files["junit"]["sha256"]
@@ -372,7 +472,7 @@ def create_root(
     if (
         not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", batch_id)
         or not isinstance(node_ids, list)
-        or not 1 <= len(node_ids) <= 20
+        or not 1 <= len(node_ids) <= MAX_BATCH_CASES
         or any(
             not isinstance(node, str) or not node.startswith("tests/") or "::" not in node
             for node in node_ids
@@ -603,6 +703,24 @@ def _terminate_owned(process: subprocess.Popen) -> int:
     raise RetentionError("pytest_process_unstoppable")
 
 
+def pytest_collection_finish(session):
+    """Enforce the managed batch size after pytest expands selectors."""
+    import pytest
+
+    if len(session.items) > MAX_BATCH_CASES:
+        pytest.exit(f"Managed batch collected more than {MAX_BATCH_CASES} tests", returncode=4)
+    nodes = json.dumps([item.nodeid for item in session.items])
+    print(f"\n{COLLECTION_PREFIX.decode('ascii')}{nodes}", flush=True)
+
+
+def _run_pytest(args: list[str]) -> int:
+    # Preserve the checkout import path provided by `python -m pytest`.
+    sys.path.insert(0, str(Path.cwd()))
+    import pytest
+
+    return pytest.main(args, plugins=[sys.modules[__name__]])
+
+
 def run_batch(
     parent: Path,
     receipt: Path,
@@ -639,8 +757,8 @@ def run_batch(
     )
     command = [
         str(python),
-        "-m",
-        "pytest",
+        str(Path(__file__).resolve()),
+        "--pytest-worker",
         "-p",
         "no:cacheprovider",
         "--confcutdir=tests/research_web",
@@ -679,6 +797,12 @@ def run_batch(
         finally:
             if process.poll() is None:
                 _terminate_owned(process)
+    if stop_reason is None and exit_code == 0:
+        try:
+            if _collected_node_ids(files["stdout"]) is None:
+                stop_reason = "pytest_collection_missing"
+        except (OSError, ValueError, RetentionError):
+            stop_reason = "pytest_collection_invalid"
     if stop_reason is None and exit_code == 0 and mode == "exact":
         try:
             _checkout_identity(candidate, mode="exact")
@@ -786,8 +910,12 @@ def _retire_root_under_lock(
             raise RetentionError("junit_required")
         else:
             files[name] = _evidence(Path(filename), proof_root, failed=failed)
-    counts = None if failed else _junit_passed(Path(files["junit"]["path"]))
-    batch = _batch_result(result, proof_root, record, files, counts, failed=failed)
+    batch = _batch_result(result, proof_root, record, files, failed=failed)
+    counts = None
+    if not failed:
+        counts = _junit_passed(
+            Path(files["junit"]["path"]), Path(files["stdout"]["path"]), record["nodeIds"]
+        )
     if record["status"] in {"active", "failed", "retained", "source_changed"}:
         _owner(record, root)
         record["evidence"] = files
@@ -998,4 +1126,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--pytest-worker"]:
+        raise SystemExit(_run_pytest(sys.argv[2:]))
     raise SystemExit(main())

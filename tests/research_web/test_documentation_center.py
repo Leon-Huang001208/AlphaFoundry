@@ -15,6 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "outputs/research-web-architecture"
+DOCUMENT_PREFIX = "/api/research/documentation/"
 
 
 def search_entries(content):
@@ -66,11 +67,15 @@ MCP_SUBPAGES = (
     "get-stock-kline",
     "get-stock-quote",
     "get-stock-financials",
-    "get-stock-activity",
-    "get-stock-market-sample",
-    "get-stock-research-data",
-    "get-industry-snapshot",
     "get-stock-disclosure",
+    "get-stock-market-snapshot",
+    "get-stock-limit-up-pool",
+    "get-stock-billboard",
+    "get-stock-company-profile",
+    "get-stock-equity-holders",
+    "get-stock-fund-flow",
+    "get-stock-margin-trading",
+    "get-industry-classification-snapshot",
     "search-assets",
     "get-trading-calendar",
     "get-fund-detail",
@@ -126,26 +131,92 @@ def test_center_pages_are_finite_readable_and_registered():
             assert len(ids) == len(set(ids)), name
 
 
-def test_header_owns_global_sections_and_shortcuts():
-    content = (ARTIFACTS / "reference-mcp.html").read_text()
+def test_header_and_sidebar_follow_document_sections():
+    content = (ARTIFACTS / "glossary.html").read_text()
     header = content.split('<header class="top">', 1)[1].split("</header>", 1)[0]
     sidebar = content.split('<aside class="sidebar"', 1)[1].split("</aside>", 1)[0]
+    sections = header.split('aria-label="文档栏目">', 1)[1].split("</nav>", 1)[0]
+    shortcuts = header.split('aria-label="文档快捷入口">', 1)[1].split("</nav>", 1)[0]
     assert '<nav class="top-links" id="doc-sections"' in header
     assert 'aria-controls="doc-sections"' in header
-    assert '<details class="current-section"><summary>API 参考</summary>' in header
-    assert 'href="reference-mcp.html" aria-current="page"' in header
-    assert 'href="guide-skills.html"' in header
-    assert 'href="glossary.html">术语表</a>' in header
-    assert 'href="/">返回 Research Web</a>' in header
-    assert 'href="glossary.html"' not in sidebar
-    assert "返回 Research Web" not in sidebar
+    assert re.findall(r"<summary>(.*?)</summary>", sections) == [
+        "快速开始",
+        "使用指南",
+        "参考手册",
+        "系统架构",
+        "安装与排错",
+    ]
+    reference_section = '<details class="current-section"><summary>参考手册</summary>'
+    reference = sections.split(reference_section, 1)[1].split("</details>", 1)[0]
+    assert re.findall(r"<a [^>]+>([^<]+)</a>", reference) == [
+        "HTTP API",
+        "数据字段与口径",
+        "数据源清单",
+        "研究技能",
+        "MCP 工具",
+        "术语表",
+    ]
+    assert 'href="glossary.html" aria-current="page">术语表</a>' in reference
+    assert 'aria-current="page" href="glossary.html">术语表</a>' in sidebar
+    assert " / 参考手册 / 术语表</nav>" in content
+    assert shortcuts.count("<a ") == 1
+    assert 'href="/">返回 Research Web</a>' in shortcuts
+    assert 'href="documentation-version.html"' in header
+    assert 'href="documentation-version.html"' in sections
+    assert 'href="design-weknora-datahub.html"' in sections
 
-    glossary = (ARTIFACTS / "glossary.html").read_text()
-    assert 'href="glossary.html" aria-current="page">术语表</a>' in glossary
 
-
-def test_phase6_mcp_pages_publish_complete_tool_contracts():
+def test_home_lists_task_entry_points_without_reference_subpages():
+    homepage = (ARTIFACTS / "index.html").read_text()
+    body = homepage.split('<ul class="catalogue">', 1)[1].split("<footer", 1)[0]
+    assert '<h2 id="reference">参考手册</h2>' in body
     for slug in (
+        "getting-started",
+        "guide-data",
+        "guide-skills",
+        "guide-mcp",
+        "reference-api",
+        "reference-data",
+        "reference-data-sources",
+        "reference-skills",
+        "reference-mcp",
+        "glossary",
+        "architecture-guide",
+        "operations-guide",
+        "troubleshooting",
+    ):
+        assert f'href="{slug}.html"' in body
+    assert not re.search(r'href="reference-(?:api|skills|mcp)-[^"#]+\.html"', body)
+    assert 'href="design-weknora-datahub.html"' in body
+    assert 'href="documentation-version.html"' in body
+
+
+def test_rewritten_guides_keep_published_heading_fragments():
+    fragments = {
+        "architecture-guide.html": {"从哪个问题开始", "保留的设计资料", "接口与源码定位", "系统与流程", "设计限制"},
+        "documentation-version.html": {"如何更新", "本版内容", "正在开发的接口", "结构定义的来源"},
+        "getting-started.html": {"一个小任务示例", "前置条件", "最短路径", "要完成什么"},
+        "guide-data.html": {"前置条件", "最小可运行示例", "要完成什么", "预期结果"},
+        "guide-mcp.html": {"前置条件", "最小工具调用", "要完成什么", "连接步骤", "预期结果"},
+        "guide-skills.html": {"使用路径", "前置条件", "常见错误", "最小可运行示例", "要完成什么", "预期结果"},
+        "operations-guide.html": {"安装前确认", "相关内容"},
+    }
+    for name, anchors in fragments.items():
+        missing = anchors - set(document(name).ids)
+        assert not missing, (name, sorted(missing))
+
+
+def test_mcp_pages_publish_complete_tool_contracts():
+    for slug in (
+        "get-stock-disclosure",
+        "get-stock-market-snapshot",
+        "get-stock-limit-up-pool",
+        "get-stock-billboard",
+        "get-stock-company-profile",
+        "get-stock-equity-holders",
+        "get-stock-fund-flow",
+        "get-stock-margin-trading",
+        "get-industry-classification-snapshot",
         "search-announcements",
         "get-stock-news",
         "search-research-reports",
@@ -169,10 +240,38 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     from app.research_web.capabilities.seeds import seed_packages
     from app.research_web.main import create_app
 
-    expected = defaultdict(set)
-    for _, package in seed_packages():
+    expected = defaultdict(dict)
+    source = (ROOT / "docs/manual/skill-reference.md").read_text()
+    entries = json.loads(source.split("```json\n", 1)[1].rsplit("```", 1)[0])
+    packages = seed_packages()
+    assert entries.keys() == {cid for cid, _ in packages}
+    for cid, package in packages:
         metadata = package["metadata"]
-        expected[metadata["category"]].add(metadata["name"])
+        entry = entries[cid]
+        assert entry["kind"] == package["kind"], cid
+        for key in (
+            "name",
+            "category",
+            "inputs",
+            "required_tools",
+            "default_formats",
+            "data_requirements",
+        ):
+            assert entry[key] == metadata.get(key, []), (cid, key)
+        schema = ROOT / "app/research_web/skills" / cid / "references/input-schema.json"
+        if schema.is_file():
+            contract = json.loads(schema.read_text())
+            assert entry["file_fields"] == contract["required"], cid
+            params = contract["properties"].get("parameters", {}).get("properties", {})
+            assert entry["parameters"] == list(params), cid
+        if "method_spec" in package:
+            assert entry["procedure"] == package["method_spec"]["procedure"], cid
+        if package["steps"]:
+            assert entry["steps"] == [
+                {key: step[key] for key in ("title", "tools", "skill_id") if key in step}
+                for step in package["steps"]
+            ], cid
+        expected[metadata["category"]][cid] = entry
 
     parent = "reference-skills.html"
     index = (ARTIFACTS / parent).read_text()
@@ -185,7 +284,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         "开发与管理入口",
         "相关指南",
     } <= set(document(parent).ids)
-    main = index.split('<main id="content">', 1)[1].split('</main>', 1)[0]
+    main = index.split('<main id="content">', 1)[1].split("</main>", 1)[0]
     rows = dict(re.findall(r'<td><a href="(reference-skills-[^"]+)">([^<]+)</a></td>', main))
     assert rows.keys() == skill_category_names()
     assert len(rows) == len(expected) and set(rows.values()) == expected.keys()
@@ -199,14 +298,59 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         assert f"<h1>{title}</h1>" in content
         assert f'aria-current="page" href="{filename}">{title}</a>' in content
         assert (
-            '<details class="nav-branch" open><summary><a href="reference-skills.html">'
-            in content
+            '<details class="nav-branch" open><summary><a href="reference-skills.html">' in content
         )
-        assert f'<a href="{parent}">Skill 参考</a> / {title}' in content
+        assert f'<a href="{parent}">研究技能</a> / {title}' in content
         body = content.split('<h2 id="分类条目">', 1)[1].split('<nav class="pager"', 1)[0]
-        names = {unescape(value) for value in re.findall(r"<li>([^<]+)</li>", body)}
-        assert names == expected[title], filename
-        assert all(name in by_href[f"{filename}#分类条目"] for name in names)
+        listing, *sections = re.split(r'<h2 id="([-a-z0-9]+)">', body)
+        assert dict(re.findall(r'<a href="#([-a-z0-9]+)">([^<]+)</a>', listing)) == {
+            cid: entry["name"] for cid, entry in expected[title].items()
+        }, filename
+        assert set(sections[::2]) == expected[title].keys(), filename
+        for cid, detail in zip(sections[::2], sections[1::2]):
+            entry = expected[title][cid]
+            assert unescape(detail.split("</h2>", 1)[0]) == entry["name"], cid
+            for label in ("用途", "输入字段", "使用示例", "输出与核对", "工具依赖", "适用限制"):
+                assert f"<strong>{label}</strong>" in detail, (cid, label)
+            for key in [
+                *entry["required_tools"],
+                *entry["default_formats"],
+                *entry.get("parameters", []),
+            ]:
+                assert f"<code>{key}</code>" in detail, (cid, key)
+            indexed = by_href[f"{filename}#{cid}"]
+            assert entry["name"] in indexed and cid in indexed and entry["example"] in indexed, cid
+
+
+def test_retired_stock_mcp_pages_are_unpublished():
+    retired = {
+        "reference-mcp-get-stock-market-sample.html",
+        "reference-mcp-get-stock-research-data.html",
+        "reference-mcp-get-stock-activity.html",
+        "reference-mcp-get-industry-snapshot.html",
+    }
+    assert retired.isdisjoint(approved_names())
+    assert retired.isdisjoint(center_names())
+    for name in retired:
+        assert not (ARTIFACTS / name).exists()
+
+
+def test_every_fixed_document_has_a_navigation_path_from_home():
+    homepage = (ARTIFACTS / "index.html").read_text()
+    sections = homepage.split('id="doc-sections"', 1)[1].split("</nav>", 1)[0]
+    first_level = Document()
+    first_level.feed(sections)
+    # Desktop home hides the sidebar. Each first-level link is visible through
+    # the global section menu. Its sidebar exposes that section's descendants.
+    start_pages = {urlsplit(href).path for href in first_level.links}
+    reached = {"index.html"} | start_pages
+    for name in start_pages:
+        page = (ARTIFACTS / name).read_text()
+        sidebar = page.split('id="doc-sidebar"', 1)[1].split("</aside>", 1)[0]
+        section_links = Document()
+        section_links.feed(sidebar)
+        reached.update(urlsplit(href).path.removeprefix(DOCUMENT_PREFIX) for href in section_links.links)
+    assert reached == approved_names()
 
 
 def test_center_links_and_legacy_fragments_have_destinations():
@@ -214,9 +358,12 @@ def test_center_links_and_legacy_fragments_have_destinations():
     for name in center_names():
         for target in document(name).links:
             url = urlsplit(target)
-            if url.scheme or url.netloc or url.path.startswith("/"):
+            if url.scheme or url.netloc:
                 continue
-            filename = unquote(url.path) or name
+            path = unquote(url.path)
+            if path.startswith("/") and not path.startswith(DOCUMENT_PREFIX):
+                continue
+            filename = path.removeprefix(DOCUMENT_PREFIX) or name
             if filename not in approved_names():
                 failures.append((name, target, "unregistered"))
             elif not (ARTIFACTS / filename).is_file():
@@ -248,28 +395,44 @@ def test_one_snapshot_preserves_all_operation_anchors():
     assert operations == document("api-manual.html").operations
 
 
-def test_design_contains_business_domains_tools_and_source_status():
+def test_design_routes_legacy_anchors_to_short_topics():
+    snapshot = (ROOT / "docs/manual/design-weknora-datahub.md").read_text()
+    source = subprocess.run(
+        [sys.executable, "-c", "import sys; from documentation_markdown import render; print(render(sys.stdin.read()))"],
+        input=snapshot.split("\n", 1)[1],
+        text=True,
+        cwd=ROOT / "scripts",
+        capture_output=True,
+        check=True,
+    ).stdout
+    old_headings = set(re.findall(r'<h[2-6] id="([^"]+)">', source))
+    assert len(old_headings) == 104
     content = (ARTIFACTS / "design-weknora-datahub.html").read_text()
-    for name in (
-        "stock_data",
-        "fund_data",
-        "index_data",
-        "bond_data",
-        "financial_docs",
-        "economic_data",
-        "analytics_data",
-        "get_stock_kline",
-        "get_stock_quote",
-        "get_stock_financials",
-        "get_stock_activity",
-        "adjustment_base_date",
+    body = content.split('<main id="content">', 1)[1].split("</main>", 1)[0]
+    headings = re.findall(r'<h2 id="([^"]+)">', body)
+    assert len(headings) == 6
+    assert old_headings <= set(document("design-weknora-datahub.html").ids)
+    for anchor, topic in (
+        ("41-工具面", "工具目录与技能"),
+        ("12-工具输入契约12-个", "工具目录与技能"),
+        ("17-资产观察首条接入的源码候选", "架构与职责"),
     ):
-        assert name in content
-    assert "12个候选工具" in content and "尚未全部部署" in content
-    assert "41-工具面" in document("design-weknora-datahub.html").ids
-    assert "12-工具输入契约12-个" in document("design-weknora-datahub.html").ids
-    assert "17-资产观察首条接入的源码候选" in document("design-weknora-datahub.html").ids
-    assert "7a3e5c43239fb39c84df75e2afa8b7d27c7b3292" in content
+        assert re.search(fr'<a id="{anchor}"></a>(?:<a id="[^"]+"></a>)*<h2 id="{topic}">', body)
+    assert "docs/manual/design-weknora-datahub.md" in body
+    assert "get_stock_activity" not in re.sub(r"<[^>]+>", "", body)
+
+
+def test_data_source_page_uses_repository_inventory_and_maintenance_rules():
+    name = "reference-data-sources.html"
+    page = document(name)
+    assert {"怎么选源", "行情数据", "文本数据", "维护规则"} <= set(page.ids)
+    assert {"#行情数据", "#文本数据"} <= set(page.links)
+    assert (
+        "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/"
+        "docs/research-web-datahub.md#查询与来源"
+    ) in page.links
+    assert name in document("guide-data.html").links
+    assert name in document("reference-data.html").links
 
 
 def test_search_is_inline_and_includes_body_fields_and_tools():
@@ -302,14 +465,19 @@ def test_guide_routes_match_registered_http_operations():
 def test_a_share_source_table_links_to_the_business_tool_pages():
     artifact = (ARTIFACTS / "reference-data.html").read_text()
     for slug in (
-        "get-stock-market-sample",
-        "get-stock-research-data",
-        "get-stock-activity",
-        "get-industry-snapshot",
+        "get-stock-market-snapshot",
+        "get-stock-kline",
+        "get-stock-quote",
+        "get-stock-limit-up-pool",
+        "get-stock-financials",
+        "get-stock-company-profile",
+        "get-stock-equity-holders",
+        "get-stock-billboard",
+        "get-industry-classification-snapshot",
         "get-stock-disclosure",
     ):
         assert f'href="reference-mcp-{slug}.html"' in artifact
-    for text in ("market_page", "holder_count_history", "东财 F10 经营分析", "微信文章"):
+    for text in ("view=sina_recent", "dataset=count_history", "东财 F10 经营分析", "微信文章"):
         assert text in artifact
 
 

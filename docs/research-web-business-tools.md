@@ -19,18 +19,22 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | stock_data | 股票数据 | available | get_stock_kline | 沪深 A 股截至昨日不复权日 K。腾讯港股 `.HK` 为不复权／前复权／后复权，新浪美股 `.US` 为不复权／前复权。 |
 | stock_data | 股票数据 | available | get_stock_quote | 1–20 股；默认 price，源不支持字段时沿原准入拒绝 |
 | stock_data | 股票数据 | available | get_stock_financials | A 股 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 经 OpenBB `income_statement`/`balance_sheet`/`cash_flow`/`ratios` |
-| stock_data | 股票数据 | available | get_stock_activity | 资金流、两融、Wind 最新股东户数、东财历史股东户数、天软前十名股东 |
+| stock_data | 股票数据 | available | get_stock_equity_holders | 最新与历史股东户数、最新前十名股东、历史前十大流通股东 |
+| stock_data | 股票数据 | available | get_stock_fund_flow | 个股资金流 |
+| stock_data | 股票数据 | available | get_stock_margin_trading | 个股融资融券 |
 | stock_data | 股票数据 | available | search_assets | query/market；asset_type仅stock，不接受尚无映射的limit |
 | stock_data | 股票数据 | available | get_trading_calendar | 已发布的 CN 交易日历；为股票及后续金融域共用 |
-| stock_data | 股票数据 | available | get_stock_market_sample | 新浪快照、近端日线及实时行情，腾讯前复权日线，东财涨停池 |
-| stock_data | 股票数据 | available | get_stock_research_data | 东财财务指标、龙虎榜、历史十大流通股东、概况与经营要点 |
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
 | index_data | 指数与板块数据 | available | get_index_quote | 单个 index 最新报价；000/93开头.SH或399开头.SZ，不接受date或批量indexes |
 | index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数不复权历史日 K 线（经 `akshare`），必填起止日期 |
-| index_data | 指数与板块数据 | available | get_industry_snapshot | 新浪行业分组原生列表 |
+| stock_data | 股票数据 | available | get_stock_market_snapshot | 分页获取沪深 A 股全市场行情快照 |
+| stock_data | 股票数据 | available | get_stock_limit_up_pool | 获取指定交易日的涨停池 |
+| stock_data | 股票数据 | available | get_stock_billboard | 获取个股龙虎榜 |
+| stock_data | 股票数据 | available | get_stock_company_profile | 获取公司概况和经营要点 |
+| index_data | 指数与板块数据 | available | get_industry_classification_snapshot | 获取行业分组列表快照 |
 | bond_data | 债券数据 | reserved | — | 无已验收工具，不注册占位 |
 | financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
-| financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 东财公告列表与正文首页 |
+| financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 获取个股公告列表和正文首页 |
 | financial_docs | 公告、新闻与研究文档 | available | search_announcements | 岗底斯沪深 A 股公告，按发布时间和单个证券查询；保留公告日期、交易所与公告 ID |
 | financial_docs | 公告、新闻与研究文档 | available | get_stock_news | Golddata 按沪深 A 股代码聚合的当前资讯快照，含来源给出的原文链接 |
 | financial_docs | 公告、新闻与研究文档 | available | search_research_reports | 岗底斯沪深 A 股内资研报列表，含机构、发布时间及有则返回的摘要 |
@@ -59,19 +63,19 @@ RWB 源码当前 19 个业务工具。表内 Wind 名称用于对照职责。RWB
 | --- | --- | --- |
 | 股票 | `search_stocks` | 缺条件选股。市场页已有股票池，新浪快照已可按页读取，`search_assets` 查证券身份。 |
 | 股票 | `get_stock_price_indicators` | 部分由 `get_stock_quote` 覆盖，1–20 只、限定字段，以供应商覆盖为准。 |
-| 股票 | `get_stock_kline` | 沪深标准日线仅不复权。沪深的新浪近端、腾讯前复权样本使用 `get_stock_market_sample`。港美日线模式见[MCP 工具参考](manual/pages/reference-mcp.md)。 |
+| 股票 | `get_stock_kline` | 同名工具已注册。沪深仅不复权历史日线。新浪近端、腾讯前复权使用 `get_stock_kline(view=sina_recent/tencent_qfq_recent)`，东财前复权仍为参考来源。港美日线模式见[MCP 工具参考](manual/pages/reference-mcp.md)。 |
 | 股票 | `get_stock_quote` | Wind 此处是分钟行情。RWB 同名工具提供快照，分钟行情已有资产观察专用入口，仍缺七域分钟工具。 |
-| 股票 | `get_stock_basicinfo` | 身份走 `search_assets`，东财 F10 使用 `get_stock_research_data(profile/operations)`。 |
-| 股票 | `get_stock_fundamentals` | 部分由 `get_stock_financials` 覆盖。东财主要财务指标使用 `get_stock_research_data(financial_highlights)`。 |
-| 股票 | `get_stock_equity_holders` | `get_stock_activity` 提供最新户数、历史户数和最新前十名股东。历史十大流通股东使用 `get_stock_research_data(free_float_holders)`。 |
-| 股票 | `get_stock_events` | 公告可用 `search_announcements`。东财涨停池使用 `get_stock_market_sample(limit_up)`。统一交易事件工具仍缺。 |
-| 股票 | `get_stock_technicals` | `get_stock_activity` 覆盖两融。东财个股龙虎榜使用 `get_stock_research_data(billboard)`。技术指标工具仍缺。 |
+| 股票 | `get_stock_basicinfo` | 身份走 `search_assets`，东财 F10 使用 `get_stock_company_profile(profile/operations)`。 |
+| 股票 | `get_stock_fundamentals` | 部分由 `get_stock_financials` 覆盖。东财主要财务指标使用 `get_stock_financials(financial_highlights)`。 |
+| 股票 | `get_stock_equity_holders` | `get_stock_equity_holders` 提供最新和历史户数、最新前十名股东与历史前十大流通股东。 |
+| 股票 | `get_stock_events` | 公告可用 `search_announcements`。东财涨停池使用 `get_stock_limit_up_pool`。统一交易事件工具仍缺。 |
+| 股票 | `get_stock_technicals` | `get_stock_margin_trading` 覆盖两融。东财个股龙虎榜使用 `get_stock_billboard`。技术指标工具仍缺。 |
 | 股票 | `get_risk_metrics` | 缺独立风险指标工具。 |
 | 基金 | `search_funds` | 缺七域基金检索，已有基金目录来源。 |
 | 基金 | `get_fund_price_indicators`、`get_fund_kline`、`get_fund_quote` | `get_fund_detail(nav)` 提供基金净值历史。缺 ETF 专用行情指标、交易 OHLC 和分钟工具。 |
 | 基金 | `get_fund_info`、`get_fund_financials`、`get_fund_holdings` | `get_fund_detail` 提供档案、净值、分红和已披露持仓。缺独立基金财务报表工具。 |
 | 基金 | `get_fund_performance`、`get_fund_holders`、`get_fund_company_info` | 缺正式总回报、基金持有人、基金公司资料工具。 |
-| 指数与板块 | `get_index_price_indicators`、`get_index_kline`、`get_index_quote` | RWB 有指数最新报价和沪深日 K。缺指数专用分钟工具与板块排行。市场页已有东财行业／概念排行，新浪行业分组使用 `get_industry_snapshot`。 |
+| 指数与板块 | `get_index_price_indicators`、`get_index_kline`、`get_index_quote` | RWB 有指数最新报价和沪深日 K。缺指数专用分钟工具与板块排行。市场页已有东财行业／概念排行，新浪行业分组使用 `get_industry_classification_snapshot`。 |
 | 指数与板块 | `get_index_basicinfo`、`get_index_fundamentals`、`get_index_technicals` | 缺指数档案、指数基本面及技术指标七域工具。已有中证／国证原站成分和权重来源。 |
 | 债券 | `get_bond_basicinfo`、`get_bond_issuer_info`、`get_bond_market_data`、`get_bond_financial_data` | 保留域，四项均缺。Wind MCP 供应商工具是否可调以账号权限为准，本次扫描未涉及债券源。 |
 | 公告、新闻与研究文档 | `get_company_announcements`、`get_financial_news` | `search_announcements`、`get_financial_news` 已注册，另有 `get_stock_news`、`search_research_reports`。东财公告列表和正文首页使用 `get_stock_disclosure`。附件下载、公众号全文及通用关键词／历史新闻检索仍缺。 |
@@ -85,9 +89,9 @@ A 股交易日历和证券身份检索是 RWB 公共扩展。外部来源目录�
 
 ### 股东户数历史
 
-`get_stock_activity` 接受 `dataset=holder_count_history`，使用沪深规范代码，`page` 默认 1，
+`get_stock_equity_holders` 接受 `dataset=count_history`，使用沪深规范代码，`page` 默认 1，
 每页最多 20 行。每页使用自己的请求 ID。当前按报告期倒序，不接受日期窗口。
-其他活动分支保持原请求参数和路由。`END_DATE` 表示报告期，`HOLD_NOTICE_DATE` 表示披露日；
+`END_DATE` 表示报告期，`HOLD_NOTICE_DATE` 表示披露日；
 `HOLDER_NUM` 为户数，`HOLDER_NUM_RATIO` 为与上期相比的变化百分比。
 用 `provider_metadata.next_page` 和 `provider_total` 继续分页。当页通过时返回 `snapshot`，
 整段来源历史是否已取完由分页信息判断。无需 Wind 或天软凭据；上游响应及账号取数权限仍决定结果。

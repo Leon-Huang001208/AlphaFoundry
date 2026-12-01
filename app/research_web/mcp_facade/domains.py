@@ -43,14 +43,18 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="stock_data",
         name="股票数据",
-        description="A 股日 K、行情快照、财务与个股活动，以及经 OpenBB 接入的美股日 K 与三大报表/财务比率。",
+        description="沪深 A 股日 K、快照、财务与个股活动，港美日 K 与最新快照，以及经 OpenBB 接入的美股三大报表和财务比率。",
         tools=(
             "get_stock_kline",
             "get_stock_quote",
             "get_stock_financials",
-            "get_stock_activity",
-            "get_stock_market_sample",
-            "get_stock_research_data",
+            "get_stock_market_snapshot",
+            "get_stock_limit_up_pool",
+            "get_stock_billboard",
+            "get_stock_company_profile",
+            "get_stock_equity_holders",
+            "get_stock_fund_flow",
+            "get_stock_margin_trading",
             "search_assets",
             "get_trading_calendar",
         ),
@@ -66,8 +70,8 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="index_data",
         name="指数与板块数据",
-        description="沪深指数最新行情快照与不复权历史日 K 线；当前不包含板块排名。",
-        tools=("get_index_quote", "get_index_kline", "get_industry_snapshot"),
+        description="沪深指数最新行情和不复权历史日 K 线，以及新浪行业分类列表。",
+        tools=("get_index_quote", "get_index_kline", "get_industry_classification_snapshot"),
         status="available",
     ),
     BusinessDomain(

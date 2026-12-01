@@ -29,7 +29,7 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 | Wind Excel / Client API · 华安 ETF 周报 Workflow | 周报合同所列 ETF 指标、境内外市场指数与资产价格、汇率、利率和交易日历 | 专用取数路径。按周报数据就绪表逐项核对，当前流程以 Excel 为主，Client API 按已验证字段使用。见 [周报数据合同](research-web-etf-weekly-data.md)。 |
 | Wind MCP · 项目 Skill | A 股、港股、美股的筛选、行情快照、K 线、分钟行情及基本面；基金与 ETF 净值、规模、持仓及业绩；指数、板块、债券、宏观和行业 EDB | 已有独立工具入口。需要 Wind MCP 的有效接入及工具权限，实际范围以工具合同与请求结果为准。见 [Wind MCP 工具](../.agents/skills/wind-mcp-skill/references/tool-contracts.md)。 |
 | 天软 CJPY · DataHub `tinysoft` | A 股及基金证券目录、交易日历；股票近期报价、日线、限定股票的分时／分钟 K、换手、复权因子、估值、财务摘要、股东、行业分类及两融等封闭字段 | 已适配。需受支持的 CJPY SDK 和账户配置，分时、复权与单位以逐接口已核范围为准。见 [DataHub 合同](research-web-datahub.md)。 |
-| AKShare · DataHub `akshare` | A 股证券目录、A 股及 ETF 历史、指数不复权日线、交易日历、最近日线报价；财务摘要、限定新浪利润表、东方财富个股资金流和 CPI / GDP / PMI / 货币供应等宏观数据 | 已适配，部分有取数样例，需 SDK 就绪。AKShare 是接入库，保留新浪、东方财富、同花顺等实际出处。最近一条日线的报价属于日频。见 [来源账本](research-web-source-repair-ledger.md)与 [原生快照合同](research-web-vendor-snapshots.md)。 |
+| AKShare · DataHub `akshare` | A 股证券目录、A 股及 ETF 历史、指数不复权日线、交易日历、最近日线报价；财务摘要、限定新浪利润表、东方财富个股资金流和 CPI / GDP / PMI / 货币供应等宏观数据 | 已适配，部分有取数样例，需 SDK 就绪。AKShare 是接入库，保留新浪、东方财富、同花顺等实际出处。沪深指数日线的 SDK 主接口不可用时，可用新浪公开日线回退核验最近区间（最多 400 条，保留实际端点，成交量单位未知）。最近一条日线的报价属于日频。见 [来源账本](research-web-source-repair-ledger.md)与 [原生快照合同](research-web-vendor-snapshots.md)。 |
 | BaoStock · DataHub `baostock` | 沪深股票不复权日线、证券目录、交易日历、单只股票、指定一个季末报告期的盈利能力及现金流比率 | 已适配，历史日线与部分财务指标有样例。财务累计／单季及集团／归母口径按字段核验，历史披露时点仍缺证据。见 [来源账本](research-web-source-repair-ledger.md)与 [DataHub 合同](research-web-datahub.md)。 |
 | 东方财富基金 · DataHub `eastmoney_fund` | 基金净值及历史净值、当前档案、分红、披露持仓 | 已适配，部分历史净值有样例。按请求日期、实际分页和持仓披露范围使用。报告期和披露日分开记录，使用总回报时需另核复权口径。见 [DataHub 基金查询](research-web-datahub.md#查询与来源)。 |
 | 东方财富访客行情 · 市场页 | 沪深北股票池及行情、涨跌宽度及成交额、指数报价和分时、行业和概念排行、沪深大盘资金 | 市场专用入口。根据现场响应核对覆盖；沪深大盘资金排除北交所。新浪有限指数历史可用于专项对账。见 [市场数据合同](research-web-datahub.md#无会话全市场数据)和 [缺口实测](../.ai/reports/2026-10-22-market-gaps.md)。 |
@@ -64,12 +64,12 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 | 股票、指数与板块 | 东财 `push2delay/api/qt/stock/get` → 已有 `ext_eastmoney/legacy-6`（`secid`） | 九阳原扫描样本：`f43` 价格为元 ×100。当前调用失败。 |
 | 股票 | 东财 `push2his/api/qt/stock/kline/get` | 原扫描用 `klt=101,fqt=1` 前复权。当前连接中断，仍作为参考。 |
 | 股票 | 东财 `push2ex/getTopicZTPool` → `ext_eastmoney/stock-limit-up-pool`（`date`，`YYYYMMDD`） | 2026-11-30 观测 226 条、源总数 226。保留 `p`（元 ×1000）、连板数、封板时间和开板次数。单页上限 400；历史实际覆盖以响应为准。 |
-| 股票 | 东财 `RPT_HOLDERNUM_DET` → `ext_eastmoney/stock-holder-count-history`（`code,page`），或 `get_stock_activity(dataset=holder_count_history)` | 九阳第 1 页 20／65。报告期 `END_DATE` 与披露日 `HOLD_NOTICE_DATE` 分列。2025 年底、2026 年 6 月末及 9 月末为 46,043／41,195／48,107 户。 |
+| 股票 | 东财 `RPT_HOLDERNUM_DET` → `ext_eastmoney/stock-holder-count-history`（`code,page`），或 `get_stock_equity_holders(dataset=count_history)` | 九阳第 1 页 20／65。报告期 `END_DATE` 与披露日 `HOLD_NOTICE_DATE` 分列。2025 年底、2026 年 6 月末及 9 月末为 46,043／41,195／48,107 户。 |
 | 股票 | 东财 `RPT_LICO_FN_CPD` → `ext_eastmoney/stock-financial-highlights`（`code,page`） | 九阳第 1 页 20／81。报告期字段为 `REPORTDATE`，含营业收入、归母净利和加权 ROE，保留此报表口径。 |
 | 股票 | 东财 `RPT_DAILYBILLBOARD_DETAILSNEW` → `ext_eastmoney/stock-billboard`（`code,page`） | 九阳第 1 页 20／66。含交易日、上榜原因和净买入（元）。按交易日查全榜仍需独立工具合同。 |
 | 股票 | 东财 `RPT_F10_EH_FREEHOLDERS` → `ext_eastmoney/stock-free-float-holders`（`code,page`） | 保龄宝第 1 页 20／697，可能跨多个报告期。保留排名和流通股持股比例；用前先按报告期分组。 |
 | 股票 | 东财 `PC_HSF10/CompanySurvey/PageAjax` → `ext_eastmoney/stock-company-profile`（`symbol`） | `SZ002242` 1 条，含简介、经营范围与行业。原扫描少量证券出现未声明压缩，不能据单样例推定全覆盖。 |
-| 股票 | 东财 `PC_HSF10/OperationsRequired/PageAjax` → `get_stock_research_data(dataset=operations)` | 2026-11-30 取得九阳 6 条、奥飞 7 条经营要点，保留 `hxtc` 原生字段。实际 IP 权利与归属据公司原始披露核验。 |
+| 股票 | 东财 `PC_HSF10/OperationsRequired/PageAjax` → `get_stock_company_profile(dataset=operations)` | 2026-11-30 取得九阳 6 条、奥飞 7 条经营要点，保留 `hxtc` 原生字段。实际 IP 权利与归属据公司原始披露核验。 |
 | 股票 | 腾讯 `fqkline/get` → `ext_tencent/cn-stock-qfq-daily`（`symbol`） | `sz002242` 返回一份前复权原生信封。原生列序为日期、开、收、高、低、量，成交量为手。保持与标准不复权工具隔离。 |
 
 历史接口只说明目前能查到历史记录。正式回测仍须建立当时可得证据。股东户数与流通股东明细

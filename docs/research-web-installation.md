@@ -1109,6 +1109,9 @@ Linux 真机任务负责 Linux 适配、本地验收与对应 GitHub CI；其他
 不阻塞 Mac 本平台任务，跨平台发布仍需各目标平台的真实证据。
 Bootstrap 的 macOS 验收还要求 Doctor schema 2 的安装/产品 ready、双服务 ready，以及首页和主
 静态模块实际可读取；本机运行和单元测试不能替代该干净 runner 的结果。
+已审常驻升级可以复用同一 PR 的 macOS Bootstrap，条件是该作业实际检出的 Git 树与合入树一致。
+也可使用精确合入提交的主线推送或手动 Bootstrap。这里的安装证据和合入后完整主线 Checks 均由
+[常驻升级操作员](research-web-gateway-upgrade.md#已审完整版本的联合升级)在切换前核验。
 
 维护者更新直接依赖后，用 Python 3.12 重新生成锁：
 

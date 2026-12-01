@@ -437,3 +437,24 @@ def test_managed_process_requires_matching_state_fingerprint_and_command(tmp_pat
     state["command"].append("--tampered")
     (run / "web.json").write_text(json.dumps(state))
     assert _managed_state(root, "web", 8088)["process_running"] is False
+
+
+def test_desk_reports_unavailable_session_before_accepting_query(api):
+    client, service = api
+    payload = {
+        "session_id": "11111111-1111-4111-8111-111111111111",
+        "section": "funds",
+        "query": {"capability": "fund_data", "parameters": {"dataset": "nav", "code": "161725"}},
+    }
+    response = client.post(
+        "/api/research/data/queries",
+        json=payload,
+        headers={"Idempotency-Key": "fund-missing-session"},
+    )
+    assert response.json()["error"]["code"] == "workbench_session_unavailable"
+    assert not service.store.data["data_query_keys"]
+    payload["session_id"] = None
+    response = client.post(
+        "/api/research/data/queries", json=payload, headers={"Idempotency-Key": "fund-new-session"}
+    )
+    assert response.status_code == 202, response.text

@@ -1,5 +1,6 @@
 # Research Workbench Development Map
 
+留存专项文件范围由 `research-web-checks.yml` 的 `scope_files` 定义。`test_iteration_resources.py` 可作为配套夹具，与留存工具及其合同测试同批修正。完整差异分流由 `actions_quota_governance.test.mjs` 验证。
 `git_safety.mjs`正式CLI通过`--backup-root`把外盘恢复点目录传给原执行器，
 写WorkDisk前核对UUID/APFS/挂载点；跨设备跳过APFS克隆，仍由原容量准入和hash复制。
 原Constraints执行完整GitSafety/快照容量测试，Checks维护分支接受这些确切配套文件，
@@ -718,7 +719,8 @@ Docker 控制测试使用临时端口，真实端口冲突断言继续执行，�
 - `.agents/runtime/leon-engineering/manifest.json`：共享验收内核固定版本、source commit、协议和受管文件哈希；不拥有项目策略。
 - `.agents/skills/incremental-validation/`：Codex/Claude 共用的项目增量验收流程；只引用策略和脚本，不复制路由表。
 - `docs/actions-budget.md`：GitHub Actions 免费额度、冻结状态、平台路由与保留策略。
-- `scripts/run_ci_pytest_partitions.py`、`scripts/stage_ci_pytest_evidence.py`、`tests/unit/test_ci_pytest_partitions.py`、`tests/unit/test_ci_pytest_evidence_staging.py`：Research Web Checks 的两个并行 Python job 对同一实际 pytest collection 先做确定性 job shard，每个 job 再由原父进程持有两个 worker Popen；manifest v3 同时绑定 suite、job、worker、selection 与 plan digest。各 job 精确验证执行记录、JUnit node 属性、PID/UID/root inode 和本 job 并集，最终 `checks` 要求两份下载 artifact 均含 `status.json`、`research-web`、`unit`，再核两 job 为各 scope 原 suite 的无交叉完整并集并逐 worker 要求 final/JUnit/PASS。最终读取复用 owner/device/inode 绑定 dirfd、`O_NOFOLLOW`、单链接和大小门，并持有 root/scope/worker fd 到语义核验完成；根、文件、中间 symlink、hardlink、inode swap 与超限均拒绝。失败 RED 曾定位到 `test_model_provider_upgrade.py` 对 `frozenset` 参数的非确定顺序，排序后仍保留原 23 项。Worker result schema v3 的固定 phase／安全异常类／稳定 code 保持；未知 identifier 形消息归零、未知异常对象泛化为 `UnknownError`。stager 不读取原始 `pytest.log`；取消且缺 final 时只取原子 progress，也不打开可能正在写的 JUnit，progress 永不构成 PASS。workflow 合同固定 fail-fast、两个 artifact 唯一名／下载路径、matrix-result guard 及 JS/editorial 仅 shard 0；原测试选择、依赖、45 分钟单 job 上限和平台归属不变，但峰值增加为两个标准 runner／四个 pytest worker，真实时长与成本由远端候选证据判定。
+- `.github/workflows/research-web-checks.yml` 通过 `scripts/ci_scope.py` 从事件 base/head 与实际 checkout 识别登记的 PR 专项范围。`master` push、手动运行及高风险、混合或未知 PR 使用四路全量。`scripts/select_ci_pytest_shard.py` 按 `scripts/ci_pytest_weights.json` 的实测权重分片，使用既有 pytest 分区与安全暂存入口；主作业另跑 unit、JS 与固定编辑引擎。`checks` 汇总范围及所选作业状态，Project Constraints 负责架构 Node 合同。
+- `resident/maintenance_evidence.py` 为 `resident/model_provider_upgrade.py` 的 `apply-reviewed` 与显式 FinGPT 升级核对受管交付回执、独评、实际合入 SHA 的 `master` push 四路全量，以及合入树的 macOS 安装证据。旧 controller capsule 继续按历史合同运行。补取 macOS 证据使用 Bootstrap 的 `expected_sha` 输入，见[常驻联合升级](research-web-gateway-upgrade.md#候选交付与-ci-证据)。
 - 同一 worker 在 startup、collection、首次执行阶段及其后最多每5秒，以私有同目录原子写 schema v1
   `progress.json`；每个hook只更新内存中的唯一assigned node状态、最坏outcome与单次teardown完成。
   字段仅含固定phase/outcome、worker index、plan SHA、已分配nodeID和有限整数lower-bound计数；

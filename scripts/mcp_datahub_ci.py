@@ -46,6 +46,11 @@ MCP_PATHS = {
     "docs/architecture/research-web/readme-review.json",
     "outputs/research-web-architecture/api-manual.html",
     "outputs/research-web-architecture/index.html",
+    # Retired pages still appear in the retirement PR's changed paths.
+    "outputs/research-web-architecture/reference-mcp-get-industry-snapshot.html",
+    "outputs/research-web-architecture/reference-mcp-get-stock-activity.html",
+    "outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html",
+    "outputs/research-web-architecture/reference-mcp-get-stock-research-data.html",
     "outputs/weknora-datahub-skill-layer/index.html",
     "scripts/architecture/build_weknora_skill_layer_reader.mjs",
     "scripts/build_documentation_center.mjs",

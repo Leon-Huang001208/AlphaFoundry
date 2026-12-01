@@ -87,7 +87,25 @@
         "platforms": [
           "generic"
         ],
-        "value": "node .agents/project-constraints.mjs --project . --changed-file <repeat-for-complete-changed-set>"
+        "value": "node .agents/project-constraints.mjs --project . --base <candidate-base>"
+      },
+      "research-web-ci-preflight": {
+        "level": "L1",
+        "lane": "local",
+        "gate": "merge",
+        "platforms": [
+          "generic"
+        ],
+        "value": "node --test tests/javascript/actions_quota_governance.test.mjs tests/javascript/verification_policy.test.mjs tests/javascript/research_web_bootstrap_dispatch.test.mjs"
+      },
+      "research-web-ci-python-contracts": {
+        "level": "L2",
+        "lane": "local",
+        "gate": "merge",
+        "platforms": [
+          "generic"
+        ],
+        "value": "python -m pytest tests/unit/test_ci_scope.py tests/unit/test_select_ci_pytest_shard.py tests/unit/test_ci_pytest_partitions.py tests/unit/test_ci_pytest_evidence_staging.py"
       },
       "research-web-architecture": {
         "level": "L1",
@@ -269,6 +287,15 @@
         ],
         "value": "python -m pytest tests/research_web/test_model_provider_upgrade.py --confcutdir=tests/research_web"
       },
+      "research-web-resident-evidence": {
+        "level": "L2",
+        "lane": "local",
+        "gate": "merge",
+        "platforms": [
+          "macos"
+        ],
+        "value": "python -m pytest tests/research_web/test_resident.py --confcutdir=tests/research_web"
+      },
       "research-web-critical-smoke": {
         "level": "L3",
         "lane": "local",
@@ -285,7 +312,7 @@
         "platforms": [
           "generic"
         ],
-        "value": "node --test tests/javascript/research_web_architecture.test.mjs tests/javascript/documentation_governance.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/repository_cross_platform_contract.test.mjs"
+        "value": "node --test tests/javascript/documentation_governance.test.mjs tests/javascript/actions_quota_governance.test.mjs tests/javascript/repository_cross_platform_contract.test.mjs"
       },
       "repository-cross-platform-contracts": {
         "level": "L1",
@@ -601,30 +628,29 @@
       "realMachine": []
     },
     {
-      "id": "research-web-architecture-checker",
+      "id": "research-web-resident-evidence",
       "risk": "full-delivery",
       "minimumLevel": "L4",
-      "reason": "architecture_evidence_checker_contract_change",
+      "reason": "research_web_resident_evidence_boundary",
       "impact": [
-        "research-web-architecture"
+        "native-upgrade",
+        "research-web-verification"
       ],
       "coupling": "high",
       "match": {
         "files": [
-          "scripts/check_research_architecture.mjs",
-          "tests/javascript/research_web_architecture.test.mjs"
+          "research_workbench_entrypoint/resident/maintenance_evidence.py",
+          "tests/research_web/test_resident.py"
         ],
         "prefixes": [],
         "segments": [],
         "suffixes": []
       },
       "platforms": [
-        "macos",
-        "windows",
-        "cross-platform"
+        "macos"
       ],
       "tests": [
-        "research-web-architecture",
+        "research-web-resident-evidence",
         "project-constraints-local",
         "research-web-verification-full"
       ],
@@ -635,8 +661,71 @@
       "ci": [
         "project-constraints",
         "research-web-checks",
-        "research-web-bootstrap",
-        "research-web-windows-verify"
+        "research-web-bootstrap"
+      ],
+      "realMachine": []
+    },
+    {
+      "id": "research-web-ci-topology",
+      "risk": "full-delivery",
+      "minimumLevel": "L4",
+      "reason": "research_web_ci_topology_contract_change",
+      "impact": [
+        "research-web-verification"
+      ],
+      "coupling": "high",
+      "match": {
+        "files": [
+          ".agents/project-constraints.json",
+          ".agents/project-constraints.mjs",
+          ".agents/verification-policy.json",
+          ".github/workflows/project-constraints.yml",
+          ".github/workflows/research-web-checks.yml",
+          "docs/architecture/research-web/diagrams/08-iteration-docs.json",
+          "outputs/research-web-architecture/08-iteration-docs.html",
+          "outputs/research-web-architecture/08-iteration-docs.receipt.json",
+          "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.dark.png",
+          "outputs/research-web-architecture/08-iteration-docs.visual-check.1440x900.light.png",
+          "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.dark.png",
+          "outputs/research-web-architecture/08-iteration-docs.visual-check.2048x1320.light.png",
+          "outputs/research-web-architecture/08-iteration-docs.visual-check.html",
+          "outputs/research-web-architecture/08-iteration-docs.visual-check.json",
+          "scripts/check_doc_sync.py",
+          "scripts/research_web_full_ci_selectors.sh",
+          "scripts/ci_scope.py",
+          "scripts/ci_pytest_weights.json",
+          "scripts/run_ci_pytest_partitions.py",
+          "scripts/select_ci_pytest_shard.py",
+          "scripts/stage_ci_pytest_evidence.py",
+          "scripts/check_research_architecture.mjs",
+          "tests/javascript/actions_quota_governance.test.mjs",
+          "tests/javascript/research_web_bootstrap_dispatch.test.mjs",
+          "tests/javascript/research_web_architecture.test.mjs",
+          "tests/javascript/verification_policy.test.mjs",
+          "tests/research_web/test_doc_sync.py",
+          "tests/unit/test_ci_pytest_evidence_staging.py",
+          "tests/unit/test_ci_pytest_partitions.py",
+          "tests/unit/test_ci_scope.py",
+          "tests/unit/test_select_ci_pytest_shard.py"
+        ],
+        "prefixes": [],
+        "segments": [],
+        "suffixes": []
+      },
+      "platforms": [
+        "generic"
+      ],
+      "tests": [
+        "research-web-ci-preflight",
+        "research-web-ci-python-contracts",
+        "project-constraints-local"
+      ],
+      "documentation": [
+        "documentation-governance"
+      ],
+      "ci": [
+        "project-constraints",
+        "research-web-checks"
       ],
       "realMachine": []
     },
@@ -1109,8 +1198,7 @@
       "match": {
         "files": [
           ".github/workflows/research-web-bootstrap.yml",
-          ".github/workflows/research-web-windows-verify.yml",
-          "tests/javascript/actions_quota_governance.test.mjs"
+          ".github/workflows/research-web-windows-verify.yml"
         ],
         "prefixes": [],
         "segments": [],
@@ -1152,23 +1240,24 @@
       "coupling": "high",
       "match": {
         "files": [
-          ".agents/project-constraints.json",
-          ".agents/project-constraints.mjs",
-          ".agents/verification-policy.json",
           "scripts/plan_verification.mjs",
           "scripts/validate_verification_receipt.mjs",
-          "tests/javascript/verification_policy.test.mjs",
           "tests/javascript/verification_receipt.test.mjs",
           "tests/javascript/incremental_validation_skill.test.mjs",
           "scripts/summarize_verification_delivery.mjs",
           "tests/javascript/verification_delivery_summary.test.mjs",
           "tests/javascript/verification_platform_task_entry.test.mjs",
-          ".agents/research-web-stage.json"
+          ".agents/research-web-stage.json",
+          ".github/workflows/desktop-release.yml",
+          ".github/workflows/desktop-verify.yml",
+          ".github/workflows/research-web-bootstrap.yml",
+          ".github/workflows/research-web-docker.yml",
+          ".github/workflows/research-web-tabbit.yml",
+          ".github/workflows/research-web-windows-verify.yml"
         ],
         "prefixes": [
           ".agents/runtime/leon-engineering/",
-          ".agents/skills/incremental-validation/",
-          ".github/workflows/"
+          ".agents/skills/incremental-validation/"
         ],
         "segments": [],
         "suffixes": []
@@ -1387,7 +1476,10 @@
           "agents",
           "orchestration"
         ],
-        "suffixes": []
+        "suffixes": [],
+        "excludePrefixes": [
+          ".github/workflows/"
+        ]
       },
       "platforms": [
         "generic"

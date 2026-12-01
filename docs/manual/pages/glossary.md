@@ -1,3 +1,5 @@
+查 Research Web 中常见的数据、研究方法和接入术语。
+
 ## 数据与来源
 
 | 术语 | 含义 |
@@ -23,4 +25,8 @@
 
 ## 如何组合
 
-技能决定怎样做研究，DataHub 提供已授权的数据，MCP 决定怎样从外部连接或调用。三者的版本、权限与执行效果应分别核对。
+例如，研究一家公司时，可以用技能规定如何读财报和产出结论，用 DataHub 查询已获准的数据，然后由外部 MCP 客户端读取获准共享的冻结快照。查看结果时，分别核对技能版本、数据口径和 MCP 授权。
+
+- [研究技能](../../../outputs/research-web-architecture/reference-skills.html)
+- [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)
+- [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)
