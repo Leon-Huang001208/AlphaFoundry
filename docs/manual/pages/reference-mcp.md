@@ -1,4 +1,9 @@
-> **唯一取数入口与收口状态**：RWB 入站 MCP 以 **Wind 七域目录**（`rwb.business_directory.v1`）作为唯一对外取数门面；启用 `rwb.data.configured` 后，旧底层 raw 入口（`rwb_datahub_query`、`rwb_datahub_business_query`）不出现在 `tools/list` 中，该授权下按旧名称直接调用也会被拒绝。所有七域工具均返回异步查询 `id`，再经 `rwb_datahub_status(query_id=id)` 读取冻结快照。源码已注册与常驻已部署分开标注，具体可见工具以当前令牌的 `tools/list` 为准。
+先在客户端执行 `tools/list`，确认当前令牌能看到的工具。按任务选择入口：
+
+- **读取已授权资料**。持有 `rwb.read` 时，使用冻结档案共享工具查数据行、清单或原文。操作见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。
+- **发起新的数据查询**。按股票、基金、指数、文档或宏观等业务域选择工具。提交后保存返回的查询 `id`，用 `rwb_datahub_status(query_id=id)` 读取状态和冻结结果。
+
+Wind 七域目录（`rwb.business_directory.v1`）是入站 MCP 唯一对外取数入口。旧入口 `rwb_datahub_query` 和 `rwb_datahub_business_query` 在 `rwb.data.configured` 授权下隐藏且不可调用。下文记录已注册工具及范围；当前部署和授权以实际发现结果为准。
 
 ## `stock_data` · 股票数据
 
@@ -1328,6 +1333,6 @@ rwb_dataset_read(
 
 ## 相关指南
 
-- [完成一次获准只读调用](../../../outputs/research-web-architecture/guide-mcp.html)
-- [查询结果与字段语义](../../../outputs/research-web-architecture/reference-data.html)
-- [Registry 和安装 API](../../../outputs/research-web-architecture/reference-api-mcp.html)
+- [连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)
+- [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)
+- [HTTP API · MCP Registry](../../../outputs/research-web-architecture/reference-api-mcp.html)
