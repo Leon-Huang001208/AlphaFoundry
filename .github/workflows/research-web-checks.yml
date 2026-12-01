@@ -22,6 +22,7 @@ on:
       - "outputs/research-web-architecture/api-atlas.html"
       - "outputs/research-web-architecture/api-manual.html"
       - "outputs/research-web-architecture/index.html"
+      - "scripts/check_doc_sync.py"
       - "scripts/check_research_architecture.mjs"
       - "app/research_web/**"
       - "app/cli/**"
@@ -86,6 +87,7 @@ on:
       - "outputs/research-web-architecture/api-atlas.html"
       - "outputs/research-web-architecture/api-manual.html"
       - "outputs/research-web-architecture/index.html"
+      - "scripts/check_doc_sync.py"
       - "scripts/check_research_architecture.mjs"
       - "app/research_web/**"
       - "app/cli/**"
@@ -411,6 +413,8 @@ jobs:
               "api_doc_only": api_documentation,
           }
           full_scope_paths = {
+              "scripts/check_doc_sync.py",
+              "tests/research_web/test_doc_sync.py",
               "scripts/run_ci_pytest_partitions.py",
               "scripts/run_fingpt_source_ci.sh",
               "scripts/run_fingpt_workspace_ci.sh",

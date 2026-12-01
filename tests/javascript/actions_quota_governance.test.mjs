@@ -1129,6 +1129,8 @@ test('architecture-only changes select their owner contracts while product or un
     [[...toolFiles, '.github/workflows/research-web-checks.yml'], 'a'.repeat(40), '', false],
     [[...toolFiles, 'app/research_web/api.py'], 'a'.repeat(40), '', false],
     [['.github/workflows/research-web-checks.yml'], 'a'.repeat(40), '', false],
+    [['scripts/check_doc_sync.py'], 'a'.repeat(40), '', false],
+    [['tests/research_web/test_doc_sync.py'], 'a'.repeat(40), '', false],
     [toolFiles, '', '', false], [toolFiles, 'a'.repeat(40), 'fetch', false],
     [toolFiles, 'a'.repeat(40), 'diff', false]]) {
     const output = path.join(root, `output-${fs.readdirSync(root).length}`);
