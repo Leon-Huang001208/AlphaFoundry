@@ -14,10 +14,10 @@ Wind 七域目录（`rwb.business_directory.v1`）是入站 MCP 唯一对外取�
 | `get_stock_kline` | 获取单只沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
 | `get_stock_quote` | 获取 1–20 只沪深 A 股最新可得行情快照 |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
-| `get_stock_market_snapshot` | 新浪沪深 A 股全市场行情快照分页。 |
-| `get_stock_limit_up_pool` | 东财指定交易日的涨停池。 |
-| `get_stock_billboard` | 东财个股龙虎榜。 |
-| `get_stock_company_profile` | 东财 F10 公司概况和经营要点。 |
+| `get_stock_market_snapshot` | 分页获取沪深 A 股全市场行情快照 |
+| `get_stock_limit_up_pool` | 获取指定交易日的涨停池 |
+| `get_stock_billboard` | 获取个股龙虎榜 |
+| `get_stock_company_profile` | 获取公司概况和经营要点 |
 | `get_stock_equity_holders` | 股东户数、最新前十大股东、历史前十大流通股东。 |
 | `get_stock_fund_flow` | 个股资金流。 |
 | `get_stock_margin_trading` | 个股融资融券。 |
@@ -703,7 +703,7 @@ get_fund_detail(
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_industry_classification_snapshot` | 新浪行业分组原生列表快照。 |
+| `get_industry_classification_snapshot` | 获取行业分组列表快照 |
 | `get_index_quote` | 获取单只沪深指数最新可得快照 |
 | `get_index_kline` | 获取单只沪深指数不复权历史日 K 线 |
 
@@ -850,7 +850,7 @@ get_index_kline(
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_financial_news` | 获取最近 1–100 条财经电报快讯快照 |
-| `get_stock_disclosure` | 东财公告列表和正文首页。 |
+| `get_stock_disclosure` | 获取个股公告列表和正文首页 |
 | `search_announcements` | 按证券和日期查询岗底斯 A 股公告 |
 | `get_stock_news` | 按证券查询 Golddata 当前关联资讯 |
 | `search_research_reports` | 按证券和日期查询岗底斯内资研报 |
