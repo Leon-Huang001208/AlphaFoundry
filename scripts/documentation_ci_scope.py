@@ -9,6 +9,7 @@ def documentation_paths():
         "guide-skills",
         "guide-mcp",
         "reference-data",
+        "reference-data-sources",
         "reference-skills",
         "reference-mcp",
         "reference-api",

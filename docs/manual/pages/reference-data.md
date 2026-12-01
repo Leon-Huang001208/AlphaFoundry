@@ -2,7 +2,7 @@
 
 ## 数据源清单与七域工具
 
-[数据源清单（docs/DATA_SOURCES.md）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
+[数据源清单](../../../outputs/research-web-architecture/reference-data-sources.html)
 是持续维护的选源入口，按行情数据和文本数据列出来源、覆盖、单位、访问条件和核验样例。
 [七域工具对照表](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md#七域工具缺口)
 列出当前工具、可复用的原生取数和缺口。
