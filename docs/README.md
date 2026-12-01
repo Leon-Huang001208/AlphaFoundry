@@ -53,7 +53,7 @@ Research Web 当前安装说明区分 Native 与 Docker：两者复用产品数�
 
 ## 当前架构
 
-首次阅读从[交互图册](../outputs/research-web-architecture/index.html)开始，按总览 → 部署 → 子系统 → 流程 → API 展开。阅读工作台提供固定目录、页内查找、主题与密度控制，模块详情按需展开；全部图、说明、API、源码与测试链接仍由同一清单和生成器维护。
+首次阅读从 [RWB 文档中心](../outputs/research-web-architecture/index.html) 开始。参考手册可查看数据源清单、字段口径和分域接口。系统架构栏目提供 DataHub 专题导览，架构图及模块说明可从「研究请求如何执行」的侧栏进入。
 
 可选Hot子系统从 [Hot当前边界](../outputs/research-web-architecture/11-hot-events.html) 进入；
 它的Host/UI、Node/PG与待交接研究分开记录，不把界面或图文门禁当成完整研究验收。

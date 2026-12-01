@@ -9,13 +9,14 @@
     {"slug":"guide-mcp","title":"连接 MCP 客户端并读取已授权资料","group":"使用指南","summary":"完成连接、授权和工具发现，并读取一份已授权资料。"},
     {"slug":"reference-api","title":"HTTP API","group":"参考手册","summary":"按业务域查请求方法、路径、参数和已登记的响应。"},
     {"slug":"reference-data","title":"数据字段与口径","group":"参考手册","summary":"查字段含义、单位、数据时点和缺失原因。"},
+    {"slug":"reference-data-sources","title":"数据源清单","group":"参考手册","summary":"查行情和文本来源、覆盖范围、选源及维护规则。"},
     {"slug":"reference-skills","title":"研究技能","group":"参考手册","summary":"按类别查研究技能、工作流、推理方法和使用条件。"},
     {"slug":"reference-mcp","title":"MCP 工具","group":"参考手册","summary":"按业务域查工具参数、返回字段、调用示例和来源限制。"},
     {"slug":"glossary","title":"术语表","group":"参考手册","summary":"查 DataHub、来源、快照、Skill 和 MCP 等术语。"},
     {"slug":"architecture-guide","title":"研究请求如何执行","group":"系统架构","summary":"顺着研究、数据与权限流程查看组件分工和源码位置。"},
-    {"slug":"design-weknora-datahub","title":"DataHub 工具与技能层设计","group":"系统架构","summary":"七个业务域、候选工具、逐项输入和实施记录，含待实现项。","show_in_navigation":false,"source":"docs/manual/design-weknora-datahub.md","source_revision":"7a3e5c43239fb39c84df75e2afa8b7d27c7b3292"},
+    {"slug":"design-weknora-datahub","title":"DataHub 工具与技能层设计","group":"系统架构","summary":"按工具、数据口径、执行架构和核验步骤找到专题文档。"},
     {"slug":"operations-guide","title":"安装 RWB 并检查运行状态","group":"安装与排错","summary":"选择平台安装入口，打开工作台并检查运行状态。"},
     {"slug":"troubleshooting","title":"常见问题排查","group":"安装与排错","summary":"按症状检查登录、数据来源、查询结果和 MCP 授权。"},
-    {"slug":"documentation-version","title":"文档版本与覆盖范围","group":"安装与排错","summary":"查看当前文档覆盖的功能、接口契约和更新说明。","show_in_navigation":false}
+    {"slug":"documentation-version","title":"文档版本与覆盖范围","group":"安装与排错","summary":"查看当前文档覆盖的功能、接口契约和更新说明。"}
   ]
 }
