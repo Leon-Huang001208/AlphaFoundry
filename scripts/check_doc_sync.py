@@ -46,12 +46,12 @@ DOC_RULES = {
 def collect_changes(project: Path, base: str | None = None) -> list[str]:
     """Use NUL-delimited Git output, including individual untracked files."""
     commands = [
-        ["diff", "--name-only", "-z"],
-        ["diff", "--cached", "--name-only", "-z"],
+        ["diff", "--no-renames", "--name-only", "-z"],
+        ["diff", "--cached", "--no-renames", "--name-only", "-z"],
         ["ls-files", "--others", "--exclude-standard", "-z"],
     ]
     if base:
-        commands.append(["diff", "--name-only", "-z", base, "HEAD", "--"])
+        commands.append(["diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--"])
     files: set[str] = set()
     for arguments in commands:
         result = subprocess.run(
@@ -69,13 +69,15 @@ def run_check(arguments: list[str], *, project: Path, label: str) -> int:
     return 0 if result.returncode == 0 else 1
 
 
-def check_research_docs(project: Path, changed: list[str]) -> int:
+def check_research_docs(project: Path, changed: list[str], base: str | None = None) -> int:
     arguments = [
         "node",
         str(PROJECT_ROOT / "scripts/check_research_architecture.mjs"),
         "--project",
         str(project),
     ]
+    if base:
+        arguments.extend(["--base", base])
     for file in changed or [ARCHITECTURE_MAP]:
         arguments.extend(["--changed-file", file])
     return run_check(arguments, project=project, label="research-architecture")
@@ -125,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     research_required = (project / ARCHITECTURE_MAP).exists() or any(
         file.startswith("app/research_web/") for file in changed
     )
-    architecture_status = check_research_docs(project, changed) if research_required else 0
+    architecture_status = (
+        check_research_docs(project, changed, options.base) if research_required else 0
+    )
     governance_status = check_governance(project)
     index_status = check_generated_index(project)
 
