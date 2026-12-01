@@ -47,6 +47,6 @@ macOS 使用隔离目录和 FastAPI TestClient 调用同一网关的授权元数
 
 首个四路候选 `152c6f2d` 的 Checks 墙钟 41 分 56 秒，四个合同作业合计 97 分 58 秒。Primary、secondary、quaternary 通过，分别用时 15:11、41:21、25:01。Tertiary 用时 16:25，resident 断言失败，汇总正确失败。相同候选的 [Project Constraints](https://github.com/Leon-Huang001208/ResearchWorkbench/actions/runs/46574031522) 和 [macOS Bootstrap](https://github.com/Leon-Huang001208/ResearchWorkbench/actions/runs/46574031452) 通过。对比双路取消的实测墙钟，四路早结束 4 分 24 秒，两轮均未通过。
 
-清洗 JUnit 共记录 10,340 个唯一 node。Secondary 的 `test_api.py` 229 个用例累计 3,378 测试秒，约占该路 72.2%。修订保留此整文件，将 `test_model_profiles.py` 与 `test_model_provider_upgrade.py` 移至 primary，将 `test_report_workflow_integration.py` 移至 tertiary。以双 worker 和近似固定开销估算，secondary 的 Python 步骤由 39:34 降至约 31:35，实际耗时以最终 CI 为准。
+清洗 JUnit 共记录 10,340 个唯一 node。Secondary 的 `test_api.py` 229 个用例累计 3,378 测试秒，约占该路 72.2%。修订保留此整文件，将 `test_model_profiles.py` 移至 primary，将 `test_report_workflow_integration.py` 移至 tertiary。首次本机集成发现把 provider upgrade 同时移至 primary 会与原 resident 共用 runner，触发现有隔离断言，于是 provider upgrade 保留在 secondary。以双 worker 和近似固定开销估算，secondary 的 Python 步骤由 39:34 降至约 33:01，实际耗时以最终 CI 为准。
 
 本机未跑完整产品 pytest。本轮未执行或更改部署，平台验收状态由实际远端运行和对应平台任务提供。
