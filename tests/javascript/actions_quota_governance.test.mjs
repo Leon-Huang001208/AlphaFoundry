@@ -1172,7 +1172,17 @@ test('MCP DataHub scope is exact and retains the original runner and permission 
     '.github/workflows/research-web-checks.yml','scripts/run_mcp_datahub_ci.sh','tests/javascript/actions_quota_governance.test.mjs',
     'docs/ARCHITECTURE.md','docs/DEVELOPMENT_MAP.md','docs/generated/py_file_index.md','docs/architecture/research-web/readme-review.json',
     'docs/research-web-asset-research.md','docs/research-web-business-tools.md','docs/research-web-datahub.md','docs/research-web-mcp-datahub.md','docs/actions-budget.md','.ai/reports/2026-11-25-asset-business-query.md'];
+  const retiredMcpPages = [
+    'outputs/research-web-architecture/reference-mcp-get-industry-snapshot.html',
+    'outputs/research-web-architecture/reference-mcp-get-stock-activity.html',
+    'outputs/research-web-architecture/reference-mcp-get-stock-market-sample.html',
+    'outputs/research-web-architecture/reference-mcp-get-stock-research-data.html',
+  ];
+  const retiredMcpPaths = [...retiredMcpPages, 'app/research_web/mcp_facade/domains.py', 'scripts/mcp_datahub_ci.py'];
   for (const [paths,base,gitFailure,expected] of [[files,'a'.repeat(40),'',true],
+    [retiredMcpPaths,'a'.repeat(40),'',true],
+    [retiredMcpPages,'a'.repeat(40),'',false],
+    [[...retiredMcpPaths,'outputs/research-web-architecture/reference-mcp-unknown.html'],'a'.repeat(40),'',false],
     [['app/research_web/mcp_facade/domains.py'],'a'.repeat(40),'',true],
     [['app/research_web/mcp_facade/server.py'],'a'.repeat(40),'',true],
     [['app/research_web/mcp_facade/tools.py'],'a'.repeat(40),'',true],
