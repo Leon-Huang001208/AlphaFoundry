@@ -27,14 +27,14 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
 | index_data | 指数与板块数据 | available | get_index_quote | 单个 index 最新报价；000/93开头.SH或399开头.SZ，不接受date或批量indexes |
 | index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数不复权历史日 K 线（经 `akshare`），必填起止日期 |
-| stock_data | 股票数据 | available | get_stock_market_snapshot | 新浪全市场行情快照分页 |
-| stock_data | 股票数据 | available | get_stock_limit_up_pool | 东财指定交易日涨停池 |
-| stock_data | 股票数据 | available | get_stock_billboard | 东财个股龙虎榜 |
-| stock_data | 股票数据 | available | get_stock_company_profile | 东财 F10 公司概况和经营要点 |
-| index_data | 指数与板块数据 | available | get_industry_classification_snapshot | 新浪行业分组原生列表 |
+| stock_data | 股票数据 | available | get_stock_market_snapshot | 分页获取沪深 A 股全市场行情快照 |
+| stock_data | 股票数据 | available | get_stock_limit_up_pool | 获取指定交易日的涨停池 |
+| stock_data | 股票数据 | available | get_stock_billboard | 获取个股龙虎榜 |
+| stock_data | 股票数据 | available | get_stock_company_profile | 获取公司概况和经营要点 |
+| index_data | 指数与板块数据 | available | get_industry_classification_snapshot | 获取行业分组列表快照 |
 | bond_data | 债券数据 | reserved | — | 无已验收工具，不注册占位 |
 | financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
-| financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 东财公告列表与正文首页 |
+| financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 获取个股公告列表和正文首页 |
 | financial_docs | 公告、新闻与研究文档 | available | search_announcements | 岗底斯沪深 A 股公告，按发布时间和单个证券查询；保留公告日期、交易所与公告 ID |
 | financial_docs | 公告、新闻与研究文档 | available | get_stock_news | Golddata 按沪深 A 股代码聚合的当前资讯快照，含来源给出的原文链接 |
 | financial_docs | 公告、新闻与研究文档 | available | search_research_reports | 岗底斯沪深 A 股内资研报列表，含机构、发布时间及有则返回的摘要 |
