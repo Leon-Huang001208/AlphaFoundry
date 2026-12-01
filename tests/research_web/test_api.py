@@ -4,10 +4,13 @@ import asyncio
 import logging
 import sys
 import time
+from functools import cache
+from shutil import copytree
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.research_web.capabilities.catalog import CapabilityCatalog
 from app.research_web.client import RuntimeFailure
 from app.research_web.main import create_app
 from app.research_web.service import ResearchService
@@ -174,10 +177,32 @@ class NativeFixture:
         await asyncio.Event().wait()
 
 
+@pytest.fixture(scope="module")
+def seed_catalog(tmp_path_factory):
+    @cache
+    def prepare():
+        # Build lazily inside the case's isolated_keyring fixture.
+        root = tmp_path_factory.mktemp("seed-capabilities")
+        return CapabilityCatalog(root).root
+
+    return prepare
+
+
 @pytest.fixture
-def api(tmp_path):
+def seeded_store(tmp_path, seed_catalog, isolated_keyring):
+    source = seed_catalog()
+    try:
+        copytree(source, tmp_path / "capabilities")
+    except OSError:
+        logging.getLogger(__name__).exception("research_test_capability_template_copy_failed")
+        raise
+    return Store(tmp_path)
+
+
+@pytest.fixture
+def api(seeded_store):
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     with TestClient(create_app(service)) as client:
         service.connected = {"mux", "host"}
         yield client, native, service
@@ -1372,9 +1397,11 @@ def test_session_list_bounds_child_queries_and_preserves_store_order(api):
 
 
 @pytest.mark.asyncio
-async def test_session_list_reconciles_only_created_idle_stale_running_rows(tmp_path, monkeypatch):
+async def test_session_list_reconciles_only_created_idle_stale_running_rows(
+    seeded_store, monkeypatch
+):
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     uncreated = service.store.create("fingpt", "未创建但缓存运行")
     native_running = service.store.create("fingpt", "原生仍在运行")
     child_running = service.store.create("fingpt", "子任务仍在运行")
@@ -1427,10 +1454,10 @@ async def test_session_list_reconciles_only_created_idle_stale_running_rows(tmp_
 
 @pytest.mark.asyncio
 async def test_session_list_reconciles_stale_running_details_concurrently_in_order(
-    tmp_path, monkeypatch
+    seeded_store, monkeypatch
 ):
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     session_ids = []
     terminal_statuses = {}
     for index in range(10):
@@ -1478,9 +1505,9 @@ async def test_session_list_reconciles_stale_running_details_concurrently_in_ord
 
 
 @pytest.mark.asyncio
-async def test_session_list_isolates_stale_detail_reconciliation_failure(tmp_path, monkeypatch):
+async def test_session_list_isolates_stale_detail_reconciliation_failure(seeded_store, monkeypatch):
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     rows = [service.store.create("fingpt", f"陈旧运行会话 {index}") for index in range(10)]
     for index, row in enumerate(rows):
         row["created"] = True
@@ -2373,11 +2400,11 @@ async def test_research_task_selects_model_without_changing_global_application(t
 @pytest.mark.parametrize(
     "text", ["增加", "不要先跑一次", "解释一下试跑功能", "我不需要试跑", "先跑一次另一个任务"]
 )
-async def test_trial_rejects_ambiguous_negated_and_wrong_task_requests(tmp_path, text):
+async def test_trial_rejects_ambiguous_negated_and_wrong_task_requests(seeded_store, text):
     from app.research_web.store import StoreError
 
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     session = await service.create("claw")
     sid = session["id"]
     service.store.session(sid)["automation_trial_context"] = {"automation_id": "task-a"}
@@ -2535,12 +2562,12 @@ def test_question_failed_reply_keeps_pending_then_success_clears_and_rejects_rep
     ],
 )
 async def test_contextual_trial_answer_requires_pending_matching_question(
-    tmp_path, prior, context, allowed
+    seeded_store, prior, context, allowed
 ):
     from app.research_web.store import StoreError
 
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     sid = (await service.create("claw"))["id"]
     service.store.session(sid)["automation_trial_context"] = {"automation_id": context}
     service.automations.get = lambda aid: {"id": aid, "name": "每日收盘点评"}
@@ -2741,12 +2768,12 @@ async def test_needs_answers_task_bound_explicit_trial_invitation(tmp_path):
     ],
 )
 async def test_native_question_answer_supersedes_earlier_trial_request(
-    tmp_path, choice, accepted, question, bound
+    seeded_store, choice, accepted, question, bound
 ):
     from app.research_web.store import StoreError
 
     native = NativeFixture()
-    service = ResearchService(native, Store(tmp_path))
+    service = ResearchService(native, seeded_store)
     sid = (await service.create("claw"))["id"]
     service.store.session(sid)["automation_trial_context"] = {
         "automation_id": "task-a",
