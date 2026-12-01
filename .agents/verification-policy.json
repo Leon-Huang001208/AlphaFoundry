@@ -635,6 +635,7 @@
           "outputs/research-web-architecture/08-iteration-docs.visual-check.html",
           "outputs/research-web-architecture/08-iteration-docs.visual-check.json",
           "scripts/check_doc_sync.py",
+          "scripts/research_web_full_ci_selectors.sh",
           "scripts/check_research_architecture.mjs",
           "tests/javascript/actions_quota_governance.test.mjs",
           "tests/javascript/research_web_architecture.test.mjs",

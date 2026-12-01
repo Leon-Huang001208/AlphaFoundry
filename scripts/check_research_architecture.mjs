@@ -95,6 +95,7 @@ const CI_COMPANION_PATHS = new Set([
   '.agents/project-constraints.mjs',
   '.agents/verification-policy.json',
   'scripts/check_doc_sync.py',
+  'scripts/research_web_full_ci_selectors.sh',
   'scripts/check_research_architecture.mjs',
   'tests/javascript/research_web_architecture.test.mjs',
   'tests/javascript/actions_quota_governance.test.mjs',
