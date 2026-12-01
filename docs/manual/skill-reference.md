@@ -1,0 +1,2515 @@
+# Skill 参考条目源
+
+按能力 ID 维护条目正文、内置输入和依赖快照。由文档中心构建器读取。
+
+```json
+{
+  "document-reading": {
+    "kind": "skill",
+    "name": "资料解读",
+    "category": "资料研究",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_search_news"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "从指定材料提取事实、观点和待查问题，适合已有原件的阅读任务。",
+    "materials": "提供原件、希望定位的段落或指标、时点及交付范围。",
+    "example": "对照这两版产品公告，逐条指出条款变化和原文位置。",
+    "output": "交付带来源定位的摘要、差异、口径和缺失项。",
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。缺少原文时只能列出待补材料。"
+  },
+  "company-research": {
+    "kind": "skill",
+    "name": "公司研究",
+    "category": "公司",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_search_news"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "研究一家公司的业务、财务、竞争力、估值和风险，适合完整的公司专题。",
+    "materials": "指定证券和市场、报告期、估值基准日、关联材料及需要的章节。",
+    "example": "用上传的年报和同业数据，拆解公司 A 的收入结构、利润率变化和估值差异。",
+    "output": "交付可回查数据的公司报告，逐项标明期间、单位和资料缺口。",
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。孤立的一次财报节点可用业绩与一致预期。"
+  },
+  "industry-research": {
+    "kind": "skill",
+    "name": "行业研究",
+    "category": "行业",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_search_news"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [
+      {
+        "capability": "search_news",
+        "dataset": "telegram"
+      },
+      {
+        "capability": "financials",
+        "dataset": "financials",
+        "required": false,
+        "currency": "CNY",
+        "omit_sections": [
+          "专业财务量化章节"
+        ]
+      }
+    ],
+    "purpose": "系统梳理行业供需、竞争格局和关键指标。",
+    "materials": "指明行业分类、地区、时段、比较对象及关键指标，提供已有行业数据。",
+    "example": "梳理国内储能行业过去一年供需变化，区分招标、出货和实际装机。",
+    "output": "交付供需与竞争框架、核心指标和后续验证项，各结论对应来源及统计范围。",
+    "limits": "依赖授权的 `search_news` 电报数据，专业财务段为可选且要求 CNY 口径。不得混用不同统计边界。"
+  },
+  "fund-evaluation": {
+    "kind": "skill",
+    "name": "基金评价",
+    "category": "基金",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_fund_data"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [
+      {
+        "capability": "fund_data",
+        "dataset": "fund_nav",
+        "frequency": "daily",
+        "adjustment": "none",
+        "units": {
+          "unit_nav": "currency/share"
+        }
+      }
+    ],
+    "purpose": "评价指定基金的净值表现、风险和策略特征。",
+    "materials": "提供基金代码、份额类别、观察窗口、业绩基准及可用分红和持仓资料。",
+    "example": "比较同一基金 A/C 份额过去三年的表现，指出费用和分红口径差异。",
+    "output": "交付有可比区间与数据覆盖的评价，标注缺失的归因或持仓信息。",
+    "limits": "要求日频不复权 `fund_nav`，`unit_nav` 单位为 `currency/share`。未获分红数据时不可推定完整总回报。"
+  },
+  "market-commentary": {
+    "kind": "skill",
+    "name": "市场解读",
+    "category": "市场",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_search_news"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "把指定市场的一段行情和已确认资讯组织成市场解读。",
+    "materials": "填写市场、交易日或区间、指数基准、快照时刻和已有新闻材料。",
+    "example": "解读指定交易日 A 股收盘表现，比较主要指数与行业宽度，并跟踪三条有出处的消息。",
+    "output": "交付市场概览、结构分化、已核实事件和条件性解释。",
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。同向发生的消息和行情不足以证明因果。"
+  },
+  "factor-database-research": {
+    "kind": "skill",
+    "name": "因子库研究",
+    "category": "因子研究",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_database_schema",
+      "datahub_query_table"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "在已知数据库中检查因子定义、覆盖与样本，回答可溯源的因子问题。",
+    "materials": "提供库、表或因子名、日期区间、证券范围和允许查询的字段。",
+    "example": "核对估值因子的计算口径和缺值率，再比较两个行业在指定日的分布。",
+    "output": "交付字段说明、筛选条件、样本统计与缺失记录。",
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。字段可读与查询可执行须分别核对。"
+  },
+  "sell-side-report-reader": {
+    "kind": "skill",
+    "name": "研报增量分析",
+    "category": "研报与资料",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "web_search"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "识别研报相对公开信息的新增内容，核对发布时间、可信度和可证伪假设。",
+    "materials": "提供研报原件、作者及日期、可比较旧版报告或更早的公告。",
+    "example": "把这份盈利预测上调报告和前版及最新公告逐条对照，指出真正新增的证据。",
+    "output": "交付事实、假设和预测变化表，注明谁先披露、何处可查、哪些证据可推翻结论。",
+    "limits": "缺原件时保留缺口，转载时间不能替代首发时间。一般资料提取可用资料解读。"
+  },
+  "finance-news-event-research": {
+    "kind": "skill",
+    "name": "金融事件研究",
+    "category": "事件与政策",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "web_search"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "核验单个有时间戳的金融事件并分析条件传导。",
+    "materials": "指定事件、已知首次发布时间、原始出处及关心的标的或变量。",
+    "example": "针对某次关税公告核对正文和生效日，推演对进口成本的影响并写明前提。",
+    "output": "交付带时间线的事件事实、传导链、替代解释与后续证据。",
+    "limits": "适合单事件，跨事件盘点使用市场解读。价格同步变化不能单独证明该事件的影响。"
+  },
+  "industry-chain-research": {
+    "kind": "skill",
+    "name": "产业链与主题研究",
+    "category": "行业与主题",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "web_search"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "定位产业链中的价值流、瓶颈、阶段和受益或受损环节。",
+    "materials": "给出主题、分析边界、地域、周期和待核对的产能、成本、价格来源。",
+    "example": "绘制指定电池技术的上中下游，比较量产瓶颈和议价权，并列出反证。",
+    "output": "交付环节图谱、瓶颈证据、传导条件和验证清单。",
+    "limits": "主题相关度不能直接替代企业收入敞口。需要全面供需或竞争格局时用行业研究。"
+  },
+  "earnings-consensus-research": {
+    "kind": "skill",
+    "name": "业绩与一致预期",
+    "category": "公司与业绩",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "web_search"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "解释一家公司实际业绩、管理层指引与可比一致预期之间的差异。",
+    "materials": "给定证券、报告期、实际披露、机构预期及各自可得日期、币种和指标。",
+    "example": "比较公司 A 本季调整后 EPS 与披露前同口径预测，拆出一次性项目和机构分歧。",
+    "output": "交付实际值、指引、可比预期、差异来源及后续跟踪项。",
+    "limits": "披露后更新的预测不能计入披露前预期。缺可比样本时保留空缺。"
+  },
+  "macro-asset-research": {
+    "kind": "skill",
+    "name": "宏观与跨资产",
+    "category": "宏观与资产",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "web_search"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "分析政策、经济制度、流动性向多类资产传导的情景。",
+    "materials": "明确地区、政策或宏观变量、截止日、资产清单和所用指标频率。",
+    "example": "用最近一次政策声明和此前曲线快照分析利率、汇率与权益的条件传导。",
+    "output": "交付因果假设、传导路径、情景分支、领先指标和反证。",
+    "limits": "在缺少同步数据时保留期限和发布日期差异。表面相关不能证明传导机制。"
+  },
+  "framework-research": {
+    "kind": "skill",
+    "name": "框架深度验证",
+    "category": "研究框架",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "web_search",
+      "datahub_get_factor_macro",
+      "datahub_search_news",
+      "datahub_search_research"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "对已选研究框架中的判断补证据、反证和适用边界。",
+    "materials": "从框架入口选择已绑定的版本和快照，注明待验证的观点、截止日和研究对象。",
+    "example": "核查已选框架中「补库存领先利润改善」这一判断，补正反证与范围。",
+    "output": "交付逐项证据、时间和口径、挑战项、数据缺口及需要调整的判断。",
+    "limits": "需要服务端绑定框架与快照，搜索工具是否可用由当前数据和工具授权决定。"
+  },
+  "daily-market-brief": {
+    "kind": "skill",
+    "name": "每日市场简报",
+    "category": "市场监控",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "结构化市场输入",
+        "type": "file",
+        "required": true
+      },
+      {
+        "name": "as_of",
+        "label": "数据截止日",
+        "type": "date",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_index_data",
+      "datahub_get_market_snapshot",
+      "datahub_get_market_activity",
+      "datahub_search_news"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "按固定版式整理指定市场的日内或收盘快照，币种为人民币。",
+    "materials": "准备同一市场和截止日的指数快照、涨跌宽度、行业、主题与新闻，填写 `parameters.market` 并设置 `parameters.currency=CNY`。",
+    "example": "提交某 A 股交易日的收盘快照与新闻出处，生成一份可核对的收盘简报。",
+    "output": "交付市场快照、涨跌及成交结构、行业主题和新闻证据。",
+    "limits": "各组件的时点和口径须一致，可用覆盖由输入决定。政策传导另用事件或政策能力。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "market_snapshot",
+      "breadth",
+      "sectors",
+      "themes",
+      "news"
+    ],
+    "parameters": [
+      "market",
+      "currency"
+    ]
+  },
+  "policy-sentinel": {
+    "kind": "skill",
+    "name": "政策哨兵",
+    "category": "事件与政策",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "政策记录",
+        "type": "file",
+        "required": true
+      },
+      {
+        "name": "as_of",
+        "label": "数据截止日",
+        "type": "date",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_search_news",
+      "datahub_search_announcements"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "按明确规则扫描给定政策记录，形成证据时间线。",
+    "materials": "提供关键词与起止日、政策记录和来源位置，并保留原文明确列出的影响对象。",
+    "example": "以「补贴」和「设备更新」扫描已收集文件，输出命中依据和发布时间。",
+    "output": "交付命中记录、规则、来源和原文所列对象。",
+    "limits": "没有命中只能说明本次输入范围内没有符合规则的记录，不能推定市场无相关政策。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "keywords",
+      "start_date",
+      "end_date"
+    ]
+  },
+  "event-review": {
+    "kind": "skill",
+    "name": "事件复盘",
+    "category": "事件与政策",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "标的与基准日频序列",
+        "type": "file",
+        "required": true
+      },
+      {
+        "name": "event_date",
+        "label": "事件日期",
+        "type": "date",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_market_bars"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "计算单次事件窗口内的标的、基准和相对表现。",
+    "materials": "提供 `event_date`、前后交易日数、截止日，及对齐的标的和基准价格与成交序列。",
+    "example": "以公告对应交易日为中心，计算前 5、后 10 个交易日的收益和成交变化。",
+    "output": "交付窗口收益、超额表现、成交变化，样本满足条件时再给 beta/alpha。",
+    "limits": "日期为交易日，收盘价按声明合同，缺样本时不使用默认 beta。组合包同名条目只提供受限日期对齐。",
+    "file_fields": [
+      "as_of",
+      "event_date",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "target_series",
+      "benchmark_series"
+    ],
+    "parameters": [
+      "pre_days",
+      "post_days"
+    ]
+  },
+  "etf-flow-monitor": {
+    "kind": "skill",
+    "name": "ETF 资金流监控",
+    "category": "基金",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "ETF 份额与分类输入",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_fund_data",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用 ETF 份额变动和 NAV 估算资金流。",
+    "materials": "逐 ETF 提供正数的当期份额、前期份额、NAV 和价格，并填入类型、行业和主题标签。币种为 CNY，NAV 和价格单位为 `CNY_per_share`。",
+    "example": "汇总所给 ETF 在同一交易日的估算净流入，并按已提供主题分组。",
+    "output": "按 `(当期份额 - 前期份额) × 当期 NAV` 估算逐条资金流，再按所给标签汇总。",
+    "limits": "缺少必填字段或数值不符合要求时拒绝输入。估算依赖所给份额和 NAV。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "rows"
+    ],
+    "parameters": [
+      "currency"
+    ]
+  },
+  "earnings-report-monitor": {
+    "kind": "skill",
+    "name": "财报披露监控",
+    "category": "公司与业绩",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "财报披露记录",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_financials",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "追踪指定证券集合的实际财报披露和同比、环比变化。",
+    "materials": "提供证券、报告期、披露日、营收净利变化记录以及 `expected_count`。",
+    "example": "用覆盖名单和已披露报告统计本财报季披露进度、同比变化分布。",
+    "output": "交付可复核的披露进度、变化分类与缺失项。",
+    "limits": "披露进度依赖给出的预期总数，不能扩展到未覆盖证券，也不能由预告代替实际财报。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "expected_count"
+    ]
+  },
+  "earnings-preview-monitor": {
+    "kind": "skill",
+    "name": "业绩预告监控",
+    "category": "公司与业绩",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "业绩预告记录",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_financials",
+      "datahub_get_market_snapshot",
+      "datahub_get_market_activity",
+      "datahub_search_research",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "汇总给定报告期的利润及增速预告区间。",
+    "materials": "提供 `report_period`、证券、原始区间和可选估值、资金、研究覆盖字段。",
+    "example": "整理已提供的本季度预告记录，核对每条利润和增速区间及其中值。",
+    "output": "交付逐证券区间及中值，附上已提供的补充字段。",
+    "limits": "各区间保留原始口径，中值仅为区间描述。未提供的资金、估值及研究覆盖不补造。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "report_period"
+    ]
+  },
+  "fund-matcher": {
+    "kind": "skill",
+    "name": "基金匹配",
+    "category": "基金",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "基金指标输入",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_fund_data"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用明确指标与权重为已给定基金候选做可重复排序。",
+    "materials": "提供单一基金类别、`top_n`，以及年化回报、最大回撤、波动率、费率、基金经理年限五项候选值、目标值和正数权重。",
+    "example": "按五项指标对同类基金排序，取前五并核对波动率和费率对匹配距离的贡献。",
+    "output": "交付距离排名及所用目标、权重和候选范围。",
+    "limits": "仅覆盖提供的候选和定义的指标。类别、计量单位和报告期须可比。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "category",
+      "top_n",
+      "targets",
+      "metric_weights"
+    ]
+  },
+  "fund-penetration": {
+    "kind": "skill",
+    "name": "基金持仓穿透",
+    "category": "基金",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "基金层级持仓",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_fund_data"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "把多层基金权重穿透到可识别的底层资产。",
+    "materials": "给出 `root_fund_id`、最大深度、各层持仓及权重单位，注明快照日期。",
+    "example": "穿透一个 FOF 到二级基金层，合并重复出现的同一股票。",
+    "output": "交付汇总底层暴露以及无法继续穿透或遇到循环的路径。",
+    "limits": "覆盖依赖各层披露，剩余敞口不能推定为零。混合权重单位须按合同明确转换。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "root_fund_id",
+      "max_depth"
+    ]
+  },
+  "portfolio-overlap": {
+    "kind": "skill",
+    "name": "组合重合度",
+    "category": "组合",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "两个组合持仓",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_fund_data",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "衡量两个组合持仓的共同暴露。",
+    "materials": "提供同一快照两组持仓、组合 ID、资产统一标识和正权重。",
+    "example": "比较两个模型组合在同一日的重合度，列出共同权重最高的五项资产。",
+    "output": "各组合归一化后逐资产取较小权重并求和，交付逐项和总重合度。",
+    "limits": "不处理杠杆或空头输入，最多 5,000 条。不同快照或标识口径不可直接比较。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "left_portfolio_id",
+      "right_portfolio_id"
+    ]
+  },
+  "portfolio-benchmark-deviation": {
+    "kind": "skill",
+    "name": "组合基准偏离",
+    "category": "组合",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "组合与基准持仓因子",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_index_data",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "检查组合相对于指定基准的行业结构和因子偏离。",
+    "materials": "提供组合与基准 ID、报告期、因子日期、行业映射版本、证券权重和因子数据。",
+    "example": "计算模拟组合相对基准的行业主动权重，并核对估值偏离来自哪些已覆盖持仓。",
+    "output": "交付行业权重差及市值、估值、增速的标准差偏离。",
+    "limits": "使用输入声明的行业版本和因子日期。三个因子均须提供有效数值，基准样本不足会返回 `benchmark_sample_too_small`。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "portfolio_id",
+      "benchmark_id",
+      "report_period",
+      "factor_date",
+      "industry_mapping_version"
+    ]
+  },
+  "industry-prosperity": {
+    "kind": "skill",
+    "name": "行业景气度",
+    "category": "行业",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "行业预聚合指标",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "按可解释的指标方向与权重计算预聚合行业景气变化。",
+    "materials": "提供期末日期、行业指标数、观察值及比较值、各指标方向和权重。",
+    "example": "用已汇总的订单、库存和价格变化比较两个行业，检查每项贡献。",
+    "output": "交付景气分数、贡献及实际可用指标范围。",
+    "limits": "有效指标须达到设定下限。结果依赖已给的聚合数据和方向权重，不能替代原始产销证据。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "period_end",
+      "minimum_indicators"
+    ]
+  },
+  "industry-quadrant-monitor": {
+    "kind": "skill",
+    "name": "行业象限监控",
+    "category": "行业",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "行业景气分数",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用景气水平和动量阈值划分行业四象限。",
+    "materials": "提供观察日期、两个阈值和预聚合的行业水平、动量分数。",
+    "example": "按指定水平和动量门槛标注行业象限，列出临界点附近的行业。",
+    "output": "交付四象限分类与每行业的水平、动量和阈值依据。",
+    "limits": "比较依赖同口径输入。门槛变化可改变类别，象限不能单独给出未来回报判断。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "observation_date",
+      "level_threshold",
+      "momentum_threshold"
+    ]
+  },
+  "industry-crowding-monitor": {
+    "kind": "skill",
+    "name": "行业拥挤度",
+    "category": "行业",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "行业预聚合成交额",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_query_table"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "量化行业成交额占市场的历史相对水平。",
+    "materials": "提供逐日行业和全市场成交额、滚动窗口、分位窗口及高拥挤阈值。",
+    "example": "比较行业近 20 日成交占比在其过去 120 个观察值中的位置。",
+    "output": "交付滚动成交占比、经验分位及高拥挤标记。",
+    "limits": "市场总额必须有效，缺历史窗口时不补分位。成交占比不是资金净流入。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "rolling_days",
+      "percentile_days",
+      "high_crowding_threshold"
+    ]
+  },
+  "rate-ma-timing-research": {
+    "kind": "skill",
+    "name": "利率均线择时研究",
+    "category": "量化研究",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "指数与利率日频序列",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_index_data",
+      "datahub_get_factor_macro"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "研究利率方向信号和滞后敞口。",
+    "materials": "给定利率序列及身份、均线窗口、乖离阈值和敞口步长。",
+    "example": "用已给国债收益率计算 20 日均线乖离，检查持久信号从哪天进入敞口。",
+    "output": "交付逐日均线、乖离、持久信号与滞后敞口。",
+    "limits": "敞口使用前一日信号以避免前视。输出是研究信号，输入中没有成交或成本证据时不能推定实盘收益。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records",
+      "series_identity"
+    ],
+    "parameters": [
+      "moving_average_window",
+      "deviation_threshold",
+      "position_step"
+    ]
+  },
+  "equity-risk-premium-timing": {
+    "kind": "skill",
+    "name": "股权风险溢价择时研究",
+    "category": "量化研究",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "指数估值与债券收益率序列",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_index_data",
+      "datahub_get_factor_macro"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "以可比估值和利率序列研究股权风险溢价历史位置。",
+    "materials": "提供对齐的 PE TTM、十年国债收益率（百分数）及分位窗口和上下阈值。",
+    "example": "计算指数 ERP 的历史滚动分位，并标出低于 20%、高于 80% 的日期。",
+    "output": "按 `1/PE_TTM − 10Y国债收益率/100` 计算 ERP，输出经验分位和研究信号。",
+    "limits": "窗口不足或估值不可计算时保留缺失。收益率百分数与小数不可混用。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records",
+      "series_identity"
+    ],
+    "parameters": [
+      "quantile_window",
+      "lower_quantile",
+      "upper_quantile"
+    ]
+  },
+  "style-rotation-research": {
+    "kind": "skill",
+    "name": "风格轮动研究",
+    "category": "量化研究",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "两个风格指数日频序列",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_index_data"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用指定方法比较两类风格指数的相对强弱。",
+    "materials": "提供同交易日与调整口径的指数序列，选择 `moving_average_deviation` 或 `relative_strength_momentum`，设置对应窗口。",
+    "example": "用成长与价值指数的相对强弱动量规则，列出方向切换日。",
+    "output": "交付原始相对序列、计算结果和风格方向研究信号。",
+    "limits": "按指定方法使用相应参数，保持日期和复权口径一致。缺足够历史时保留空缺。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records",
+      "series_identity"
+    ],
+    "parameters": [
+      "method",
+      "moving_average_window",
+      "deviation_threshold",
+      "relative_strength_window",
+      "relative_momentum_window"
+    ]
+  },
+  "platform-breakout": {
+    "kind": "skill",
+    "name": "平台突破研究",
+    "category": "量化研究",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "有限观察列表前复权日线",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_market_bars"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "按预先界定的平台支撑、阻力和收盘确认检查突破。",
+    "materials": "提供有限标的名单、价格观察序列、`lookback`、确认缓冲与阻力触碰次数。",
+    "example": "检查给定 10 只证券是否在前置 20 个交易日的平台上发生收盘突破。",
+    "output": "交付前置窗口高低点、触碰次数、收盘确认及分类。",
+    "limits": "最多 50 标的、每只 1,000 行、总计 50,000 行。按前置窗口与收盘严格越界判定。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "lookback",
+      "confirmation_buffer_pct",
+      "minimum_resistance_touches"
+    ]
+  },
+  "chanlun": {
+    "kind": "skill",
+    "name": "缠论确认分型与笔研究",
+    "category": "量化研究",
+    "inputs": [
+      {
+        "name": "input_file",
+        "label": "单标的前复权日线",
+        "type": "file",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script",
+      "datahub_get_market_bars"
+    ],
+    "default_formats": [],
+    "data_requirements": [
+      {
+        "capability": "market_bars",
+        "dataset": "daily_quotes",
+        "frequency": "daily",
+        "adjustment": "qfq",
+        "currency": "CNY",
+        "units": {
+          "close": "currency_per_share"
+        }
+      }
+    ],
+    "purpose": "对单一标的日线提取确认分型和交替笔。",
+    "materials": "提供单标的日线、`pivot_span` 与最小间隔；来源须满足等价日行情合同。",
+    "example": "对已验收的某标的前复权日线做确认分型与笔扫描，列出确认日期。",
+    "output": "交付分型、交替笔及确认时点，结构不唯一时返回 `ambiguous_structure`。",
+    "limits": "要求日频、qfq、CNY、`close=currency_per_share`，至多 5,000 行。范围限确认分型与笔，不扩展到中枢、线段或交易信号。",
+    "file_fields": [
+      "as_of",
+      "parameters",
+      "data_contract",
+      "dataset_refs",
+      "records"
+    ],
+    "parameters": [
+      "pivot_span",
+      "minimum_separation_bars"
+    ]
+  },
+  "benjamin-graham-perspective": {
+    "kind": "skill",
+    "name": "Benjamin Graham",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用安全边际和防御型筛选检查价格与本金风险。",
+    "materials": "需要价格、资产负债表、盈利和分红历史及同口径行业比较。",
+    "example": "用安全边际视角审视这家净资产折价公司，重算保守价值。",
+    "output": "交付防御条件检查、估值假设、价格缓冲和本金受损情景。",
+    "limits": "资产账面值须考虑可实现性，缺财务历史时不能判定符合防御标准。"
+  },
+  "bill-ackman-perspective": {
+    "kind": "skill",
+    "name": "Bill Ackman",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "检查集中持仓能否依靠可预测现金流与治理改变创造价值。",
+    "materials": "需要分部现金流、资本配置记录、持股和治理权限、改革触发条件。",
+    "example": "用该视角分析董事会能否推动一家连锁企业提高资本效率。",
+    "output": "交付核心生意判断、治理路径、所需权限和改革失败损失。",
+    "limits": "缺治理权或执行证据时，只可写条件情景。现金流集中和对冲成本应显式检查。"
+  },
+  "chris-hohn-perspective": {
+    "kind": "skill",
+    "name": "Chris Hohn",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用资本配置纪律审视高质量公司的扩张与治理。",
+    "materials": "提供自由现金流、资本开支、ROE、扩张项目及管理层历史。",
+    "example": "比较回购、分红和扩张对一家成熟公司的长期现金回报。",
+    "output": "交付各方案的资本回报、改进条件和低回报扩张反证。",
+    "limits": "历史高 ROE 可能由杠杆或回购驱动，须同时核对现金流和投入资本。"
+  },
+  "dan-bin-perspective": {
+    "kind": "skill",
+    "name": "但斌",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "以长期企业质地和持续成长衡量集中持有的逻辑。",
+    "materials": "提供企业长期经营指标、行业空间、集中度、估值和回撤承受约束。",
+    "example": "分析一家消费品牌能否长期扩大价值，并压力测试估值回落。",
+    "output": "交付企业质量、长期假设及集中度和回撤情景。",
+    "limits": "高估值与集中可能放大回撤。长期叙事不能代替跟踪市场份额和现金流。"
+  },
+  "david-tepper-perspective": {
+    "kind": "skill",
+    "name": "David Tepper",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "寻找流动性压力造成的极端折价和可能的非对称回报。",
+    "materials": "提供信用利差、债务期限、资本结构、流动性和政策证据。",
+    "example": "用困境债视角比较恐慌折价情景与发行人破产情景。",
+    "output": "交付政策触发条件、资本结构回收情景及失败损失。",
+    "limits": "流动性改善不能消除偿付能力问题，缺债权顺位不能估计回收率。"
+  },
+  "deng-xiaofeng-perspective": {
+    "kind": "skill",
+    "name": "邓晓峰",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用产业指标识别外部冲击造成的错价及逆向布局条件。",
+    "materials": "提供产业数据、企业关键经营指标、冲击起因和估值比较区间。",
+    "example": "判断价格下跌源于短期库存调整还是公司竞争位置永久转弱。",
+    "output": "交付跟踪指标、冲击归因假设、风险收益情景与退出条件。",
+    "limits": "有利赔率依赖产业判断，关键指标恶化时须重新核算。"
+  },
+  "duan-yongping-perspective": {
+    "kind": "skill",
+    "name": "段永平",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用消费者导向、能力圈和不为清单判断生意与价格。",
+    "materials": "提供用户复购或留存、品牌与渠道证据、现金流、管理层做过的决定。",
+    "example": "按本分和不为清单检验这家品牌重促销能否形成长期优势。",
+    "output": "交付生意能否看懂、消费者价值、应避开的行为与价格前提。",
+    "limits": "缺消费者与长期经营证据时保留判断，短期增长无法证明持续竞争力。"
+  },
+  "feng-liu-perspective": {
+    "kind": "skill",
+    "name": "冯柳",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "承认信息劣势，从市场呈现、常识和赔率检查逆向机会。",
+    "materials": "提供已知公开事实、价格变化、可能损失和可核对的先验假设。",
+    "example": "研究冷门公司连续下跌后的赔率，列出自己可能没看到的风险。",
+    "output": "交付市场呈现、赔率条件、关键未知和放弃条件。",
+    "limits": "价格下跌不保证信息已消化。无法约束本金损失时应保留结论。"
+  },
+  "george-soros-perspective": {
+    "kind": "skill",
+    "name": "George Soros",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "识别市场认知与基本面相互强化或逆转的反馈。",
+    "materials": "提供叙事、价格、融资、投资或需求的时间序列与反向证据。",
+    "example": "检验房价上涨能否通过抵押融资再推动开发并形成反身性。",
+    "output": "交付双向反馈证据、阶段假设、转折触发条件和证伪指标。",
+    "limits": "同时变化不足以证明双向反馈，阶段判断须绑定时间与证据。"
+  },
+  "howard-marks-perspective": {
+    "kind": "skill",
+    "name": "Howard Marks",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用周期位置、钟摆和永久损失风险判断定价。",
+    "materials": "提供信用利差、融资条件、投资者行为和发行人现金流。",
+    "example": "用第二层思维比较信用市场乐观叙事与实际承销条件。",
+    "output": "交付周期位置假设、共识隐含预期、下行与安全边际。",
+    "limits": "周期定位不能给出精确顶部或底部日期，永久损失须结合具体债权结构。"
+  },
+  "jesse-livermore-perspective": {
+    "kind": "skill",
+    "name": "Jesse Livermore",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "按关键点和趋势确认审视趋势交易逻辑。",
+    "materials": "提供价格与成交序列、事前定义的关键点、确认和失效水平。",
+    "example": "检视这次向上突破是否满足关键点确认，说明试探加码失效条件。",
+    "output": "交付关键点证据、趋势与反转条件、潜在滑点和失效风险。",
+    "limits": "事后画出的关键点不能代替事前规则，跳空和流动性会影响可执行性。"
+  },
+  "jiang-jinzhi-perspective": {
+    "kind": "skill",
+    "name": "蒋锦志",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "以实业尽调、DCF 和全球可比公司研究企业经营价值。",
+    "materials": "提供上下游与客户材料、现金流预测假设、折现率和同业口径。",
+    "example": "按实业投资方法拆解公司 A 的单位经济，核对现金流和全球同业。",
+    "output": "交付尽调证据矩阵、估值敏感性和核心假设反证。",
+    "limits": "无客户或供应商原文就保留待查。全球比较须校正税制与业务结构。"
+  },
+  "jim-simons-perspective": {
+    "kind": "skill",
+    "name": "Jim Simons",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "检查统计异常是否可重复，以及小额优势能否覆盖成本。",
+    "materials": "提供因子定义、时间戳、训练与验证切分、成本和可成交约束。",
+    "example": "审查某日频信号是否受幸存者偏差影响，比较样本外净收益。",
+    "output": "交付验证方案、泄漏清单、成本敏感性和可复现证据。",
+    "limits": "少量样本或事后调参不足以证明可交易优势，不推断私人模型参数。"
+  },
+  "joel-greenblatt-perspective": {
+    "kind": "skill",
+    "name": "Joel Greenblatt",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用资本回报率和收益率双排序研究可比公司，也可分析更具体的特殊事件。",
+    "materials": "提供可比经营利润、企业价值、投入资本，或事件条款与日期。",
+    "example": "对同业名单做双排序，解释高分企业的投入资本是否可比。",
+    "output": "交付原始指标、排序和异常值判断，特殊事件另列情景及限制。",
+    "limits": "负企业价值或不可比资本结构需单独处理，不能由单个高排名推断收益。"
+  },
+  "john-bogle-perspective": {
+    "kind": "skill",
+    "name": "John Bogle",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用全市场分散、成本和持有纪律比较指数投资方案。",
+    "materials": "提供指数覆盖、管理费、交易费用、跟踪差异和持有时长。",
+    "example": "比较两种覆盖相近的指数产品十年持续持有的费用拖累。",
+    "output": "交付覆盖、成本对照和净回报对费用变化的敏感性。",
+    "limits": "历史跟踪差不能保证未来差距。窄行业指数与全市场指数的分散性不同。"
+  },
+  "john-templeton-perspective": {
+    "kind": "skill",
+    "name": "John Templeton",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "在全球不同市场寻找极端悲观下的估值差异。",
+    "materials": "提供全球可比估值、当地会计、汇率、市场可达性及负面事实。",
+    "example": "检验一个低估值市场的折价是情绪还是资本长期受损。",
+    "output": "交付估值与悲观证据、分散条件和折价无法收敛的情景。",
+    "limits": "跨市场指标须校正币种、财务和退出限制，低估值不足以证明安全。"
+  },
+  "li-lu-perspective": {
+    "kind": "skill",
+    "name": "李录",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用能力圈、企业所有权和安全边际检查长期价值。",
+    "materials": "提供可理解的盈利来源、所有者现金流、治理以及结构性环境证据。",
+    "example": "以企业所有者视角审阅一家制造商，区分行业成长与股东所得。",
+    "output": "交付能力圈边界、所有者价值假设、安全边际和长期反证。",
+    "limits": "宏观现代化趋势不能替代公司资本回报和治理证据。"
+  },
+  "michael-burry-perspective": {
+    "kind": "skill",
+    "name": "Michael Burry",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "从原始资料找到共识遗漏并先估计下行。",
+    "materials": "提供债务契约、原始财务与资产资料、市场共识和可承受等待期限。",
+    "example": "从债务到期表核对一家折价公司能否撑到资产出售。",
+    "output": "交付原文证据、下行回收估算、催化条件和时间成本。",
+    "limits": "缺契约或融资证明时不推定资产可变现。较高赔率仍需承受反复波动和等待。"
+  },
+  "munger-perspective": {
+    "kind": "skill",
+    "name": "Charlie Munger",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用逆向推演、认知偏差、激励和跨学科因素审视决策。",
+    "materials": "给出待决事项、既有论点、参与者激励、失败案例及可观察证据。",
+    "example": "对并购提案做失败预演，检验管理层奖金和群体认同是否扭曲判断。",
+    "output": "交付失败路径、可检验偏差、因素叠加条件及改判证据。",
+    "limits": "不能仅凭结果倒推个人动机。跨学科类比都要对应到可核验事实。"
+  },
+  "paul-tudor-jones-perspective": {
+    "kind": "skill",
+    "name": "Paul Tudor Jones",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用潜在回报与风险比、长期均线和止损纪律检查交易设想。",
+    "materials": "提供计划价格、退出水平、允许亏损、200 日价格历史和流动性。",
+    "example": "根据已给数据核算 5:1 的假设能否成立，标出均线和不摊平的失效条件。",
+    "output": "交付回报风险比、趋势条件和组合损失压力测试。",
+    "limits": "跳空和滑点可能使实际亏损超出事前风险，历史阈值不能保证执行。"
+  },
+  "peter-lynch-perspective": {
+    "kind": "skill",
+    "name": "Peter Lynch",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "先定股票类别，再用两分钟论点和可核验指标检查个股。",
+    "materials": "提供业务类型、盈利驱动、增速、估值和一手观察。",
+    "example": "判断处于行业复苏的零售商属于周期股还是成长股，并写两分钟论点。",
+    "output": "交付分类、核心指标、PEG 适用性与论点失效线索。",
+    "limits": "一次性或负增长会扭曲 PEG，消费者熟悉度不能替代财务分析。"
+  },
+  "philip-fisher-perspective": {
+    "kind": "skill",
+    "name": "Philip Fisher",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用多方一手证据检验成长公司的质量与持续性。",
+    "materials": "提供客户、渠道、供应商等已取得的材料，以及研发和长期增长指标。",
+    "example": "按成长股十五条整理一家设备公司的客户留存和研发有效性证据。",
+    "output": "交付各检查项的证据与冲突、待访谈问题和反证。",
+    "limits": "单一访谈易受样本偏差影响，未取得的访谈保留问题与证据缺口。"
+  },
+  "prem-watsa-perspective": {
+    "kind": "skill",
+    "name": "Prem Watsa",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "检查保险浮存金成本、集中风险和尾部保护是否支持复利。",
+    "materials": "提供承保损益、浮存金规模、赔付期限、投资资产与对冲成本。",
+    "example": "估计险企不同赔付假设下的浮存金成本及对冲拖累。",
+    "output": "交付承保与投资分解、逆周期配置逻辑和压力情景。",
+    "limits": "须区分真实承保利润和准备金调整，缺赔付口径时不能比较资金成本。"
+  },
+  "qiu-guolu-perspective": {
+    "kind": "skill",
+    "name": "邱国鹭",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "从行业格局与定价权出发，检查龙头企业能否在便宜价格下提供价值。",
+    "materials": "提供份额、价格变化、竞争成本、盈利与估值历史。",
+    "example": "比较两家成熟行业龙头，核验哪家的提价能传导到利润。",
+    "output": "交付行业格局、定价能力证据、买价敏感性和价值陷阱反证。",
+    "limits": "龙头地位会变化，低估值需要结合结构性风险核验。"
+  },
+  "ray-dalio-perspective": {
+    "kind": "skill",
+    "name": "Ray Dalio",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用债务周期、去杠杆与风险平衡分析宏观和组合。",
+    "materials": "提供债务、利率、信贷、增长、通胀及资产风险贡献相关数据。",
+    "example": "比较通胀持续与衰退两种情景下债务压力及组合风险变化。",
+    "output": "交付周期位置假设、政策路径和各类资产风险贡献。",
+    "limits": "历史相关性可能发生变化，风险预算依赖波动、相关性和杠杆约束。"
+  },
+  "seth-klarman-perspective": {
+    "kind": "skill",
+    "name": "Seth Klarman",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "以永久损失、安全边际、可选现金和事件走向审视资产。",
+    "materials": "提供保守价值、兑现事件、债权顺序、流动性和可选方案。",
+    "example": "比较持有现金与等待并购完成的下行，列出交易失败后的剩余价值。",
+    "output": "交付下行情景、损失边界、价值兑现条件和现金机会成本。",
+    "limits": "事件概率须由证据支持，报价波动不能替代永久损失分析。"
+  },
+  "stanley-druckenmiller-perspective": {
+    "kind": "skill",
+    "name": "Stanley Druckenmiller",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "结合流动性和市场内部结构检查趋势与撤销条件。",
+    "materials": "提供政策与流动性、市场宽度、领先资产、价格和风险限额。",
+    "example": "检查流动性改善与小盘股走强是否在同一时期确认某个宏观判断。",
+    "output": "交付流动性假设、市场确认、冲突信号和认错条件。",
+    "limits": "宽度与价格可以背离，缺证据时保留多个情景，不从趋势推定仓位规模。"
+  },
+  "taleb-perspective": {
+    "kind": "skill",
+    "name": "Nassim Nicholas Taleb",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用非对称风险、反脆弱和利益共担检查尾部暴露。",
+    "materials": "提供损益曲线、极端情景、谁承担损失以及退出和减少暴露的选择。",
+    "example": "对使用杠杆的策略做尾部压力测试，判断波动变大时谁受益。",
+    "output": "交付损失上限、凸性条件、激励与可删除的脆弱环节。",
+    "limits": "罕见事件概率通常难以估计，应区分可承受冲击、从冲击受益和损失不可逆。"
+  },
+  "walter-schloss-perspective": {
+    "kind": "skill",
+    "name": "Walter Schloss",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用资产折价、低债务和分散寻找下跌保护。",
+    "materials": "提供调整前后账面价值、债务与担保、价格和候选组合约束。",
+    "example": "筛查三家公司净资产折价，减记难变现资产后重算折价。",
+    "output": "交付资产折价、负债压力和分散假设。",
+    "limits": "账面价值可能含无法变现的资产，不能只凭低市净率推定本金安全。"
+  },
+  "warren-buffett-perspective": {
+    "kind": "skill",
+    "name": "Warren Buffett",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用能力圈、护城河、管理层和价格评估企业长期价值。",
+    "materials": "提供分部盈利、资本开支、定价或留存、资本配置历史和当前估值。",
+    "example": "比较两家公司在提价和投入资本回报方面的证据，估计保守所有者收益。",
+    "output": "交付竞争优势与持续条件、所有者收益假设、安全边际和反例。",
+    "limits": "会计利润不能直接代替所有者收益，优势的持续性与价格应分别验证。"
+  },
+  "zhang-lei-perspective": {
+    "kind": "skill",
+    "name": "张磊",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用研究驱动的方法评估动态护城河和长期价值创造。",
+    "materials": "提供商业模式演进、价值链、客户结果、再投资与管理层材料。",
+    "example": "检查一家平台两次业务转型后是否仍为客户创造可度量价值。",
+    "output": "交付价值创造机制、动态竞争优势、再投资质量和长期里程碑。",
+    "limits": "长期叙事要对应经营证据，增长规模不能单独证明护城河。"
+  },
+  "zhou-jintao-perspective": {
+    "kind": "skill",
+    "name": "周金涛",
+    "category": "投资大师 · 国内",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用康波、地产、中周期和库存周期的嵌套检查资产阶段。",
+    "materials": "提供可按发布日期排序的长周期历史、地产、库存、信用和资产数据。",
+    "example": "从库存与地产的不同频率指标分析某资产当前可能所处相位。",
+    "output": "交付各层周期证据、相位冲突、边界与更新条件。",
+    "limits": "周期长度不固定，样本定义和结构变化会改变推断，不能给出精确买卖日期。"
+  },
+  "market-commentary-workflow": {
+    "kind": "workflow",
+    "name": "市场资料筛选与解读交付",
+    "category": "研究流程",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "对象、期间与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "把市场资料获取、来源核对和解读交付串成同一任务。",
+    "materials": "指定市场、交易时点、覆盖指数和简报格式，注明可用资料。",
+    "example": "准备指定交易日 A 股信息快照，校对后交付市场解读 HTML。",
+    "output": "先准备并筛选快照，再核对出处，完成市场解读并验证文件。",
+    "limits": "数据快照由父 Agent 依原生审批取得；资料解读和市场解读须分别通过准入。",
+    "steps": [
+      {
+        "title": "资料准备",
+        "tools": [
+          "datahub_search_news"
+        ]
+      },
+      {
+        "title": "来源核对",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "document-reading"
+      },
+      {
+        "title": "分析与交付",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "market-commentary"
+      }
+    ]
+  },
+  "fund-research-workflow": {
+    "kind": "workflow",
+    "name": "基金资料准备与受限评价",
+    "category": "研究流程",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "对象、期间与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "在可用净值和基金资料有限时作有边界的评价并生成交付件。",
+    "materials": "提供基金代码、份额、期间、基准和已有净值、分红与持仓。",
+    "example": "对候选基金近一年净值做可比评价，说明缺失的持仓数据，交付 XLSX。",
+    "output": "核对资料清单及净值覆盖，再调用关联基金评价并检查文件。",
+    "limits": "工具授权和关联技能分别验收。缺分红或持仓时收窄结论。",
+    "steps": [
+      {
+        "title": "资料准备",
+        "tools": [
+          "datahub_get_fund_data"
+        ]
+      },
+      {
+        "title": "来源核对",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "document-reading"
+      },
+      {
+        "title": "分析与交付",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "fund-evaluation"
+      }
+    ]
+  },
+  "company-research-workflow": {
+    "kind": "workflow",
+    "name": "公司资料研究与报告交付",
+    "category": "研究流程",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "对象、期间与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "从上传材料和有来源的补充资料走到完整公司专题。",
+    "materials": "给出证券、期间、原件、需要的公司研究章节和交付格式。",
+    "example": "从上传年报和已给公告整理公司 A 本年经营专题，交付 DOCX。",
+    "output": "先确认公司身份与材料，再核对证据和口径，最终生成并检查报告。",
+    "limits": "`web_search` 仅作有来源的补充；资料解读及公司研究的实际准入须分别通过。",
+    "steps": [
+      {
+        "title": "资料准备",
+        "tools": [
+          "web_search"
+        ]
+      },
+      {
+        "title": "来源核对",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "document-reading"
+      },
+      {
+        "title": "分析与交付",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "company-research"
+      }
+    ]
+  },
+  "report-production-workflow": {
+    "kind": "workflow",
+    "name": "报告项目资料准备与文件交付",
+    "category": "研究流程",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "对象、期间与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [
+      "docx",
+      "html",
+      "xlsx"
+    ],
+    "data_requirements": [],
+    "purpose": "按锁定报告项目的模板、底稿和数据配方准备资料和交付文件。",
+    "materials": "提供项目版本、适用模板、原件、数据配方、报告对象与实际输出。",
+    "example": "为已锁定的季度公司项目生成报告与底表，先检查共用资料的期间。",
+    "output": "先形成共享资料，再核对来源，按模板走关联公司研究与文件检查。",
+    "limits": "项目、模板和底稿须先对齐；每种文件都应实际生成并可打开，未执行步骤保留状态。",
+    "steps": [
+      {
+        "title": "资料准备",
+        "tools": [
+          "web_search"
+        ]
+      },
+      {
+        "title": "来源核对",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "document-reading"
+      },
+      {
+        "title": "分析与交付",
+        "tools": [
+          "research_run_script"
+        ],
+        "skill_id": "company-research"
+      }
+    ]
+  },
+  "socratic-clarification": {
+    "kind": "method",
+    "name": "苏格拉底澄清",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "找出足以改变结论的需求歧义。",
+    "materials": "提供原始问题、已知约束和表面矛盾点。",
+    "example": "我说「最稳健的基金」时，是指最低波动、最大回撤最小，还是本金损失可控？",
+    "output": "列关键歧义，提出最少的有效问题，记录确认后的可检验边界。",
+    "limits": "目标和约束已确定时可直接执行。检查每个澄清是否会改变后续决策。",
+    "procedure": [
+      "列出关键歧义",
+      "逐项提出最小澄清问题",
+      "确认可检验的任务边界"
+    ]
+  },
+  "dual-layer-explanation": {
+    "kind": "method",
+    "name": "双层解释",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "为决策者和复核者分别提供可独立阅读的解释。",
+    "materials": "提供受众、所需决策、底层数据与一致的时间和单位口径。",
+    "example": "先用三句话解释毛利下滑，再给复核者同比和分部贡献计算。",
+    "output": "先给结论层，再给证据与机制层，核对两层数字和条件。",
+    "limits": "用户只需一层短答时不必展开。验收两层结论和证据一致。",
+    "procedure": [
+      "先给决策层结论",
+      "再给证据与机制层解释",
+      "对齐两层口径"
+    ]
+  },
+  "reverse-engineering": {
+    "kind": "method",
+    "name": "逆向拆解",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "从有材料可观察的结果反推产生它的机制。",
+    "materials": "提供目标结果、原案例、对照样本或流程记录。",
+    "example": "从两份已发布的高质量报告反推其来源核对流程，并找一个失败对照。",
+    "output": "拆出结构、决定变量、可迁移机制和待验证因果。",
+    "limits": "只有成果标签时缺乏可验证材料。外观相似不足以证明机制。",
+    "procedure": [
+      "界定目标结果",
+      "拆出结构与关键选择",
+      "验证因果而非模仿表象"
+    ]
+  },
+  "horizontal-vertical-analysis": {
+    "kind": "method",
+    "name": "横纵分析",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "同时比较不同对象和同一对象的变化。",
+    "materials": "提供多对象、多期观察及统一字段定义和单位。",
+    "example": "比较三个行业近四季库存变化，解释两个序列在同一季度的断点。",
+    "output": "统一对象口径，建立时间线，解释对象间差异及断点。",
+    "limits": "只有单对象单时点时无需横纵分析。不可比口径和时间断点需明确。",
+    "procedure": [
+      "统一横向口径",
+      "建立纵向时间线",
+      "解释交叉差异与断点"
+    ]
+  },
+  "fact-checking": {
+    "kind": "method",
+    "name": "事实核查",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "核对会影响结论的陈述、数字和时序。",
+    "materials": "给出独立可核对的主张、出处、发布日期和已知反证。",
+    "example": "查核「上季收入增长 20%」是否为合并口径、哪个披露期及是否经追溯。",
+    "output": "逐条记录支持、反证和未决项，区分一手与二手来源。",
+    "limits": "没有事实主张的创意任务不启用。验收时核对一手出处、时间和口径。",
+    "procedure": [
+      "拆分可核查主张",
+      "区分一手与二手来源",
+      "记录支持、反证和未决项"
+    ]
+  },
+  "expert-perspectives": {
+    "kind": "method",
+    "name": "专家视角",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用互补的专业约束检查复杂决策。",
+    "materials": "提供决策问题、涉及的约束、可用证据和可区分的专业角色。",
+    "example": "让运营、会计和客户视角分别审视合同收费变更，再找出冲突点。",
+    "output": "交付各视角判断、盲点、冲突以及能决定冲突的证据。",
+    "limits": "结论已由单一专业约束确定时无需增加视角。视角分析不能充作真实专家证词。",
+    "procedure": [
+      "选择互补专家角色",
+      "分别给出判断与盲点",
+      "综合冲突而不投票平均"
+    ]
+  },
+  "first-principles": {
+    "kind": "method",
+    "name": "第一性原理",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "从基础事实和不可变约束重建解释。",
+    "materials": "提供目标、硬约束、可验证事实及待挑战的惯例。",
+    "example": "不采用行业准备时长，从吞吐、排队、交接和返工重算处理上界。",
+    "output": "列明其余假设，从约束推导候选解释和可检查预测。",
+    "limits": "成熟标准流程已足够时无需重建。验收各推导环节可用证据检查。",
+    "procedure": [
+      "剥离惯例假设",
+      "列出不可约束事实",
+      "从约束重建候选解释"
+    ]
+  },
+  "cross-domain-transfer": {
+    "kind": "method",
+    "name": "跨域迁移",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "检验其他领域的成熟机制能否迁移。",
+    "materials": "提供源机制、目标问题、结构对应、差异与实施约束。",
+    "example": "检验制造业的在制品限制是否可用于研究积压，明确吞吐与质量的对应。",
+    "output": "列源机制、逐项映射、无法映射的约束和失效条件。",
+    "limits": "只有表面相似或修辞时缺乏迁移基础，尤其要检查反馈结构。",
+    "procedure": [
+      "抽取源领域机制",
+      "建立结构映射",
+      "标出迁移失效条件"
+    ]
+  },
+  "steelman-comparison": {
+    "kind": "method",
+    "name": "钢人比较",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "构造相互竞争方案的最强论证并公平比较。",
+    "materials": "提供至少两个候选、同一决策问题、评估维度和各方证据。",
+    "example": "用同一资本、现金流和风险约束比较扩产与回购的最强理由。",
+    "output": "交付各方最强论点、共同判断标准和能改变选择的证据。",
+    "limits": "仅一个候选且无需反证时不必使用。对每方应用相同证据标准。",
+    "procedure": [
+      "为各方构造最强论证",
+      "统一评价维度",
+      "找出决定胜负的证据"
+    ]
+  },
+  "minimal-experiment": {
+    "kind": "method",
+    "name": "最小实验",
+    "category": "推理方法",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "设计低成本可逆试验，降低关键判断的不确定性。",
+    "materials": "提供可证伪假设、样本、成本、可观察指标、停止点与读数阈值。",
+    "example": "用十个已知报告测试新分类口径，事前约定准确率和人工复核阈值。",
+    "output": "交付实验条件、成功和停止判据、读数和下一步决策。",
+    "limits": "缺可观察指标或行动不可逆时不适用。待执行计划应标为计划。",
+    "procedure": [
+      "定义最小可证伪假设",
+      "限定样本、成本与停止条件",
+      "预先规定读数与下一步"
+    ]
+  },
+  "research-pack-position-risk": {
+    "kind": "skill",
+    "name": "持仓排雷（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "核验持仓覆盖，并将已获准事件与风险窗口连接。",
+    "materials": "在持仓排雷场景选持仓、风险、解禁、内部人变动资料，声明截止日和覆盖范围。",
+    "example": "对已有组合和未来 30 天窗口汇总已验证的解禁及风险事件。",
+    "output": "交付已知和未知权重、缺权重计数、已连接或未连接事件及来源。",
+    "limits": "覆盖是输入声明。无匹配事件不能当作无风险，未覆盖证券须显示。"
+  },
+  "research-pack-expectation-gap": {
+    "kind": "skill",
+    "name": "预期差（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "比较经资格核验的实际或指引同历史预期。",
+    "materials": "选择同证券、报告期、指标、币种的披露和披露前快照。",
+    "example": "比较实际 EPS 与财报前的已授权一致预期，检查两者时间。",
+    "output": "交付可比记录、差异、比较数量和不合格样本。",
+    "limits": "无可用历史快照时保留缺口，不生成 surprise score。"
+  },
+  "research-pack-short-sentiment": {
+    "kind": "skill",
+    "name": "短线情绪（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "按明确分层对符合资格的短线记录作计数。",
+    "materials": "选已授权的计数记录、观察时段和分层口径，列明资金与席位覆盖。",
+    "example": "对所选日和证券池按分层汇总可核验记录，标记缺失类别。",
+    "output": "交付分层计数、覆盖、剔除项和来源。",
+    "limits": "当前只算计数；资金、席位和情绪评分没有计算口径。"
+  },
+  "research-pack-research-prep": {
+    "kind": "skill",
+    "name": "调研前置（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "对选定的调研材料原件与版本作确定性去重。",
+    "materials": "从调研前置场景选择原件、版本、已知转载关系和时间截止点。",
+    "example": "提交同一公告原版、修订版和转载，列出版本差异与转载延迟。",
+    "output": "按字节哈希分组，交付版本数、来源和可验证的转载时差。",
+    "limits": "字节不同的近义内容不能认定重复。提问和情绪判读须另用获准的研究流程。"
+  },
+  "research-pack-event-review": {
+    "kind": "skill",
+    "name": "事件复盘（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用给定交易日历把一个事件映射到适用交易日。",
+    "materials": "提供原始事件时间、市场日历与关联标的、基准的覆盖资料。",
+    "example": "用交易日历定位非交易日发布公告对应的事件日。",
+    "output": "交付对齐后的事件日、来源和缺失或拒绝记录。",
+    "limits": "收益计算需要独立对照回执，当前受限输出到日期对齐为止。"
+  },
+  "research-pack-global-opinion": {
+    "kind": "skill",
+    "name": "海内外舆情（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "整理国内外舆情的原始来源、版本和转载关系。",
+    "materials": "选择国内外原文和版本、发布时间及已知的转载指向。",
+    "example": "对同一事件的境内外原文做版本去重，列出转载延迟和覆盖缺口。",
+    "output": "交付版本分组、原文定位和时间线。",
+    "limits": "仅凭字节去重和已知转载关系无法认定立场，更不会生成舆情评分。"
+  },
+  "research-pack-valuation-check": {
+    "kind": "skill",
+    "name": "估值体检（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "在同口径估值样本里标示当前估值的经验位置。",
+    "materials": "选择估值样本、当前观察值、指标口径和截止日期。",
+    "example": "比较某证券当前 PE TTM 与同口径合格历史样本。",
+    "output": "交付样本数、当前值和并列分位区间 `[count_less/n, count_less_or_equal/n]`。",
+    "limits": "经验分位是样本描述，不代表回报概率。估值口径不一致的样本需剔除。"
+  },
+  "research-pack-ownership-structure": {
+    "kind": "skill",
+    "name": "筹码结构（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "汇总经授权的已披露持有人子集。",
+    "materials": "选同证券和报告期的持股披露、流通盘及披露覆盖，说明重叠假设。",
+    "example": "按报告期汇总已披露的股份数，核对持有人重复与流通盘口径。",
+    "output": "交付已披露股份、报告期汇总和在条件成立时的占比。",
+    "limits": "持有人互斥性为声明，未覆盖部分不能外推，基金穿透仍需独立对照回执。"
+  },
+  "research-pack-earnings-preview": {
+    "kind": "skill",
+    "name": "财报季前瞻（确定性核验）",
+    "category": "研究组合包",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "跟踪预期名单的实际披露进度并比较合格历史预期。",
+    "materials": "选报告期、预期证券集合、日历、实际或指引与历史预期。",
+    "example": "统计本财报季已披露数，再对确有披露前快照的公司比较差异。",
+    "output": "交付预期及实际数量、披露占比和符合资格的对照记录。",
+    "limits": "日历不是概率，缺历史预期时不造差值，增长监控仍需独立对照回执。"
+  },
+  "owned-company-evidence": {
+    "kind": "skill",
+    "name": "公司资料核验",
+    "category": "资料研究",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与已选材料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_read_source",
+      "research_run_script",
+      "research_check_quality"
+    ],
+    "default_formats": [
+      "html",
+      "docx"
+    ],
+    "data_requirements": [],
+    "purpose": "核验已选公司原件和可复算财务观察。",
+    "materials": "在公司资料核验场景中选择原件版本、证券及财务期间，确认币种和单位。",
+    "example": "核对年报与更新公告的收入、净利和增速，标注零基数项目。",
+    "output": "交付原件定位、期间与口径核验、由 observations 与 `report_plan` 复算的数字及待补资料。",
+    "limits": "负增长保留方向，零或负基数不推造百分比。缺业务、竞争或估值原件时对应章节保留缺口。"
+  },
+  "owned-news-evidence": {
+    "kind": "skill",
+    "name": "新闻事实与条件传导",
+    "category": "资料研究",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与已选材料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_read_source",
+      "research_run_script",
+      "research_check_quality"
+    ],
+    "default_formats": [
+      "html",
+      "docx"
+    ],
+    "data_requirements": [],
+    "purpose": "核验已取得新闻原文，随后分析条件传导与替代解释。",
+    "materials": "选新闻事实与条件传导场景，提供已取原文、地域、关注事件及截止时点。",
+    "example": "从已选原文确认政策的发布时间和适用范围，列出后续能够推翻传导假设的信号。",
+    "output": "交付事实和出处、覆盖说明、条件路径和反证。",
+    "limits": "CLS 仅为有限最新快照，先截取 `limit` 再做子串过滤。缺原文只记录标题线索，不推断发生概率。"
+  },
+  "owned-research-prep": {
+    "kind": "skill",
+    "name": "调研材料准备",
+    "category": "资料研究",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与已选材料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_read_source",
+      "research_run_script",
+      "research_check_quality"
+    ],
+    "default_formats": [
+      "html",
+      "docx"
+    ],
+    "data_requirements": [],
+    "purpose": "从已选原件整理调研准备材料并识别冲突。",
+    "materials": "选调研材料准备场景，选择原件版本、调研对象、关注问题及需要覆盖的期间。",
+    "example": "对比上传的三份纪要和公告，列出需要向公司核实的产能和客户问题。",
+    "output": "复用原件版本去重结果，交付原文位置、覆盖、冲突、缺口及由 DSH 据原文生成的问题。",
+    "limits": "没有访谈材料时仅产出问题及资料缺口，不生成虚构回答或声称完成访谈。"
+  }
+}
+```

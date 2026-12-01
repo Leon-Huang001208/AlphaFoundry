@@ -237,10 +237,38 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     from app.research_web.capabilities.seeds import seed_packages
     from app.research_web.main import create_app
 
-    expected = defaultdict(set)
-    for _, package in seed_packages():
+    expected = defaultdict(dict)
+    source = (ROOT / "docs/manual/skill-reference.md").read_text()
+    entries = json.loads(source.split("```json\n", 1)[1].rsplit("```", 1)[0])
+    packages = seed_packages()
+    assert entries.keys() == {cid for cid, _ in packages}
+    for cid, package in packages:
         metadata = package["metadata"]
-        expected[metadata["category"]].add(metadata["name"])
+        entry = entries[cid]
+        assert entry["kind"] == package["kind"], cid
+        for key in (
+            "name",
+            "category",
+            "inputs",
+            "required_tools",
+            "default_formats",
+            "data_requirements",
+        ):
+            assert entry[key] == metadata.get(key, []), (cid, key)
+        schema = ROOT / "app/research_web/skills" / cid / "references/input-schema.json"
+        if schema.is_file():
+            contract = json.loads(schema.read_text())
+            assert entry["file_fields"] == contract["required"], cid
+            params = contract["properties"].get("parameters", {}).get("properties", {})
+            assert entry["parameters"] == list(params), cid
+        if "method_spec" in package:
+            assert entry["procedure"] == package["method_spec"]["procedure"], cid
+        if package["steps"]:
+            assert entry["steps"] == [
+                {key: step[key] for key in ("title", "tools", "skill_id") if key in step}
+                for step in package["steps"]
+            ], cid
+        expected[metadata["category"]][cid] = entry
 
     parent = "reference-skills.html"
     index = (ARTIFACTS / parent).read_text()
@@ -271,9 +299,24 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         )
         assert f'<a href="{parent}">研究技能</a> / {title}' in content
         body = content.split('<h2 id="分类条目">', 1)[1].split('<nav class="pager"', 1)[0]
-        names = {unescape(value) for value in re.findall(r"<li>([^<]+)</li>", body)}
-        assert names == expected[title], filename
-        assert all(name in by_href[f"{filename}#分类条目"] for name in names)
+        listing, *sections = re.split(r'<h2 id="([-a-z0-9]+)">', body)
+        assert dict(re.findall(r'<a href="#([-a-z0-9]+)">([^<]+)</a>', listing)) == {
+            cid: entry["name"] for cid, entry in expected[title].items()
+        }, filename
+        assert set(sections[::2]) == expected[title].keys(), filename
+        for cid, detail in zip(sections[::2], sections[1::2]):
+            entry = expected[title][cid]
+            assert unescape(detail.split("</h2>", 1)[0]) == entry["name"], cid
+            for label in ("用途", "输入字段", "使用示例", "输出与核对", "工具依赖", "适用限制"):
+                assert f"<strong>{label}</strong>" in detail, (cid, label)
+            for key in [
+                *entry["required_tools"],
+                *entry["default_formats"],
+                *entry.get("parameters", []),
+            ]:
+                assert f"<code>{key}</code>" in detail, (cid, key)
+            indexed = by_href[f"{filename}#{cid}"]
+            assert entry["name"] in indexed and cid in indexed and entry["example"] in indexed, cid
 
 
 def test_retired_stock_mcp_pages_are_unpublished():
