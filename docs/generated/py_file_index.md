@@ -4887,6 +4887,8 @@ Functions:
   - Run a fixed SDK call without the host's possibly-stale system proxy.
 - `_fund_flow_failure_code`
   - Classify SDK HTTP failures without persisting messages, URLs or proxy settings.
+- `_sina_index_daily`
+  - Keep the recent public feed separate from full-history SDK responses.
 - `_invoke_sdk`
 - `_fetch_probe_payload`
 - `_probe_remote`
@@ -26690,8 +26692,9 @@ Imports:
 - `zlib`
 
 Functions:
+- `render_skill_entry`
 - `split_skill_reference`
-  - Build category pages and replace source catalogue rows with index links.
+  - Render category indexes and searchable details from the checked reference source.
 - `split_mcp_reference`
   - Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages.
 - `plain`

@@ -915,7 +915,9 @@ def test_refresh_timeout_budget_is_shared_across_provider_phases(tmp_path: Path,
         observed.append(kwargs["timeout_seconds"])
         return {"status": "ready"}
 
-    monkeypatch.setattr(workbook_module, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(
+        workbook_module, "time", SimpleNamespace(monotonic=lambda: now, sleep=time.sleep)
+    )
     monkeypatch.setattr(workbook_module, "_GLOBAL_EXCEL_LOCK_PATH", tmp_path / "excel.lock")
     monkeypatch.setattr(workbook_module, "_run_provider_readiness", readiness)
     monkeypatch.setattr(workbook_module, "_run_provider_refresh", refresh)
