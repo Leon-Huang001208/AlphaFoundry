@@ -1,4 +1,9 @@
-> **唯一取数入口与收口状态**：RWB 入站 MCP 以 **Wind 七域目录**（`rwb.business_directory.v1`）作为唯一对外取数门面；启用 `rwb.data.configured` 后，旧底层 raw 入口（`rwb_datahub_query`、`rwb_datahub_business_query`）不出现在 `tools/list` 中，该授权下按旧名称直接调用也会被拒绝。所有七域工具均返回异步查询 `id`，再经 `rwb_datahub_status(query_id=id)` 读取冻结快照。源码已注册与常驻已部署分开标注，具体可见工具以当前令牌的 `tools/list` 为准。
+先在客户端执行 `tools/list`，确认当前令牌能看到的工具。按任务选择入口：
+
+- **读取已授权资料**。持有 `rwb.read` 时，使用冻结档案共享工具查数据行、清单或原文。操作见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。
+- **发起新的数据查询**。按股票、基金、指数、文档或宏观等业务域选择工具。提交后保存返回的查询 `id`，用 `rwb_datahub_status(query_id=id)` 读取状态和冻结结果。
+
+Wind 七域目录（`rwb.business_directory.v1`）是入站 MCP 唯一对外取数入口。旧入口 `rwb_datahub_query` 和 `rwb_datahub_business_query` 在 `rwb.data.configured` 授权下隐藏且不可调用。下文记录已注册工具及范围；当前部署和授权以实际发现结果为准。
 
 ## `stock_data` · 股票数据
 
@@ -9,10 +14,10 @@
 | `get_stock_kline` | 获取单只沪深 A 股（截至昨日不复权）或美股（`.US`）日 K 线 |
 | `get_stock_quote` | 获取 1–20 只沪深 A 股最新可得行情快照 |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率，或美股 `.US` 三大报表与比率 |
-| `get_stock_market_snapshot` | 新浪沪深 A 股全市场行情快照分页。 |
-| `get_stock_limit_up_pool` | 东财指定交易日的涨停池。 |
-| `get_stock_billboard` | 东财个股龙虎榜。 |
-| `get_stock_company_profile` | 东财 F10 公司概况和经营要点。 |
+| `get_stock_market_snapshot` | 分页获取沪深 A 股全市场行情快照 |
+| `get_stock_limit_up_pool` | 获取指定交易日的涨停池 |
+| `get_stock_billboard` | 获取个股龙虎榜 |
+| `get_stock_company_profile` | 获取公司概况和经营要点 |
 | `get_stock_equity_holders` | 股东户数、最新前十大股东、历史前十大流通股东。 |
 | `get_stock_fund_flow` | 个股资金流。 |
 | `get_stock_margin_trading` | 个股融资融券。 |
@@ -698,7 +703,7 @@ get_fund_detail(
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_industry_classification_snapshot` | 新浪行业分组原生列表快照。 |
+| `get_industry_classification_snapshot` | 获取行业分组列表快照 |
 | `get_index_quote` | 获取单只沪深指数最新可得快照 |
 | `get_index_kline` | 获取单只沪深指数不复权历史日 K 线 |
 
@@ -845,7 +850,7 @@ get_index_kline(
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_financial_news` | 获取最近 1–100 条财经电报快讯快照 |
-| `get_stock_disclosure` | 东财公告列表和正文首页。 |
+| `get_stock_disclosure` | 获取个股公告列表和正文首页 |
 | `search_announcements` | 按证券和日期查询岗底斯 A 股公告 |
 | `get_stock_news` | 按证券查询 Golddata 当前关联资讯 |
 | `search_research_reports` | 按证券和日期查询岗底斯内资研报 |
@@ -1328,6 +1333,6 @@ rwb_dataset_read(
 
 ## 相关指南
 
-- [完成一次获准只读调用](../../../outputs/research-web-architecture/guide-mcp.html)
-- [查询结果与字段语义](../../../outputs/research-web-architecture/reference-data.html)
-- [Registry 和安装 API](../../../outputs/research-web-architecture/reference-api-mcp.html)
+- [连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)
+- [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)
+- [HTTP API · MCP Registry](../../../outputs/research-web-architecture/reference-api-mcp.html)

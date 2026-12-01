@@ -130,22 +130,77 @@ def test_center_pages_are_finite_readable_and_registered():
             assert len(ids) == len(set(ids)), name
 
 
-def test_header_owns_global_sections_and_shortcuts():
-    content = (ARTIFACTS / "reference-mcp.html").read_text()
+def test_header_and_sidebar_follow_document_sections():
+    content = (ARTIFACTS / "glossary.html").read_text()
     header = content.split('<header class="top">', 1)[1].split("</header>", 1)[0]
     sidebar = content.split('<aside class="sidebar"', 1)[1].split("</aside>", 1)[0]
+    sections = header.split('aria-label="文档栏目">', 1)[1].split("</nav>", 1)[0]
+    shortcuts = header.split('aria-label="文档快捷入口">', 1)[1].split("</nav>", 1)[0]
     assert '<nav class="top-links" id="doc-sections"' in header
     assert 'aria-controls="doc-sections"' in header
-    assert '<details class="current-section"><summary>API 参考</summary>' in header
-    assert 'href="reference-mcp.html" aria-current="page"' in header
-    assert 'href="guide-skills.html"' in header
-    assert 'href="glossary.html">术语表</a>' in header
-    assert 'href="/">返回 Research Web</a>' in header
-    assert 'href="glossary.html"' not in sidebar
-    assert "返回 Research Web" not in sidebar
+    assert re.findall(r"<summary>(.*?)</summary>", sections) == [
+        "快速开始",
+        "使用指南",
+        "参考手册",
+        "系统架构",
+        "安装与排错",
+    ]
+    reference_section = '<details class="current-section"><summary>参考手册</summary>'
+    reference = sections.split(reference_section, 1)[1].split("</details>", 1)[0]
+    assert re.findall(r"<a [^>]+>([^<]+)</a>", reference) == [
+        "HTTP API",
+        "数据字段与口径",
+        "研究技能",
+        "MCP 工具",
+        "术语表",
+    ]
+    assert 'href="glossary.html" aria-current="page">术语表</a>' in reference
+    assert 'aria-current="page" href="glossary.html">术语表</a>' in sidebar
+    assert " / 参考手册 / 术语表</nav>" in content
+    assert shortcuts.count("<a ") == 1
+    assert 'href="/">返回 Research Web</a>' in shortcuts
+    assert 'href="documentation-version.html"' in header
+    assert 'href="documentation-version.html"' not in sections
+    assert 'href="design-weknora-datahub.html"' not in sections
 
-    glossary = (ARTIFACTS / "glossary.html").read_text()
-    assert 'href="glossary.html" aria-current="page">术语表</a>' in glossary
+
+def test_home_lists_task_entry_points_without_reference_subpages():
+    homepage = (ARTIFACTS / "index.html").read_text()
+    body = homepage.split('<ul class="catalogue">', 1)[1].split("<footer", 1)[0]
+    assert '<h2 id="reference">参考手册</h2>' in body
+    for slug in (
+        "getting-started",
+        "guide-data",
+        "guide-skills",
+        "guide-mcp",
+        "reference-api",
+        "reference-data",
+        "reference-skills",
+        "reference-mcp",
+        "glossary",
+        "architecture-guide",
+        "operations-guide",
+        "troubleshooting",
+    ):
+        assert f'href="{slug}.html"' in body
+    assert not re.search(r'href="reference-(?:api|skills|mcp)-[^"#]+\.html"', body)
+    assert 'href="design-weknora-datahub.html"' not in body
+    assert 'href="documentation-version.html"' not in body
+
+
+def test_rewritten_guides_keep_published_heading_fragments():
+    fragments = {
+        "architecture-guide.html": {"从哪个问题开始", "保留的设计资料", "接口与源码定位", "系统与流程", "设计限制"},
+        "documentation-version.html": {"如何更新", "本版内容", "正在开发的接口", "结构定义的来源"},
+        "getting-started.html": {"一个小任务示例", "前置条件", "最短路径", "要完成什么"},
+        "guide-data.html": {"前置条件", "最小可运行示例", "要完成什么", "预期结果"},
+        "guide-mcp.html": {"前置条件", "最小工具调用", "要完成什么", "连接步骤", "预期结果"},
+        "guide-skills.html": {"使用路径", "前置条件", "常见错误", "最小可运行示例", "要完成什么", "预期结果"},
+        "operations-guide.html": {"安装前确认", "相关内容"},
+    }
+    for name, anchors in fragments.items():
+        missing = anchors - set(document(name).ids)
+        assert not missing, (name, sorted(missing))
 
 
 def test_mcp_pages_publish_complete_tool_contracts():
@@ -242,7 +297,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         assert (
             '<details class="nav-branch" open><summary><a href="reference-skills.html">' in content
         )
-        assert f'<a href="{parent}">Skill 参考</a> / {title}' in content
+        assert f'<a href="{parent}">研究技能</a> / {title}' in content
         body = content.split('<h2 id="分类条目">', 1)[1].split('<nav class="pager"', 1)[0]
         listing, *sections = re.split(r'<h2 id="([-a-z0-9]+)">', body)
         assert dict(re.findall(r'<a href="#([-a-z0-9]+)">([^<]+)</a>', listing)) == {
