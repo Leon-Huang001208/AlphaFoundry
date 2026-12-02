@@ -205,6 +205,9 @@ test('M4 frontend sources keep required markers, touch targets, and controlled w
   assert.ok(settingsTsx.includes("setSmtpPort('587')"));
   assert.ok(settingsTsx.includes('!Number.isFinite(c.decay)'));
   assert.ok(settingsTsx.includes('numericTextDrafts'));
+  assert.ok(settingsTsx.includes("raw.trim() === '' || !Number.isFinite(Number(raw))"));
+  assert.ok(settingsTsx.includes('多用户网关模式（权限受限）'));
+  assert.ok(settingsTsx.includes('多用户网关模式（状态读取异常）'));
 
   const appMjs = readText('app/research_web/ui/app.mjs');
   assert.ok(appMjs.includes('id="session-context-toggle"'));

@@ -37,7 +37,7 @@ const MIME = {
 function startFixtureServer() {
   let account = null;
   let qaEnabled = false;
-  let discoveryMode = 'standalone'; // 'standalone' | 'multiuser'
+  let discoveryMode = 'standalone'; // 'standalone' | 'multiuser' | 'restricted_403' | 'error_500'
   let channelsMode = 'ready'; // 'ready' | 'disabled_404' | 'tenant_403' | 'put_422'
   let tabbitForbidden = false;
   let runtimeVersion = '0.9.42';
@@ -138,6 +138,10 @@ function startFixtureServer() {
     if (url.pathname === '/api/server/discovery-tracking-status') {
       if (discoveryMode === 'standalone') {
         sendJson({ error: { code: 'not_found', message: 'Not Found' } }, 404);
+      } else if (discoveryMode === 'restricted_403') {
+        sendJson({ error: { code: 'forbidden', message: 'Admin required' } }, 403);
+      } else if (discoveryMode === 'error_500') {
+        sendJson({ error: { code: 'internal_error', message: 'Gateway down' } }, 500);
       } else {
         sendJson({ status: 'running', running: true, enabled: true, detail: '网关发现追踪同步正常' });
       }
@@ -455,12 +459,35 @@ try {
     assert.ok(navHrefs.includes(`#/settings/${sec}`), `Missing settings nav tab #/settings/${sec}`);
   }
 
-  // Multiuser discovery tracking 200
+  // Multiuser discovery tracking 200, plus restricted (403) & error (500) mode labels
   await page.waitForFunction(() =>
     document.querySelector('.rwb-discovery-diagnostics')?.textContent?.includes('多用户网关模式'),
   );
   const discMultiText = await page.locator('.rwb-discovery-diagnostics').innerText();
   assert.ok(discMultiText.includes('running'));
+
+  assert.deepEqual(consoleErrors, [], `Unexpected console errors before discovery 403/500 probe: ${consoleErrors.join('; ')}`);
+  fixture.setState({ discoveryMode: 'restricted_403' });
+  await page.click('[data-discovery-tracking-refresh]');
+  await page.waitForFunction(() =>
+    document.querySelector('.rwb-discovery-diagnostics')?.textContent?.includes('多用户网关模式（权限受限）'),
+  );
+  const discRestrictedText = await page.locator('.rwb-discovery-diagnostics').innerText();
+  assert.ok(!discRestrictedText.includes('单机运行模式'), `Restricted discovery state must not render 单机运行模式: ${discRestrictedText}`);
+
+  fixture.setState({ discoveryMode: 'error_500' });
+  await page.click('[data-discovery-tracking-refresh]');
+  await page.waitForFunction(() =>
+    document.querySelector('.rwb-discovery-diagnostics')?.textContent?.includes('多用户网关模式（状态读取异常）'),
+  );
+  const discErrorText = await page.locator('.rwb-discovery-diagnostics').innerText();
+  assert.ok(!discErrorText.includes('单机运行模式'), `Error discovery state must not render 单机运行模式: ${discErrorText}`);
+  consoleErrors.length = 0; // consume intentional 403/500 browser resource errors from discovery probes
+  fixture.setState({ discoveryMode: 'multiuser' });
+  await page.click('[data-discovery-tracking-refresh]');
+  await page.waitForFunction(() =>
+    document.querySelector('.rwb-discovery-diagnostics')?.textContent?.includes('running'),
+  );
 
   // UX 6 dimensions + theme + cross-tab sync + reset
   await page.waitForSelector('.rwb-card.appearance-settings');
@@ -592,8 +619,25 @@ try {
   await page.waitForFunction(() => document.querySelector('.rwb-channel-list')?.textContent?.includes('研究飞书 Webhook'));
   assert.equal(await page.inputValue('#dc-secret'), '', 'Webhook secret must clear after submit');
 
-  // Chart Preferences: numeric "" must not snap to "0", plus toggle + save + reload readback
+  // Chart Preferences: clearing numeric input + clicking submit (blur before submit) must block PUT & preserve ""
   await page.click('details.rwb-indicator-details summary');
+  const kdjInput = page.locator('[data-indicator-param="kdj.period"]');
+  const putCountBefore = fixture.requests().filter(
+    (r) => r.method === 'PUT' && r.path === '/api/research/assets/chart-preferences',
+  ).length;
+  await kdjInput.fill('');
+  await page.click('[data-chart-preferences-form] button[type="submit"]');
+  await page.waitForSelector('.rwb-chart-preferences-card .rwb-status[data-tone="danger"]');
+  const chartErrText = await page.locator('.rwb-chart-preferences-card .rwb-status[data-tone="danger"]').innerText();
+  assert.ok(chartErrText.includes('请填写完整的指标与筹码数值参数'), `Unexpected chart validation banner: ${chartErrText}`);
+  assert.equal(await kdjInput.inputValue(), '', 'Clicking submit after clearing numeric input must keep "" (not revert on blur)');
+  const putCountAfter = fixture.requests().filter(
+    (r) => r.method === 'PUT' && r.path === '/api/research/assets/chart-preferences',
+  ).length;
+  assert.equal(putCountAfter, putCountBefore, 'Incomplete numeric draft must block PUT /api/research/assets/chart-preferences');
+  await kdjInput.fill('9');
+
+  // Chart Preferences: numeric "" must not snap to "0", plus toggle + save + reload readback
   const rsiInput = page.locator('[data-indicator-param="rsi.period"]');
   await rsiInput.fill('');
   assert.equal(await rsiInput.inputValue(), '', 'Clearing numeric indicator param must allow temporary "" without snapping to "0"');

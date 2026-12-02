@@ -397,6 +397,16 @@ function GeneralSettingsTab({
           : discoveryTracking.mode === 'restricted'
             ? '权限受限'
             : '状态未知';
+  const discoveryModeLabel =
+    discoveryTracking.mode === 'multiuser'
+      ? '多用户网关模式'
+      : discoveryTracking.mode === 'restricted'
+        ? '多用户网关模式（权限受限）'
+        : discoveryTracking.mode === 'error'
+          ? '多用户网关模式（状态读取异常）'
+          : discoveryTracking.mode === 'loading'
+            ? '检测中'
+            : '单机运行模式';
 
   return (
     <div className="rwb-settings-stack">
@@ -529,7 +539,7 @@ function GeneralSettingsTab({
         <dl className="rwb-diagnostics-grid">
           <div>
             <dt>运行模式</dt>
-            <dd>{discoveryTracking.mode === 'multiuser' ? '多用户网关模式' : '单机运行模式'}</dd>
+            <dd>{discoveryModeLabel}</dd>
           </div>
           <div>
             <dt>发现追踪状态</dt>
@@ -1081,6 +1091,10 @@ function ChannelsAndPreferencesTab({
   const handleNumericInputBlur = (draftKey: string) => {
     setNumericTextDrafts((prev) => {
       if (!Object.hasOwn(prev, draftKey)) return prev;
+      const raw = prev[draftKey];
+      if (raw.trim() === '' || !Number.isFinite(Number(raw))) {
+        return prev;
+      }
       const next = { ...prev };
       delete next[draftKey];
       return next;
@@ -1129,7 +1143,6 @@ function ChannelsAndPreferencesTab({
       setChartFeedback({ tone: 'danger', text: error });
       return;
     }
-    setNumericTextDrafts({});
     setChartFeedback(null);
     const payload: ChartPreferencesData = {
       panels: chartDraft.panels,
@@ -1139,6 +1152,7 @@ function ChannelsAndPreferencesTab({
     };
     const result = await onSaveChartPreferences?.(payload);
     if (result?.ok) {
+      setNumericTextDrafts({});
       setChartFeedback({ tone: 'success', text: '账号级资产图表默认偏好已保存并完成回读。' });
     } else {
       setChartFeedback({ tone: 'danger', text: result?.error || '保存资产图表偏好失败。' });
