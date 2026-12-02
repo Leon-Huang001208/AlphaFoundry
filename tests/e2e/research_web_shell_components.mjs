@@ -36,7 +36,7 @@ const HARNESS_HTML = `<!doctype html>
 const HARNESS_MJS = `import {
   Badge, Button, Field, GlassCard, GlassModal, GlassSurface, SecretInput,
   SegmentedControl, Select, StateView, StatusBanner, Tabs, ToggleSwitch,
-  mountResearchShell,
+  createWorkbench, mountResearchShell,
 } from '/static/shell-dist/shell.js';
 
 const REACT_ELEMENT = Symbol.for('react.transitional.element');
@@ -49,6 +49,7 @@ const h = (type, props, ...children) => {
 
 const state = {
   modalOpen: false,
+  lockedModalOpen: false,
   tab: 'general',
   segment: 'frosted',
   switchChecked: false,
@@ -113,6 +114,7 @@ function render() {
       ),
       h(Tabs, {
         label: '测试标签',
+        orientation: 'vertical',
         items: [
           { value: 'general', label: '概览', panel: h('div', { id: 'panel-general' }, '概览面板') },
           { value: 'locked', label: '锁定', disabled: true, panel: h('div', { id: 'panel-locked' }, '锁定面板') },
@@ -136,12 +138,48 @@ function render() {
         },
         h(Field, { id: 'modal-input', label: '输入项' }, (attrs) => h('input', { ...attrs, type: 'text', defaultValue: 'abc' })),
       ),
+      h(
+        GlassModal,
+        {
+          title: '锁定模态框',
+          open: state.lockedModalOpen,
+          closeOnEscape: false,
+          onClose: () => { state.lockedModalOpen = false; render(); },
+        },
+        h('p', null, 'Escape 不应关闭此弹窗'),
+      ),
     ),
   });
   window.__HARNESS_STATE__ = state;
 }
 
 render();
+window.__TEST_LOCKED_MODAL__ = (open) => { state.lockedModalOpen = open; render(); };
+window.__TEST_WORKBENCH_NOOP_PAINT__ = () => {
+  const wbHost = document.createElement('div');
+  document.body.appendChild(wbHost);
+  const wb = createWorkbench(wbHost);
+  const baseProps = {
+    className: 'app-shell',
+    topbar: '<header class="topbar">one</header>',
+    rail: { page: 'skills', links: [], accountTrigger: '', progressIcon: '', searchIcon: '', settingsIcon: '' },
+    sidebar: '',
+    page: '<button type="button" id="wb-focus-btn">Keep Focus</button>',
+    context: '',
+    overlays: '',
+    preserveFinGPT: false,
+    appearance: null,
+  };
+  wb.paint(baseProps);
+  const btn = wbHost.querySelector('#wb-focus-btn');
+  btn.focus();
+  wb.paint({ ...baseProps, topbar: '<header class="topbar">two</header>' });
+  const preserved = document.activeElement === btn && wbHost.querySelector('#wb-focus-btn') === btn;
+  wb.paint({ ...baseProps, page: '<div id="wb-next-page">Changed</div>' });
+  const updated = wbHost.querySelector('#wb-next-page')?.textContent === 'Changed';
+  wbHost.remove();
+  return { preserved, updated };
+};
 window.__HARNESS_READY__ = true;
 `;
 
@@ -251,18 +289,27 @@ try {
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.evaluate(() => window.__HARNESS_STATE__.segment), 'clear');
 
-  // Tabs skips disabled tab
+  // Tabs skips disabled tab (vertical orientation uses ArrowDown)
   const tabs = page.locator('.rwb-tabs [role="tab"]');
   await tabs.first().focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   assert.equal(await tabs.nth(2).getAttribute('aria-selected'), 'true');
   assert.equal(await page.locator('#panel-advanced').isVisible(), true);
+
+  // Desktop vertical tabs has 2 grid columns
+  assert.equal(
+    await page.locator('.rwb-tabs').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+    2,
+  );
+
+  // Workbench preserves #main .page-content DOM & focus when page HTML is unchanged, and updates when page changes
+  assert.deepEqual(await page.evaluate(() => window.__TEST_WORKBENCH_NOOP_PAINT__()), { preserved: true, updated: true });
 
   // GlassModal: showModal(), backdropFilter, Tab trap, Escape + focus restoration, backdrop click close
   const openModalBtn = page.locator('#open-modal');
   await openModalBtn.focus();
   await openModalBtn.click();
-  const dialog = page.locator('dialog.rwb-dialog');
+  const dialog = page.locator('dialog.rwb-dialog').first();
   await dialog.waitFor({ state: 'visible' });
   assert.equal(await dialog.evaluate((el) => el.open && getComputedStyle(el).backdropFilter), await dialog.evaluate((el) => getComputedStyle(el).backdropFilter));
   assert.match(await dialog.evaluate((el) => getComputedStyle(el).backdropFilter), /blur/);
@@ -286,6 +333,15 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'open-modal');
 
+  // GlassModal with closeOnEscape=false stays open on Escape
+  await page.evaluate(() => window.__TEST_LOCKED_MODAL__(true));
+  const lockedDialog = page.locator('dialog.rwb-dialog').nth(1);
+  await lockedDialog.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  assert.equal(await lockedDialog.evaluate((el) => el.open), true);
+  await page.evaluate(() => window.__TEST_LOCKED_MODAL__(false));
+  await lockedDialog.waitFor({ state: 'hidden' });
+
   // StatusBanner dismiss & StateView aria-busy
   assert.equal(await page.locator('.rwb-state').getAttribute('aria-busy'), 'true');
   await page.locator('.rwb-status-actions button').click();
@@ -305,6 +361,10 @@ try {
     const box = await touchPage.locator(selector).first().boundingBox();
     assert.ok(box && box.height >= 44, `${selector} coarse height ${box?.height} < 44`);
   }
+  assert.equal(
+    await touchPage.locator('.rwb-tabs').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+    1,
+  );
   await touchContext.close();
 
   assert.deepEqual(errors, []);

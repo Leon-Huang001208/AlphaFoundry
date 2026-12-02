@@ -240,9 +240,14 @@ test('extended appearance controller normalizes, persists and handles storage fa
   });
   broken.set('contrast', 'high');
   assert.equal(broken.get('contrast'), 'high');
+  assert.equal(broken.get('__proto__'), undefined);
+  assert.equal(broken.get('constructor'), undefined);
   assert.ok(logs.includes('appearance_storage_read_failed'));
   assert.ok(logs.includes('appearance_storage_write_failed'));
   assert.doesNotMatch(JSON.stringify(logs), /secret/);
+
+  const themeJs = await readFile(new URL('theme.js', ui), 'utf8');
+  assert.match(themeJs, /if \(!storage \|\| event\.storageArea !== storage\) return;/);
 });
 
 test('frosted-glass desktop and mobile chrome preserves opaque research canvas and reduced-motion zeroing', async () => {
@@ -252,6 +257,12 @@ test('frosted-glass desktop and mobile chrome preserves opaque research canvas a
   assert.match(appearanceCss, /#app \.app-shell \.primary-rail \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
   assert.match(appearanceCss, /#app \.app-shell \.secondary-sidebar, #app \.app-shell \.context-panel, #app \.app-shell \.topbar \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
   assert.match(appearanceCss, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
+  assert.ok(
+    appearanceCss.lastIndexOf('@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))') >
+      appearanceCss.indexOf('@media (max-width: 65.625rem)'),
+    '@supports not fallback must follow mobile @media (max-width: 65.625rem) frosted rules',
+  );
+  assert.match(appearanceCss, /#app \.app-shell\.navigation-open \.navigation-column \.primary-rail \{ background: var\(--sidebar\); \}/);
   assert.match(appearanceCss, /:root\[data-motion='reduced'\] \*/);
   assert.match(appearanceCss, /\.capability-preview-dialog \{[^}]*background: var\(--canvas\);/);
   assert.match(tokensCss, /--glass-backdrop-wash:/);

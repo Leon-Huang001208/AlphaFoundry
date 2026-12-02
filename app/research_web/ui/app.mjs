@@ -918,12 +918,12 @@ function render() {
   if (warehouseMount) {
     if (!warehousePanel) warehousePanel = createWarehousePanel({api,logger:safeLog,onValidated:()=>loadCatalog(['connections','dataCatalog'])});
     warehouseMount.replaceWith(warehousePanel.element);
-  } else if (warehousePanel) { warehousePanel.dispose(); warehousePanel = null; }
+  } else if (warehousePanel && !root.contains?.(warehousePanel.element)) { warehousePanel.dispose(); warehousePanel = null; }
   knowledgeSettingsPanel = mountKnowledgeSettings(root,knowledgeSettingsPanel,{api,logger:safeLog});
-  if (modelPanelMount) {
+  if (modelPanelMount || (modelSettingsPanel && root.contains?.(modelSettingsPanel.element))) {
     const props = {runtime:catalog.runtime || {},models:catalog.models,busy:state.busy};
     if (!modelSettingsPanel) modelSettingsPanel = createModelSettings({api,...props,changed:()=>loadCatalog(['runtime','models']),logger:safeLog});
-    modelPanelMount.replaceWith(modelSettingsPanel.element);
+    modelPanelMount?.replaceWith(modelSettingsPanel.element);
     modelSettingsPanel.update(props);
   } else if (modelSettingsPanel) { modelSettingsPanel.dispose(); modelSettingsPanel = null; }
   const freshModelForm = root.querySelector('#settings-form');

@@ -229,6 +229,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(base + `/?capability-keyboard=${theme}#/skills?kind=skill`);
     await page.locator('.capability-workspace-card').first().waitFor();
+    await page.waitForLoadState('networkidle');
     for (const kind of ['connector', 'plugin', 'skill']) {
       const link = page.locator(`#module-secondary-navigation a[href="#/skills?kind=${kind}"]`);
       await link.waitFor({ state: 'visible' });

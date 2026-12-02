@@ -33,7 +33,7 @@
       set(name, value, { persist: false });
     }
     return {
-      get: name => preferences[name],
+      get: name => (Object.hasOwn(APPEARANCE_OPTIONS, name) ? preferences[name] : undefined),
       set,
       snapshot: () => ({ ...preferences }),
       keys: () => Object.keys(APPEARANCE_OPTIONS),
@@ -140,7 +140,7 @@
   if (system?.addEventListener) system.addEventListener('change', onSystemChange);
   else if (system?.addListener) system.addListener(onSystemChange);
   window.addEventListener('storage', event => {
-    if (event.storageArea !== storage) return;
+    if (!storage || event.storageArea !== storage) return;
     if (event.key === STORAGE_KEY || event.key === null) {
       controller.setPreference(event.newValue, { persist: false });
     }

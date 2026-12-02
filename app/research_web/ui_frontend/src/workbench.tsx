@@ -106,6 +106,7 @@ function AppearanceSettings({ picker, fields }: NonNullable<WorkbenchProps['appe
 
 function Workbench({ className, topbar, rail, sidebar, page, context, overlays, preserveFinGPT, appearance }: WorkbenchProps) {
   const content = useRef<HTMLDivElement>(null);
+  const lastPainted = useRef<{ node: HTMLDivElement; page: string } | null>(null);
   // The detached host lets React own the settings card while the existing settings
   // router continues to place it among the backend-backed sections.
   const appearanceHost = useRef<HTMLElement | null>(null);
@@ -117,9 +118,12 @@ function Workbench({ className, topbar, rail, sidebar, page, context, overlays, 
   useLayoutEffect(() => {
     const node = content.current;
     if (!node || (preserveFinGPT && node.querySelector('.fingpt-native-frame'))) return;
-    node.innerHTML = page;
+    if (lastPainted.current?.node !== node || lastPainted.current.page !== page) {
+      node.innerHTML = page;
+      lastPainted.current = { node, page };
+    }
     if (appearance) node.querySelector('[data-workbench-appearance]')?.replaceWith(settings);
-  });
+  }, [page, preserveFinGPT, appearance, settings]);
 
   return (
     <>

@@ -1900,22 +1900,6 @@ a.framework-card:hover, a.framework-card:focus-visible { border-color: var(--con
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  #app .app-shell .primary-rail { background: var(--sidebar); }
-  #app .app-shell .secondary-sidebar, #app .app-shell .context-panel, #app .app-shell .topbar { background: var(--canvas); }
-  #app .app-shell .search-popover,
-  #app .app-shell .global-results,
-  #app .app-shell .session-action-menu,
-  #app .app-shell .composer-command-panel,
-  #app .app-shell .composer-model-options,
-  #app .app-shell .composer-more-panel,
-  #app .app-shell .composer .format-options,
-  #app .app-shell .method-picker fieldset,
-  #app .app-shell .research-source-options,
-  #app .app-shell .nav-mode-menu nav,
-  #app .app-shell .claw-answer-menu-items,
-  .account-menu { background: var(--surface); }
-}
 #app .app-shell .primary-rail .rail-link, #app .app-shell .primary-rail .search-trigger {
   min-height: var(--glass-nav-size);
   transition: transform var(--glass-motion) var(--glass-ease), opacity var(--glass-motion) var(--glass-ease), background-color var(--glass-motion) var(--glass-ease), border-color var(--glass-motion) var(--glass-ease), box-shadow var(--glass-motion) var(--glass-ease);
@@ -1974,6 +1958,34 @@ a.framework-card:hover, a.framework-card:focus-visible { border-color: var(--con
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #app .app-shell .primary-rail,
+  #app .app-shell.navigation-open .navigation-column .primary-rail { background: var(--sidebar); }
+  #app .app-shell .secondary-sidebar,
+  #app .app-shell .context-panel,
+  #app .app-shell .topbar,
+  #app .app-shell.navigation-open .navigation-column .secondary-sidebar,
+  #app .app-shell .context-panel.mobile-open,
+  #app .app-shell .topbar.search-open .global-search { background: var(--canvas); }
+  #app .app-shell .settings-navigation,
+  #app .app-shell .framework-tabs,
+  #app .app-shell .framework-anchor-rail,
+  #app .app-shell .search-popover,
+  #app .app-shell .global-results,
+  #app .app-shell .session-action-menu,
+  #app .app-shell .composer-command-panel,
+  #app .app-shell .composer-model-options,
+  #app .app-shell .composer-more-panel,
+  #app .app-shell .composer .format-options,
+  #app .app-shell .method-picker fieldset,
+  #app .app-shell .research-source-options,
+  #app .app-shell .nav-mode-menu nav,
+  #app .app-shell .claw-answer-menu-items,
+  .account-menu,
+  .glass-surface,
+  .glass-card,
+  .glass-modal { background: var(--surface); }
 }
 @media (pointer: coarse) {
   #app .app-shell .primary-rail .rail-link, #app .app-shell .primary-rail .search-trigger {

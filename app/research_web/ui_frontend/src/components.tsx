@@ -383,7 +383,7 @@ export function SegmentedControl({
                   if (next < 0) return;
                   event.preventDefault();
                   inputs.current[next]?.focus();
-                  onChange(options[next].value);
+                  if (options[next].value !== value) onChange(options[next].value);
                 }}
               />
               <span>{option.label}</span>
@@ -414,7 +414,7 @@ export function Tabs({
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const matched = items.findIndex(item => item.value === value && !item.disabled);
   const firstEnabled = items.findIndex(item => !item.disabled);
-  const active = matched >= 0 ? matched : Math.max(0, firstEnabled);
+  const active = matched >= 0 ? matched : firstEnabled;
 
   const nextEnabledIndex = (start: number, step: 1 | -1) => {
     if (!items.length) return -1;
@@ -463,7 +463,7 @@ export function Tabs({
               if (next < 0) return;
               event.preventDefault();
               buttons.current[next]?.focus();
-              onChange(items[next].value);
+              if (items[next].value !== value) onChange(items[next].value);
             }}
           >
             {item.label}
@@ -496,6 +496,7 @@ export function GlassModal({
   footer,
   closeLabel = '关闭',
   closeOnBackdrop = true,
+  closeOnEscape = true,
   className,
 }: {
   title: ReactNode;
@@ -507,6 +508,7 @@ export function GlassModal({
   footer?: ReactNode;
   closeLabel?: string;
   closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
   className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -529,9 +531,15 @@ export function GlassModal({
         else element.setAttribute('open', '');
       }
       if (!wasOpen.current) {
+        const focusables = Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+          node => !node.hasAttribute('disabled') && !node.closest('[hidden], [inert]'),
+        );
+        const autoTarget = element.querySelector<HTMLElement>('[autofocus]');
         const target =
-          element.querySelector<HTMLElement>('[autofocus]') ||
-          element.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ||
+          (autoTarget && !autoTarget.hasAttribute('disabled') && !autoTarget.closest('[hidden], [inert]')
+            ? autoTarget
+            : null) ||
+          focusables[0] ||
           element;
         if (typeof target?.focus === 'function') {
           target.focus({ preventScroll: true });
@@ -568,14 +576,14 @@ export function GlassModal({
   const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (open) onClose();
+      if (open && closeOnEscape) onClose();
       return;
     }
     if (event.key !== 'Tab') return;
     const element = dialog.current;
     if (!element) return;
     const focusables = Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-      node => !node.hasAttribute('disabled') && !node.closest('[hidden]'),
+      node => !node.hasAttribute('disabled') && !node.closest('[hidden], [inert]'),
     );
     if (focusables.length === 0) {
       event.preventDefault();
@@ -599,6 +607,7 @@ export function GlassModal({
   return (
     <dialog
       ref={dialog}
+      tabIndex={-1}
       className={joinClasses('rwb-dialog', className)}
       data-drawer={drawer || undefined}
       data-size={size}
@@ -606,7 +615,7 @@ export function GlassModal({
       aria-labelledby={heading}
       onCancel={event => {
         event.preventDefault();
-        if (open) onClose();
+        if (open && closeOnEscape) onClose();
       }}
       onClose={() => {
         if (open) onClose();

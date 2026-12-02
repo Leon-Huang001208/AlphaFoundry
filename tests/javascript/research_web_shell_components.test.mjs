@@ -474,6 +474,7 @@ function createMinimalDom() {
       this.appendChild(this.documentElement);
       this.activeElement = this.body;
       this.defaultView = null;
+      this.oninput = null;
     }
     createElement(tag) { return new DomElement(tag, this); }
     createElementNS(_ns, tag) { return new DomElement(tag, this); }
@@ -549,6 +550,7 @@ test('all 13 shell primitives are exported and shell.css obeys strict token rule
     .filter((v) => v > 3);
   assert.deepEqual(barePx, [], `shell.css has bare px > 3: ${barePx.join(', ')}`);
   assert.deepEqual([...shellCss.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]), []);
+  assert.match(shellCss, /@media\s*\(max-width:\s*40rem\)\s*\{[\s\S]*?\.rwb-tabs\[data-orientation='vertical'\]\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
 
   const definedVars = new Set(
     [...`${tokensCss}\n${appearanceCss}\n${shellCss}`.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]),
@@ -856,6 +858,88 @@ test('all 13 shell primitives mount in React 19 with full ARIA, className mergin
     assert.equal(stateViews[0].getAttribute('role'), 'status');
     assert.equal(stateViews[0].getAttribute('aria-busy'), 'true');
     assert.equal(stateViews[1].getAttribute('role'), 'alert');
+
+    // Hardening edge cases:
+    // 1. All-disabled Tabs: none selected, none tabIndex=0, all panels hidden
+    // 2. Single-enabled SegmentedControl & Tabs: ArrowRight/Home/End do not fire redundant onChange
+    // 3. GlassModal: tabIndex=-1 on dialog, [inert] excluded from focus trap, closeOnEscape=false respected
+    let redundantSegCalls = 0;
+    let redundantTabCalls = 0;
+    let lockedEscapeCalls = 0;
+    handle.render({
+      children: h(
+        'div',
+        null,
+        h(shell.Tabs, {
+          label: '全部禁用标签',
+          items: [
+            { value: 'd1', label: '禁用1', disabled: true, panel: h('div', null, '面板1') },
+            { value: 'd2', label: '禁用2', disabled: true, panel: h('div', null, '面板2') },
+          ],
+          value: 'd1',
+          onChange: () => { redundantTabCalls += 1; },
+        }),
+        h(shell.SegmentedControl, {
+          label: '单可用分段',
+          options: [
+            { value: 'only', label: '唯一可用' },
+            { value: 'off', label: '禁用', disabled: true },
+          ],
+          value: 'only',
+          onChange: () => { redundantSegCalls += 1; },
+        }),
+        h(shell.Tabs, {
+          label: '单可用标签',
+          items: [
+            { value: 'only-tab', label: '唯一标签', panel: h('div', null, '唯一面板') },
+            { value: 'off-tab', label: '禁用标签', disabled: true, panel: h('div', null, '禁用面板') },
+          ],
+          value: 'only-tab',
+          onChange: () => { redundantTabCalls += 1; },
+        }),
+        h(
+          shell.GlassModal,
+          {
+            title: '不可Escape关闭弹窗',
+            open: true,
+            closeOnEscape: false,
+            onClose: () => { lockedEscapeCalls += 1; },
+            footer: h('div', { inert: true }, h(shell.Button, { id: 'inert-btn' }, '惰性按钮')),
+          },
+          h('input', { id: 'active-modal-input', type: 'text' }),
+        ),
+      ),
+    });
+    await flushReact();
+
+    const tablists = container.querySelectorAll('[role="tablist"]');
+    const allDisabledTabs = tablists[0].querySelectorAll('[role="tab"]');
+    assert.equal(allDisabledTabs[0].getAttribute('aria-selected'), 'false');
+    assert.equal(allDisabledTabs[0].getAttribute('tabindex'), '-1');
+    assert.equal(container.querySelectorAll('[role="tabpanel"]')[0].hidden, true);
+    assert.equal(container.querySelectorAll('[role="tabpanel"]')[1].hidden, true);
+
+    const singleSegRadio = container.querySelector('.rwb-segments input[type="radio"]');
+    singleSegRadio.dispatchEvent(new dom.DomEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    assert.equal(redundantSegCalls, 0);
+
+    const singleTabBtn = tablists[1].querySelector('[role="tab"]');
+    singleTabBtn.dispatchEvent(new dom.DomEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    assert.equal(redundantTabCalls, 0);
+
+    const lockedDialog = container.querySelector('dialog.rwb-dialog');
+    assert.equal(lockedDialog.getAttribute('tabindex'), '-1');
+    const modalCloseBtn = lockedDialog.querySelector('header button');
+    const modalInput = lockedDialog.querySelector('#active-modal-input');
+    modalInput.focus();
+    // Tab from modalInput must skip inert #inert-btn and wrap back to header close button
+    modalInput.dispatchEvent(new dom.DomEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    assert.equal(dom.document.activeElement === modalCloseBtn, true);
+
+    lockedDialog.dispatchEvent(new dom.DomEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    lockedDialog.dispatchEvent(new dom.DomEvent('cancel', { bubbles: false, cancelable: true }));
+    await flushReact();
+    assert.equal(lockedEscapeCalls, 0);
   } finally {
     handle?.dispose();
     await flushReact();

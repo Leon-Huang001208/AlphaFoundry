@@ -339,6 +339,11 @@
   flex-direction: column;
   align-items: stretch;
 }
+@media (max-width: 40rem) {
+  .rwb-tabs[data-orientation='vertical'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .rwb-segments label { position: relative; }
 .rwb-segments input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
 .rwb-segments span {
