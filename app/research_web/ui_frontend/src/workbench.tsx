@@ -2,31 +2,63 @@ import { useLayoutEffect, useRef } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Field, GlassCard, Select } from './components';
+import { ContextPanel, type ContextPanelProps } from './ContextPanel';
+import { PrimaryRail, type PrimaryRailProps } from './PrimaryRail';
+import { SecondarySidebar, type SecondarySidebarProps } from './SecondarySidebar';
+import { Topbar, type SearchResultsModel, type TopbarProps } from './Topbar';
 
-type Link = { href: string; title: string; glyph: string; active: boolean };
-type Rail = {
-  page: string;
-  links: Link[];
-  accountTrigger: string;
-  progressIcon: string;
-  searchIcon: string;
-  settingsIcon: string;
-};
 type AppearanceField = { name: string; label: string; choices: [string, string][] };
-type WorkbenchProps = {
+
+export interface WorkbenchProps {
   className: string;
-  topbar: string;
-  rail: Rail;
-  sidebar: string;
+  topbar: TopbarProps | string;
+  rail: PrimaryRailProps;
+  sidebar: SecondarySidebarProps | string | null;
   page: string;
-  context: string;
+  context: ContextPanelProps | string | null;
+  backdropOpen?: boolean;
   overlays: string;
   preserveFinGPT: boolean;
   appearance: { picker: string; fields: AppearanceField[] } | null;
+}
+
+const EMPTY_SEARCH_RESULTS: SearchResultsModel = {
+  isClawNative: false,
+  pending: false,
+  error: '',
+  unavailableCount: 0,
+  hasMore: false,
+  heading: '',
+  emptyText: '',
+  sessions: [],
+  capabilities: [],
 };
 
-// These fragments are produced by the existing escaped rendering functions. Keep
-// their direct-parent relationships and let the existing delegated handlers own them.
+function normalizeTopbar(topbar: WorkbenchProps['topbar']): TopbarProps {
+  if (topbar && typeof topbar === 'object') return topbar;
+  return {
+    secondaryOpen: false,
+    searchOpen: false,
+    searchQuery: '',
+    breadcrumb: null,
+    hasContextControl: false,
+    contextOpen: false,
+    runtimeStatus: null,
+    searchResults: EMPTY_SEARCH_RESULTS,
+  };
+}
+
+function normalizeSidebar(sidebar: WorkbenchProps['sidebar']): SecondarySidebarProps | null {
+  if (!sidebar || typeof sidebar !== 'object') return null;
+  return sidebar;
+}
+
+function normalizeContext(context: WorkbenchProps['context']): ContextPanelProps | null {
+  if (!context || typeof context !== 'object') return null;
+  return context;
+}
+
+// Legacy modal fragments & appearance picker remain owned by existing callers until M4.
 function LegacyMarkup({ markup }: { markup: string }) {
   const start = useRef<HTMLTemplateElement>(null);
   const end = useRef<HTMLTemplateElement>(null);
@@ -45,43 +77,6 @@ function LegacyMarkup({ markup }: { markup: string }) {
     };
   }, [markup]);
   return <><template ref={start} /><template ref={end} /></>;
-}
-
-function RailLink({ href, title, glyph, active, extra = '' }: Link & { extra?: string }) {
-  return (
-    <a href={href} className={`rail-link ${extra} ${active ? 'active' : ''}`.trim()}
-      title={title} aria-current={active ? 'page' : undefined}>
-      <span className="rail-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: glyph }} />
-      <span className="rail-label">{title}</span>
-    </a>
-  );
-}
-
-function PrimaryRail({ page, links, accountTrigger, progressIcon, searchIcon, settingsIcon }: Rail) {
-  return (
-    <nav className="primary-rail" aria-label="产品主导航">
-      <a className="rail-brand" href="#/market" aria-label="Research Workbench 首页">
-        <span className="brand-mark" aria-hidden="true">
-          <img src="/static/assets/brand/brand-mark.png" alt="" width={108} height={120} />
-        </span>
-        <span className="brand-name">Research Workbench</span>
-      </a>
-      <button type="button" className="icon-button rail-mobile-close" data-toggle-sidebar="" aria-label="关闭导航">×</button>
-      <button type="button" className="search-trigger" data-toggle-search="" aria-label="搜索会话与能力">
-        <LegacyMarkup markup={searchIcon} />
-        <span>搜索</span>
-      </button>
-      <div className="primary-nav">
-        {links.map(link => <RailLink key={link.href} {...link} />)}
-      </div>
-      <div className="navigation-footer">
-        <RailLink href="#/progress" extra="rail-progress" title="研发进展" glyph={progressIcon} active={page === 'progress'} />
-        {accountTrigger ? <LegacyMarkup markup={accountTrigger} /> : (
-          <RailLink href="#/settings/general" extra="rail-settings" title="设置" glyph={settingsIcon} active={page === 'settings'} />
-        )}
-      </div>
-    </nav>
-  );
 }
 
 function AppearanceSettings({ picker, fields }: NonNullable<WorkbenchProps['appearance']>) {
@@ -104,7 +99,18 @@ function AppearanceSettings({ picker, fields }: NonNullable<WorkbenchProps['appe
   );
 }
 
-function Workbench({ className, topbar, rail, sidebar, page, context, overlays, preserveFinGPT, appearance }: WorkbenchProps) {
+function Workbench({
+  className,
+  topbar,
+  rail,
+  sidebar,
+  page,
+  context,
+  backdropOpen = false,
+  overlays,
+  preserveFinGPT,
+  appearance,
+}: WorkbenchProps) {
   const content = useRef<HTMLDivElement>(null);
   const lastPainted = useRef<{ node: HTMLDivElement; page: string } | null>(null);
   // The detached host lets React own the settings card while the existing settings
@@ -125,20 +131,32 @@ function Workbench({ className, topbar, rail, sidebar, page, context, overlays, 
     if (appearance) node.querySelector('[data-workbench-appearance]')?.replaceWith(settings);
   }, [page, preserveFinGPT, appearance, settings]);
 
+  const topbarProps = normalizeTopbar(topbar);
+  const sidebarProps = normalizeSidebar(sidebar);
+  const contextProps = normalizeContext(context);
+
   return (
     <>
       <div className={className} data-shell-marker="rwb-shell-ready">
-        <LegacyMarkup markup={topbar} />
+        <Topbar {...topbarProps} />
         <div className="navigation-column">
           <PrimaryRail {...rail} />
-          <LegacyMarkup markup={sidebar} />
+          {sidebarProps ? <SecondarySidebar {...sidebarProps} /> : null}
         </div>
         <main id="main" tabIndex={-1}>
           <div className="page-content" ref={content} />
         </main>
-        <LegacyMarkup markup={context} />
+        {contextProps ? <ContextPanel {...contextProps} /> : null}
       </div>
-      <LegacyMarkup markup={overlays} />
+      {backdropOpen ? (
+        <button
+          type="button"
+          className="mobile-backdrop"
+          data-close-drawers=""
+          aria-label="关闭面板"
+        />
+      ) : null}
+      {overlays ? <LegacyMarkup markup={overlays} /> : null}
       {appearance && createPortal(<AppearanceSettings {...appearance} />, settings)}
     </>
   );
@@ -146,10 +164,17 @@ function Workbench({ className, topbar, rail, sidebar, page, context, overlays, 
 
 export function createWorkbench(element: HTMLElement) {
   const root = createRoot(element);
+  let lastProps: WorkbenchProps | null = null;
   return {
     paint(props: WorkbenchProps) {
+      lastProps = props;
       // The app restores scroll, focus and module mounts immediately after paint.
       flushSync(() => root.render(<Workbench {...props} />));
+    },
+    paintTopbar(topbar: TopbarProps) {
+      if (!lastProps) return;
+      lastProps = { ...lastProps, topbar };
+      flushSync(() => root.render(<Workbench {...lastProps!} />));
     },
   };
 }

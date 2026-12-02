@@ -401,7 +401,10 @@
 :root[data-motion='reduced'] .rwb-tabs [role='tab'],
 :root[data-motion='reduced'] .rwb-segments span,
 :root[data-motion='reduced'] .rwb-toggle-track,
-:root[data-motion='reduced'] .rwb-toggle-thumb {
+:root[data-motion='reduced'] .rwb-toggle-thumb,
+:root[data-motion='reduced'] .rwb-topbar,
+:root[data-motion='reduced'] .topbar-context-button,
+:root[data-motion='reduced'] .mobile-backdrop {
   transition: none !important;
 }
 
@@ -412,7 +415,93 @@
   .rwb-tabs [role='tab'],
   .rwb-segments span,
   .rwb-toggle-track,
-  .rwb-toggle-thumb {
+  .rwb-toggle-thumb,
+  .rwb-topbar,
+  .topbar-context-button,
+  .mobile-backdrop {
     transition: none !important;
+  }
+}
+
+/* M3 Core App Shell & Unified Navigation layout polish (token-strict). */
+.rwb-topbar {
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  border-block-end: 1px solid var(--glass-edge, var(--line));
+}
+
+.topbar-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.topbar-crumb-module {
+  flex-shrink: 0;
+  background: var(--glass-card, var(--surface));
+  border-color: var(--glass-edge, var(--line));
+}
+
+.topbar-crumb-sep {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  flex-shrink: 0;
+}
+
+.topbar-crumb-section {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.topbar-context-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-shrink: 0;
+}
+
+.topbar-context-button .ui-icon {
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  flex-shrink: 0;
+}
+
+.mobile-backdrop {
+  -webkit-backdrop-filter: var(--glass-filter, none);
+  backdrop-filter: var(--glass-filter, none);
+  transition: opacity var(--glass-motion, var(--duration-base)) var(--glass-ease, var(--ease-standard));
+}
+
+@media (max-width: 65.625rem) {
+  .rwb-topbar {
+    gap: var(--space-2);
+  }
+  #app .app-shell .rwb-topbar .menu-toggle,
+  #app .app-shell .rwb-topbar .topbar-context-button,
+  #app .app-shell .primary-rail .rail-link,
+  #app .app-shell .primary-rail .search-trigger,
+  #app .app-shell .primary-rail .account-trigger,
+  #app .app-shell .secondary-sidebar .sidebar-collapse,
+  #app .app-shell .context-panel .context-close {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  #app .app-shell .rwb-topbar .runtime-status,
+  #app .app-shell .secondary-sidebar .module-links a,
+  #app .app-shell .context-panel .context-tab {
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 37.5rem) {
+  .topbar-context-button span {
+    display: none;
   }
 }

@@ -3,6 +3,32 @@ import { createRoot, type Root } from 'react-dom/client';
 import './styles/shell.css';
 
 export { createWorkbench } from './workbench';
+export type { WorkbenchProps } from './workbench';
+export { PrimaryRail } from './PrimaryRail';
+export type { PrimaryRailProps, RailAccountSummary, RailLinkItem } from './PrimaryRail';
+export { Topbar } from './Topbar';
+export type {
+  SearchCapabilityAttr,
+  SearchCapabilityResult,
+  SearchResultsModel,
+  SearchSessionResult,
+  TopbarProps,
+} from './Topbar';
+export { SecondarySidebar } from './SecondarySidebar';
+export type {
+  ConversationPinnedItem,
+  ConversationSidebarProps,
+  HiddenSidebarProps,
+  ModuleSidebarLink,
+  ModuleSidebarProps,
+  ProjectMenuModel,
+  ProjectRowModel,
+  SecondarySidebarProps,
+  SessionRowModel,
+} from './SecondarySidebar';
+export { CONTEXT_TABS, ContextPanel } from './ContextPanel';
+export type { ContextPanelProps, ContextTabId } from './ContextPanel';
+export { ShellIcon, hasShellIcon } from './icons';
 
 export {
   Badge, Button, Field, GlassCard, GlassModal, GlassSurface, SecretInput, SegmentedControl,

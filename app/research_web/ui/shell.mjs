@@ -88,8 +88,16 @@ export function primaryRailModel({ route = null, page, section = '', capabilityV
     if (item.page === 'reports') return canUseReportWorkflows(globalThis.__RWB_USER_ID__ || account?.id, account);
     if (item.page === 'research-bots') return !account && !globalThis.__RWB_USER_ID__ && !researchBotDisabled;
     return true;
-  }).map(item => ({ href: item.href, title: item.title, glyph: icon(item.glyph), active: primaryPage === item.page }));
-  return { links, page, accountTrigger: account ? renderAccountTrigger(account) : '', searchIcon: icon('search'), progressIcon: icon('milestones'), settingsIcon: icon('settings') };
+  }).map(item => ({ href: item.href, title: item.title, glyph: icon(item.glyph), glyphName: item.glyph, active: primaryPage === item.page }));
+  return {
+    links,
+    page,
+    account: account ? { username: account.username || '', role: account.role || '', primary: Boolean(account.primary), mcp_readonly_enabled: account.mcp_readonly_enabled === true } : null,
+    accountTrigger: account ? renderAccountTrigger(account) : '',
+    searchIcon: icon('search'),
+    progressIcon: icon('milestones'),
+    settingsIcon: icon('settings'),
+  };
 }
 
 export function renderPrimaryRail(options) {
