@@ -26,7 +26,7 @@
 
 ### Added
 
-- 2026-12-02：完成 Research Web 第一阶段磨砂通透工作台（M1–M4）：引入 `app/research_web/ui_frontend/`（React 19 + TypeScript 5.9 + Vite 7）构建管线与 `shell_assets.py` SHA-256 校验，提供 13 个基础共享组件、`PrimaryRail` / `SecondarySidebar` / `Topbar` / `ContextPanel` 核心壳层与 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）；新增主题、玻璃质感、动效、界面密度、对比度、字号缩放与主导航栏模式 6 维偏好及一键恢复默认，并补齐 `ext_finance_mcp`、Tabbit CLI、Runtime 诊断、外发交付渠道、图表默认偏好与发现追踪诊断界面交互。
+- 2026-12-02：完成 Research Web 第一阶段磨砂通透工作台（M1–M4）：引入 `app/research_web/ui_frontend/`（React 19 + TypeScript 5.9 + Vite 7）构建管线与 `shell_assets.py` SHA-256 校验，提供 13 个基础共享组件、`PrimaryRail` / `SecondarySidebar` / `Topbar` / `ContextPanel` 核心壳层与 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）；新增主题切换及玻璃质感、动效、界面密度、对比度、字号缩放与主导航栏模式 6 维偏好及一键恢复默认，并补齐 `ext_finance_mcp`、Tabbit CLI、Runtime 诊断、外发交付渠道、图表默认偏好与发现追踪诊断界面交互。
 
 - 2026-11-06：新增默认未配置的 WeKnora 研究资料接入候选，提供个人绑定、原文检索、报告范围及不可变证据接口，并在数据设置中显示真实待验状态。金融数据、模板底稿及正式报告继续保留 RWB；第三方部署、资料迁移、界面零生成和完整报告尚未验收。
 

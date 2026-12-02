@@ -146,6 +146,14 @@ Purpose:
   to Native, while Docker uses the same pinned Web/DSH contract and a separate accepted-image manifest.
 - On Native, creates only an installer-owned checkout `.venv`, consumes `requirements/web.lock` with hashes, installs the
   root package without dependencies, and verifies the vendored `cjpy==0.5.2` wheel and transport dependencies.
+- Before installing the Python package in `SetupWebInstaller.install()`, builds both `build_qa_assets()`
+  (`app/research_web/qa_frontend/` -> `app/research_web/ui/qa-dist/`) and `build_shell_assets()`
+  (`app/research_web/ui_frontend/` -> `app/research_web/ui/shell-dist/`). `build_shell_assets()` rejects symlinks/aliases
+  on the target path, copies validated `shell_source_files()` into a same-filesystem `.shell-build-*` staging directory,
+  runs pinned Node + `npm ci --ignore-scripts --no-audit --no-fund` followed by
+  `npm --ignore-scripts run build -- --outDir`, verifies the exact `SHELL_BUNDLE_FILES` (`shell.js`, `shell.css`,
+  `THIRD_PARTY_LICENSES.md`) and `source_sha256` manifest `build.json` (`shell_build_manifest()`), and atomically swaps
+  the staged output into `app/research_web/ui/shell-dist/` with rollback on failure.
 - Clones, checks out and builds the pinned DSH commit with its declared pnpm version; a user-private Corepack shim
   keeps nested DSH build commands independent from global pnpm. The first successful build records a path-specific
   closure attestation that Doctor rechecks on later runs. Clone, checkout, and dirty-worktree verification share
@@ -174,8 +182,8 @@ Purpose:
 
 Update this section when:
 
-- The Web prerequisite range, Python lock, CJPY bundle/checkout byte policy, DSH identity/build/Corepack shim,
-  ownership marker, safe environment or public setup flags change.
+- The Web prerequisite range, Python lock, CJPY bundle/checkout byte policy, `build_qa_assets()` / `build_shell_assets()`
+  frontend build contracts, DSH identity/build/Corepack shim, ownership marker, safe environment or public setup flags change.
 - `rwb web doctor`, clean-install CI, or the user-facing installation contract changes.
 
 ## Desktop launch and packaging
@@ -525,4 +533,4 @@ Git管理面新增 closeout-recover：默认预览不fetch；执行绑定预览�
 
 已正式完成的其他任务分支/worktree退休仅作为另一种独立证据接纳：唯一精确managed归属、同仓库/remote、CI与独评、最终证明和资源回执均complete、旧提交至声明tip/最终候选/主线祖先链成立；四原件字节与哈希固定到epoch。pending/未知owner、目录重现、归属不唯一仍拒绝，不递归调用他任务status或操作其资源。preview同时禁止Git隐式lazy fetch及replace映射；fsck失败输出退出码/信号与输出摘要哈希，不输出对象内容。
 
-`scripts/setup_web.py` 在项目 wheel 安装前，以锁定 Node 和 npm 从隔离构建目录生成并核对 AlphaDesk React 静态资源。
+`scripts/setup_web.py` 在项目 wheel 安装前，依次调用 `build_qa_assets()` 与 `build_shell_assets()`，以锁定 Node 和 npm 从隔离构建目录（`.qa-build-*` / `.shell-build-*`）生成并核对 AlphaDesk 问答组件与 Research Web 壳层前端（`app/research_web/ui_frontend/` -> `app/research_web/ui/shell-dist/`，含 `source_sha256` 清单 `build.json`）静态资源。
