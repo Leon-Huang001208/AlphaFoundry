@@ -64,6 +64,8 @@ Research Web 当前安装说明区分 Native 与 Docker：两者复用产品数�
 | [Research Web 架构](architecture/research-web/README.md) | current | Research Web 开发者 | 当前产品的唯一详细架构入口 | Research Web 拓扑或合同变化 |
 | [Development Map](DEVELOPMENT_MAP.md) | current | 开发者、Agent | 源码区域、文档、测试和更新触发 | 模块所有权变化 |
 | [DataHub](research-web-datahub.md) | current | 数据能力开发者 | DataHub 业务能力、Provider 与快照合同 | DataHub 合同或来源变化 |
+| [WorkDisk 本地存储](research-web-local-data-store.md) | current | 数据能力与运维开发者 | WorkDisk 本地数据存储、读取优先级与增量同步合同 | 本地存储或同步合同变化 |
+| [WorkDisk 容量估算](research-web-storage-estimation.md) | current | 架构与容量规划开发者 | WorkDisk 1y/5y/10y 全量与轻量化容量估算 | 存储容量模型变化 |
 | [研究框架](architecture/research-web/08-research-frameworks.md) | current | 框架开发者 | Gold／Dollar 专用合同与共享边界 | 框架生命周期变化 |
 
 ## 开发

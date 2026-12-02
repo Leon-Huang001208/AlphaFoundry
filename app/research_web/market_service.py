@@ -111,6 +111,7 @@ class MarketService:
         *,
         datahub=None,
         market_reader=None,
+        local_reader=None,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
     ):
@@ -118,6 +119,7 @@ class MarketService:
         self.provider = provider
         self.datahub = datahub
         self.market_reader = market_reader
+        self.local_reader = local_reader
         self.clock = clock
         self.now = now or (lambda: datetime.now(UTC))
         self._snapshots: OrderedDict[str, dict] = OrderedDict()
@@ -252,6 +254,28 @@ class MarketService:
                 total += size
             except (OSError, ValueError, TypeError, RecursionError):
                 log.warning("market_cache_load_failed", code="cache_invalid")
+        if self.local_reader is not None:
+            for key in (
+                *DEFAULT_SECTIONS,
+                "indices:terminal-v2",
+                "indices:global-v1",
+                "flows:industry:today",
+            ):
+                if key not in self._snapshots:
+                    self._load_local_fallback(key)
+
+    def _load_local_fallback(self, key: str) -> dict | None:
+        if self.local_reader is None or key in self._snapshots or key in self._partials:
+            return None
+        try:
+            snap = self.local_reader.read_market_overview(key.split(":")[0], key)
+        except Exception as exc:  # noqa: BLE001 - local fallback must never break GET
+            log.debug("market_local_reader_fallback_failed", key=key, error=type(exc).__name__)
+            return None
+        if self._complete_snapshot(snap):
+            self._snapshots[key] = snap
+            return snap
+        return None
 
     @staticmethod
     def _valid_key(key: str) -> bool:
@@ -553,6 +577,13 @@ class MarketService:
         log.info("market_fund_history_retained", days=current["history_count"])
 
     def _project(self, key: str, snapshot: dict | None = None) -> dict:
+        if (
+            snapshot is None
+            and key not in self._snapshots
+            and key not in self._partials
+            and self.local_reader is not None
+        ):
+            self._load_local_fallback(key)
         snapshot = snapshot or self._snapshots.get(key) or self._partials.get(key)
         attempt = self._attempts.get(key, {})
         if snapshot is None:

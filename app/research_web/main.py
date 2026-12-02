@@ -58,6 +58,8 @@ from .integrations.routes import router as integrations_router
 from .knowledge_backend.routes import router as knowledge_router
 from .local_integrations import LocalIntegrationError
 from .local_integrations.routes import router as local_integrations_router
+from .local_store import sync_engine as _local_sync_engine
+from .local_store.routes import router as local_store_router
 from .market_routes import router as market_router
 from .market_scoring.routes import router as market_scores_router
 from .mcp_registry import RegistryError
@@ -304,6 +306,8 @@ def _service_only_route_allowed(method: str, path: str) -> bool:
     if not path.startswith(prefix):
         return True
     route = path[len(prefix) :]
+    if route.startswith("data/local-store"):
+        return False
     if method in {"GET", "HEAD"}:
         return route in _SERVICE_ONLY_READ or bool(_SERVICE_ONLY_READ_PATTERN.fullmatch(route))
     return method == "POST" and (
@@ -410,6 +414,7 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
     app.include_router(aihot_router)
     app.include_router(ai_news_router)
     app.include_router(datahub_router)
+    app.include_router(local_store_router)
     app.include_router(knowledge_router)
     app.include_router(dossier_signal_router)
     app.include_router(dossiers_router)
@@ -868,6 +873,16 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
                     ),
                 ),
                 ("directory_tasks", lambda: bool(research.datahub.directory_tasks)),
+                (
+                    "local_data_sync",
+                    lambda: bool(
+                        (research.local_sync is not None and research.local_sync.active)
+                        or (
+                            callable(getattr(_local_sync_engine, "is_local_sync_active", None))
+                            and _local_sync_engine.is_local_sync_active()
+                        )
+                    ),
+                ),
             ):
                 try:
                     # Evaluate every witness, including after a known busy or

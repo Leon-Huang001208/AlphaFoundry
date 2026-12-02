@@ -318,6 +318,8 @@ class ResearchService(ModelProfilesMixin):
         delivery_keyring_backend=None,
         auto_probe_on_start: bool = False,
         market_store_bridge=None,
+        local_reader=None,
+        local_sync=None,
     ):
         self.client, self.store, self.owned = client, store, owned
         self.service_only = isinstance(client, ExternalExecutionClient)
@@ -346,8 +348,23 @@ class ResearchService(ModelProfilesMixin):
         self.delivery = Delivery(store, delivery_python)
         self.qa = qa_execution.QuestionExecution(self)
         self.capabilities = CapabilityCatalog(store.root)
+        local_read_enabled = (
+            local_reader is not None or os.environ.get("RWB_LOCAL_DATA_READ_ENABLED") == "1"
+        )
+        if local_reader is not None:
+            self.local_reader = local_reader
+        elif local_read_enabled:
+            from .local_store.reader import LocalDataReader
+
+            self.local_reader = LocalDataReader(enabled=True)
+        else:
+            self.local_reader = None
+
         self.datahub = DataHub(
-            store, admission=self._data_query_admission, warehouse=market_store_bridge
+            store,
+            admission=self._data_query_admission,
+            warehouse=market_store_bridge,
+            local_reader=self.local_reader,
         )
         from .event_timeline import sources as timeline_sources
 
@@ -388,8 +405,32 @@ class ResearchService(ModelProfilesMixin):
         from .datahub.market_reader import MarketReader
 
         self.market = MarketService(
-            store.root, datahub=self.datahub, market_reader=MarketReader(self.datahub)
+            store.root,
+            datahub=self.datahub,
+            market_reader=MarketReader(self.datahub),
+            local_reader=self.local_reader,
         )
+        local_sync_enabled = (
+            local_sync is not None or os.environ.get("RWB_LOCAL_DATA_SYNC_ENABLED") == "1"
+        )
+        if local_sync is not None:
+            self.local_sync = local_sync
+            self.local_sync_engine = getattr(local_sync, "engine", None)
+        elif local_sync_enabled:
+            from .local_store.storage import LocalDataStore
+            from .local_store.sync_engine import LocalSyncEngine, LocalSyncScheduler
+
+            local_store_root = (
+                getattr(self.local_reader, "root", None) if self.local_reader is not None else None
+            )
+            local_store = LocalDataStore(local_store_root)
+            self.local_sync_engine = LocalSyncEngine(
+                local_store, connections=self.datahub.connections, data_home=store.root
+            )
+            self.local_sync = LocalSyncScheduler(self.local_sync_engine)
+        else:
+            self.local_sync_engine = None
+            self.local_sync = None
         self.market_financial_calendar = MarketFinancialCalendar(datahub=self.datahub)
         self.frameworks = FrameworkService(self, store.root / "frameworks")
         self.frameworks.scheduler.gold.datahub = self.datahub
@@ -572,6 +613,7 @@ class ResearchService(ModelProfilesMixin):
         # Recovery must initialize its existing Automation jobs before the
         # directory heartbeat makes their shared scheduler appear running.
         await self.start_knowledge_sync()
+        await self.start_local_data_sync()
         await self.purge_expired_sessions()
         self.retention_task = asyncio.create_task(
             self._retention_loop(), name="research-session-retention"
@@ -608,6 +650,26 @@ class ResearchService(ModelProfilesMixin):
         if not scheduler.running:
             scheduler.start()
         log.info("knowledge_directory_sync_armed")
+
+    async def start_local_data_sync(self):
+        """Register periodic local-data-sync job on the shared scheduler when enabled."""
+        identity = "local-data-sync"
+        scheduler = self.automations.scheduler
+        if self.local_sync is None:
+            if scheduler not in (None, False) and scheduler.get_job(identity) is not None:
+                scheduler.remove_job(identity)
+            return
+        if scheduler is False:
+            return
+        if scheduler is None:
+            from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+            scheduler = AsyncIOScheduler(timezone="UTC")
+            self.automations.scheduler = scheduler
+        self.local_sync.register_with_apscheduler(scheduler, job_id=identity)
+        if not scheduler.running:
+            scheduler.start()
+        log.info("local_data_sync_armed")
 
     async def _knowledge_sync_fire(self):
         try:
@@ -659,6 +721,10 @@ class ResearchService(ModelProfilesMixin):
             and scheduler.get_job("knowledge-directory-sync") is not None
         ):
             scheduler.remove_job("knowledge-directory-sync")
+        if scheduler not in (None, False) and scheduler.get_job("local-data-sync") is not None:
+            scheduler.remove_job("local-data-sync")
+        if self.local_sync is not None:
+            await self.local_sync.close()
         self.knowledge.sync.close()
         await self.automations.close()
         await self.event_timeline.close()

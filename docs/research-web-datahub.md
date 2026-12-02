@@ -799,3 +799,9 @@ Forex Factory `economic-calendar`。DataHub 留存上游响应、规范行及来
 ## 2026-12-02 七域工具与统一路由收口
 
 DataHub 业务目录已扩展至全 7 个 Wind 业务域共 52 个工具（20 项能力、72 个数据源），新增 `providers_intel.py`（`ext_golddata_intel` / `ext_wallstreetcn`）、`providers_event_sources.py`（`ext_official_schedule`）、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，并将 `eastmoney_market` 与 `global_indices` 并入统一工具执行链。HTTP 接口新增 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute` 及系统只读文件/导出入口 `GET /api/research/data/system/{scope_key}/*`；原 `app/research_web/intel_routes.py`（`/api/research/intel/*`）及旧 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}` 取数路由已全部下线，仅保留 `GET /api/research/market` 作为只读采集器静默证人。前端统一经 `app/research_web/ui/datahub-client.mjs` 调用上述 `/api/research/data/*` 接口；无凭据或适配器未配置能力保持 fail-closed，不改变既有会话隔离、快照摘要校验与运行拓扑。
+
+## WorkDisk 本地数据存储读取优先级（2026-12-02）
+
+在 `DataHub._query`（仅 `BusinessQuery` 且 `refresh=False`）中，当实例注入或经 `RWB_LOCAL_DATA_READ_ENABLED=1` 开启 `LocalDataReader` 时，读取顺序为 `ResearchWarehouse` → `LocalDataReader` → 会话 Snapshot Cache → 上游 Live Provider。`DataHub` 默认不连接 WorkDisk，未开启或未挂载时保持 `None` 隔离。
+
+`DataHub._local_store_read` 在采纳本地命中前强制执行 `_authorize_query(..., storage_read=True, system_scope=system_scope)` 与 `source_configuration_digest` 复验，并由 `LocalDataReader` 校验来源锁定、`cn_stock_daily_cny_share_v1` 语义（拒绝 `tinysoft` 与未核实单位）、`quality="strict"` 日期/缺口与新鲜度 TTL（行情 900s、资讯 60s），以及 `as_of` 的 PIT 条件（`historical_pit_verified == 1` 且 `available_at <= as_of`）。完整合同见 [WorkDisk 本地存储合同](research-web-local-data-store.md)。
