@@ -8,6 +8,8 @@ from core.observability import get_logger
 
 from ..event_timeline import sources
 from ..store import StoreError
+from .providers import ProviderError
+from .providers_event_sources import fetch_raw
 
 log = get_logger(__name__)
 OFFICIAL_SOURCES = ("fed_fomc", "bls_cpi", "bls_jobs")
@@ -30,12 +32,18 @@ class CalendarCapture:
     raw_sha256: str | None = None
 
 
-async def fetch_official_schedule(source_id: str) -> CalendarCapture:
+async def fetch_official_schedule(source_id: str, *, transport=None) -> CalendarCapture:
     if source_id not in OFFICIAL_SOURCES:
         log.warning("market_calendar_source_rejected")
         raise StoreError("未开放该财经日历来源", "market_calendar_source_rejected", 422)
 
-    url, raw = await sources.fetch(source_id)
+    try:
+        url, raw = await fetch_raw(source_id, transport=transport)
+    except ProviderError as exc:
+        log.warning("market_calendar_fetch_failed", source=source_id, code=str(exc))
+        raise StoreError(
+            "公开事件来源本次不可用，检查点已保留", "event_source_unavailable", 502
+        ) from exc
     observed_at = datetime.now(UTC).isoformat()
     if url != sources.endpoint(source_id) or len(raw) > MAX_CAPTURE_BYTES:
         log.warning("market_calendar_source_contract_mismatch", source=source_id)

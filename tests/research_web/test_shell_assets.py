@@ -455,3 +455,122 @@ def test_shell_static_evaluates_dynamically_and_rejects_symlinks_post_startup(
         (assets / "shell.js").unlink()
         (assets / "shell.js").write_text(original_js, encoding="utf-8")
         assert main_client.get("/static/shell-dist/shell.js").status_code == 200
+
+
+def test_static_and_server_static_block_case_variant_shell_dist_bypass(tmp_path, monkeypatch):
+    from app.research_web.multiuser import gateway as gateway_module
+
+    component = tmp_path / "app/research_web"
+    ui_dir = component / "ui"
+    (ui_dir / "server" / "shell-dist").mkdir(parents=True)
+    (ui_dir / "index.html").write_text(
+        "<html>Research Workbench · Research</html>", encoding="utf-8"
+    )
+    (ui_dir / "app.mjs").write_text("const defaultCatalogNames = [];\n", encoding="utf-8")
+    (ui_dir / "server" / "session.mjs").write_text("export const ok = true;\n", encoding="utf-8")
+    _make_shell_bundle(component, marker="valid-case-marker")
+    for asset in ("build.json", "shell.js", "shell.css"):
+        (ui_dir / "server" / "shell-dist" / asset).write_text("SERVER_DECOY", encoding="utf-8")
+
+    monkeypatch.setattr(main_module, "UI", ui_dir)
+    monkeypatch.setattr(main_module, "ROOT", tmp_path / "data_home")
+    monkeypatch.setattr(gateway_module, "UI", ui_dir)
+    monkeypatch.setattr(
+        shell_assets,
+        "distribution",
+        lambda _name: SimpleNamespace(locate_file=lambda _: tmp_path / "missing"),
+    )
+
+    canonical_paths = (
+        "/static/shell-dist/build.json",
+        "/static/shell-dist/shell.js",
+        "/static/shell-dist/shell.css",
+    )
+    case_prefixes = ("Shell-Dist", "SHELL-DIST", "%53hell-dist")
+    case_assets = ("build.json", "shell.js", "shell.css")
+    static_case_paths = tuple(
+        f"/static/{prefix}/{asset}" for prefix in case_prefixes for asset in case_assets
+    )
+    gw_case_paths = (
+        *static_case_paths,
+        *(f"/server-static/{prefix}/{asset}" for prefix in case_prefixes for asset in case_assets),
+    )
+
+    def _assert_not_leaked(body: bytes) -> None:
+        assert b"valid-case-marker" not in body
+        assert b".rwb-shell-root" not in body
+        assert b"source_sha256" not in body
+        assert b"SERVER_DECOY" not in body
+
+    main_app = main_module.create_app()
+    main_client = TestClient(main_app)
+    for path in canonical_paths:
+        assert main_client.get(path).status_code == 200, path
+    for path in static_case_paths:
+        resp = main_client.get(path)
+        assert resp.status_code == 404, (path, resp.status_code, resp.text)
+        assert resp.json() == {"error": {"code": "not_found"}}
+        _assert_not_leaked(resp.content)
+
+    port, server, thread = _serve_ephemeral(main_app)
+    try:
+        for path in canonical_paths:
+            status, _ = _raw_http_get(port, path)
+            assert status == 200, (path, status)
+        for path in static_case_paths:
+            status, body = _raw_http_get(port, path)
+            assert status == 404, (path, status, body)
+            assert json.loads(body) == {"error": {"code": "not_found"}}
+            _assert_not_leaked(body)
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+
+    store = AccountStore(tmp_path / "server")
+    admin = store.create_user("admin", "a safe admin password", role="admin")
+
+    class Pool:
+        primary_user_id = admin.id
+        primary_ui = ui_dir
+
+        async def backend_for(self, user_id):
+            return SimpleNamespace(url="http://127.0.0.1:19999", key=user_id)
+
+        async def stop(self, user_id):
+            pass
+
+        async def close(self):
+            pass
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200)))
+    gw_app = create_gateway(store, Pool(), origin="http://localhost", upstream=upstream)
+    with TestClient(gw_app, base_url="http://localhost") as browser:
+        for path in canonical_paths:
+            assert browser.get(path).status_code == 200, path
+        for path in gw_case_paths:
+            resp = browser.get(path)
+            assert resp.status_code == 404, (path, resp.status_code, resp.text)
+            assert resp.json()["error"]["code"] == "not_found"
+            _assert_not_leaked(resp.content)
+        login = browser.post(
+            "/api/server/login",
+            json={"username": admin.username, "password": "a safe admin password"},
+            headers={"Origin": "http://localhost"},
+        )
+        assert login.status_code == 200
+        for path in gw_case_paths:
+            resp = browser.get(path)
+            assert resp.status_code == 404, (path, resp.status_code, resp.text)
+            assert resp.json()["error"]["code"] == "not_found"
+            _assert_not_leaked(resp.content)
+
+    gw_port, gw_server, gw_thread = _serve_ephemeral(gw_app)
+    try:
+        for path in gw_case_paths:
+            status, body = _raw_http_get(gw_port, path, host="localhost")
+            assert status == 404, (path, status, body)
+            assert json.loads(body)["error"]["code"] == "not_found"
+            _assert_not_leaked(body)
+    finally:
+        gw_server.should_exit = True
+        gw_thread.join(timeout=5)

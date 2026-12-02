@@ -30,7 +30,7 @@ python scripts/test_artifact_retention.py run \
   --node-id tests/research_web/test_example.py::test_case
 ```
 
-该批会在 `logs/TASK/` 留下实际生成的 JUnit、stdout/stderr、`batch-01.result.json` 和根回执；未生成 JUnit 就记录缺失。低级 `create/admit/retire` 只供受审执行器或中断恢复，`retire` 使用原工具生成的 `--result`。成功回收继续核对同批 PASS、外部证据 hash、目录身份、无占用及原隔离删除条件；不能用旧 PASS JUnit 代替本批结果。普通失败采用下一节的简短失败记录与清理路径，不要求先获得同批 PASS 或完整目录树 hash。工具在起跑前及运行期间约每秒检查512MiB根、64MiB输出和3GiB空间门；超限时终止并等待自己的 pytest 执行结束，再检查该根占用。`run` 仍返回非零，不自动重跑。
+该批会在 `logs/TASK/` 留下实际生成的 JUnit、stdout/stderr、`batch-01.result.json` 和根回执；未生成 JUnit 就记录缺失。低级 `create/admit/retire` 只供受审执行器或中断恢复，`retire` 使用原工具生成的 `--result`。成功回收继续核对同批 PASS、外部证据 hash、目录身份、无占用及原隔离删除条件；不能用旧 PASS JUnit 代替本批结果。pytest 收集完成后、执行开始前检查展开后的主用例数，上限同为 20，并把实际收集的节点写入同批 stdout。回收时按 JUnit 中的类名和用例名逐项核对节点，并检查原选择范围。pytest 在 JUnit 中合并到主用例的子测试，用同批 stdout 的终端汇总和 XML 跳过明细核对差额。旧批次缺少实际收集记录时，差额只接受终端明确列出的通过子测试。普通失败采用下一节的简短失败记录与清理路径，不要求先获得同批 PASS 或完整目录树 hash。工具在起跑前及运行期间约每秒检查512MiB根、64MiB输出和3GiB空间门；超限时终止并等待自己的 pytest 执行结束，再检查该根占用。`run` 仍返回非零，不自动重跑。
 
 ## 失败后保全并继续验证
 

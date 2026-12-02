@@ -1,5 +1,4 @@
-按业务域查阅接口。参数、类型、默认值与已有响应定义来自同一份已发布 OpenAPI 快照；
-结构未登记时明确显示缺口，不把样例当作实际数据。
+知道接口路径或字段名时，可以直接搜索，例如 `GET /api/research/data/catalog`。按任务查找时，先在下方选业务域，再打开对应操作，核对 HTTP 方法、路径、鉴权、参数、默认值和已登记的响应。
 
 ## 数据与研究
 
@@ -31,10 +30,10 @@
 ## 如何查
 
 先按任务选业务域，再看 Method/Path、鉴权、参数、默认值和响应。全站搜索可直接输入路径或字段名。
-技能与数据目录的具体意义，分别由 [Skill 参考](../../../outputs/research-web-architecture/reference-skills.html) 与 [数据口径](../../../outputs/research-web-architecture/reference-data.html) 补充。
+技能与数据目录的具体意义，分别由 [研究技能](../../../outputs/research-web-architecture/reference-skills.html) 与 [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html) 补充。
 
 ## 兼容与覆盖范围
 
 [原单页 API Manual](../../../outputs/research-web-architecture/api-manual.html) 及原操作锚点继续可用；新读者优先使用分域页。
-当前覆盖460个操作、457个业务参数说明和7个成功响应结构；453个操作的响应 schema 尚未登记。
+当前覆盖446个操作、426个业务参数说明和7个成功响应结构；439个操作的响应 schema 尚未登记。DataHub 业务组已新增 `/api/research/data/tools`、`/api/research/data/tools/{tool_name}`、`/api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/{scope_key}/*` 统一入口；原 `/api/research/intel/*` 路由已删除，旧 `/api/research/market/*` 外部取数接口已下线，仅保留 `GET /api/research/market`（只读采集器静默证人）与 `/api/research/market/portfolios*`。
 接口返回结构缺口与功能是否可用是不同问题；是否可用还要核对账号和来源条件。

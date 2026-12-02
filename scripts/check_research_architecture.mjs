@@ -68,14 +68,20 @@ export function collectChangedFiles(projectRoot, base) {
     try { return execFileSync('git',args,{cwd:projectRoot,encoding:'utf8',stdio:['ignore','pipe','pipe']}).split('\0').filter(Boolean); }
     catch { throw new Error('git change detection failed; check the project and base revision'); }
   };
-  const files = [...git(['diff','--name-only','-z']),...git(['diff','--cached','--name-only','-z']),...git(['ls-files','--others','--exclude-standard','-z'])];
-  if (base) files.push(...git(['diff','--name-only','-z',base,'HEAD','--']));
+  const files = [...git(['diff','--no-renames','--name-only','-z']),...git(['diff','--cached','--no-renames','--name-only','-z']),...git(['ls-files','--others','--exclude-standard','-z'])];
+  if (base) files.push(...git(['diff','--no-renames','--name-only','-z',base,'HEAD','--']));
   return [...new Set(files)].sort();
 }
 
 const matches = (file, patterns) => patterns.some(pattern => pattern.endsWith('/') ? file.startsWith(pattern) : file === pattern);
 const digest = bytes => ({sha256:createHash('sha256').update(bytes).digest('hex'),bytes:bytes.length});
 const sameHash = (record, actual) => record?.sha256 === actual.sha256 && record?.bytes === actual.bytes;
+
+const reviewMarker = /<!--\s*architecture-review\s+(\{[^]*?\})\s*-->/g;
+const reviewMarkers = text => [...text.matchAll(reviewMarker)].map(match => match[1]);
+const testPath = /^(?:tests\/|services\/[^/]+\/tests\/)/;
+const meaningfulReview = review => review && ['changed','unchanged'].includes(review.structure) &&
+  typeof review.reason === 'string' && review.reason.trim().length >= 12 && Array.isArray(review.diagrams);
 
 const READER_CONTAINMENT_POLICY = 'fit-or-reader-declared-readable-vertical-scroll';
 const viewportSize = viewport => `${viewport?.width}x${viewport?.height}`;
@@ -177,9 +183,22 @@ export function collectGatewayProxyAPIs(content, source) {
     expected.map(method=>({source,method,path:declaredPath,declaredPath,prefix:'',condition:declaredPath==='/{path:path}'?'mcp-disabled':'mcp-enabled'})));
 }
 
-export function checkResearchArchitecture({projectRoot,changedFiles=[]}) {
+export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
   const root = fs.realpathSync(projectRoot);
-  const checkedFiles = [...new Set(changedFiles.map(relative))];
+  const gitFiles = base ? collectChangedFiles(root, base) : [];
+  const completeFiles = [...gitFiles, ...changedFiles];
+  let readBase = () => null;
+  if (base) {
+    try {
+      execFileSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], {cwd: root, stdio: 'ignore'});
+      readBase = file => {
+        try {
+          return execFileSync('git', ['show', `${base}:${file}`], {cwd: root, encoding: 'utf8', stdio: ['ignore','pipe','pipe']});
+        } catch { return null; }
+      };
+    } catch { /* Scope reductions require a verified ancestor. */ }
+  }
+  const checkedFiles = [...new Set(completeFiles.map(relative))];
   const changed = new Set(checkedFiles);
   const violations = [];
   const issue = (code,file,message) => violations.push({code,path:file,message});
@@ -220,9 +239,18 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[]}) {
   }
   const reviewText = reviewFiles.map(file=>read(file)?.toString('utf8') || '').join('\n');
   const reviews = new Map();
-  for (const match of reviewText.matchAll(/<!--\s*architecture-review\s+(\{[^]*?\})\s*-->/g)) {
-    try { const entry=JSON.parse(match[1]); reviews.set(entry.group,entry); }
+  for (const marker of reviewMarkers(reviewText)) {
+    try { const entry=JSON.parse(marker); reviews.set(entry.group,entry); }
     catch { issue('review_invalid',reviewSource,'Invalid architecture-review JSON marker'); }
+  }
+  const baseMapText = readBase(MAP_PATH);
+  let baseGroups = [];
+  if (baseMapText) {
+    try {
+      const {groups} = JSON.parse(baseMapText);
+      if (Array.isArray(groups)) baseGroups = groups;
+    }
+    catch { /* Keep full review requirements for an unreadable baseline map. */ }
   }
   const groups=[];
   for (const group of map.groups) {
@@ -234,13 +262,40 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[]}) {
     for (const file of group.tests) read(file);
     for (const file of group.documents) {read(file);textFiles.add(file);}
     for (const id of group.diagrams) if (!map.diagrams.some(diagram=>diagram.id===id)) issue('diagram_inventory',MAP_PATH,`Unknown group diagram: ${id}`);
-    if (!checkedFiles.some(file=>matches(file,group.sources))) continue;
-    const review=reviews.get(group.id);
-    const meaningfulReview=review && ['changed','unchanged'].includes(review.structure) && typeof review.reason==='string' && review.reason.trim().length>=12 && Array.isArray(review.diagrams);
-    const unchangedDocumented=meaningfulReview && review.structure==='unchanged' && group.documents.some(document=>changed.has(document));
+    const baseGroup = baseGroups.find(previous => previous?.id === group.id);
+    const registeredTests = baseGroup?.tests;
+    const isRegisteredTest = file => testPath.test(file) && group.tests.includes(file) &&
+      Array.isArray(registeredTests) && registeredTests.includes(file);
+    const groupPatterns = Array.isArray(baseGroup?.sources)
+      ? [...new Set([...group.sources, ...baseGroup.sources])]
+      : group.sources;
+    if (!checkedFiles.some(file => matches(file, groupPatterns) && !isRegisteredTest(file))) continue;
+    const ownerReview = reviewReceiptDirectory && !changed.has(MAP_PATH) && group.documents.some(document => {
+      if (!gitFiles.includes(document) || !document.endsWith('.md')) return false;
+      const before = readBase(document);
+      const current = read(document);
+      if (before === null || !current) return false;
+      const after = current.toString('utf8');
+      const content = text => text.replace(reviewMarker, '').replace(/\s+/g, ' ').trim();
+      if (content(before) === content(after)) return false;
+      const decisions = text => reviewMarkers(text).flatMap(marker => {
+        try {
+          const entry = JSON.parse(marker);
+          return meaningfulReview(entry) && entry.group === group.id && entry.structure === 'unchanged' && !entry.diagrams.length
+            ? [entry.reason.replace(/\s+/g, ' ').trim()]
+            : [];
+        } catch { return []; }
+      });
+      const inherited = new Set(decisions(before));
+      return decisions(after).some(reason => !inherited.has(reason));
+    });
+    const review = reviews.get(group.id);
+    if (ownerReview && !review) continue;
+    const validReview = meaningfulReview(review);
+    const unchangedDocumented = validReview && review.structure === 'unchanged' && group.documents.some(document=>changed.has(document));
     if (!unchangedDocumented) for (const document of group.documents) if (!changed.has(document)) issue('module_document_not_changed',document,`Source changed in ${group.id}`);
     if (!reviewFiles.some(file=>changed.has(file))) issue('review_not_changed',reviewSource,`Source changed in ${group.id}`);
-    if (!meaningfulReview) {
+    if (!validReview) {
       issue('review_invalid',reviewSource,`Missing meaningful structure decision for ${group.id}`); continue;
     }
     if (review.structure==='changed') {
@@ -253,8 +308,10 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[]}) {
   }
   let researchFiles=[];
   try {researchFiles=walk(root,'app/research_web');} catch {issue('reference_missing','app/research_web','Research source tree unavailable');}
+  const gitFileSet = new Set(gitFiles);
   for (const file of new Set([...researchFiles,...checkedFiles.filter(file=>file.startsWith('app/research_web/'))])) {
     if (!SOURCE_EXTENSIONS.test(file)) continue;
+    if (gitFileSet.has(file) && !fs.lstatSync(path.join(root, file), {throwIfNoEntry: false})) continue;
     if (!groups.some(group=>matches(file,group.sources))) issue('source_unmapped',file,'Research source is not assigned to a documentation group');
   }
 
@@ -435,8 +492,8 @@ function main(args) {
     if(!['--project','--base','--changed-file'].includes(argument) || !args[index+1] || args[index+1].startsWith('--')) throw new Error('invalid arguments; use --help');
     const value=args[++index];if(argument==='--project')projectRoot=value;else if(argument==='--base')base=value;else files.push(value);
   }
-  const changedFiles=base || !files.length ? [...new Set([...collectChangedFiles(projectRoot,base),...files])] : files;
-  const result=checkResearchArchitecture({projectRoot,changedFiles});
+  const changedFiles=base || files.length ? files : collectChangedFiles(projectRoot);
+  const result=checkResearchArchitecture({projectRoot,changedFiles,base});
   writeCheckLog(projectRoot,result);
   process.stdout.write(JSON.stringify(result,null,2)+'\n');
   if(result.violations.length)process.exitCode=1;

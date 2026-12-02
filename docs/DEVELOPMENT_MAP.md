@@ -1,5 +1,6 @@
 # Research Workbench Development Map
 
+留存专项文件范围由 `research-web-checks.yml` 的 `scope_files` 定义。`test_iteration_resources.py` 可作为配套夹具，与留存工具及其合同测试同批修正。完整差异分流由 `actions_quota_governance.test.mjs` 验证。
 `git_safety.mjs`正式CLI通过`--backup-root`把外盘恢复点目录传给原执行器，
 写WorkDisk前核对UUID/APFS/挂载点；跨设备跳过APFS克隆，仍由原容量准入和hash复制。
 原Constraints执行完整GitSafety/快照容量测试，Checks维护分支接受这些确切配套文件，
@@ -718,7 +719,8 @@ Docker 控制测试使用临时端口，真实端口冲突断言继续执行，�
 - `.agents/runtime/leon-engineering/manifest.json`：共享验收内核固定版本、source commit、协议和受管文件哈希；不拥有项目策略。
 - `.agents/skills/incremental-validation/`：Codex/Claude 共用的项目增量验收流程；只引用策略和脚本，不复制路由表。
 - `docs/actions-budget.md`：GitHub Actions 免费额度、冻结状态、平台路由与保留策略。
-- `scripts/run_ci_pytest_partitions.py`、`scripts/stage_ci_pytest_evidence.py`、`tests/unit/test_ci_pytest_partitions.py`、`tests/unit/test_ci_pytest_evidence_staging.py`：Research Web Checks 的两个并行 Python job 对同一实际 pytest collection 先做确定性 job shard，每个 job 再由原父进程持有两个 worker Popen；manifest v3 同时绑定 suite、job、worker、selection 与 plan digest。各 job 精确验证执行记录、JUnit node 属性、PID/UID/root inode 和本 job 并集，最终 `checks` 要求两份下载 artifact 均含 `status.json`、`research-web`、`unit`，再核两 job 为各 scope 原 suite 的无交叉完整并集并逐 worker 要求 final/JUnit/PASS。最终读取复用 owner/device/inode 绑定 dirfd、`O_NOFOLLOW`、单链接和大小门，并持有 root/scope/worker fd 到语义核验完成；根、文件、中间 symlink、hardlink、inode swap 与超限均拒绝。失败 RED 曾定位到 `test_model_provider_upgrade.py` 对 `frozenset` 参数的非确定顺序，排序后仍保留原 23 项。Worker result schema v3 的固定 phase／安全异常类／稳定 code 保持；未知 identifier 形消息归零、未知异常对象泛化为 `UnknownError`。stager 不读取原始 `pytest.log`；取消且缺 final 时只取原子 progress，也不打开可能正在写的 JUnit，progress 永不构成 PASS。workflow 合同固定 fail-fast、两个 artifact 唯一名／下载路径、matrix-result guard 及 JS/editorial 仅 shard 0；原测试选择、依赖、45 分钟单 job 上限和平台归属不变，但峰值增加为两个标准 runner／四个 pytest worker，真实时长与成本由远端候选证据判定。
+- `.github/workflows/research-web-checks.yml` 通过 `scripts/ci_scope.py` 从事件 base/head 与实际 checkout 识别登记的 PR 专项范围。`master` push、手动运行及高风险、混合或未知 PR 使用四路全量。`scripts/select_ci_pytest_shard.py` 按 `scripts/ci_pytest_weights.json` 的实测权重分片，使用既有 pytest 分区与安全暂存入口；主作业另跑 unit、JS 与固定编辑引擎。`checks` 汇总范围及所选作业状态，Project Constraints 负责架构 Node 合同。
+- `resident/maintenance_evidence.py` 为 `resident/model_provider_upgrade.py` 的 `apply-reviewed` 与显式 FinGPT 升级核对受管交付回执、独评、实际合入 SHA 的 `master` push 四路全量，以及合入树的 macOS 安装证据。旧 controller capsule 继续按历史合同运行。补取 macOS 证据使用 Bootstrap 的 `expected_sha` 输入，见[常驻联合升级](research-web-gateway-upgrade.md#候选交付与-ci-证据)。
 - 同一 worker 在 startup、collection、首次执行阶段及其后最多每5秒，以私有同目录原子写 schema v1
   `progress.json`；每个hook只更新内存中的唯一assigned node状态、最坏outcome与单次teardown完成。
   字段仅含固定phase/outcome、worker index、plan SHA、已分配nodeID和有限整数lower-bound计数；
@@ -951,15 +953,18 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 
 ## DataHub 七域目录
 
-业务工具的域归属由 `mcp_facade/domains.py` 持有：七域为有序不可变对象，各自显式列出工具清单，
-`bond_data` 与 `analytics_data` 保留为空域。`task_contracts.py` 从该目录派生合同的域身份并校验
+业务工具的域归属由 `mcp_facade/domains.py` 持有：七域为有序不可变对象，各自显式列出全量 52 个工具清单（含 `bond_data` 4 项与 `analytics_data` 1 项）。`task_contracts.py` 从该目录派生合同的域身份并校验
 工具归属唯一，`tools.py` 与 `server.py` 的 discovery 输出按域分组。CI 选择器
 `scripts/mcp_datahub_ci.py` 只承载精确路径判断，分片入口与证据暂存保持原样。
 
-## 壳层前端构建管线（2026-11-30，M1）
+## 壳层前端构建与第一阶段磨砂工作台（2026-11-30 至 2026-12-02，M1–M5）
 
-`app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）与 `app/research_web/shell_assets.py` 建立壳层构建与 SHA-256 清单校验管线；`main.py` 与 `multiuser/gateway.py` 注册白名单路由 `GET /static/shell-dist/{name:path}`，`service_manager.py` 与 `multiuser/__main__.py` 报告 `shell_frontend` Doctor 状态，`scripts/setup_web.py::build_shell_assets()`、`pyproject.toml`、`Dockerfile` 与 `docker/Dockerfile.release` 同步产出与打包验证。CI 入口同步登记于 `.github/workflows/research-web-bootstrap.yml`（触发路径、`shell_frontend` Doctor 校验与 `shell-static-smoke.json` 逐字节核对）和 `.github/workflows/research-web-checks.yml`（`tests/research_web/test_shell_assets.py`），对应 Node 合约在 `tests/javascript/research_web_shell_frontend.test.mjs` 与 `tests/javascript/docker_runtime_contract.test.mjs`。`ui/app.mjs` 通过同源 ESM 加载 `createWorkbench()`，React 管理外壳、一级导航和外观设置。原生页面由插槽接入，继续使用已有路由和事件委托。
+- **M1 / M1-Sync（构建管线与安全基线）**：`app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）与 `app/research_web/shell_assets.py` 建立壳层构建与 SHA-256 清单校验管线；`main.py` 与 `multiuser/gateway.py` 注册白名单路由 `GET /static/shell-dist/{name:path}` 并阻塞大小写与路径规范化绕过（`tests/research_web/test_shell_assets.py` 含 `Shell-Dist` HTTP 绕过回归），`service_manager.py` 与 `multiuser/__main__.py` 报告 `shell_frontend` Doctor 状态，`scripts/setup_web.py::build_shell_assets()`、`pyproject.toml`、`Dockerfile` 与 `docker/Dockerfile.release` 同步产出与打包验证。CI 入口同步登记于 `.github/workflows/research-web-bootstrap.yml`、`scripts/research_web_full_ci_selectors.sh` 与 `.github/workflows/research-web-checks.yml`，对应 Node 合约在 `tests/javascript/research_web_shell_frontend.test.mjs` 与 `tests/javascript/docker_runtime_contract.test.mjs`。
+- **M2（磨砂视觉系统与 13 个基础原语）**：`tokens.css` 新增 `--glass-*` 磨砂/动效/密度/对比度/字号/导航模式令牌，`appearance.css` 切换为 T3 Code 冷色板磨砂层级与高对比度不透明 `#main`；`ui_frontend/src/components.tsx` 提供 13 个共享原语（`GlassSurface`、`GlassCard`、`GlassModal`、`Button`、`Badge`、`Field`、`SecretInput`、`Select`、`ToggleSwitch`、`SegmentedControl`、`Tabs`、`StatusBanner`、`StateView`）。回归：`tests/javascript/research_web_tokens.test.mjs`、`tests/javascript/research_web_shell_components.test.mjs`、`tests/javascript/research_web_shell_layout.test.mjs`、`tests/e2e/research_web_shell_components.mjs`、`tests/e2e/research_web_appearance.mjs`。
+- **M3（核心壳层组件化与 `app.mjs` 控制器抽离）**：`PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx`、`icons.tsx` 与 `workbench.tsx` 替换字符串拼接壳层，兼容多用户 `server/session.mjs` 与既有业务模块插槽；同时抽离 `shell-bridge.mjs`、`session-actions.mjs`、`capability-actions.mjs`、`claw-actions.mjs`、`asset-page-bridge.mjs` 与 `mcp-controller.mjs`，保持 `app.mjs <= 256 KiB`。回归：`tests/e2e/research_web_shell_m3.mjs`、`tests/e2e/research_web_module_navigation.mjs`。
+- **M4（设置工作台与零后端流程闭环）**：`SettingsWorkbench.tsx` 重构 8 个设置页签（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）并保留原生 `replaceWith` 插槽宿主；`theme.js` 扩展 6 维 `APPEARANCE_OPTIONS` 与跨组件同步；补齐 `ext_finance_mcp` 凭据与探测（`connections.mjs`）、Tabbit CLI、Runtime 诊断、外发交付渠道、图表默认偏好与 `/api/server/discovery-tracking-status` 诊断，待确认项归档于 `docs/research-web-ui-phase1-pending.md`。回归：`tests/javascript/research_web_settings_m4.test.mjs`、`tests/e2e/research_web_settings_m4.mjs`。
+- **M5（`app/web/` 死文件清理与文档/治理同步）**：完成原 `app/web/` 34 文件全量盘点并删除 Class A 零引用文件 `app/web/static/js/closed-loop.js`（连同 M1 已删除的 `static/script.js`），保留 32 个 Class B/C 文件并在 `tests/unit/test_api.py` 增加 `/static` 200 与 Class A 404/零悬空引用测试；同步 `docs/modules/app_web.md`（含三阶段退场路线）、UI/安装/外观/架构文档、产品进展快照及 `architecture-map.json` / `outputs/research-web-architecture/`。
 
 OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb.py` 只发起固定 `equity_daily` 查询，`public_worker.py` 以 `RWB_OPENBB_PYTHON` 独立解释器执行，子进程 Future 纳入 `worker_activity`。CI 仍走原 `mcp_datahub_only` 路径。
 
-2026-11-30：`scripts/documentation_ci_scope.py` 同步登记 MCP 三级文档子页（5 域 + 11 工具），保持 `gateway_documentation_only` 精确范围与既有 CI 拓扑不变。
+2026-12-02：`scripts/documentation_ci_scope.py`、`scripts/build_documentation_center.mjs` 与 `app/research_web/documentation.py` 同步登记 MCP 全量 7 域 + 52 单工具三级文档子页（共 59 项 `MCP_SUBPAGES`），`app/research_web/ui/datahub-client.mjs` 与 `providers_*.py` 统一收口 `/api/research/data/*` 数据链路，保持 `gateway_documentation_only` 及既有 CI 拓扑不变。

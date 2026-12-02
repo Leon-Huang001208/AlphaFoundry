@@ -22,6 +22,20 @@ function latestQuery(queries, section) {
   return [...(queries || [])].filter(item => item.section === section).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0] || null;
 }
 
+export async function startWorkbenchQuery(api, section, query, queries, current) {
+  const sessionId = latestQuery(queries, section)?.session_id || null;
+  const payload = query && typeof query === 'object' && query.tool_name
+    ? { session_id: sessionId, section, tool_name: query.tool_name, arguments: query.arguments || {}, refresh: Boolean(query.refresh) }
+    : { session_id: sessionId, section, query };
+  const start = session_id => api.startDataQuery({ ...payload, session_id }, crypto.randomUUID());
+  try {
+    return await start(sessionId);
+  } catch (error) {
+    if (!sessionId || error.code !== 'workbench_session_unavailable' || !current()) throw error;
+    return start(null);
+  }
+}
+
 function queryForm(section, capability, catalog, draft = {}, indexAsset = '', busy = false) {
   if (!capability) return '';
   const parameters = draft?.parameters || {};

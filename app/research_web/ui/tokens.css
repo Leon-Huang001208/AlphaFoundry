@@ -126,34 +126,61 @@
 }
 
 :root {
-  --glass-ink: oklch(.45 .13 247);
-  --glass-wash: color-mix(in oklab, var(--glass-ink) 11%, var(--canvas));
-  --glass-panel: color-mix(in oklab, var(--canvas) 91%, transparent);
-  --glass-rail: color-mix(in oklab, var(--sidebar) 92%, transparent);
-  --glass-edge: color-mix(in oklab, var(--glass-ink) 16%, var(--line));
-  --glass-highlight: inset 0 1px color-mix(in oklab, white 75%, transparent);
-  --glass-filter: blur(var(--space-3)) saturate(125%);
-  --glass-motion: var(--duration-base);
+  --glass-ink: oklch(.50 .16 255);
+  --glass-wash: color-mix(in oklab, var(--glass-ink) 12%, var(--canvas));
+  --glass-backdrop-wash:
+    radial-gradient(1100px 680px at 8% -10%, color-mix(in oklab, var(--glass-ink) 14%, transparent), transparent 65%),
+    radial-gradient(900px 620px at 96% 8%, color-mix(in oklab, var(--blue) 9%, transparent), transparent 62%),
+    linear-gradient(150deg, var(--glass-wash), var(--canvas) 58%);
+  --glass-panel: color-mix(in oklab, var(--canvas) 84%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 86%, transparent);
+  --glass-card: color-mix(in oklab, var(--surface) 88%, transparent);
+  --glass-overlay: color-mix(in oklab, var(--surface) 82%, transparent);
+  --glass-edge: color-mix(in oklab, var(--glass-ink) 14%, var(--line));
+  --glass-highlight: inset 0 1px 0 color-mix(in oklab, white 78%, transparent);
+  --glass-shadow:
+    0 10px 30px -10px color-mix(in oklab, #0f172a 14%, transparent),
+    0 2px 8px color-mix(in oklab, #0f172a 6%, transparent);
+  --glass-filter: blur(18px) saturate(150%);
+  --glass-ease: cubic-bezier(.22, 1, .36, 1);
+  --glass-spring: cubic-bezier(.34, 1.45, .64, 1);
+  --glass-motion-fast: 140ms;
+  --glass-motion: 200ms;
+  --glass-motion-slow: 280ms;
   --glass-nav-size: var(--space-10);
   --glass-setting-space: var(--space-4);
+  --glass-font-scale: 1;
 }
 
 :root[data-theme='dark'] {
-  --glass-ink: oklch(.69 .12 238);
-  --glass-wash: color-mix(in oklab, var(--glass-ink) 14%, var(--canvas));
-  --glass-highlight: inset 0 1px color-mix(in oklab, white 12%, transparent);
+  --glass-ink: oklch(.70 .14 248);
+  --glass-wash: color-mix(in oklab, var(--glass-ink) 16%, var(--canvas));
+  --glass-panel: color-mix(in oklab, var(--canvas) 82%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 84%, transparent);
+  --glass-card: color-mix(in oklab, var(--surface) 86%, transparent);
+  --glass-overlay: color-mix(in oklab, var(--surface) 82%, transparent);
+  --glass-edge: color-mix(in oklab, white 11%, var(--line));
+  --glass-highlight: inset 0 1px 0 color-mix(in oklab, white 12%, transparent);
+  --glass-shadow:
+    0 14px 36px -10px color-mix(in oklab, black 55%, transparent),
+    0 2px 10px color-mix(in oklab, black 30%, transparent);
 }
 
 :root[data-glass='clear'] {
-  --glass-panel: color-mix(in oklab, var(--canvas) 76%, transparent);
-  --glass-rail: color-mix(in oklab, var(--sidebar) 76%, transparent);
-  --glass-filter: blur(var(--space-4)) saturate(140%);
+  --glass-panel: color-mix(in oklab, var(--canvas) 72%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 74%, transparent);
+  --glass-card: color-mix(in oklab, var(--surface) 74%, transparent);
+  --glass-overlay: color-mix(in oklab, var(--surface) 70%, transparent);
+  --glass-filter: blur(24px) saturate(170%);
 }
 
 :root[data-glass='solid'] {
   --glass-wash: var(--canvas);
+  --glass-backdrop-wash: var(--canvas);
   --glass-panel: var(--canvas);
   --glass-rail: var(--sidebar);
+  --glass-card: var(--surface);
+  --glass-overlay: var(--surface);
   --glass-filter: none;
 }
 
@@ -162,7 +189,49 @@
   --glass-setting-space: var(--space-2);
 }
 
-:root[data-motion='reduced'] { --glass-motion: 0ms; }
+:root[data-contrast='high'] {
+  --line: #9aa7bd;
+  --control-line: #64748b;
+  --muted: #1e293b;
+  --placeholder: #334155;
+  --glass-panel: color-mix(in oklab, var(--canvas) 95%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 96%, transparent);
+  --glass-card: color-mix(in oklab, var(--surface) 96%, transparent);
+  --glass-overlay: color-mix(in oklab, var(--surface) 96%, transparent);
+  --glass-edge: var(--control-line);
+}
+
+:root[data-theme='dark'][data-contrast='high'] {
+  --line: #4b5c78;
+  --control-line: #7285a5;
+  --muted: #d4deed;
+  --placeholder: #b8c6db;
+  --glass-panel: color-mix(in oklab, var(--canvas) 95%, transparent);
+  --glass-rail: color-mix(in oklab, var(--sidebar) 96%, transparent);
+  --glass-card: color-mix(in oklab, var(--surface) 96%, transparent);
+  --glass-overlay: color-mix(in oklab, var(--surface) 96%, transparent);
+  --glass-edge: var(--control-line);
+}
+
+:root[data-font-scale='compact'] { --glass-font-scale: 0.9375; }
+:root[data-font-scale='large'] { --glass-font-scale: 1.0625; }
+:root[data-rail-mode='compact'] { --glass-nav-size: var(--space-9); }
+
+:root[data-motion='reduced'] {
+  --glass-motion-fast: 0ms;
+  --glass-motion: 0ms;
+  --glass-motion-slow: 0ms;
+  --duration-fast: 0ms;
+  --duration-base: 0ms;
+  --duration-slow: 0ms;
+}
 @media (prefers-reduced-motion: reduce) {
-  :root { --glass-motion: 0ms; }
+  :root {
+    --glass-motion-fast: 0ms;
+    --glass-motion: 0ms;
+    --glass-motion-slow: 0ms;
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
 }

@@ -1,21 +1,23 @@
-## 本版内容
+<a id="本版内容"></a>
 
-文档中心按快速开始、任务指南、参考手册、架构设计和运维排错组织。
-原架构图、API Atlas、API Manual 与原操作锚点继续保留去向。
+本页说明参考手册使用的契约版本、收录范围，以及怎样判断某项能力是否已在当前实例开放。
 
-## 结构定义的来源
+<a id="结构定义的来源"></a>
 
-API 参考使用同一份已发布 OpenAPI 契约快照生成分域页，当前记录460个操作、
-457个业务参数说明与7个成功响应结构。未登记响应会明确标注，不能据此推断结果样例。
+## HTTP API 的覆盖范围
 
-指南中的目录读取、技能查询和冻结材料发现取自已实现入口。调用例中的对象标识为占位符，
-使用时必须替换成当前账号实际返回的值；本版没有为文档重演供应商取数或模型研究。
+[HTTP API](../../../outputs/research-web-architecture/reference-api.html)从同一份已发布的 OpenAPI 快照生成。目前收录 446 个操作、426 个业务参数说明和 7 个已登记的成功响应结构（其余 439 个操作的响应 schema 尚未登记）。[MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)完整收录七个 Wind 业务域共 52 个工具及 7 个 `rwb_*` 公共工具契约；原 `/api/research/intel/*`、旧 `/api/research/market/*` 取数接口与 `rwb_datahub_query` / `rwb_datahub_business_query` 已下线。旧版 API Manual 仍可按原地址和接口锚点访问。
 
-## 正在开发的接口
+<a id="正在开发的接口"></a>
 
-2026-11-30 同步重排了[MCP 工具参考](../../../outputs/research-web-architecture/reference-mcp.html)与[数据目录与字段口径](../../../outputs/research-web-architecture/reference-data.html)：将 Wind 七域 10 个业务工具确立为顶层唯一取数入口（覆盖 A 股、经 OpenBB 接入的 `.US` 美股日 K 与三大报表/财务比率、中美宏观及财经快讯），旧 raw 取数入口在 `rwb.data.configured` 下收口隐藏并进入退出周期，并统一深色模式下左上角品牌图标为纯白色。源码候选与常驻已部署能力继续分开标注；本版手册不会使已有授权自动增加。
+## 以当前账号确认可用能力
 
-## 如何更新
+- 查可用数据来源时，以当前账号的目录和实际返回的来源状态为准。见[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)。
+- 查可用 MCP 工具时，以当前令牌的 `tools/list` 为准。[MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)记录工具用途、输入、输出和覆盖范围。
+- 指南中的资料和查询标识应替换为本次调用返回的标识。[DataHub 工具与技能层设计](../../../outputs/research-web-architecture/design-weknora-datahub.html)会另外记录候选工具和实施状态。
 
-实现变化时，结构化定义随 schema/模型更新；任务步骤、业务语义、单位、限制和错误处理同步人工复核。
-接口、使用指南和参考页应能互相到达，不维护独立且相互冲突的参数表。
+<a id="如何更新"></a>
+
+## 文档如何维护
+
+接口变更时同步更新契约定义，并复核操作步骤、单位、限制和错误处理。参数、默认值和响应结构在 HTTP API 下从同一份契约生成。

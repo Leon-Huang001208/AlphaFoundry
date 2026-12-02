@@ -1,5 +1,7 @@
 # Research Workbench 文档门户
 
+迭代图 08 的内部 CI 拓扑采用独立代码审阅与同哈希自动视觉证据。需要更新业务、部署或其他结构时，按文档门禁完成实际用户审阅。
+
 面向使用者的入口为 [RWB 文档中心](../outputs/research-web-architecture/index.html)：
 快速开始 → 数据/Skill/MCP 指南 → 分业务域参考。架构图与源码索引独立放在设计栏目；
 本目录继续保留专项工程合同和历史验收记录，不作为新用户教程首页。
@@ -51,7 +53,7 @@ Research Web 当前安装说明区分 Native 与 Docker：两者复用产品数�
 
 ## 当前架构
 
-首次阅读从[交互图册](../outputs/research-web-architecture/index.html)开始，按总览 → 部署 → 子系统 → 流程 → API 展开。阅读工作台提供固定目录、页内查找、主题与密度控制，模块详情按需展开；全部图、说明、API、源码与测试链接仍由同一清单和生成器维护。
+首次阅读从 [RWB 文档中心](../outputs/research-web-architecture/index.html) 开始。参考手册可查看数据源清单、字段口径和分域接口。系统架构栏目提供 DataHub 专题导览，架构图及模块说明可从「研究请求如何执行」的侧栏进入。
 
 可选Hot子系统从 [Hot当前边界](../outputs/research-web-architecture/11-hot-events.html) 进入；
 它的Host/UI、Node/PG与待交接研究分开记录，不把界面或图文门禁当成完整研究验收。

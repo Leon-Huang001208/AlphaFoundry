@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核第一阶段 React 工作台、外观设置、安装构建、资产观察与行情口径，以及 Skill 分类手册入口。",
-  "reason": "根 README 的产品入口、公开安装命令、资产观察和数据说明仍然适用。壳层、外观偏好与数据口径由相应 Research Web 专项文档说明，Skill 分类页面从现有父级参考入口访问。"
+  "summary": "复核第一阶段 M1–M6 React 磨砂通透工作台、8 页签设置中心、多用户 openai-compatible 门控修复、前端构建管线与 app/web/ Class A 死文件清理，以及已合入 origin/master 的七域 52 工具统一目录根 README 说明。",
+  "reason": "origin/master 已合入七域 52 工具与 datahub-client.mjs 的根 README 更新；相对 origin/master，本分支第一阶段前端重构、多用户门控修复与 app/web/ Class A 清理不改变根 README 的产品入口与安装契约，相关架构与退场细节由 Research Web UI、外观、待确认清单与 app_web 模块文档说明。"
 }

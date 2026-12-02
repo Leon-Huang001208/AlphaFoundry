@@ -29,6 +29,8 @@ FinGPT 的 WeKnora 完整工作台、统一 RWB 登录与旧聊天删除边界�
 
 默认关闭的[私网入站 MCP](docs/research-web-mcp-facade.md)保留 `rwb.read`：只读操作员批准的公开或合成冻结材料，不调用 Provider。WeKnora 客户端可另行明确同意 [`rwb.data.query`](docs/research-web-mcp-datahub.md)，在所属账户内查询 FRED／BLS 公开序列、读取快照及取消请求；连接与发现本身不取数，新数据接口也不启动 DSH。RWB 保留来源权限、金融语义、原件、PIT和报告质量；FinGPT／Claw 名称及原入口保持。隔离样本通过不表示生产接管、专业付费源或正式报告已获授权，其他客户端与跨平台验收分别记录。
 
+已有 `rwb.data.configured` 授权的调用方可在 [MCP 工具参考](docs/manual/pages/reference-mcp.md) 查找 A 股行情、股东、资金流、两融及公告工具。 静态绑定的客户端可按 [A 股工具迁移表](docs/research-web-mcp-facade.md#a-股工具迁移) 更新工具名及参数。
+
 资产观察可在“更多 → 自选与最近观察”[离线导入股票 CSV](docs/research-web-watchlist-import.md)：完整预览、显式消歧/跳过、重新冻结并确认追加，保留原自选。首批仅本地已获准沪深北股票目录；不取数、不调用模型，其他资产类型逐项待支持。源码、本机与部署状态分别验收。
 
 左侧新增独立“报告生产”工作区：先浏览真实报告项目，再管理每期生产与交付、模板配置及历史记录。通用 Workflow 仍在能力中心，报告执行复用原 Claw／唯一 DSH 和 Host 质量门；页面、源码、常驻部署及真实周报验收分别记录。使用与边界见[前端说明](docs/research-web-ui.md)。
@@ -324,12 +326,12 @@ Research Web 使用用户私有目录保存运行状态与数据：
 - **Asset Observation（资产观察）**：按需查看资产相关数据。
 - **Research Workbench（研究台）**：市场、资产、基金、行业与文档的工作台入口。
 - **Capability Center（能力中心）**支持技能分类和当前可用筛选，包含国内、国外投资大师视角。连接器与插件各有独立入口。[技能分类与使用](docs/manual/pages/reference-skills.md)
-- **研究情报**：事件、研报、赛道资讯、快讯与社交内容的原生只读页面；使用 Golddata 现成接口，支持原文阅读与 A 股代码查询。
+- **研究情报**：事件、研报、赛道资讯、快讯与社交内容的原生只读页面；经统一 DataHub（`providers_intel.py` / `ext_golddata_intel`）与 `datahub-client.mjs` 调用 `/api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/*` 获取，支持原文阅读与 A 股代码查询。
 - **Research Frameworks（研究框架）**：独立的研究框架与快照驱动分析。
 - **Operations and Usage（运行与用量）**：只读聚合模型用量、Agent、工具、DataHub、服务健康与存储情况。
 - **Settings（设置）**：通用、模型服务、数据源、本机集成与架构文档。
 
-DataHub 是 Research Web 进程内的数据目录、白名单路由、Provider 适配和会话快照层；它不是第二个研究引擎或全局行情数据库。页面展示的来源状态会区分“已登记”“已配置”“依赖就绪”和“当前可调用”，避免把可发现能力误当作已验证的数据连接。
+DataHub 是 Research Web 进程内的数据目录、七域（52 个业务工具 + 7 个 `rwb_*` 公共工具）统一工具执行、白名单路由、Provider 适配（20 项能力 / 72 个数据源）和会话快照层；它不是第二个研究引擎或全局行情数据库。页面展示的来源状态会区分“已登记”“已配置”“依赖就绪”和“当前可调用”，避免把可发现能力误当作已验证的数据连接；商业凭据或原生依赖缺失时保持 fail-closed。
 
 ## 开发与平台验收
 

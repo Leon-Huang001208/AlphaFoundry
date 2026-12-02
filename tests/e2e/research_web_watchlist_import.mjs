@@ -123,7 +123,7 @@ try {
     const box = await importer.boundingBox(); assert.ok(box.width > 100 && box.x >= 0 && box.x + box.width <= 390);
     await importer.locator('[data-wi-confirm]').evaluate(el => el.scrollIntoView({block:'center'}));
     await page.screenshot({ path: path.join(output, 'narrow-dark-long-text-keyboard.png') });
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()), '#222220');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()), '#151c28');
   });
   const boundary = await fixture(); hostBoundary = { kernel: 'macos-seatbelt-inbound-only', sanitized_environment_keys: sanitizedEnvironmentKeys, host_proxy_keys: boundary.proxy_environment_keys, credential_home_present: boundary.credential_home_present, profile_sha256: sourceBinding.sha256['tests/e2e/watchlist-loopback.sb'], child_pid: host.pid, external_calls: boundary.external_calls, network_attempts: boundary.network_attempts, real_credential_attempts: boundary.real_credential_attempts, http_client_counters: boundary.http_client_counters, framework_collectors_enabled: boundary.framework_collectors_enabled };
   assert.deepEqual(errors, []); assert.deepEqual(external, []); assert.equal((await fixture()).external_calls, 0); assert.equal((await fixture()).network_attempts, 0); assert.equal((await fixture()).real_credential_attempts, 0); for (const counts of Object.values((await fixture()).http_client_counters)) assert.equal(counts.nonloopback_attempts || 0, 0); assert.equal((await fixture()).framework_collectors_enabled, false); assert.deepEqual((await fixture()).proxy_environment_keys, []); assert.equal((await fixture()).credential_home_present, false);

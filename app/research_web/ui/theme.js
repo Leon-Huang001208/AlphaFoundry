@@ -6,12 +6,15 @@
     glass: ['frosted', 'solid', 'clear'],
     motion: ['system', 'reduced'],
     density: ['comfortable', 'compact'],
+    contrast: ['standard', 'high'],
+    fontScale: ['default', 'compact', 'large'],
+    railMode: ['standard', 'compact'],
   });
   const appearanceKey = name => `rwb.appearance.${name}.v1`;
 
-  function createAppearanceController({ root, storage, log = () => {} }) {
+  function createAppearanceController({ root, storage, log = () => {}, onChange = () => {} }) {
     const preferences = {};
-    const set = (name, value, { persist = true } = {}) => {
+    const set = (name, value, { persist = true, silent = false } = {}) => {
       if (!Object.hasOwn(APPEARANCE_OPTIONS, name)) return;
       const options = APPEARANCE_OPTIONS[name];
       const normalized = options.includes(value) ? value : options[0];
@@ -21,17 +24,33 @@
         try { storage?.setItem(appearanceKey(name), normalized); }
         catch { log('appearance_storage_write_failed'); }
       }
+      if (!silent) onChange({ type: 'appearance', name, value: normalized, snapshot: { ...preferences } });
+      return normalized;
+    };
+    const reset = ({ persist = true, silent = false } = {}) => {
+      for (const name of Object.keys(APPEARANCE_OPTIONS)) {
+        set(name, APPEARANCE_OPTIONS[name][0], { persist, silent: true });
+      }
+      const snapshot = { ...preferences };
+      if (!silent) onChange({ type: 'reset', snapshot });
+      return snapshot;
     };
     for (const name of Object.keys(APPEARANCE_OPTIONS)) {
       let value;
       try { value = storage?.getItem(appearanceKey(name)); }
       catch { log('appearance_storage_read_failed'); }
-      set(name, value, { persist: false });
+      set(name, value, { persist: false, silent: true });
     }
-    return { get: name => preferences[name], set };
+    return {
+      get: name => (Object.hasOwn(APPEARANCE_OPTIONS, name) ? preferences[name] : undefined),
+      set,
+      reset,
+      snapshot: () => ({ ...preferences }),
+      keys: () => Object.keys(APPEARANCE_OPTIONS),
+    };
   }
 
-  function createThemeController({ root, storage, systemDark = false, log = () => {} }) {
+  function createThemeController({ root, storage, systemDark = false, log = () => {}, onChange = () => {} }) {
     let preference = 'system';
     let osDark = Boolean(systemDark);
     try { preference = normalize(storage?.getItem(STORAGE_KEY)); }
@@ -47,7 +66,7 @@
     return {
       get preference() { return preference; },
       get resolved() { return root.dataset.theme; },
-      setPreference(value, { persist = true } = {}) {
+      setPreference(value, { persist = true, silent = false } = {}) {
         preference = normalize(value);
         if (persist) {
           try { storage?.setItem(STORAGE_KEY, preference); }
@@ -55,13 +74,26 @@
         }
         const resolved = apply();
         log('theme_changed');
+        if (!silent) onChange({ type: 'theme', preference, resolved });
         return resolved;
       },
-      setSystemDark(value) { osDark = Boolean(value); if (preference === 'system') apply(); },
+      setSystemDark(value) {
+        osDark = Boolean(value);
+        if (preference === 'system') {
+          const resolved = apply();
+          onChange({ type: 'systemDark', preference, resolved });
+        }
+      },
     };
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { createThemeController, createAppearanceController, STORAGE_KEY };
+    module.exports = {
+      createThemeController,
+      createAppearanceController,
+      STORAGE_KEY,
+      APPEARANCE_OPTIONS,
+      appearanceKey,
+    };
     return;
   }
   // Fixed event names only: no storage contents, document text or exception bodies.
@@ -70,8 +102,15 @@
   try { storage = window.localStorage; } catch { log('theme_storage_unavailable'); }
   try { system = window.matchMedia('(prefers-color-scheme: dark)'); }
   catch { log('theme_system_preference_unavailable'); }
-  const controller = createThemeController({ root: document.documentElement, storage, systemDark: system?.matches, log });
-  const appearance = createAppearanceController({ root: document.documentElement, storage, log });
+  const emitChange = detail => {
+    try {
+      window.dispatchEvent(new CustomEvent('rwb-appearance-change', { detail }));
+    } catch {
+      // Ignore environments without CustomEvent
+    }
+  };
+  const controller = createThemeController({ root: document.documentElement, storage, systemDark: system?.matches, log, onChange: emitChange });
+  const appearance = createAppearanceController({ root: document.documentElement, storage, log, onChange: emitChange });
   const syncControls = () => {
     document.querySelectorAll('[data-theme-option]').forEach(input => {
       input.checked = input.value === controller.preference;
@@ -79,13 +118,52 @@
     document.querySelectorAll('select[data-appearance-option]').forEach(select => {
       select.value = appearance.get(select.dataset.appearanceOption);
     });
+    document.querySelectorAll('input[data-appearance-option]').forEach(input => {
+      const name = input.dataset.appearanceOption;
+      if (!Object.hasOwn(APPEARANCE_OPTIONS, name)) return;
+      const current = appearance.get(name);
+      if (input.type === 'checkbox') {
+        const onValue = input.dataset.onValue || APPEARANCE_OPTIONS[name][1] || '';
+        input.checked = current === onValue;
+      } else {
+        input.checked = input.value === current;
+      }
+    });
   };
-  window.ResearchWebTheme = { controller, syncControls };
+  const resetDefaults = () => {
+    controller.setPreference('system', { silent: true });
+    appearance.reset({ silent: true });
+    syncControls();
+    emitChange({ type: 'reset', preference: controller.preference, resolved: controller.resolved, snapshot: appearance.snapshot() });
+  };
+  window.ResearchWebTheme = { controller, appearance, syncControls, resetDefaults };
+  window.__RWB_APPEARANCE__ = {
+    controller,
+    appearance,
+    syncControls,
+    resetDefaults,
+    options: APPEARANCE_OPTIONS,
+    STORAGE_KEY,
+    appearanceKey,
+  };
   document.addEventListener('DOMContentLoaded', syncControls, { once: true });
   document.addEventListener('change', event => {
-    if (event.target.matches('[data-theme-option]')) controller.setPreference(event.target.value);
-    else if (event.target.matches('select[data-appearance-option]')) {
-      appearance.set(event.target.dataset.appearanceOption, event.target.value);
+    const target = event.target;
+    if (!target || typeof target.matches !== 'function') return;
+    if (target.matches('[data-theme-option]')) controller.setPreference(target.value);
+    else if (target.matches('select[data-appearance-option]')) {
+      appearance.set(target.dataset.appearanceOption, target.value);
+    } else if (target.matches('input[data-appearance-option]')) {
+      const name = target.dataset.appearanceOption;
+      if (!Object.hasOwn(APPEARANCE_OPTIONS, name)) return;
+      if (target.type === 'checkbox') {
+        const options = APPEARANCE_OPTIONS[name];
+        const onValue = target.dataset.onValue || options[1] || '';
+        const offValue = target.dataset.offValue || options[0] || '';
+        appearance.set(name, target.checked ? onValue : offValue);
+      } else {
+        appearance.set(name, target.value);
+      }
     } else return;
     syncControls();
   });
@@ -93,15 +171,21 @@
   if (system?.addEventListener) system.addEventListener('change', onSystemChange);
   else if (system?.addListener) system.addListener(onSystemChange);
   window.addEventListener('storage', event => {
-    if (event.storageArea !== storage) return;
+    if (!storage || event.storageArea !== storage) return;
+    let changed = false;
     if (event.key === STORAGE_KEY || event.key === null) {
-      controller.setPreference(event.newValue, { persist: false });
+      controller.setPreference(event.newValue, { persist: false, silent: true });
+      changed = true;
     }
     for (const name of Object.keys(APPEARANCE_OPTIONS)) {
       if (event.key === appearanceKey(name) || event.key === null) {
-        appearance.set(name, event.newValue, { persist: false });
+        appearance.set(name, event.newValue, { persist: false, silent: true });
+        changed = true;
       }
     }
     syncControls();
+    if (changed) {
+      emitChange({ type: 'storage', preference: controller.preference, resolved: controller.resolved, snapshot: appearance.snapshot() });
+    }
   });
 })();

@@ -10,9 +10,10 @@ import re
 import sys
 import zlib
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from documentation_markdown import render
+from documentation_markdown import slug as heading_slug
 
 CSS = """
 :root{color-scheme:light dark;--bg:#fff;--panel:#f6f7f8;--fg:#20252b;--muted:#606b77;--line:#dfe4e9;--link:#0969a0;--active:#e8f2f8;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
@@ -55,13 +56,14 @@ CSS += """
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC",sans-serif}
 body{font-size:16px;line-height:1.65}.top{min-height:80px;padding:16px 32px;gap:24px;box-shadow:0 2px 4px #0000000b}.brand{font-size:18px;font-weight:600}.version{display:block;border:1px solid var(--line);padding:4px 8px;border-radius:3px;color:var(--link);font-size:13px;text-decoration:none;white-space:nowrap}.top-links{margin:0;gap:20px;flex:1;align-items:center}.top-links a{font-size:14px;white-space:nowrap}.search-box{position:relative;flex:0 1 240px;margin:0}.search-box input{font-size:14px;padding:7px 10px}.search-results{position:absolute;top:100%;left:0;right:0;min-width:270px;max-height:65vh;box-shadow:0 6px 16px #0002}.theme-control{margin:0}.theme-control label{display:none}.theme-control select{font-size:12px;padding:6px;max-width:110px}
 :root[data-theme=dark] .brand img{filter:brightness(0) invert(1)}
-.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 14px 32px 18px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}.sidebar summary{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;list-style:none}.sidebar summary::-webkit-details-marker{display:none}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:16px;font-size:13px}.sidebar .nav-branch{margin:2px 0}.sidebar .nav-branch>summary{display:flex;align-items:center;gap:4px;padding:0;font-weight:400;color:var(--fg);cursor:pointer;border-radius:3px}.sidebar .nav-branch>summary a{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar .nav-branch>summary .chev{flex:0 0 24px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px;transition:transform .16s ease,color .16s ease;user-select:none}.sidebar .nav-branch>summary .chev:hover{color:var(--fg)}.sidebar .nav-branch[open]>summary .chev{transform:rotate(180deg)}.sidebar .nav-children{margin:2px 0 6px 6px;border-left:1px solid var(--line);padding-left:4px}.sidebar .nav-children .nav-branch>summary a{padding-left:10px;font-size:13px}.sidebar .nav-children .nav-children .nav-child{padding-left:14px;font-size:12.5px}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.release-status{max-width:960px}.release-status p{margin:18px 0}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
+.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 14px 32px 18px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}.sidebar summary{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;list-style:none}.sidebar summary::-webkit-details-marker{display:none}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:16px;font-size:13px}.sidebar .nav-branch{margin:2px 0}.sidebar .nav-branch>summary{display:flex;align-items:center;gap:4px;padding:0;font-weight:400;color:var(--fg);cursor:pointer;border-radius:3px}.sidebar .nav-branch>summary a{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar .nav-branch>summary .chev{flex:0 0 24px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px;transition:transform .16s ease,color .16s ease;user-select:none}.sidebar .nav-branch>summary .chev:hover{color:var(--fg)}.sidebar .nav-branch[open]>summary .chev{transform:rotate(180deg)}.sidebar .nav-children{margin:2px 0 6px 6px;border-left:1px solid var(--line);padding-left:4px}.sidebar .nav-children .nav-branch>summary a{padding-left:10px;font-size:13px}.sidebar .nav-children .nav-children .nav-child{padding-left:14px;font-size:12.5px}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.catalogue li p{margin:0;color:var(--muted);font-size:14px}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
 @media(min-width:1600px){.home-page .layout{max-width:1280px}}
 @media(max-width:1200px){.top{gap:14px;padding:14px 24px}.top-links{gap:12px}.top-links a{font-size:13px}.search-box{flex-basis:190px}.layout{grid-template-columns:220px minmax(0,1fr)}.page-toc{display:none}.home-page .layout{display:block;max-width:980px}.home-page main{padding:30px 32px}}
 @media(max-width:960px){.top-links{display:none}.search-box{margin-left:auto;flex-basis:260px}}
 @media(max-width:760px){.top{min-height:110px;flex-wrap:wrap;padding:12px 16px;gap:12px}.version{font-size:11px}.menu{margin:0 0 0 auto;order:2}.theme-control{order:3}.search-box{flex-basis:100%;order:4;max-width:none;margin:0}.search-results{min-width:0}.layout{display:block}.sidebar,.home-page .sidebar{top:110px;height:calc(100vh - 110px);padding:20px;display:none}.sidebar.open,.home-page .sidebar.open{display:block}.home-page main,main{padding:24px 20px 48px}.home-page .layout{margin:0}.home-page h1,h1{font-size:30px}h2{font-size:23px}.brand{font-size:15px}.theme-control select{max-width:96px}.brand img{width:21px}.home-page .catalogue{margin-top:22px}}
 .catalogue h2{font-size:18px;margin:20px 0 10px}.catalogue li{line-height:1.7}h2 code,h3 code{font-size:inherit;background:none;padding:0}h2,h3,[id]{scroll-margin-top:104px}
 @media(max-width:760px){.version{display:none}h2,h3,[id]{scroll-margin-top:128px}}
+.mcp-domain-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:20px 0 28px}.mcp-domain-card{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-decoration:none;color:var(--fg)}.mcp-domain-card:hover{border-color:var(--link)}.mcp-domain-card strong{display:block;font-size:15px;margin-bottom:4px;color:var(--link)}.mcp-domain-card small{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}.mcp-meta-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px;font-size:13px;color:var(--muted)}.mcp-meta-bar a{text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:2px 8px;background:var(--panel)}.mcp-badge{display:inline-block;font:600 11px/1.4 ui-monospace,monospace;padding:2px 8px;border-radius:3px;border:1px solid var(--line);background:var(--panel);color:var(--muted)}.mcp-badge--live{color:#1a7f37;border-color:#1a7f3755;background:#1a7f3712}.mcp-badge--adapter{color:var(--link);border-color:#0969a055;background:var(--active)}.mcp-badge--cred{color:#9a6700;border-color:#9a670055;background:#9a670012}@media(prefers-color-scheme:dark){.mcp-badge--live{color:#56d364}.mcp-badge--cred{color:#e3b341}}:root[data-theme=dark] .mcp-badge--live{color:#56d364}:root[data-theme=dark] .mcp-badge--cred{color:#e3b341}
 """
 
 # Global section menus sit above the section-specific sidebar and article TOC.
@@ -219,52 +221,151 @@ SKILL_CATEGORY_SLUGS = {
 }
 
 
-def split_skill_reference(markdown, parent):
-    """Build category pages and replace source catalogue rows with index links."""
+def render_skill_entry(capability_id, entry):
+    name = entry["name"]
+    lines = [
+        f"## {name}",
+        "",
+        f"`{capability_id}` · {entry['kind'].title()}",
+        "",
+        f"**用途** {entry['purpose']}",
+        "",
+        "**输入字段**",
+        "",
+        "| 字段 | 类型 | 必填 | 说明 |",
+        "| --- | --- | --- | --- |",
+        *(
+            f"| `{field['name']}` | `{field['type']}` | "
+            f"{'是' if field['required'] else '否'} | {field['label']} |"
+            for field in entry["inputs"]
+        ),
+        "",
+        f"**所需资料** {entry['materials']}",
+    ]
+    if "file_fields" in entry:
+        lines.extend(
+            ["", "**文件必填字段** " + ", ".join(f"`{key}`" for key in entry["file_fields"])]
+        )
+        if entry["parameters"]:
+            lines.extend(
+                ["", "**参数字段** " + ", ".join(f"`{key}`" for key in entry["parameters"])]
+            )
+    lines.extend(["", "**使用示例**", "", "> " + entry["example"]])
+    if "procedure" in entry:
+        lines.extend(["", "**方法步骤** " + " → ".join(entry["procedure"])])
+    if "steps" in entry:
+        lines.extend(["", "**流程步骤**", ""])
+        for step in entry["steps"]:
+            identifiers = [*step["tools"]]
+            if "skill_id" in step:
+                identifiers.append(step["skill_id"])
+            lines.append(f"- {step['title']} · " + ", ".join(f"`{key}`" for key in identifiers))
+    if entry["data_requirements"]:
+        lines.extend(
+            [
+                "",
+                "**数据合同**",
+                "",
+                "| 能力 / 数据集 | 必需 | 口径 |",
+                "| --- | --- | --- |",
+            ]
+        )
+        for requirement in entry["data_requirements"]:
+            scope = [
+                f"`{requirement[key]}`"
+                for key in ("frequency", "adjustment", "currency")
+                if key in requirement
+            ]
+            scope.extend(f"`{key}={unit}`" for key, unit in requirement.get("units", {}).items())
+            required = "是" if requirement.get("required", True) else "否"
+            lines.append(
+                f"| `{requirement['capability']}` / `{requirement['dataset']}` | "
+                f"{required} | {', '.join(scope) or '按当前数据授权'} |"
+            )
+    formats = ", ".join(f"`{value}`" for value in entry["default_formats"])
+    tools = ", ".join(f"`{value}`" for value in entry["required_tools"])
+    lines.extend(
+        [
+            "",
+            f"**输出与核对** {entry['output']}",
+            "",
+            f"**默认文件格式** {formats or '无预设文件格式。'}",
+            "",
+            f"**工具依赖** {tools or '无额外工具声明。'}",
+            "",
+            f"**适用限制** {entry['limits']}",
+        ]
+    )
+    return render("\n".join(lines)).replace(
+        f'<h2 id="{heading_slug(name)}">', f'<h2 id="{capability_id}">', 1
+    )
+
+
+def split_skill_reference(markdown, parent, entries):
+    """Render category indexes and searchable details from the checked reference source."""
+    categories = {title: [] for title in SKILL_CATEGORY_SLUGS}
+    for capability_id, entry in entries.items():
+        if entry["category"] not in categories:
+            raise ValueError(f"Unknown Skill category for {capability_id}: {entry['category']}")
+        categories[entry["category"]].append((capability_id, entry))
+
     subpages = []
     seen = set()
     overview = []
     for line in markdown.splitlines():
-        if line in {"| 分类 | 内置 Skill |", "| 分类 | 条目 |"}:
-            overview.append("| 分类 | 条目数 |")
-            continue
-        row = re.fullmatch(r"\| ([^|]+?) \| (.+) \|", line)
-        if not row or row[1] not in SKILL_CATEGORY_SLUGS:
+        row = re.fullmatch(r"\| ([^|]+?) \| \|", line)
+        if not row or row[1] not in categories:
             overview.append(line)
             continue
-        title, entries = row.groups()
-        if title in seen:
-            raise ValueError(f"Duplicate Skill category: {title}")
+        title = row[1]
+        items = categories[title]
+        if title in seen or not items:
+            raise ValueError(f"Duplicate or empty Skill category: {title}")
         seen.add(title)
         slug = "reference-skills-" + SKILL_CATEGORY_SLUGS[title]
-        names = entries.split("、")
-        overview.append(f"| [{title}]({slug}.html) | {len(names)} 项 |")
-        scope = {
-            "研究流程": "本页收录研究步骤模板（Workflow）。实际执行需要准备资料并检查关联技能、数据和工具。",
-            "推理方法": "本页收录推理方法（Method），供研究任务选择相应的分析方式。",
-        }.get(title, "")
-        body = "\n".join(
-            [
-                scope,
-                "",
-                "查阅[使用条件](reference-skills.html#使用条件)，并在能力中心核对当前账号的版本、依赖和准入状态。",
-                "",
-                "## 分类条目",
-                "",
-                *(f"- {name}" for name in names),
-            ]
+        overview.append(f"| [{title}]({slug}.html) | {len(items)} 项 |")
+        intro = {
+            "研究流程": (
+                "这四项内置流程均绑定文档阅读（`document-reading`）。当前内置绑定版本缺少 DataHub 数据契约，"
+                "因此准入会以 `data_contract_missing` 拒绝整条流程。实际运行前需核对运行账号下的绑定版本和每个步骤的工具准入。"
+            ),
+            "推理方法": "在研究任务中选择适用方法，按条目中的步骤和验收条件组织结论。",
+            "研究组合包": "从相应研究场景选择已获准资料。Host 冻结并绑定输入、版本和来源，再由固定研究脚本执行，计算回执和报告质量分别检查。",
+        }.get(title, "查阅[使用条件](reference-skills.html#使用条件)，并在能力中心核对当前账号的版本、依赖和准入状态。")
+        if title.startswith("投资大师 · "):
+            intro += "明确选择视角后，在研究草稿里写明对象、截止日与证据。使用锁定版本的案例资料，并注明公开出处。"
+        if any("file_fields" in entry for _, entry in items):
+            intro += "计算器默认停用，实际运行前须验证字段映射、数据权限及独立对照回执。"
+        index_rows = [
+            f"| [{entry['name']}](#{capability_id}) | {entry['purpose']} |"
+            for capability_id, entry in items
+        ]
+        index = render(
+            "\n".join(
+                [
+                    intro,
+                    "",
+                    "## 分类条目",
+                    "",
+                    "| 条目 | 用途 |",
+                    "| --- | --- |",
+                    *index_rows,
+                ]
+            )
         )
         subpages.append(
             {
                 "slug": slug,
                 "title": title,
                 "group": parent["group"],
-                "summary": f"{title}分类的内置条目。",
+                "summary": f"{title}分类的内置能力参考。",
                 "parent_crumbs": [(parent["slug"], parent["title"])],
-                "body": render(body),
+                "body": "\n".join(
+                    [index, *(render_skill_entry(cid, entry) for cid, entry in items)]
+                ),
             }
         )
-    missing = SKILL_CATEGORY_SLUGS.keys() - seen
+    missing = categories.keys() - seen
     if missing:
         raise ValueError(f"Missing Skill categories: {', '.join(sorted(missing))}")
     return "\n".join(overview), subpages
@@ -274,12 +375,81 @@ MCP_DOMAIN_SPECS = (
     ("stock_data", "stock", "stock_data · 股票数据"),
     ("fund_data", "fund", "fund_data · 基金数据"),
     ("index_data", "index", "index_data · 指数与板块"),
+    ("bond_data", "bond", "bond_data · 债券数据"),
     ("financial_docs", "docs", "financial_docs · 公告、资讯与研报"),
-    ("economic_data", "economic", "economic_data · 宏观数据"),
+    ("economic_data", "economic", "economic_data · 宏观与行业数据"),
+    ("analytics_data", "analytics", "analytics_data · 通用结构化取数"),
 )
 
+MCP_TOOL_BADGES = {
+    "get_stock_kline": ("mcp-badge--live", "公开+多源实测 · 支持日/分钟K"),
+    "get_stock_quote": ("mcp-badge--live", "公开+多源实测 · 快照/分时"),
+    "get_stock_financials": ("mcp-badge--live", "公开+多源实测 · 财务/OpenBB"),
+    "get_stock_market_snapshot": ("mcp-badge--live", "公开实测 · 新浪全市场"),
+    "get_stock_limit_up_pool": ("mcp-badge--live", "公开实测 · 东财涨停池"),
+    "get_stock_billboard": ("mcp-badge--live", "公开实测 · 东财龙虎榜"),
+    "get_stock_company_profile": ("mcp-badge--live", "公开实测 · 东财 F10"),
+    "get_stock_equity_holders": ("mcp-badge--live", "公开+多源实测 · 股东数据"),
+    "get_stock_fund_flow": ("mcp-badge--adapter", "适配器已实现 · AKShare/Wind"),
+    "get_stock_margin_trading": ("mcp-badge--cred", "需天软/Wind 凭据"),
+    "search_assets": ("mcp-badge--adapter", "适配器已实现 · A股身份检索"),
+    "get_trading_calendar": ("mcp-badge--adapter", "适配器已实现 · CN 交易日历"),
+    "search_stocks": ("mcp-badge--adapter", "适配器已实现 · 股票池/NL需配置"),
+    "get_stock_price_indicators": ("mcp-badge--adapter", "适配器已实现 · 截面行情指标"),
+    "get_stock_basicinfo": ("mcp-badge--adapter", "适配器已实现 · 档案/NL需配置"),
+    "get_stock_fundamentals": ("mcp-badge--adapter", "适配器已实现 · 财务/NL需配置"),
+    "get_stock_events": ("mcp-badge--adapter", "适配器已实现 · 股票事件"),
+    "get_stock_technicals": ("mcp-badge--adapter", "适配器已实现 · 资金与技术面"),
+    "get_risk_metrics": ("mcp-badge--cred", "需已配置风险适配器"),
+    "get_fund_detail": ("mcp-badge--live", "公开实测 · 东财基金"),
+    "get_fund_kline": ("mcp-badge--adapter", "适配器已实现 · 净值/K线"),
+    "get_fund_quote": ("mcp-badge--adapter", "适配器已实现 · 估值/报价"),
+    "get_fund_info": ("mcp-badge--adapter", "适配器已实现 · 基金档案"),
+    "get_fund_financials": ("mcp-badge--adapter", "适配器已实现 · 净值财务"),
+    "get_fund_holdings": ("mcp-badge--adapter", "适配器已实现 · 披露持仓"),
+    "search_funds": ("mcp-badge--cred", "需已配置基金筛选源"),
+    "get_fund_price_indicators": ("mcp-badge--cred", "需已配置基金指标源"),
+    "get_fund_performance": ("mcp-badge--cred", "需已配置基金业绩源"),
+    "get_fund_holders": ("mcp-badge--cred", "需已配置持有人源"),
+    "get_fund_company_info": ("mcp-badge--cred", "需已配置基金公司源"),
+    "get_index_price_indicators": ("mcp-badge--live", "公开实测 · core-v1/terminal-v2/global-v1"),
+    "get_index_kline": ("mcp-badge--live", "公开实测 · A股+global-v1"),
+    "get_index_quote": ("mcp-badge--adapter", "适配器已实现 · A股+global-v1"),
+    "get_index_basicinfo": ("mcp-badge--live", "公开实测 · 板块列表/成分"),
+    "get_index_fundamentals": ("mcp-badge--cred", "需已配置指数估值源"),
+    "get_index_technicals": ("mcp-badge--live", "公开实测 · 板块资金流"),
+    "get_industry_classification_snapshot": ("mcp-badge--live", "公开实测 · 新浪行业分组"),
+    "get_bond_basicinfo": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_bond_issuer_info": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_bond_market_data": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_bond_financial_data": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_company_announcements": ("mcp-badge--cred", "需金融 MCP 凭据"),
+    "get_financial_news": ("mcp-badge--live", "公开实测 · 财联社电报"),
+    "get_stock_disclosure": ("mcp-badge--live", "公开实测 · 东财公告列表/正文"),
+    "search_announcements": ("mcp-badge--cred", "需金融 MCP 凭据 · 岗底斯公告"),
+    "get_stock_news": ("mcp-badge--live", "公开实测 · Golddata 资讯"),
+    "search_research_reports": ("mcp-badge--cred", "需金融 MCP 凭据 · 岗底斯研报"),
+    "get_intel_feed": ("mcp-badge--adapter", "适配器已实现 · ext_golddata_intel"),
+    "get_economic_data": ("mcp-badge--adapter", "适配器已实现 · 宏观序列/EDB需配置"),
+    "get_economic_series": ("mcp-badge--live", "公开实测 · 中美宏观/FRED/NYFed/TGA"),
+    "get_economic_calendar": ("mcp-badge--live", "公开实测 · ForexFactory/官方日程"),
+    "get_financial_data": ("mcp-badge--cred", "只读参数化 · 需MySQL或外部源配置"),
+}
 
-def split_mcp_reference(markdown):
+
+def _mcp_tool_meta_bar(domain_slug, domain_title, tool_name):
+    badge_cls, badge_label = MCP_TOOL_BADGES.get(tool_name, ("mcp-badge--adapter", "适配器已实现"))
+    return (
+        '<div class="mcp-meta-bar">'
+        f'<span class="mcp-badge {badge_cls}">{html.escape(badge_label)}</span>'
+        f'<a href="{domain_slug}.html">{html.escape(domain_title)}</a>'
+        '<a href="reference-api-datahub.html">HTTP 统一执行接口</a>'
+        '<a href="reference-data-sources.html">数据源清单</a>'
+        "</div>"
+    )
+
+
+def split_mcp_reference(markdown, parent):
     """Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages."""
     parts = re.split(r"(?m)^(?=## )", markdown)
     intro = parts[0].strip()
@@ -326,14 +496,23 @@ def split_mcp_reference(markdown):
                     "group": "参考手册",
                     "summary": f"{domain_title} · {tool_name} 工具参数、返回值、示例与底层数据源明细。",
                     "parent_crumbs": [
-                        ("reference-mcp", "MCP 工具参考"),
+                        (parent["slug"], parent["title"]),
                         (domain_slug, domain_title),
                     ],
-                    "body": render(tool_body_md),
+                    "body": _mcp_tool_meta_bar(domain_slug, domain_title, tool_name)
+                    + render(tool_body_md),
                 }
             )
         domains.append(
             {"id": domain_id, "slug": domain_slug, "title": domain_title, "tools": tools}
+        )
+        domain_bar = (
+            '<div class="mcp-meta-bar">'
+            '<span class="mcp-badge mcp-badge--adapter">available</span>'
+            f'<span class="mcp-badge">{len(tools)} 个工具</span>'
+            '<a href="reference-mcp.html">返回七域总览</a>'
+            '<a href="reference-data-sources.html">核对数据源状态</a>'
+            "</div>"
         )
         subpages.insert(
             len(subpages) - len(tools),
@@ -342,15 +521,23 @@ def split_mcp_reference(markdown):
                 "title": domain_title,
                 "group": "参考手册",
                 "summary": f"{domain_title} 业务域工具索引与入口。",
-                "parent_crumbs": [("reference-mcp", "MCP 工具参考")],
-                "body": render(domain_intro),
+                "parent_crumbs": [(parent["slug"], parent["title"])],
+                "body": domain_bar + render(domain_intro),
             },
         )
 
+    cards_html = "".join(
+        f'<a class="mcp-domain-card" href="{domain["slug"]}.html">'
+        f'<strong>{html.escape(domain["title"])}</strong>'
+        f'<small>{len(domain["tools"])} 个工具 · 点击查看参数、返回口径与数据源</small></a>'
+        for domain in domains
+    )
     summary_rows = [
         "## Wind 七域业务工具总览",
         "",
-        "点击任意业务域进入域索引页，或直接点击工具名进入对应的 PyTorch 风格详细参考页。",
+        "点击任意业务域进入域索引页，或直接点击工具名进入该工具的文档。",
+        "",
+        f'<div class="mcp-domain-grid">{cards_html}</div>',
         "",
         "| 业务域 | 工具数 | 已注册工具 |",
         "| --- | --- | --- |",
@@ -379,61 +566,110 @@ def read(root, name):
     return candidate.read_text(encoding="utf-8")
 
 
+# The retained source is the published 17-section snapshot. Slugs are rendered
+# by the same parser as before so old deep links keep their exact spelling.
+DESIGN_SNAPSHOT = "docs/manual/design-weknora-datahub.md"
+DESIGN_TOPICS = {
+    1: "架构与职责",
+    2: "选源与数据口径",
+    3: "选源与数据口径",
+    4: "工具目录与技能",
+    5: "历史设计与实施记录",
+    6: "历史设计与实施记录",
+    7: "运行与验收",
+    8: "历史设计与实施记录",
+    9: "历史设计与实施记录",
+    10: "股票-k-线与快照",
+    11: "架构与职责",
+    12: "工具目录与技能",
+    13: "历史设计与实施记录",
+    14: "选源与数据口径",
+    15: "股票-k-线与快照",
+    16: "股票-k-线与快照",
+    17: "架构与职责",
+}
+
+
+def design_guide(root, body):
+    aliases = {topic: [] for topic in DESIGN_TOPICS.values()}
+    snapshot_body = render(read(root, DESIGN_SNAPSHOT).split("\n", 1)[1])
+    topic = "工具目录与技能"
+    for heading in re.finditer(r'<h([2-6]) id="([^"]+)">(.*?)</h\1>', snapshot_body):
+        level, fragment, label = heading.groups()
+        if level == "2" and (chapter := re.match(r"^(\d+)\.", label)):
+            topic = DESIGN_TOPICS[int(chapter[1])]
+        aliases[topic].append(f'<a id="{html.escape(fragment, quote=True)}"></a>')
+    for topic, anchors in aliases.items():
+        heading = f'<h2 id="{topic}">'
+        if heading not in body:
+            raise ValueError(f"Missing DataHub design topic: {topic}")
+        body = body.replace(heading, "".join(anchors) + heading, 1)
+    return body
+
+
+def data_sources(root):
+    def source_link(match):
+        url = urlsplit(html.unescape(match[1]))
+        if url.scheme or url.netloc or not url.path:
+            return match[0]
+        path = posixpath.normpath(posixpath.join("docs", unquote(url.path)))
+        if path.startswith(("../", "/")) or not (root / path).is_file():
+            raise ValueError(f"Invalid data source reference: {url.path}")
+        href = urlunsplit(
+            (
+                "https",
+                "github.com",
+                "/Leon-Huang001208/ResearchWorkbench/blob/master/" + quote(path),
+                url.query,
+                url.fragment,
+            )
+        )
+        return f'href="{html.escape(href, quote=True)}"'
+
+    markdown = read(root, "docs/DATA_SOURCES.md").split("\n", 1)[1]
+    return re.sub(r'href="([^"]+)"', source_link, render(markdown))
+
+
 def build(root, legacy):
     navigation = json.loads(read(root, "docs/manual/navigation.json"))
     api = json.loads(read(root, "docs/manual/api-reference.json"))
     pages = navigation["pages"]
+    section_pages = pages.copy()
+    architecture_map = json.loads(
+        read(root, "docs/architecture/research-web/architecture-map.json")
+    )
+    architecture_links = [("architecture", "完整架构阅读页")]
+    for diagram in architecture_map["diagrams"]:
+        graph = json.loads(read(root, diagram["source"]))
+        architecture_links.append((diagram["id"], graph["meta"]["title"]))
     skill_subpages = []
     mcp_domains = []
     mcp_subpages = []
     for page in pages:
         if not re.fullmatch(r"[a-z0-9-]+", page["slug"]):
             raise ValueError("Invalid documentation page name")
-        source = page.get("source")
-        if source is not None:
-            if (page["slug"], source) != (
-                "design-weknora-datahub",
-                "docs/manual/design-weknora-datahub.md",
-            ) or not re.fullmatch(r"[a-f0-9]{40}", page.get("source_revision", "")):
-                raise ValueError("Unregistered documentation source")
-            markdown = read(root, source).split("\n", 1)[1]
-            page["body"] = render(markdown)
-
-            def source_link(match, revision=page["source_revision"]):
-                href = html.unescape(match.group(1))
-                url = urlsplit(href)
-                if url.scheme or url.netloc or not url.path:
-                    return match.group(0)
-                target = posixpath.normpath(posixpath.join("docs/plans", url.path))
-                if target.startswith(("../", "/")):
-                    raise ValueError("Invalid design source link")
-                return (
-                    'href="https://github.com/Leon-Huang001208/ResearchWorkbench/blob/'
-                    + revision
-                    + "/"
-                    + html.escape(target, quote=True)
-                    + ("#" + html.escape(url.fragment, quote=True) if url.fragment else "")
-                    + '"'
-                )
-
-            page["body"] = re.sub(r'href="([^"]+)"', source_link, page["body"])
-            page["body"] = (
-                '<blockquote><p>设计与实施记录：本页为用户指定的8765讨论稿2026-11-25快照，完整保留17节与历史候选记录，尚未全部部署。七域与12个候选工具是早期目标设计，后续目录扩展见原文落实表；当前可用工具请查<a href="reference-mcp.html">MCP工具参考</a>与实际授权发现结果。工程资料链接对齐主线7a3e5c43。</p></blockquote>'
-                + page["body"]
-            )
+        if page["slug"] == "reference-data-sources":
+            page["body"] = data_sources(root)
             continue
         raw_md = read(root, f"docs/manual/pages/{page['slug']}.md")
         if page["slug"] == "reference-mcp":
-            overview_md, mcp_domains, mcp_subpages = split_mcp_reference(raw_md)
+            overview_md, mcp_domains, mcp_subpages = split_mcp_reference(raw_md, page)
             page["body"] = render(overview_md).replace(
                 'href="../../../outputs/research-web-architecture/', 'href="'
             )
             continue
         if page["slug"] == "reference-skills":
-            raw_md, skill_subpages = split_skill_reference(raw_md, page)
+            source = read(root, "docs/manual/skill-reference.md")
+            reference = re.search(r"^```json\n(.*?)^```$", source, re.MULTILINE | re.DOTALL)
+            if not reference:
+                raise ValueError("Missing Skill reference data block")
+            entries = json.loads(reference[1])
+            raw_md, skill_subpages = split_skill_reference(raw_md, page, entries)
         page["body"] = render(raw_md).replace(
             'href="../../../outputs/research-web-architecture/', 'href="'
         )
+        if page["slug"] == "design-weknora-datahub":
+            page["body"] = design_guide(root, page["body"])
     skill_parent_index = next(
         index for index, page in enumerate(pages) if page["slug"] == "reference-skills"
     )
@@ -462,11 +698,11 @@ def build(root, legacy):
         + "</ul>"
     )
     manual_body += "".join(render(domain["markdown"]) for domain in api["domains"])
-    manual_body += '<a id="gaps"></a><h2 id="缺口清单">缺口清单</h2><p>当前记录 457 个业务参数说明与 7 个成功响应结构；其余 453 个操作的响应结构尚未登记。</p>'
+    manual_body += '<a id="gaps"></a><h2 id="缺口清单">缺口清单</h2><p>当前记录 426 个业务参数说明与 7 个成功响应结构；其余 439 个操作的响应结构尚未登记。</p>'
     pages.append(
         {
             "slug": "api-manual",
-            "title": "API 参考手册 · 单页兼容版",
+            "title": "HTTP API · 单页兼容版",
             "group": "参考手册",
             "summary": "原有操作锚点保持可用。新读者建议按业务域查阅。",
             "body": manual_body,
@@ -518,30 +754,21 @@ def build(root, legacy):
     ]
 
     def section_navigation(page):
-        labels = {"参考手册": "API 参考", "安装、运维与排错": "安装运维"}
         sections = []
         for group in groups:
             links = []
-            for item in pages:
-                slug = item["slug"]
-                if (
-                    item["group"] != group
-                    or slug in {"glossary", "api-manual"}
-                    or slug.startswith(("reference-api-", "reference-mcp-", "reference-skills-"))
-                ):
+            for item in section_pages:
+                if item["group"] != group:
                     continue
+                slug = item["slug"]
                 current = ' aria-current="page"' if slug == page["slug"] else ""
                 links.append(
                     f'<li><a href="{slug}.html"{current}>{html.escape(item["title"])}</a></li>'
                 )
             if links:
-                active = (
-                    ' class="current-section"'
-                    if group == page["group"] and page["slug"] != "glossary"
-                    else ""
-                )
+                active = ' class="current-section"' if group == page["group"] else ""
                 sections.append(
-                    f"<details{active}><summary>{html.escape(labels.get(group, group))}</summary>"
+                    f"<details{active}><summary>{html.escape(group)}</summary>"
                     + '<ul class="section-links">'
                     + "".join(links)
                     + "</ul></details>"
@@ -552,21 +779,17 @@ def build(root, legacy):
             + "</nav>"
         )
 
+    def navigation_child(child_slug, title, current_slug):
+        current = ' aria-current="page"' if child_slug == current_slug else ""
+        return f'<a class="nav-child"{current} href="{child_slug}.html">{html.escape(title)}</a>'
+
     def shell(page, content):
         slug = page["slug"]
         sidebar = '<a class="home" href="index.html">全部文档</a>'
         for group in groups:
             if page["group"] and group != page["group"]:
                 continue
-            links = [
-                item
-                for item in pages
-                if item["group"] == group
-                and not item["slug"].startswith(
-                    ("reference-api-", "reference-mcp-", "reference-skills-")
-                )
-                and item["slug"] not in {"api-manual", "glossary"}
-            ]
+            links = [item for item in section_pages if item["group"] == group]
             sidebar += "<details open" + "><summary>" + html.escape(group) + "</summary>"
             for item in links:
                 active = ' aria-current="page"' if item["slug"] == slug else ""
@@ -581,9 +804,7 @@ def build(root, legacy):
                 )
                 if item["slug"] == "reference-api":
                     api_open = (
-                        " open"
-                        if slug == "reference-api" or slug.startswith("reference-api-")
-                        else ""
+                        " open" if slug.startswith("reference-api") or slug == "api-manual" else ""
                     )
                     sidebar += (
                         f'<details class="nav-branch"{api_open}>'
@@ -591,16 +812,21 @@ def build(root, legacy):
                         '<div class="nav-children">'
                     )
                     for domain in api["domains"]:
-                        domain_slug = "reference-api-" + domain["slug"]
-                        sidebar += (
-                            '<a class="nav-child"'
-                            + (' aria-current="page"' if slug == domain_slug else "")
-                            + ' href="'
-                            + domain_slug
-                            + '.html">'
-                            + html.escape(domain["title"])
-                            + "</a>"
+                        sidebar += navigation_child(
+                            "reference-api-" + domain["slug"], domain["title"], slug
                         )
+                    sidebar += navigation_child("api-manual", "HTTP API · 单页兼容版", slug)
+                    sidebar += navigation_child("api-atlas", "接口与源码索引（API Atlas）", slug)
+                    sidebar += "</div></details>"
+                elif item["slug"] == "architecture-guide":
+                    architecture_open = " open" if slug == "architecture-guide" else ""
+                    sidebar += (
+                        f'<details class="nav-branch"{architecture_open}>'
+                        f"<summary>{link_html}{CHEVRON_SVG}</summary>"
+                        '<div class="nav-children">'
+                    )
+                    for child_slug, title in architecture_links:
+                        sidebar += navigation_child(child_slug, title, slug)
                     sidebar += "</div></details>"
                 elif item["slug"] == "reference-skills":
                     skills_open = (
@@ -658,7 +884,6 @@ def build(root, legacy):
                             )
                         sidebar += "</div></details>"
                     for anchor, label in (
-                        ("bond_data-与-analytics_data保留域", "bond / analytics · 保留域"),
                         ("后续工具与数据源接入规划roadmap", "接入规划 · Roadmap"),
                         ("异步任务控制与目录配套工具", "任务控制 · status/cancel"),
                         ("只读冻结档案共享工具rwbread-场景", "只读档案共享 · rwb.read"),
@@ -678,8 +903,6 @@ def build(root, legacy):
         for heading in re.finditer(
             r'<h([23])[^>]*id="([^"]+)"[^>]*>(.*?)</h[23]>', content, re.DOTALL
         ):
-            if page.get("source") and heading.group(1) != "2":
-                continue
             toc.append(
                 "<a"
                 + (' class="toc-sub"' if heading.group(1) == "3" else "")
@@ -734,13 +957,12 @@ def build(root, legacy):
             '<a class="skip" href="#content">跳到正文</a><header class="top"><button class="menu" id="nav-toggle" aria-label="展开文档目录" aria-expanded="false" aria-controls="doc-sidebar">目录</button>'
             '<a class="brand" href="index.html">'
             + brand
-            + 'RWB 文档</a><a class="version" href="documentation-version.html" aria-label="文档版本与范围">'
+            + 'RWB 文档</a><a class="version" href="documentation-version.html" aria-label="文档版本与覆盖范围">'
             + version
             + '</a><button class="sections-toggle" id="sections-toggle" aria-expanded="false" aria-controls="doc-sections">栏目</button>'
             + section_navigation(page)
-            + '<nav class="top-tools" aria-label="文档快捷入口"><a href="glossary.html"'
-            + (' aria-current="page"' if slug == "glossary" else "")
-            + '>术语表</a><a class="return-web" href="/">返回 Research Web</a></nav>'
+            + '<nav class="top-tools" aria-label="文档快捷入口">'
+            '<a class="return-web" href="/">返回 Research Web</a></nav>'
             '<div class="search-box"><label class="sr-only" for="doc-search">搜索文档</label><input id="doc-search" placeholder="搜索文档 · Ctrl K" type="search" disabled><div class="search-results" id="search-results" role="status" aria-live="polite"></div></div>'
             '<div class="theme-control"><label for="theme">阅读主题</label><select id="theme"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></div></header>'
             '<div class="layout"><aside class="sidebar" id="doc-sidebar" aria-label="文档目录">'
@@ -756,7 +978,7 @@ def build(root, legacy):
             + pager
             + '</nav><footer class="footer">文档版本 '
             + version
-            + ' · <a href="documentation-version.html">范围与更新说明</a></footer></main>'
+            + ' · <a href="documentation-version.html">文档版本与覆盖范围</a></footer></main>'
             '<nav class="page-toc" aria-label="本页目录"><strong>本页目录</strong>'
             + "".join(toc[:30])
             + "</nav></div>"
@@ -771,7 +993,9 @@ def build(root, legacy):
         )
 
     home = {"slug": "index", "title": "RWB 文档", "group": ""}
-    content = '<p>RWB 提供数据与资料访问、研究技能及获准的 MCP 接入。本手册说明使用方法、接口与字段，以及实现边界。</p><div class="release-status"><p><strong>已发布参考：</strong>使用指南与接口参考描述现有入口；实际可用范围取决于当前账号的配置、授权和服务版本。</p><p><strong>设计与源码候选：</strong>七个业务域和12个候选工具收录在<a href="design-weknora-datahub.html">DataHub 工具与技能层设计</a>。待实现和未部署的内容不代表当前可调用能力。</p></div><ul class="catalogue">'
+    content = (
+        "<p>从一份资料开始研究，或按任务查阅操作步骤、数据口径和接口。</p>" '<ul class="catalogue">'
+    )
     for index, group in enumerate(groups):
         content += (
             '<li><h2 id="'
@@ -780,29 +1004,12 @@ def build(root, legacy):
             + html.escape(group)
             + "</h2><ul>"
         )
-        for page in pages:
-            if (
-                page["group"] == group
-                and not page["slug"].startswith(("reference-api-", "reference-skills-"))
-                and page["slug"] != "api-manual"
-            ):
+        for page in section_pages:
+            if page["group"] == group:
                 content += (
-                    '<li><a href="' + page["slug"] + '.html">' + html.escape(page["title"]) + "</a>"
+                    f'<li><a href="{page["slug"]}.html">{html.escape(page["title"])}</a>'
+                    f'<p>{html.escape(page["summary"])}</p></li>'
                 )
-                if page["slug"] == "reference-api":
-                    content += (
-                        "<ul>"
-                        + "".join(
-                            '<li><a href="reference-api-'
-                            + domain["slug"]
-                            + '.html">'
-                            + html.escape(domain["title"])
-                            + "</a></li>"
-                            for domain in api["domains"]
-                        )
-                        + "</ul>"
-                    )
-                content += "</li>"
         content += "</ul></li>"
     content += "</ul>"
     content += (

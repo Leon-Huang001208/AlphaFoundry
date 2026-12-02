@@ -6,7 +6,7 @@ const segment = (value) => encodeURIComponent(value);
 const pages = new Set(['fingpt', 'qa', 'specialist', 'claw', 'reports', 'market', 'assets', 'simulation', 'workbench', 'frameworks', 'skills', 'history', 'operations', 'settings', 'account', 'intel', 'aihot', 'progress', 'research-bots']);
 const workbenchSections = new Set(['market', 'assets', 'funds', 'industry', 'documents', 'hot', 'etf-paper']);
 const searchSections = { news: 'market', research: 'industry', announcements: 'documents' };
-const settingsSections = new Set(['general', 'model', 'data', 'local', 'docs', 'hot', 'users']);
+const settingsSections = new Set(['general', 'model', 'data', 'local', 'channels', 'docs', 'hot', 'users']);
 const capabilityViews = new Set(['library', 'mine', 'plans', 'connections', 'market']);
 const capabilityKinds = new Set(['skill', 'connector', 'method', 'tool', 'workflow', 'data', 'plugin']);
 const frameworkTabs = new Set(['overview', 'drivers', 'supply', 'cycle', 'positioning', 'allocation', 'quantity', 'price', 'fiscal', 'plumbing', 'cross-border', 'evidence']);
@@ -378,6 +378,9 @@ export function createAPI({ fetcher = globalThis.fetch.bind(globalThis), EventSo
     reportSchedule: (id) => request(`/report-workflows/${segment(id)}/schedule`),
     saveReportSchedule: (id, body) => request(`/report-workflows/${segment(id)}/schedule`, { method: 'PUT', body }),
     dataCatalog: () => request('/data/catalog'),
+    dataTools: () => request('/data/tools'),
+    dataTool: (name) => request(`/data/tools/${segment(name)}`),
+    executeDataTool: (name, body = {}, options = {}) => request(`/data/tools/${segment(name)}/execute`, { ...options, method: 'POST', body }),
     warehouseStatus: (options = {}) => request('/data/warehouse', options),
     warehouseControl: (body, options = {}) => request('/data/warehouse', {...options, method:'POST', body}),
     dataCapability: (id) => request(`/data/capabilities/${segment(id)}`),
@@ -406,6 +409,7 @@ export function createAPI({ fetcher = globalThis.fetch.bind(globalThis), EventSo
     startDataQuery: (body, key) => request('/data/queries', { method: 'POST', body, key }),
     dataQueries: (section = '') => request(`/data/queries${section ? `?section=${segment(section)}` : ''}`),
     dataQuery: (id) => request(`/data/queries/${segment(id)}`),
+    cancelDataQuery: (id) => request(`/data/queries/${segment(id)}/cancel`, { method: 'POST', body: {} }),
     datasetManifest: (sid, did) => request(`/sessions/${segment(sid)}/datasets/${segment(did)}`),
     datasetRows: (sid, did, offset = 0, limit = 200, options = {}) => request(`/sessions/${segment(sid)}/datasets/${segment(did)}/rows?offset=${segment(offset)}&limit=${segment(limit)}`, options),
     dossiers: ({ includeArchived = false, cursor, ...options } = {}) => request(`/dossiers?include_archived=${includeArchived ? 'true' : 'false'}${cursor ? `&cursor=${segment(cursor)}` : ''}`, options),

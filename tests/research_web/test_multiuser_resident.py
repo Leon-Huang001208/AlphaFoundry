@@ -267,7 +267,11 @@ def test_embedded_resident_registers_weknora_without_acquiring_primary_storage(
             assert client.get("/api/server/health").json()["mcp_readonly_enabled"] is True
             metadata = client.get("/.well-known/oauth-authorization-server").json()
             assert metadata["issuer"] == origin
-            assert metadata["scopes_supported"] == ["rwb.read", "rwb.data.query"]
+            assert metadata["scopes_supported"] == [
+                "rwb.read",
+                "rwb.data.query",
+                "rwb.data.configured",
+            ]
             registered = app.state.mcp_facade.store.load_client("rwb-weknora")
             assert registered.redirect_uris == (callback_origin + "/api/v1/mcp-oauth/callback",)
 

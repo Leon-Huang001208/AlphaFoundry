@@ -15,9 +15,10 @@ test('market is a first-level workspace before assets with canonical tab and boa
 
 test('market requests use the existing same-origin authenticated API transport', async () => {
   const calls = [];
-  const api = createAPI({ logger() {}, fetcher: async (url, options) => { calls.push({ url, options }); return { ok: true, status: 202, json: async () => ({ request_id: 'r' }) }; } });
-  await api.request('/market/refresh', { method: 'POST', body: { sections: ['quotes'] }, userAction: true });
-  assert.equal(calls[0].url, '/api/research/market/refresh');
+  const api = createAPI({ logger() {}, fetcher: async (url, options) => { calls.push({ url, options }); return { ok: true, status: 200, json: async () => ({ data_success: true, status: 'complete', rows: [] }) }; } });
+  await api.executeDataTool('get_stock_quote', { arguments: { exchange: 'ALL' }, scope: 'market', refresh: true }, { userAction: true });
+  assert.equal(calls[0].url, '/api/research/data/tools/get_stock_quote/execute');
+  assert.equal(calls[0].options.method, 'POST');
   assert.equal(calls[0].options.credentials, 'same-origin');
   assert.equal(calls[0].options.headers['X-Research-User-Action'], '?1');
 });

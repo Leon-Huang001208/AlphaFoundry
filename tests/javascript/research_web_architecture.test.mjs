@@ -59,14 +59,14 @@ function fixture(t) {
   return {root,write,read};
 }
 
-async function check(f, changedFiles=[]) {
+async function check(f, changedFiles=[], base) {
   assert.ok(fs.existsSync(checkerURL), 'repository-owned architecture checker must exist');
   const {checkResearchArchitecture} = await import(checkerURL);
-  return checkResearchArchitecture({projectRoot:f.root,changedFiles});
+  return checkResearchArchitecture({projectRoot:f.root,changedFiles,base});
 }
 
-function readerFixture(f) {
-  const diagram=f.read(mapPath).diagrams[0],visual=f.read(diagram.visualReceipt);
+function readerFixture(f, id=ids[0]) {
+  const diagram=f.read(mapPath).diagrams.find(item=>item.id===id),visual=f.read(diagram.visualReceipt);
   const delivery=f.read(diagram.receipt);delivery.receiptId='fixture-current-delivery';f.write(diagram.receipt,delivery);
   const compositions=[[12,52,78,870],[64,60,84,870],[64,60,84,870],[64,68,94,1082]];
   const viewports=visual.containment.viewports.map((viewport,index)=>{
@@ -750,6 +750,73 @@ test('task-scoped architecture receipt replaces the cumulative review record', a
   assert.ok(missing.violations.some(v=>v.code==='review_not_changed' && v.path==='.ai/reports/'),JSON.stringify(missing));
 });
 
+function commitDocumentationBaseline(f) {
+  const built = spawnSync(process.execPath, [atlasURL.pathname, f.root], {encoding: 'utf8'});
+  assert.equal(built.status, 0, built.stderr);
+  const git = (...args) => {
+    const result = spawnSync('git', args, {cwd: f.root, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '-q');
+  git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'baseline');
+  return git('rev-parse', 'HEAD');
+}
+
+test('registered nested tests require no duplicate documentation review', async t => {
+  const f = fixture(t);
+  const testFile = 'services/fixture/tests/runtime.test.mjs';
+  const unrelated = 'services/fixture/test-helper.mjs';
+  const map = f.read(mapPath);
+  map.groups[0].sources.push('services/fixture/');
+  map.groups[0].tests.push(testFile);
+  f.write(testFile, '// baseline test');
+  f.write(unrelated, '// baseline helper');
+  f.write(mapPath, map);
+  const base = commitDocumentationBaseline(f);
+  f.write(testFile, '// changed test');
+  assert.deepEqual((await check(f, [], base)).violations, []);
+  f.write(unrelated, '// changed helper');
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  f.write(unrelated, '// baseline helper');
+  const newTest = 'services/fixture/tests/new.test.mjs';
+  map.groups[0].tests.push(newTest);
+  f.write(newTest, '// new test path');
+  f.write(mapPath, map);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+});
+
+test('an updated owner document can carry a fresh unchanged-structure decision', async t => {
+  const f = fixture(t);
+  const map = f.read(mapPath);
+  delete map.reviewRecord;
+  map.reviewReceiptDirectory = '.ai/reports/';
+  const related = 'docs/related.md';
+  map.groups[0].documents.push(related);
+  f.write(related, '# Related');
+  f.write(mapPath, map);
+  const prior = '<!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"An old clarification left the module structure unchanged.","diagrams":[]} -->';
+  f.write(document, '# Module\n\n' + prior);
+  const base = commitDocumentationBaseline(f);
+  f.write(source, '@app.get("/api/research/runtime")\nasync def runtime():\n    return {"active": True}\n');
+  f.write(document, '# Module\n\nClarified existing response.\n\n' + prior);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  const decision = '<!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"The diagnosed bug fix preserves the existing module and public contract.","diagrams":[]} -->';
+  f.write(document, '# Module\n\n' + decision);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  f.write(document, '# Module\n\nClarified existing response.\n\n' + prior.replace('"group":"runtime"', '"group": "runtime"'));
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+  f.write(document, '# Module\n\nClarified existing response.\n\n' + decision);
+  assert.deepEqual((await check(f, [], base)).violations, []);
+  assert.ok((await check(f, [source, document])).violations.some(item => item.code === 'review_not_changed'));
+  f.write(source, '@app.get("/api/research/new")\nasync def runtime():\n    return {}\n');
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'api_inventory'));
+  map.apis[0].path = map.apis[0].declaredPath = '/api/research/new';
+  f.write(mapPath, map);
+  assert.ok((await check(f, [], base)).violations.some(item => item.code === 'review_not_changed'));
+});
+
 test('task-scoped architecture receipt requires a meaningful marker', async t => {
   const f=fixture(t);const map=f.read(mapPath);delete map.reviewRecord;map.reviewReceiptDirectory='.ai/reports/';f.write(mapPath,map);
   const taskReport='.ai/reports/task.md';f.write(taskReport,'# no architecture decision');
@@ -847,22 +914,26 @@ function runCI(f,base,head) {
   const workflow=fs.readFileSync(new URL('../../.github/workflows/project-constraints.yml',import.meta.url),'utf8');
   const body=workflow.split('      - name: Enforce project constraints')[1].split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
   const script=body.replaceAll('${{ github.event.before }}',base).replaceAll('${{ github.event.pull_request.base.sha }}',base);
-  f.write('.agents/project-constraints.mjs','console.log(JSON.stringify(process.argv.slice(2)));');
+  const cli = fileURLToPath(new URL('../../.agents/project-constraints.mjs', import.meta.url));
+  f.write('.agents/project-constraints.mjs', `import {execFileSync} from 'node:child_process';\nexecFileSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], {stdio:'inherit'});`);
   return spawnSync('bash',['-c',script],{cwd:f.root,encoding:'utf8',env:{...process.env,GITHUB_EVENT_NAME:'push',GITHUB_WORKSPACE:f.root,GITHUB_SHA:head,RUNNER_TEMP:f.root}});
 }
 
 test('actual CI shell stops when git diff cannot resolve the base',t=>{
-  const f=fixture(t);const result=runCI(f,'missing-base','HEAD');
+  const f=fixture(t);configureReadmeReview(f);
+  const result=runCI(f,'missing-base','HEAD');
   assert.notEqual(result.status,0,'git failure must not become zero changed files and a successful gate');
-  assert.doesNotMatch(result.stdout,/--project/,'the downstream checker must not run with partial input');
+  assert.match(result.stderr,/git change detection failed/);
+  assert.equal(result.stdout,'');
 });
 
 test('actual CI shell preserves NUL-delimited filenames as single arguments',t=>{
   const f=fixture(t);const git=(...args)=>{const result=spawnSync('git',args,{cwd:f.root,encoding:'utf8'});assert.equal(result.status,0,result.stderr);return result.stdout.trim();};
   git('init','-q');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');const base=git('rev-parse','HEAD');
-  const filename='app/research_web/space and\nnewline.mjs';f.write(filename,'export const value = 1;');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','change');
+  configureReadmeReview(f);
+  const filename='tests/space and\nnewline.mjs';f.write(filename,'export const value = 1;');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','change');
   const result=runCI(f,base,'HEAD');assert.equal(result.status,0,result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout),['--project',f.root,'--changed-file',filename]);
+  assert.deepEqual(JSON.parse(result.stdout).checkedFiles.filter(file=>file.startsWith('tests/')), [filename]);
 });
 
 
@@ -911,4 +982,32 @@ test('private relative routers require exact gateway include and verified CLI', 
   assert.equal((await check(f)).violations.some(v=>v.code==='api_unmounted' && v.path===plugin),false);
   f.write(gateway, 'from .plugin_routes import router as plugin_router\n');
   assert.equal((await check(f)).violations.some(v=>v.code==='api_unmounted' && v.path===plugin),true);
+});
+
+test('deleting a mapped top-level research source passes once unmapped from map and reviewed', async t => {
+  const f = fixture(t);
+  const retired = 'app/research_web/intel_routes.py';
+  f.write(retired, 'router = APIRouter(prefix="/api/research/intel")\n@router.get("/news")\nasync def news(): pass\n');
+  const map = f.read(mapPath);
+  map.groups[0].sources.push(retired);
+  map.apis.push({method:'GET', path:'/api/research/intel/news', source:retired, declaredPath:'/news', prefix:'/api/research/intel'});
+  f.write(mapPath, map);
+  const base = commitDocumentationBaseline(f);
+
+  fs.unlinkSync(path.join(f.root, retired));
+  const updated = f.read(mapPath);
+  updated.groups[0].sources = updated.groups[0].sources.filter(item => item !== retired);
+  updated.apis = updated.apis.filter(item => item.source !== retired);
+  f.write(mapPath, updated);
+  const rebuilt = spawnSync(process.execPath, [atlasURL.pathname, f.root], {encoding: 'utf8'});
+  assert.equal(rebuilt.status, 0, rebuilt.stderr);
+
+  const unreviewed = await check(f, [], base);
+  assert.equal(unreviewed.violations.some(v => v.code === 'source_unmapped'), false, JSON.stringify(unreviewed));
+  assert.equal(unreviewed.violations.some(v => v.code === 'module_document_not_changed'), true, JSON.stringify(unreviewed));
+
+  f.write(document, '# Module\n\nRetired legacy intel routes.\n');
+  f.write(updated.reviewRecord, '<!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"Retired legacy intel routes without changing active diagram topology.","diagrams":[]} -->\n');
+  const reviewed = await check(f, [], base);
+  assert.deepEqual(reviewed.violations, []);
 });

@@ -224,7 +224,15 @@
         "tests/javascript/research_web_asset_loading.test.mjs",
         "tests/e2e/research_web_asset_interactions.mjs",
         "tests/research_web/test_shell_assets.py",
-        "tests/javascript/research_web_shell_frontend.test.mjs"
+        "tests/javascript/research_web_shell_frontend.test.mjs",
+        "tests/javascript/research_web_tokens.test.mjs",
+        "tests/javascript/research_web_shell_components.test.mjs",
+        "tests/javascript/research_web_shell_layout.test.mjs",
+        "tests/javascript/research_web_settings_m4.test.mjs",
+        "tests/e2e/research_web_shell_components.mjs",
+        "tests/e2e/research_web_module_navigation.mjs",
+        "tests/e2e/research_web_shell_m3.mjs",
+        "tests/e2e/research_web_settings_m4.mjs"
       ]
     },
     {
@@ -243,7 +251,6 @@
         "app/research_web/runtime_auth.py",
         "app/research_web/client.py",
         "app/research_web/projection.py",
-        "app/research_web/intel_routes.py",
         "app/research_web/claw_projects.py",
         "app/research_web/claw_routes.py",
         "app/research_web/navigation.py",
@@ -2733,79 +2740,46 @@
         {
           "subjects": [
             "change",
-            "source-map",
-            "mapping",
-            "map-gate",
-            "gate",
-            "visual-gate"
+            "scope",
+            "change-scope"
           ],
           "source": "scripts/check_research_architecture.mjs"
         },
         {
           "subjects": [
-            "markdown",
-            "map-docs",
-            "graph",
-            "docs-graph",
-            "graph-html"
+            "scope",
+            "gate",
+            "result",
+            "scope-gate",
+            "gate-result"
           ],
-          "source": "docs/architecture/research-web/06-documentation-contract.md"
+          "source": "docs/AGENT_WORKFLOW.md"
         },
         {
           "subjects": [
-            "tests",
-            "source-tests",
-            "tests-gate"
-          ],
-          "source": "tests/javascript/research_web_architecture.test.mjs"
-        },
-        {
-          "subjects": [
-            "temp-retirement",
-            "tests-temp-retirement",
-            "temp-retirement-ci"
-          ],
-          "source": "scripts/test_artifact_retention.py"
-        },
-        {
-          "subjects": [
-            "selected-evidence",
-            "evidence-selection",
-            "selection-ci"
-          ],
-          "source": "research_workbench_entrypoint/iteration_resources.py"
-        },
-        {
-          "subjects": [
-            "html",
-            "evidence",
-            "html-visual"
-          ],
-          "source": "outputs/research-web-architecture/08-iteration-docs.receipt.json"
-        },
-        {
-          "subjects": [
-            "gate-ci",
-            "ci"
-          ],
-          "source": ".agents/project-constraints.mjs"
-        },
-        {
-          "subjects": [
-            "ci"
+            "gate",
+            "gate-result"
           ],
           "source": ".github/workflows/project-constraints.yml"
         },
         {
           "subjects": [
-            "entry",
-            "html-entry"
+            "result",
+            "gate-result"
           ],
-          "source": "app/research_web/documentation.py"
+          "source": ".agents/project-constraints.mjs"
+        },
+        {
+          "subjects": [
+            "documentation",
+            "scope-docs",
+            "docs-gate"
+          ],
+          "source": "docs/architecture/research-web/06-documentation-contract.md"
         }
       ],
       "level": "details",
-      "summary": "源码、图文、测试和离线门禁。"
+      "summary": "按变更影响选择检查，按需同步文档，核对验收结果。"
     },
     {
       "id": "11-hot-events",
@@ -3821,6 +3795,41 @@
     },
     {
       "method": "GET",
+      "path": "/api/research/data/system/{scope_key}/datasets/{did}/files/{name}",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/system/{scope_key}/datasets/{did}/files/{name}",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/system/{scope_key}/{did}/export",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/system/{scope_key}/{did}/export",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/tools",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/tools",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/tools/{tool_name}",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/tools/{tool_name}",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/data/tools/{tool_name}/execute",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/tools/{tool_name}/execute",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
       "path": "/api/research/data/warehouse",
       "source": "app/research_web/datahub/routes.py",
       "declaredPath": "/data/warehouse",
@@ -4562,83 +4571,6 @@
       "prefix": "/api/research/integrations"
     },
     {
-      "method": "GET",
-      "path": "/api/research/intel/announcements",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/announcements",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/breakfast-focus",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/breakfast-focus",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/events/{event_id}",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/events/{event_id}",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/news",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/news",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/overview",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/overview",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/radar",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/radar",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/reports",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/reports",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/reports/{report_id}",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/reports/{report_id}",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/social",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/social",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/story-focus",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/story-focus",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/wsc",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/wsc",
-      "prefix": "/api/research/intel"
-    },
-    {
       "method": "POST",
       "path": "/api/research/internal/data/automation-action",
       "declaredPath": "/internal/data/automation-action",
@@ -4906,13 +4838,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/research/market/financial-calendar",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/financial-calendar",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
       "path": "/api/research/market-scores",
       "source": "app/research_web/market_scoring/routes.py",
       "declaredPath": "",
@@ -4970,20 +4895,6 @@
     {
       "source": "app/research_web/market_routes.py",
       "method": "GET",
-      "path": "/api/research/market/analysis",
-      "declaredPath": "/analysis",
-      "prefix": "/api/research/market"
-    },
-    {
-      "source": "app/research_web/market_routes.py",
-      "method": "GET",
-      "path": "/api/research/market/indices/catalog",
-      "declaredPath": "/indices/catalog",
-      "prefix": "/api/research/market"
-    },
-    {
-      "source": "app/research_web/market_routes.py",
-      "method": "GET",
       "path": "/api/research/market/portfolios",
       "declaredPath": "/portfolios",
       "prefix": "/api/research/market"
@@ -5007,41 +4918,6 @@
       "method": "GET",
       "path": "/api/research/market/portfolios/readiness",
       "declaredPath": "/portfolios/readiness",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/market/quotes",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/quotes",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/market/quotes/export",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/quotes/export",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "POST",
-      "path": "/api/research/market/refresh",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/refresh",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/research/market/refresh/{request_id}",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/refresh/{request_id}",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/market/refresh/{request_id}",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/refresh/{request_id}",
       "prefix": "/api/research/market"
     },
     {
@@ -6768,7 +6644,7 @@
   "reading": {
     "repository": {
       "url": "https://github.com/Leon-Huang001208/ResearchWorkbench",
-      "revision": "e8c65178e0338aef1865276ab01bd6717428052f"
+      "revision": "8faf87cc2a19f656faced8dfacca40974daaab85"
     },
     "levels": [
       {
@@ -6818,7 +6694,7 @@
         "id": "ui",
         "group": "ui",
         "title": "产品页面",
-        "summary": "研究台、资产观察、框架、能力和设置的页面投影。",
+        "summary": "React 磨砂通透工作台壳层（ui_frontend/）、8 页签设置中心与研究台、资产观察、框架、能力等原生业务页面插槽投影。",
         "category": "研究会话与 Runtime"
       },
       {

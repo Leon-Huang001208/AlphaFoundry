@@ -10,7 +10,7 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 七域是目录骨架，不是工具元组的附属字段。`mcp_facade/domains.py` 定义域的 id、中文名、
 说明、状态和有序工具清单；`mcp_facade/task_contracts.py` 从该清单派生每个工具的所属域，
 并在导入时校验“每个已注册工具恰好属于一个域、域内工具都存在、无重复归属”。
-债券和通用 analytics 是保留域，不注册占位工具；公告、新闻与研究文档域（`financial_docs`）
+七个 Wind 业务域（`stock_data` 19、`fund_data` 11、`index_data` 7、`bond_data` 4、`financial_docs` 7、`economic_data` 3、`analytics_data` 1，共 52 个工具）已全部完成注册与合同定义；公告、新闻与研究文档域（`financial_docs`）
 提供财经电报快讯、沪深 A 股公告、关联资讯及内资研报列表。`economic_data` 提供宏观序列及本周跨市场财经日历。权威输入 schema 仍由
 `mcp_facade/task_contracts.py` 的模型生成，拒绝额外参数。
 
@@ -19,75 +19,75 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | stock_data | 股票数据 | available | get_stock_kline | 沪深 A 股（截至昨日不复权日 K）或美股（`.US` 经 OpenBB `cboe` 日 K）；当日数据走快照，不开放未验证复权 |
 | stock_data | 股票数据 | available | get_stock_quote | 1–20 股；默认 price，源不支持字段时沿原准入拒绝 |
 | stock_data | 股票数据 | available | get_stock_financials | A 股 `summary`/`income_statement`/`profitability`/`cash_flow`；美股 `.US` 经 OpenBB `income_statement`/`balance_sheet`/`cash_flow`/`ratios` |
-| stock_data | 股票数据 | available | get_stock_activity | 资金流、两融、Wind 最新股东户数、东财历史股东户数、天软前十名股东 |
+| stock_data | 股票数据 | available | get_stock_equity_holders | 最新与历史股东户数、最新前十名股东、历史前十大流通股东 |
+| stock_data | 股票数据 | available | get_stock_fund_flow | 个股资金流 |
+| stock_data | 股票数据 | available | get_stock_margin_trading | 个股融资融券 |
 | stock_data | 股票数据 | available | search_assets | query/market；asset_type仅stock，不接受尚无映射的limit |
 | stock_data | 股票数据 | available | get_trading_calendar | 已发布的 CN 交易日历；为股票及后续金融域共用 |
-| stock_data | 股票数据 | available | get_stock_market_sample | 新浪快照、近端日线及实时行情，腾讯前复权日线，东财涨停池 |
-| stock_data | 股票数据 | available | get_stock_research_data | 东财财务指标、龙虎榜、历史十大流通股东、概况与经营要点 |
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
 | index_data | 指数与板块数据 | available | get_index_quote | 单个 index 最新报价；000/93开头.SH或399开头.SZ，不接受date或批量indexes |
 | index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数不复权历史日 K 线（经 `akshare`），必填起止日期 |
-| index_data | 指数与板块数据 | available | get_industry_snapshot | 新浪行业分组原生列表 |
-| bond_data | 债券数据 | reserved | — | 无已验收工具，不注册占位 |
+| stock_data | 股票数据 | available | get_stock_market_snapshot | 分页获取沪深 A 股全市场行情快照 |
+| stock_data | 股票数据 | available | get_stock_limit_up_pool | 获取指定交易日的涨停池 |
+| stock_data | 股票数据 | available | get_stock_billboard | 获取个股龙虎榜 |
+| stock_data | 股票数据 | available | get_stock_company_profile | 获取公司概况和经营要点 |
+| index_data | 指数与板块数据 | available | get_industry_classification_snapshot | 获取行业分组列表快照 |
+| bond_data | 债券数据 | available（需配置凭据） | get_bond_basicinfo / get_bond_issuer_info / get_bond_market_data / get_bond_financial_data | 经 `providers_bond.py` 接入 Wind/外部商业债券适配器；未配置凭据时 fail-closed 报错 |
 | financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
-| financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 东财公告列表与正文首页 |
-| financial_docs | 公告、新闻与研究文档 | available | search_announcements | 岗底斯沪深 A 股公告，按发布时间和单个证券查询；保留公告日期、交易所与公告 ID |
-| financial_docs | 公告、新闻与研究文档 | available | get_stock_news | Golddata 按沪深 A 股代码聚合的当前资讯快照，含来源给出的原文链接 |
-| financial_docs | 公告、新闻与研究文档 | available | search_research_reports | 岗底斯沪深 A 股内资研报列表，含机构、发布时间及有则返回的摘要 |
-| economic_data | 宏观与行业数据 | available | get_economic_series | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）、美国官方 FRED（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、纽约联储 `us_sofr`、美国财政部 `us_tga` 及世界银行 `world_cpi`，起止日期必填，不提供 PIT |
-| economic_data | 宏观与行业数据 | available | get_economic_calendar | Forex Factory 本周跨市场经济事件，保留时区、币种、影响级别、预期与前值 |
-| analytics_data | 通用结构化取数 | reserved | — | 不开放自然语言通用取数兜底 |
+| financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 获取个股公告列表和正文首页 |
+| financial_docs | 公告、新闻与研究文档 | available（需配置凭据） | get_company_announcements / search_announcements / search_research_reports | 岗底斯沪深 A 股公告与研报列表（需金融 MCP 凭据），保留公告日期、交易所、机构与 ID；未配置时 fail-closed |
+| financial_docs | 公告、新闻与研究文档 | available | get_stock_news / get_intel_feed | Golddata 按沪深 A 股代码及 `ext_golddata_intel` 聚合的当前资讯快照，含来源给出的原文链接 |
+| economic_data | 宏观与行业数据 | available | get_economic_series / get_economic_data | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）、美国官方 FRED（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、纽约联储 `us_sofr`、美国财政部 `us_tga` 及世界银行 `world_cpi`，起止日期必填，不提供 PIT；`get_economic_data` 针对宏观 EDB 序列需商业/外部源配置 |
+| economic_data | 宏观与行业数据 | available | get_economic_calendar | Forex Factory / `ext_official_schedule` 跨市场经济事件，保留时区、币种、影响级别、预期与前值 |
+| analytics_data | 通用结构化取数 | available（需配置源/凭据） | get_financial_data | 只读参数化结构化取数适配器；需已配置 Wind/外部商业源或研究数据库，未配置时 fail-closed，不开放自然语言兜底 |
 
 目录有两个读取方式，均不代表调用供应商：`tools/list` 在业务工具条目的 `_meta.rwb.business`
 标记所属域，并在结果级 `_meta.rwb.business_domains` 返回按七域分组的同名工具列表；
 `rwb_datahub_catalog` 的原有来源、绑定和能力字段保持，新增 `business_domains` 分组。
-每个分组条目包含工具名、内部 capability、说明和输入 schema。当前共 19 个业务工具，目录只投影当前令牌可见的工具。
+每个分组条目包含工具名、内部 capability、说明和输入 schema。当前七域共 52 个业务工具（配合 7 个 `rwb_*` 公共工具共 59 个 scoped 工具），目录只投影当前令牌可见的工具。
 
 提交返回原 `id`；用 `rwb_datahub_status(query_id=id)` 读取。查询的 `source=auto` 是请求策略，
 实际来源看 `result.manifest.provider`，上游细分看 `provider_metadata.upstream_id`。
 三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
-启用 `rwb.data.configured` 时，服务端拒绝直接调用旧底层 raw 取数入口，`tools/list` 也不显示这些入口（`rwb_datahub_query`、`rwb_datahub_business_query`），配套提供 `status`/`cancel`/`catalog` 与只读档案读取工具，全 scoped 目录共 26 个工具。
+原底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`）已从代码与目录中删除；`rwb.read + rwb.data.query` 暴露 6 个工具，启用 `rwb.data.configured` 时配套提供 7 个 `rwb_*` 公共工具与 52 个七域业务工具，全 scoped 目录共 59 个工具。
 
 ## 七域工具缺口
 
 以下对照 [Wind 本地 34 工具](../.agents/skills/wind-mcp-skill/references/tool-manifest.json) 与
-RWB 源码当前 19 个业务工具。表内 Wind 名称用于对照职责。RWB 实际授权发现以
-`tools/list` 为准。逐端点来源、原生查询参数、失败记录与字段口径见[数据源清单](DATA_SOURCES.md)。
+RWB 源码当前全七域 52 个业务工具。表内 Wind 名称用于对照职责。RWB 实际授权发现以
+`tools/list` 为准，商业凭据及外部数据源限制见下文及[数据源清单](DATA_SOURCES.md)。
 
-| 域 | Wind 目标工具 | RWB 对应入口及缺口 |
+| 域 | Wind 目标工具 | RWB 对应入口及缺口 / 凭据边界 |
 | --- | --- | --- |
-| 股票 | `search_stocks` | 缺条件选股。市场页已有股票池，新浪快照已可按页读取，`search_assets` 查证券身份。 |
-| 股票 | `get_stock_price_indicators` | 部分由 `get_stock_quote` 覆盖，1–20 只、限定字段，以供应商覆盖为准。 |
-| 股票 | `get_stock_kline` | 同名工具已注册。沪深仅不复权历史日线。新浪近端、腾讯前复权使用 `get_stock_market_sample`，东财前复权仍为参考来源。 |
-| 股票 | `get_stock_quote` | Wind 此处是分钟行情。RWB 同名工具提供快照，分钟行情已有资产观察专用入口，仍缺七域分钟工具。 |
-| 股票 | `get_stock_basicinfo` | 身份走 `search_assets`，东财 F10 使用 `get_stock_research_data(profile/operations)`。 |
-| 股票 | `get_stock_fundamentals` | 部分由 `get_stock_financials` 覆盖。东财主要财务指标使用 `get_stock_research_data(financial_highlights)`。 |
-| 股票 | `get_stock_equity_holders` | `get_stock_activity` 提供最新户数、历史户数和最新前十名股东。历史十大流通股东使用 `get_stock_research_data(free_float_holders)`。 |
-| 股票 | `get_stock_events` | 公告可用 `search_announcements`。东财涨停池使用 `get_stock_market_sample(limit_up)`。统一交易事件工具仍缺。 |
-| 股票 | `get_stock_technicals` | `get_stock_activity` 覆盖两融。东财个股龙虎榜使用 `get_stock_research_data(billboard)`。技术指标工具仍缺。 |
-| 股票 | `get_risk_metrics` | 缺独立风险指标工具。 |
-| 基金 | `search_funds` | 缺七域基金检索，已有基金目录来源。 |
-| 基金 | `get_fund_price_indicators`、`get_fund_kline`、`get_fund_quote` | `get_fund_detail(nav)` 提供基金净值历史。缺 ETF 专用行情指标、交易 OHLC 和分钟工具。 |
-| 基金 | `get_fund_info`、`get_fund_financials`、`get_fund_holdings` | `get_fund_detail` 提供档案、净值、分红和已披露持仓。缺独立基金财务报表工具。 |
-| 基金 | `get_fund_performance`、`get_fund_holders`、`get_fund_company_info` | 缺正式总回报、基金持有人、基金公司资料工具。 |
-| 指数与板块 | `get_index_price_indicators`、`get_index_kline`、`get_index_quote` | RWB 有指数最新报价和沪深日 K。缺指数专用分钟工具与板块排行。市场页已有东财行业／概念排行，新浪行业分组使用 `get_industry_snapshot`。 |
-| 指数与板块 | `get_index_basicinfo`、`get_index_fundamentals`、`get_index_technicals` | 缺指数档案、指数基本面及技术指标七域工具。已有中证／国证原站成分和权重来源。 |
-| 债券 | `get_bond_basicinfo`、`get_bond_issuer_info`、`get_bond_market_data`、`get_bond_financial_data` | 保留域，四项均缺。Wind MCP 供应商工具是否可调以账号权限为准，本次扫描未涉及债券源。 |
-| 公告、新闻与研究文档 | `get_company_announcements`、`get_financial_news` | `search_announcements`、`get_financial_news` 已注册，另有 `get_stock_news`、`search_research_reports`。东财公告列表和正文首页使用 `get_stock_disclosure`。附件下载、公众号全文及通用关键词／历史新闻检索仍缺。 |
-| 宏观与行业 | `get_economic_data` | `get_economic_series` 提供限定中美与全球序列，另有 `get_economic_calendar`。缺通用行业统计及任意宏观序列。当前 A 股行业或概念报价归指数与板块域。 |
-| 通用结构化取数 | `get_financial_data` | 保留域，缺开放式结构化取数；条件选股归股票域。 |
+| 股票 | `search_stocks` | 已注册 `search_stocks`（条件选股与行情筛选，接入 `eastmoney_market`）与 `search_assets`（证券身份检索）；均不支持任意未声明指标脚本。 |
+| 股票 | `get_stock_price_indicators` | 已注册 `get_stock_price_indicators`，同时 `get_stock_quote` 覆盖 1–20 只限定字段快照，以供应商实际覆盖为准。 |
+| 股票 | `get_stock_kline` | 同名工具已注册。沪深不复权/前复权视图及显式 `.US` 美股（`openbb`）均已登记，未配置外部源时按显式缺口返回。 |
+| 股票 | `get_stock_quote`、`market_intraday` | `get_stock_quote` 提供实时/延迟快照；盘中分时能力已通过 `market_intraday`（`eastmoney_market`）并入股票与指数数据源。 |
+| 股票 | `get_stock_basicinfo` | 已注册 `get_stock_basicinfo`，并保留 `search_assets` 身份查询与 `get_stock_company_profile`（东财 F10）。 |
+| 股票 | `get_stock_fundamentals` | 已注册 `get_stock_fundamentals`，并与 `get_stock_financials` 共用财务字段字典。 |
+| 股票 | `get_stock_equity_holders` | `get_stock_equity_holders` 提供最新和历史户数、最新前十名股东与历史前十大流通股东。 |
+| 股票 | `get_stock_events` | 已注册 `get_stock_events`，公告另可用 `search_announcements`，东财涨停池使用 `get_stock_limit_up_pool`。 |
+| 股票 | `get_stock_technicals` | 已注册 `get_stock_technicals`，两融由 `get_stock_margin_trading` 覆盖，龙虎榜由 `get_stock_billboard` 覆盖。 |
+| 股票 | `get_risk_metrics` | 已注册 `get_risk_metrics`；涉及高级风险归因或商业因子的分支需配置 `ext_finance_mcp` / `wind` 等商业源或明确行情输入，缺失时 fail-closed 报错。 |
+| 基金 | `search_funds`、`get_fund_*` 等 11 项基金工具 | 已通过 `providers_fund.py` 注册全部 11 项基金工具（`search_funds`、`get_fund_price_indicators`、`get_fund_kline`、`get_fund_quote`、`get_fund_info`、`get_fund_financials`、`get_fund_holdings`、`get_fund_performance`、`get_fund_holders`、`get_fund_company_info`、`get_fund_detail`）；其中净值/档案/持仓等已对接公开数据源，指标/业绩/持有人/管理人等需已配置对应基金源，缺失时显式报错。 |
+| 指数与板块 | `get_index_price_indicators`、`get_index_kline`、`get_index_quote`、`get_index_basicinfo`、`get_index_fundamentals`、`get_index_technicals`、`get_industry_classification_snapshot` | 已通过 `providers_market.py`、`providers_global_indices.py` 与既有 `index_data` 提供器补齐全部 7 项指数与板块工具（含 `global_indices` 与东财板块排行）；部分指数估值派生字段（如 `get_index_fundamentals`）需已配置指数估值源，未配置时 fail-closed 或保留缺失声明。 |
+| 债券 | `get_bond_basicinfo`、`get_bond_issuer_info`、`get_bond_market_data`、`get_bond_financial_data` | 已通过 `providers_bond.py` 注册 4 项债券适配器；无 `wind` / 外部商业债券凭据时严格 fail-closed 报错，不伪造实盘可用性。 |
+| 公告、新闻与研究文档 | `get_company_announcements`、`get_financial_news`、`get_stock_disclosure`、`search_announcements`、`get_stock_news`、`search_research_reports`、`get_intel_feed` | 7 项文档与情报工具均已注册；其中 `get_financial_news`（`cls`）、`get_stock_disclosure`（东财）、`get_stock_news` / `get_intel_feed`（Golddata）使用公开/已接上游，`get_company_announcements`、`search_announcements` 与 `search_research_reports` 依赖 `ext_finance_mcp` / 岗底斯凭据，未配置时 fail-closed。 |
+| 宏观与行业 | `get_economic_series`、`get_economic_calendar`、`get_economic_data` | `get_economic_series` 提供限定中美与全球序列，`get_economic_calendar` 接入 `ext_official_schedule` 与 Forex Factory；`get_economic_data` 针对宏观 EDB 序列需商业/外部源配置，缺失时 fail-closed。 |
+| 通用结构化取数 | `get_financial_data` | 已在 `analytics_data` 域注册只读参数化适配器；无 `wind` / `ext_finance_mcp` 等商业源或本地结构化数据库配置时严格 fail-closed 报错，不开放自然语言兜底。 |
 
-A 股交易日历和证券身份检索是 RWB 公共扩展。外部来源目录对本轮纳入的接口标注
-`business_domain`，来源按数据集归域，一个供应商可以覆盖多个域。
-例如东财股东数据归股票，公告归文档，基金接口已有各自独立绑定。债券、宏观与行业统计、
-通用结构化取数没有本轮新增来源。股票形态筛选和算分仍由研究技能消费有来源的快照。
+A 股交易日历和证券身份检索属于公共扩展能力。外部来源目录对本轮统一纳入的接口标注
+`business_domain`，来源按数据集归域，一个供应商可以覆盖多个域（如 `providers_intel.py`、
+`providers_event_sources.py`、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`）。
+未配置商业 `wind` / `ext_finance_mcp` 凭据或本地持仓/数据库上下文的能力均保持显式 fail-closed；
+股票形态筛选和算分仍由研究技能消费有来源的快照。
 
 ### 股东户数历史
 
-`get_stock_activity` 接受 `dataset=holder_count_history`，使用沪深规范代码，`page` 默认 1，
+`get_stock_equity_holders` 接受 `dataset=count_history`，使用沪深规范代码，`page` 默认 1，
 每页最多 20 行。每页使用自己的请求 ID。当前按报告期倒序，不接受日期窗口。
-其他活动分支保持原请求参数和路由。`END_DATE` 表示报告期，`HOLD_NOTICE_DATE` 表示披露日；
+`END_DATE` 表示报告期，`HOLD_NOTICE_DATE` 表示披露日；
 `HOLDER_NUM` 为户数，`HOLDER_NUM_RATIO` 为与上期相比的变化百分比。
 用 `provider_metadata.next_page` 和 `provider_total` 继续分页。当页通过时返回 `snapshot`，
 整段来源历史是否已取完由分页信息判断。无需 Wind 或天软凭据；上游响应及账号取数权限仍决定结果。

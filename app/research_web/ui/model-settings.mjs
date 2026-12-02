@@ -7,6 +7,15 @@ const providers = Object.freeze([
   { id: 'deepseek-official', name: 'DeepSeek 官方', domain: 'platform.deepseek.com', category: 'official', search: 'deepseek 官方 深度求索 platform.deepseek.com' },
   { id: 'openai-compatible', name: '自定义兼容服务', domain: '手动填写请求地址和模型', category: 'custom', search: '自定义 openai compatible 兼容 本机 custom' },
 ]);
+const isRestrictedProvider = (id) => {
+  if (id !== 'openai-compatible') return false;
+  const dataset = globalThis.document?.documentElement?.dataset;
+  return Boolean(
+    dataset?.rwbModelPolicy === 'official-only' ||
+    dataset?.rwbPrimary === 'false' ||
+    (dataset && 'rwbPrimary' in dataset && globalThis.__RWB_ACCOUNT__)
+  );
+};
 export const matchingModelProviders = (query = '', category = 'all') => providers.filter(item => (category === 'all' || item.category === category) && item.search.includes(query.trim().toLowerCase()));
 const logo = item => `<span class="mp-logo">${item.provider === 'deepseek-official' ? '<img src="/static/assets/providers/deepseek.svg" alt="DeepSeek">' : icon(item.credential_mode === 'none' ? 'terminal' : 'share')}</span>`;
 const credentialLabel = item => item.uncertain ? '提交结果未知' : item.credential_required === false || item.credential_mode === 'none' ? '无需 Key' : item.credential_configured === true ? '凭据已配置' : item.credential_configured === false ? '未配置凭据' : '凭据状态未知';
@@ -24,12 +33,29 @@ export function renderModelProfileList({ items = [], runtime = {}, busy = false,
     <p class="muted small">当前连接用于新研究。已有会话保留原连接；研究运行中或状态未确认时不能切换。</p><details class="mp-diagnostics" data-mp-runtime-info><summary>运行时信息</summary><dl class="runtime-details"><div><dt>版本</dt><dd>${e(runtime.version || '未知')}</dd></div><div><dt>配置保存</dt><dd>${runtime.configuration_saved === true ? '已保存' : runtime.configuration_saved === false ? '尚未保存' : '未知'}</dd></div><div><dt>运行时应用</dt><dd>${runtime.runtime_applied === true ? '已应用于新会话' : '待新会话应用或连接确认'}</dd></div><div><dt>凭据存储</dt><dd>${e(({system_keychain:'系统 Keychain',docker_encrypted:'本实例加密存储',docker_encrypted_file:'加密文件存储',not_required:'无需凭据'})[runtime.credential_storage] || '未知')}</dd></div></dl>${button('refresh','刷新状态',busy,'data-refresh')}</details>`;
 }
 
+function pickerCategories() {
+  const allowed = providers.filter(item => !isRestrictedProvider(item.id));
+  return [
+    ['all', '全部', String(allowed.length)],
+    ['official', '模型厂商', String(allowed.filter(item => item.category === 'official').length)],
+    ...(allowed.some(item => item.category === 'custom')
+      ? [['custom', '自定义连接', String(allowed.filter(item => item.category === 'custom').length)]]
+      : []),
+  ];
+}
 function renderPicker(query, category) {
-  return `<header class="mp-editor-heading">${button('back',icon('chevronLeft'),false,'aria-label="返回服务商列表"')}<h1>添加服务商</h1></header><label class="mp-search">${icon('search')}<input type="search" data-mp-search placeholder="搜索服务商名称或网址" value="${e(query)}" aria-label="搜索服务商"></label><div class="mp-catalog"><nav aria-label="服务商分类">${[['all','全部','2'],['official','模型厂商','1'],['custom','自定义连接','1']].map(([id,label,count]) => `<button type="button" data-mp-category="${id}" aria-pressed="${category === id}">${label}<span>${count}</span></button>`).join('')}</nav><div><p class="muted small">选择服务商，下一步配置连接。</p><div class="mp-choices" data-mp-choices>${renderChoices(query,category)}</div><p class="muted small">同一家服务商可以添加多个独立连接。</p></div></div>`;
+  const categories = pickerCategories();
+  const activeCategory = categories.some(([id]) => id === category) ? category : 'all';
+  return `<header class="mp-editor-heading">${button('back',icon('chevronLeft'),false,'aria-label="返回服务商列表"')}<h1>添加服务商</h1></header><label class="mp-search">${icon('search')}<input type="search" data-mp-search placeholder="搜索服务商名称或网址" value="${e(query)}" aria-label="搜索服务商"></label><div class="mp-catalog"><nav aria-label="服务商分类">${categories.map(([id,label,count]) => `<button type="button" data-mp-category="${id}" aria-pressed="${activeCategory === id}">${label}<span>${count}</span></button>`).join('')}</nav><div><p class="muted small">选择服务商，下一步配置连接。</p><div class="mp-choices" data-mp-choices>${renderChoices(query,activeCategory)}</div><p class="muted small">同一家服务商可以添加多个独立连接。</p></div></div>`;
 }
 function renderChoices(query, category) {
   const matches = matchingModelProviders(query,category);
-  return matches.length ? matches.map(item => `<button class="mp-choice" type="button" data-mp-provider="${item.id}">${logo({provider:item.id})}<span><strong>${item.name}</strong><small>${item.domain}</small></span></button>`).join('') : '<p class="muted" role="status">没有匹配的服务商。</p>';
+  const visible = matches.filter(item => !isRestrictedProvider(item.id));
+  const buttons = matches.map(item => {
+    const restricted = isRestrictedProvider(item.id);
+    return `<button class="mp-choice" type="button" data-mp-provider="${item.id}"${restricted ? ' disabled aria-hidden="true" tabindex="-1" hidden' : ''}>${logo({provider:item.id})}<span><strong>${item.name}</strong><small>${item.domain}</small></span></button>`;
+  }).join('');
+  return visible.length ? buttons : `${buttons}<p class="muted" role="status">没有匹配的服务商。</p>`;
 }
 
 export function renderModelProfileForm({ item, models = [], busy = false, runtime = {} }) {
@@ -52,6 +78,8 @@ export function renderModelProfileForm({ item, models = [], busy = false, runtim
       <div data-mp-feedback role="status"></div><footer class="mp-footer"><span class="muted small">仅影响新研究默认连接</span>${button('cancel','取消',busy)}<button class="button primary" type="submit" ${disabled}>保存连接</button></footer></form>`;
 }
 
+export { renderPicker as renderModelProviderPicker, renderChoices as renderModelProviderChoices };
+
 export function createModelSettings({ api, runtime = {}, models = [], busy = false, changed = async () => {}, logger = () => {} }) {
   const element = document.createElement('section'); element.className = 'model-profile-workspace'; element.dataset.modelProfilesRoot = '';
   let inputs = {runtime,models,busy}, items = [], view = 'list', selected = null, query = '', category = 'all', loading = false, pending = false, error = '', draftForm = null, disposed = false, requestGeneration = 0, returnId = null, runtimeInfoOpen = false;
@@ -65,7 +93,7 @@ export function createModelSettings({ api, runtime = {}, models = [], busy = fal
   }
   window.addEventListener('resize',positionFooter);
   function sync() {
-    if(!form()){element.querySelectorAll('button').forEach(button=>{button.disabled=pending||inputs.busy||(!inputs.runtime?.owned_runtime&&button.dataset.mpAction!=='back');});return;}
+    if(!form()){element.querySelectorAll('button').forEach(button=>{if(button.dataset.mpProvider&&isRestrictedProvider(button.dataset.mpProvider)){button.disabled=true;button.setAttribute('aria-hidden','true');button.tabIndex=-1;return;}button.disabled=pending||inputs.busy||(!inputs.runtime?.owned_runtime&&button.dataset.mpAction!=='back');});return;}
     syncModelForm(form(), {busy:locked()});
     const keyless = selected?.provider === 'openai-compatible' && form().querySelector('[name="credential_mode"]').value === 'none';
     form().querySelector('[data-mp-key]').hidden=keyless; form().querySelector('[data-mp-keyless]').hidden=!keyless;
@@ -100,15 +128,15 @@ export function createModelSettings({ api, runtime = {}, models = [], busy = fal
   element.addEventListener('toggle',event=>{if(event.target.matches?.('.mp-more[open]'))element.querySelectorAll('.mp-more').forEach(menu=>{if(menu!==event.target)menu.open=false;});},true);
   const closeMenus=event=>element.querySelectorAll('.mp-more[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});
   document.addEventListener('click',closeMenus);
-  element.addEventListener('input', event=>{event.stopPropagation();if(event.target.matches('[data-mp-search]')){query=event.target.value;element.querySelector('[data-mp-choices]').innerHTML=renderChoices(query,category);} });
+  element.addEventListener('input', event=>{event.stopPropagation();if(event.target.matches('[data-mp-search]')){query=event.target.value;const categories=pickerCategories();const activeCategory=categories.some(([id])=>id===category)?category:'all';element.querySelector('[data-mp-choices]').innerHTML=renderChoices(query,activeCategory);} });
   element.addEventListener('change', event=>{event.stopPropagation();if(event.target.id==='settings-model'&&event.target.value){let model=event.target.value;try{model=JSON.parse(model).model;}catch{}form().querySelector('#model-id').value=model;}if(event.target.name==='credential_mode')sync();if(event.target.name==='base_url'){const choices=form().querySelector('#settings-model');if(choices)choices.innerHTML=modelOptions(inputs.models.filter(group=>(group.id||group.provider)===selected.provider),form().querySelector('#model-id').value,event.target.value).replace('选择运行模型','手动填写模型 ID');}});
-  element.addEventListener('keydown',event=>{event.stopPropagation();if(event.isComposing)return;if(event.key==='Escape'){const more=element.querySelector('.mp-more[open]');if(more){more.open=false;more.querySelector('summary').focus();}else if(view!=='list')back();event.preventDefault();}if(event.key==='Enter'&&event.target.matches('[data-mp-search]')){event.preventDefault();element.querySelector('[data-mp-provider]')?.click();}});
+  element.addEventListener('keydown',event=>{event.stopPropagation();if(event.isComposing)return;if(event.key==='Escape'){const more=element.querySelector('.mp-more[open]');if(more){more.open=false;more.querySelector('summary').focus();}else if(view!=='list')back();event.preventDefault();}if(event.key==='Enter'&&event.target.matches('[data-mp-search]')){event.preventDefault();const match=[...element.querySelectorAll('[data-mp-provider]')].find(btn=>!btn.disabled&&btn.getAttribute('aria-hidden')!=='true'&&!btn.hidden&&!isRestrictedProvider(btn.dataset.mpProvider));match?.click();}});
   element.addEventListener('click',event=>{
     event.stopPropagation();closeMenus(event);
     const categoryButton=event.target.closest('[data-mp-category]');
     if(categoryButton){category=categoryButton.dataset.mpCategory;render();focus(`[data-mp-category="${category}"]`);return;}
     const providerButton=event.target.closest('[data-mp-provider]');
-    if(providerButton){const provider=providerButton.dataset.mpProvider;selected={...(selected||{}),provider,name:selected?.name|| (provider==='deepseek-official'?'DeepSeek 官方':''),model:provider==='deepseek-official'?(inputs.models.find(group=>group.id===provider)?.models?.[0]?.id||'deepseek-flash'):'',credential_mode:'api_key',credential_configured:false};if(draftForm?.querySelector('#provider')?.value!==provider)draftForm=null;view='edit';render();focus('#connection-name');return;}
+    if(providerButton){if(providerButton.disabled||providerButton.getAttribute('aria-hidden')==='true'||providerButton.hidden||isRestrictedProvider(providerButton.dataset.mpProvider))return;const provider=providerButton.dataset.mpProvider;selected={...(selected||{}),provider,name:selected?.name|| (provider==='deepseek-official'?'DeepSeek 官方':''),model:provider==='deepseek-official'?(inputs.models.find(group=>group.id===provider)?.models?.[0]?.id||'deepseek-flash'):'',credential_mode:'api_key',credential_configured:false};if(draftForm?.querySelector('#provider')?.value!==provider)draftForm=null;view='edit';render();focus('#connection-name');return;}
     const target=event.target.closest('[data-mp-action]');if(!target||target.disabled)return;
     const action=target.dataset.mpAction, item=items.find(row=>row.id===target.dataset.profile)||selected;
     if(action==='add'){open();return;}if(action==='edit'||action==='diagnostics'){open(item);if(action==='diagnostics'){element.querySelector('[data-mp-diagnostics]').open=true;focus('[data-mp-action="test"]');}return;}

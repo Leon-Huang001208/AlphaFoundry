@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from core.observability import get_logger
 
 from ..store import StoreError
 from .adjustment_contract import validate_adjustment_parameters
 from .catalog import build_catalog
-from .contracts import BusinessQuery, Query
+from .contracts import BusinessQuery
 from .providers import ProviderError, cn_stock_identity
 from .providers_akshare import validate_supported_query
 from .providers_baostock import validate_supported_query as validate_baostock_query
@@ -36,6 +37,7 @@ DIRECT_CAPABILITY_ROUTES: dict[str, frozenset[str]] = {
             "trading_calendar",
             "market_bars",
             "market_snapshot",
+            "market_intraday",
             "index_data",
             "factor_macro",
             "financials",
@@ -56,17 +58,40 @@ DIRECT_CAPABILITY_ROUTES: dict[str, frozenset[str]] = {
         }
     ),
     "wind": frozenset(
-        {"market_bars", "market_snapshot", "index_data", "financials", "market_activity"}
+        {
+            "market_bars",
+            "market_snapshot",
+            "index_data",
+            "financials",
+            "market_activity",
+        }
     ),
-    "ext_finance_mcp": frozenset({"market_bars"}),
+    "ext_finance_mcp": frozenset({"market_bars", "risk_metrics", "bond_data"}),
+    "eastmoney_market": frozenset(
+        {"search_assets", "trading_calendar", "market_snapshot", "index_data"}
+    ),
+    "global_indices": frozenset({"index_data", "market_bars"}),
+    "eastmoney_fund": frozenset({"fund_data"}),
+    "cls": frozenset({"search_news"}),
+    "ext_eastmoney": frozenset({"company_profile"}),
     "mysql": frozenset({"database_schema", "table_query"}),
+}
+_EASTMONEY_FUND_DATASETS = {
+    "nav": "nav",
+    "profile": "profile",
+    "distributions": "distributions",
+    "holdings": "holdings",
+    "fund_nav": "nav",
+    "fund_profile": "profile",
+    "fund_distributions": "distributions",
+    "fund_holdings": "holdings",
 }
 
 
 @dataclass(frozen=True)
 class Resolution:
     provider_id: str
-    query: Query | BusinessQuery | WindAPIQuery
+    query: BusinessQuery | WindAPIQuery
     attempted_sources: list[dict]
 
 
@@ -236,6 +261,22 @@ def resolve(
         selected = "ext_registry" if query.source == "auto" else query.source
         if selected not in binding_by_source:
             raise StoreError("指定来源不属于外部数据源目录")
+        readiness = sources[selected]["readiness"]
+        if (
+            selected == "ext_finance_mcp"
+            and not storage_read
+            and (
+                not readiness["configured"]
+                or not readiness["allowed"]
+                or not readiness["dependency_ready"]
+            )
+        ):
+            log.warning("datahub_external_source_unavailable", source=selected)
+            raise StoreError(
+                "当前没有完成 DataHub 适配且满足配置的数据来源",
+                "data_capability_unavailable",
+                503,
+            )
         return Resolution(
             selected,
             query.model_copy(update={"source": selected}),
@@ -316,7 +357,7 @@ def resolve(
             )
             if not reviewed_raw_bars:
                 reason = "data_not_equivalent"
-        if reason is None and source_id == "ext_finance_mcp":
+        if reason is None and source_id == "ext_finance_mcp" and query.capability == "market_bars":
             from .providers_finance_market import validate_supported_query as validate_finance_query
 
             try:
@@ -410,6 +451,86 @@ def resolve(
                 unsupported_code = reason
                 unsupported_source = source_id
                 log.warning("datahub_tinysoft_factor_semantics_rejected", reason=reason)
+        if (
+            reason is None
+            and query.parameters.get("question") is not None
+            and source_id in {"eastmoney_market", "akshare", "baostock", "global_indices"}
+        ):
+            reason = "data_not_equivalent"
+        if reason is None and query.capability == "index_data":
+            index_set = query.parameters.get("index_set")
+            dataset = query.parameters.get("dataset")
+            if (
+                (index_set == "global-v1" and source_id != "global_indices")
+                or (index_set in {"core-v1", "terminal-v2"} and source_id != "eastmoney_market")
+                or (
+                    dataset
+                    in {"price_indicators", "basicinfo", "technicals", "boards", "flows", "members"}
+                    and source_id not in {"eastmoney_market", "wind"}
+                )
+                or (
+                    source_id == "eastmoney_market"
+                    and dataset == "basicinfo"
+                    and not query.parameters.get("kind")
+                )
+                or (source_id == "global_indices" and index_set != "global-v1")
+            ):
+                reason = "data_not_equivalent"
+        if (
+            reason is None
+            and query.capability == "market_bars"
+            and source_id == "global_indices"
+            and query.parameters.get("asset_type") != "index"
+        ):
+            reason = "data_not_equivalent"
+        if (
+            reason is None
+            and query.capability == "search_assets"
+            and (
+                query.parameters.get("exchange")
+                or query.parameters.get("board")
+                or query.parameters.get("question")
+            )
+            and (source_id != "eastmoney_market" or query.parameters.get("question") is not None)
+        ):
+            reason = "data_not_equivalent"
+        if (
+            reason is None
+            and query.capability == "market_snapshot"
+            and (
+                query.parameters.get("exchange")
+                or query.parameters.get("board")
+                or query.parameters.get("page") is not None
+                or not query.parameters.get("assets")
+            )
+            and source_id != "eastmoney_market"
+        ):
+            reason = "data_not_equivalent"
+        if reason is None and query.capability == "fund_data" and source_id == "eastmoney_fund":
+            dataset = query.parameters.get("dataset")
+            code = query.parameters.get("code")
+            if (
+                query.parameters.get("question")
+                or dataset not in _EASTMONEY_FUND_DATASETS
+                or not isinstance(code, str)
+                or not code.isdigit()
+                or len(code) != 6
+            ):
+                reason = "data_not_equivalent"
+        if (
+            reason is None
+            and query.capability == "company_profile"
+            and source_id == "ext_eastmoney"
+        ):
+            dataset = query.parameters.get("dataset")
+            if query.parameters.get("question") or dataset not in {
+                None,
+                "profile",
+                "operations",
+                "stock-company-profile",
+                "stock-company-operations",
+            }:
+                reason = "data_not_equivalent"
         attempts.append(
             {
                 "source": source_id,
@@ -423,7 +544,16 @@ def resolve(
         if query.source != "auto" and not query.allow_fallback:
             break
     if selected is None:
-        if unsupported_code is not None:
+        has_unconfigured = any(
+            attempt["reason"]
+            in {"blocked_config", "blocked_dependency", "disabled", "probe_unavailable"}
+            for attempt in attempts
+        )
+        if unsupported_code is not None and not (
+            query.source == "auto"
+            and unsupported_code == "data_not_equivalent"
+            and has_unconfigured
+        ):
             message = (
                 "BEA 发布档案请求口径不受支持"
                 if unsupported_source == "bea_archive"
@@ -448,36 +578,59 @@ def resolve(
 
     parameters = query.parameters
     if query.capability == "fund_data" and selected == "eastmoney_fund":
-        aliases = {
-            "nav": "fund_nav",
-            "profile": "fund_profile",
-            "distributions": "fund_distributions",
-            "holdings": "fund_holdings",
-            "fund_nav": "fund_nav",
-            "fund_profile": "fund_profile",
-            "fund_distributions": "fund_distributions",
-            "fund_holdings": "fund_holdings",
-        }
         dataset = parameters.get("dataset")
-        if dataset not in aliases:
+        if dataset not in _EASTMONEY_FUND_DATASETS:
             raise StoreError("基金数据 dataset 必须是 nav/profile/distributions/holdings")
-        legacy = Query(
-            source=aliases[dataset],
-            code=parameters.get("code"),
-            limit=_integer(parameters.get("limit"), "limit", 30),
-            start_date=parameters.get("start_date"),
-            end_date=parameters.get("end_date"),
-            year=parameters.get("year"),
-            refresh=query.refresh,
+        code = parameters.get("code")
+        if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
+            raise StoreError("基金代码必须是6位数字")
+        limit = _integer(parameters.get("limit"), "limit", 30)
+        start_date = parameters.get("start_date")
+        end_date = parameters.get("end_date")
+        if bool(start_date) != bool(end_date):
+            raise StoreError("起止日期必须成对")
+        if start_date and end_date:
+            try:
+                start_d, end_d = date.fromisoformat(start_date), date.fromisoformat(end_date)
+            except (TypeError, ValueError) as exc:
+                raise StoreError("日期范围非法") from exc
+            if (
+                _EASTMONEY_FUND_DATASETS[dataset] != "nav"
+                or start_d > end_d
+                or end_d > datetime.now(ZoneInfo("Asia/Shanghai")).date()
+            ):
+                raise StoreError("日期范围非法或包含未来")
+            if (end_d.year - start_d.year, end_d.month, end_d.day) > (
+                10,
+                start_d.month,
+                start_d.day,
+            ):
+                raise StoreError("日期范围最多十年")
+        year = parameters.get("year")
+        if year is not None and (
+            isinstance(year, bool)
+            or not isinstance(year, int)
+            or _EASTMONEY_FUND_DATASETS[dataset] != "holdings"
+            or not 1990 <= year <= datetime.now(ZoneInfo("Asia/Shanghai")).year
+        ):
+            raise StoreError("持仓年份非法")
+        resolved_query = query.model_copy(
+            update={
+                "source": "eastmoney_fund",
+                "parameters": {
+                    **parameters,
+                    "dataset": _EASTMONEY_FUND_DATASETS[dataset],
+                    "limit": limit,
+                },
+            }
         )
     elif query.capability == "search_news" and selected == "cls":
-        legacy = Query(
-            source="cls_telegraph",
-            limit=_integer(parameters.get("limit"), "limit", 30),
-            refresh=query.refresh,
+        limit = _integer(parameters.get("limit") or parameters.get("top_k"), "limit", 30)
+        resolved_query = query.model_copy(
+            update={"source": "cls", "parameters": {**parameters, "limit": limit}}
         )
     elif selected == "wind" and query.capability in DIRECT_CAPABILITY_ROUTES["wind"]:
-        legacy = (
+        resolved_query = (
             _wind_financial_query(query)
             if query.capability == "financials"
             else (
@@ -487,7 +640,7 @@ def resolve(
             )
         )
     elif query.capability in DIRECT_CAPABILITY_ROUTES.get(selected, frozenset()):
-        legacy = query.model_copy(update={"source": selected})
+        resolved_query = query.model_copy(update={"source": selected})
     else:
         raise StoreError("所选来源已登记但尚未实现按需查询适配")
-    return Resolution(selected, legacy, attempts)
+    return Resolution(selected, resolved_query, attempts)

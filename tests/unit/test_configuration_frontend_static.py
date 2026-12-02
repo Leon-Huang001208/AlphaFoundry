@@ -18,6 +18,8 @@ APP_WEB_DOC = Path(__file__).resolve().parents[2] / "docs" / "modules" / "app_we
 CONFIGURATION_LOCK_SPEC = (
     Path(__file__).resolve().parents[2]
     / "docs"
+    / "archive"
+    / "implementation"
     / "superpowers"
     / "specs"
     / "2026-07-26-contextual-configuration-locks-design.md"

@@ -79,9 +79,9 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     monkeypatch.setattr(module, "find_spec", lambda name: object() if name == "akshare" else None)
     catalog = build_catalog()
     assert catalog["summary"] == {
-        "capabilities": 16,
-        "sources": 68,
-        "callable_sources": 42,
+        "capabilities": 20,
+        "sources": 72,
+        "callable_sources": 46,
         "needs_configuration": 16,
         "unavailable": 0,
     }
@@ -108,6 +108,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "zhiqiu_wechat",
         "zhiqiu_transcript",
         "eastmoney_fund",
+        "eastmoney_market",
+        "global_indices",
         "tavily",
         "bing",
         "mysql",
@@ -120,6 +122,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "akshare",
         "cls",
         "eastmoney_fund",
+        "eastmoney_market",
+        "global_indices",
         "ext_registry",
         *[
             sid
@@ -130,6 +134,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
             )
         ],
     }
+    assert len(catalog["business_domains"]) == 7
+    assert all(item["status"] == "available" for item in catalog["business_domains"])
     wind = next(source for source in catalog["sources"] if source["id"] == "wind")
     assert wind["readiness"]["integration_completed"] is True
     assert wind["readiness"]["callable"] is False
@@ -140,7 +146,7 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     assert tinysoft["readiness"]["callable"] is False
     fund = next(cap for cap in catalog["capabilities"] if cap["id"] == "fund_data")
     assert fund["tool_id"] == "datahub_get_fund_data"
-    assert fund["source_count"] == 2 and fund["callable_source_count"] == 1
+    assert fund["source_count"] == 4 and fund["callable_source_count"] == 1
     tinysoft_bindings = {
         row["capability_id"]: row["implemented"]
         for row in catalog["bindings"]
@@ -151,6 +157,7 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "trading_calendar",
         "market_bars",
         "market_snapshot",
+        "market_intraday",
         "index_data",
         "factor_macro",
         "financials",
@@ -1022,7 +1029,6 @@ async def test_akshare_index_fallback_is_bounded_and_retains_unknown_volume_unit
     package.stock_zh_index_daily_em = alternate
     monkeypatch.setitem(sys.modules, "akshare", package)
     monkeypatch.setattr(provider, "_invoke", provider.invoke_public)
-    monkeypatch.setattr(provider.time, "sleep", lambda _delay: None)
     result = await provider.fetch(
         BusinessQuery(
             capability="market_bars",
@@ -1036,7 +1042,7 @@ async def test_akshare_index_fallback_is_bounded_and_retains_unknown_volume_unit
         )
     )
     assert result.status == "complete"
-    assert calls == [("primary", "sh000300"), ("primary", "sh000300"), ("alternate", "sh000300")]
+    assert calls == [("primary", "sh000300"), ("alternate", "sh000300")]
     assert result.rows[0]["volume"] == 123
     assert result.fields["volume"]["unit"] == "provider_defined"
 
@@ -1187,7 +1193,7 @@ def test_fund_flow_guest_maps_live_fifteen_field_kline(monkeypatch):
 @pytest.mark.parametrize(
     "capability,parameters,expected_code",
     [
-        ("trading_calendar", {"market": "CN"}, "data_capability_unavailable"),
+        ("risk_metrics", {"asset": "600519.SH"}, "data_capability_unavailable"),
         ("factor_macro", {"series": "adjustment_metadata"}, "data_capability_unavailable"),
     ],
 )
@@ -1271,3 +1277,75 @@ async def test_akshare_fund_flow_unverifiable_or_excessive_rows_fail_closed(
     )
     assert result.status == "failed" and result.limitations[-1] == reason
     assert result.rows == [] and result.raw == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("end_date", ["2026-11-24", "2026-11-30"], ids=["covered", "stale"])
+async def test_index_daily_uses_bounded_sina_feed_when_sdk_is_unreachable(monkeypatch, end_date):
+    import app.research_web.datahub.providers_akshare as provider
+
+    package = ModuleType("akshare")
+
+    def unavailable(**_kwargs):
+        raise ValueError("upstream failure")
+
+    def response(request):
+        assert request.url.host == "money.finance.sina.com.cn"
+        assert request.url.params["symbol"] == "sh000300"
+        assert request.url.params["scale"] == "240"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "day": "2026-11-23",
+                    "open": "3900",
+                    "close": "4000",
+                    "high": "4050",
+                    "low": "3850",
+                    "volume": "123",
+                },
+                {
+                    "day": "2026-11-24",
+                    "open": "4000",
+                    "close": "4100",
+                    "high": "4150",
+                    "low": "3950",
+                    "volume": "456",
+                },
+            ],
+        )
+
+    package.stock_zh_index_daily = unavailable
+    package.stock_zh_index_daily_em = unavailable
+    monkeypatch.setitem(sys.modules, "akshare", package)
+    monkeypatch.setattr(provider, "_invoke", provider.invoke_public)
+    client = httpx.Client(transport=httpx.MockTransport(response))
+    monkeypatch.setattr(
+        provider.httpx,
+        "stream",
+        lambda method, url, **opts: client.stream(method, url, params=opts["params"]),
+    )
+    with client:
+        result = await provider.fetch(
+            BusinessQuery(
+                capability="market_bars",
+                source="akshare",
+                parameters={
+                    "asset": "000300.SH",
+                    "asset_type": "index",
+                    "frequency": "daily",
+                    "adjustment": "none",
+                    "start_date": "2026-11-24",
+                    "end_date": end_date,
+                },
+            )
+        )
+    if end_date == "2026-11-30":
+        assert result.status == "failed"
+        assert not result.rows
+        return
+    assert result.status == "complete"
+    assert [(row["date"], row["close"]) for row in result.rows] == [("2026-11-24", 4100)]
+    assert result.metadata["upstream_id"] == "sina"
+    assert "money.finance.sina.com.cn" in result.source_url
+    assert result.fields["volume"]["unit"] == "provider_defined"

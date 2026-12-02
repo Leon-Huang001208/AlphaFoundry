@@ -298,32 +298,45 @@ test('observation selection never borrows another security or asset type', () =>
 });
 test('asset news is a lazy read-only query, isolated by code and column', async () => {
   const calls = [];
-  const c = createAssetNewsController({ fetcher: async path => { calls.push(path); return response([{ title: '公告', content: '<script>x</script>', url: 'javascript:x' }]); } });
+  const toolResponse = (payload, ok = true) => response({ data_success: ok, status: ok ? 'complete' : 'failed', payload, rows: Array.isArray(payload) ? payload : [] });
+  const c = createAssetNewsController({ fetcher: async (path, options) => { calls.push({ path, options, body: JSON.parse(options?.body || '{}') }); return toolResponse([{ title: '公告', content: '<script>x</script>', url: 'javascript:x' }]); } });
   await c.activate({ asset: '600519.SH', assetType: 'stock', assetView: 'overview' });
   assert.equal(calls.length, 0);
   await c.activate({ asset: '600519.SH', assetType: 'stock', assetView: 'news' });
-  assert.deepEqual(calls, ['/api/research/intel/news?code=600519']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, '/api/research/data/tools/get_stock_news/execute');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.deepEqual(calls[0].body, { arguments: { asset: '600519.SH', limit: 50 }, scope: 'intel', refresh: false });
   assert.match(renderAssetNews(c.state), /&lt;script&gt;/);
   assert.doesNotMatch(renderAssetNews(c.state), /href="javascript:/);
+  await c.activate({ asset: '600519.SH', assetType: 'stock', assetView: 'announcements' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].path, '/api/research/data/tools/get_intel_feed/execute');
+  assert.deepEqual(calls[1].body, { arguments: { feed: 'announcements', code: '600519' }, scope: 'intel', refresh: false });
   await c.activate({ asset: '000001.SH', assetType: 'index', assetView: 'announcements' });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.match(renderAssetNews(c.state), /A 股股票/);
 });
 test('late news cannot overwrite a different asset and malformed data is not empty success', async () => {
   let resolveOld; let signal;
+  const toolResponse = (payload, ok = true) => response({ data_success: ok, status: ok ? 'complete' : 'failed', payload, rows: Array.isArray(payload) ? payload : [] });
   const c = createAssetNewsController({ fetcher: async (path, options) => {
-    if (path.includes('600519')) { signal = options.signal; return new Promise(resolve => { resolveOld = resolve; }); }
-    return response([{ title: '新资产' }]);
+    const body = JSON.parse(options?.body || '{}');
+    if (String(body.arguments?.asset || '').includes('600519')) { signal = options.signal; return new Promise(resolve => { resolveOld = resolve; }); }
+    return toolResponse([{ title: '新资产' }]);
   } });
   const old = c.activate({ asset: '600519.SH', assetType: 'stock', assetView: 'news' });
   await c.activate({ asset: '603986.SH', assetType: 'stock', assetView: 'news' });
   assert.ok(signal.aborted);
-  resolveOld(response([{ title: '旧资产' }])); await old;
+  resolveOld(toolResponse([{ title: '旧资产' }])); await old;
   assert.match(renderAssetNews(c.state), /新资产/);
   assert.doesNotMatch(renderAssetNews(c.state), /旧资产/);
-  const bad = createAssetNewsController({ fetcher: async () => response({ unexpected: [] }) });
+  const bad = createAssetNewsController({ fetcher: async () => toolResponse({ unexpected: [] }) });
   await bad.activate({ asset: '603986.SH', assetType: 'stock', assetView: 'news' });
   assert.equal(bad.state.status, 'error');
+  const failed = createAssetNewsController({ fetcher: async () => response({ data_success: false, status: 'failed', limitations: ['数据源暂不可用'], rows: [] }) });
+  await failed.activate({ asset: '603986.SH', assetType: 'stock', assetView: 'news' });
+  assert.equal(failed.state.status, 'error');
 });
 test('workspace reads all snapshot pages and marks row failures without losing personal data', async () => {
   const calls = [];

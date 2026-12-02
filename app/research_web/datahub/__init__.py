@@ -27,7 +27,7 @@ from .connections import (
     MySQLConnectionStore,
     canonical_source_id,
 )
-from .contracts import BusinessQuery, Query
+from .contracts import BusinessQuery, ToolExecutionRequest
 from .probes import probe_source
 from .providers_akshare import CHINA_MACRO_SCHEMA, FUND_FLOW_SCHEMA, SINA_FINANCIAL_SCHEMA
 from .providers_baostock import FINANCIAL_SCHEMA as BAOSTOCK_FINANCIAL_SCHEMA
@@ -44,11 +44,11 @@ from .providers_kapsarc import KAPSARC_NUMERIC_CONTRACT
 from .providers_wgc import WGC_DATASETS, WGC_NUMERIC_CONTRACT
 from .reliability import TOTAL_DEADLINE, CircuitBreaker, execute, failure_code
 from .security import load_control
-from .snapshots import Snapshots
+from .snapshots import SYSTEM_SCOPES, Snapshots
 from .storage_activity import StorageOperationCancelled, StorageRunner
 
 log = get_logger(__name__)
-__all__ = ["BusinessQuery", "DataHub", "Query", "load_control"]
+__all__ = ["SYSTEM_SCOPES", "BusinessQuery", "DataHub", "ToolExecutionRequest", "load_control"]
 PROBE_TIMEOUT = 15
 
 SAMPLE_BUDGET_BYTES = 32768
@@ -249,7 +249,11 @@ class DataHub:
                 if configuration != self.source_configuration_digest(source):
                     self._execution_health.pop(key, None)
                     continue
-                self._authorize_query(record["sid"], record["query"])
+                self._authorize_query(
+                    record["sid"],
+                    record["query"],
+                    system_scope=(record["sid"] in SYSTEM_SCOPES),
+                )
             except (StoreError, OSError, RuntimeError, ValueError):
                 log.warning("datahub_execution_health_authority_unknown")
                 self._execution_health.pop(key, None)
@@ -684,9 +688,10 @@ class DataHub:
         excluded_sources=frozenset(),
         storage_read=False,
         defer_workload_limit=False,
+        system_scope=False,
     ):
         if not isinstance(query, BusinessQuery):
-            return None
+            raise StoreError("业务查询合同无效", "invalid_data_query", 400)
         checked = query
         if cached:
             if not isinstance(provider, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", provider):
@@ -719,7 +724,7 @@ class DataHub:
             if resolution.provider_id in scope_denials:
                 raise first_scope_error
             try:
-                if self.admission is not None:
+                if self.admission is not None and not system_scope:
                     self.admission(sid, checked, resolution)
             except StoreError as exc:
                 if checked.source != "auto" or exc.code != "data_outside_declared_scope":
@@ -768,7 +773,7 @@ class DataHub:
             return str(exc) == "workload_too_large"
         return False
 
-    async def _warehouse_read(self, sid, query, initial):
+    async def _warehouse_read(self, sid, query, initial, *, system_scope=False):
         if self.warehouse is None or self.storage_runner is None:
             return None, initial
         resolution = initial
@@ -804,6 +809,7 @@ class DataHub:
                     sid,
                     query.model_copy(update={"source": source, "allow_fallback": False}),
                     storage_read=True,
+                    system_scope=system_scope,
                 )
                 return result, resolution
             if query.source != "auto" and not query.allow_fallback:
@@ -811,7 +817,11 @@ class DataHub:
             excluded = excluded | {source}
             try:
                 resolution = self._authorize_query(
-                    sid, query, excluded_sources=excluded, storage_read=True
+                    sid,
+                    query,
+                    excluded_sources=excluded,
+                    storage_read=True,
+                    system_scope=system_scope,
                 )
             except StoreError as exc:
                 if exc.code in {"data_capability_unavailable", "data_capability_not_integrated"}:
@@ -819,7 +829,7 @@ class DataHub:
                 raise
         return None, initial
 
-    async def _execute_business(self, sid, call_id, query, initial):
+    async def _execute_business(self, sid, call_id, query, initial, *, system_scope=False):
         """Reauthorize each attempt; explicit fixed-source requests stay fixed."""
 
         deadline = self.query_deadlines.get((sid, call_id), time.monotonic() + TOTAL_DEADLINE)
@@ -829,7 +839,9 @@ class DataHub:
         if planning:
             subject = query.model_copy(update={"source": "wind", "allow_fallback": False})
             try:
-                self._authorize_query(sid, subject, defer_workload_limit=True)
+                self._authorize_query(
+                    sid, subject, defer_workload_limit=True, system_scope=system_scope
+                )
                 configuration = self.source_configuration_digest("wind")
                 if not self.runtime_health.available(("wind", query.capability, configuration)):
                     raise StoreError("来源当前不可用", "data_capability_unavailable", 503)
@@ -844,7 +856,9 @@ class DataHub:
                         "仓库规划期间授权或请求已变化", "data_source_authorization_changed", 409
                     )
                 if not planned:
-                    self._authorize_query(sid, subject)  # Full fetch still has its normal cap.
+                    self._authorize_query(
+                        sid, subject, system_scope=system_scope
+                    )  # Full fetch still has its normal cap.
                     raise MarketStoreError("warehouse_plan_invalid")
                 gaps = []
                 for item in planned:
@@ -864,7 +878,7 @@ class DataHub:
                         include_refresh=True
                     ):
                         raise MarketStoreError("warehouse_plan_invalid")
-                    self._authorize_query(sid, gap)
+                    self._authorize_query(sid, gap, system_scope=system_scope)
                     if not (
                         date.fromisoformat(query.parameters["start_date"])
                         <= date.fromisoformat(gap.parameters["start_date"])
@@ -928,7 +942,11 @@ class DataHub:
                 skipped = excluded | frozenset(planning_rejections)
                 for _ in range(128):
                     resolved = self._authorize_query(
-                        sid, query, excluded_sources=skipped, defer_workload_limit=planning
+                        sid,
+                        query,
+                        excluded_sources=skipped,
+                        defer_workload_limit=planning,
+                        system_scope=system_scope,
                     )
                     if self.runtime_health.available(health_key(resolved)):
                         return planning_audit(resolved)
@@ -940,9 +958,14 @@ class DataHub:
                 raise
 
         def health_key(resolution):
+            # AKShare uses different upstream endpoints for stock, index and ETF bars.
+            capability = query.capability
+            asset_type = query.parameters.get("asset_type")
+            if capability == "market_bars" and asset_type in ("index", "etf"):
+                capability = f"{capability}:{asset_type}"
             return (
                 resolution.provider_id,
-                query.capability,
+                capability,
                 self.source_configuration_digest(resolution.provider_id),
             )
 
@@ -963,6 +986,7 @@ class DataHub:
                     update={"source": resolution.provider_id, "allow_fallback": False}
                 ),
                 defer_workload_limit=planning and resolution.provider_id == "wind",
+                system_scope=system_scope,
             )
             planned = None
             using_wind_plan = planning and resolution.provider_id == "wind"
@@ -1004,7 +1028,7 @@ class DataHub:
                             raise StoreError(
                                 "取数期间来源授权已变化", "data_source_authorization_changed", 409
                             )
-                        self._authorize_query(sid, gap_query)
+                        self._authorize_query(sid, gap_query, system_scope=system_scope)
                         result = await self._fetch_with_execution_health(sid, gap_query, before)
                         if result.status not in {"complete", "snapshot"}:
                             if result.status == "empty":
@@ -1015,7 +1039,7 @@ class DataHub:
                             raise StoreError(
                                 "取数期间来源授权已变化", "data_source_authorization_changed", 409
                             )
-                        self._authorize_query(sid, gap_query)
+                        self._authorize_query(sid, gap_query, system_scope=system_scope)
                         gap_version = await self._storage().run(
                             self.warehouse.ingest, gap_query, resolution.provider_id, before, result
                         )
@@ -1060,7 +1084,9 @@ class DataHub:
             if result is None:
                 if using_wind_plan:
                     self._authorize_query(
-                        sid, query.model_copy(update={"source": "wind", "allow_fallback": False})
+                        sid,
+                        query.model_copy(update={"source": "wind", "allow_fallback": False}),
+                        system_scope=system_scope,
                     )
                 result = await self._fetch_with_execution_health(
                     sid,
@@ -1078,6 +1104,7 @@ class DataHub:
                     update={"source": resolution.provider_id, "allow_fallback": False}
                 ),
                 defer_workload_limit=using_wind_plan,
+                system_scope=system_scope,
             )
             result.metadata = {**result.metadata, "execution_authorization_digest": before}
             if planned is not None:
@@ -1100,14 +1127,20 @@ class DataHub:
         remaining = min(TOTAL_DEADLINE, deadline - time.monotonic())
         if remaining <= 0:
             raise StoreError("资料查询预算已耗尽", "data_query_deadline", 504)
-        outcome = await execute(
-            resolve=candidate,
-            fetch=fetch,
-            source_id=lambda value: value.provider_id,
-            allow_fallback=query.source == "auto" or query.allow_fallback,
-            accept_partial=query.purpose == "display" and query.quality == "allow_stale",
-            budget=remaining,
-        )
+        try:
+            outcome = await execute(
+                resolve=candidate,
+                fetch=fetch,
+                source_id=lambda value: value.provider_id,
+                allow_fallback=query.source == "auto" or query.allow_fallback,
+                accept_partial=query.purpose == "display" and query.quality == "allow_stale",
+                budget=remaining,
+            )
+        except providers.ProviderError as exc:
+            if str(exc) != "data_no_authorized_candidate":
+                raise
+            log.warning("datahub_execution_sources_unavailable", capability=query.capability)
+            raise StoreError("当前没有可用的数据来源", "data_capability_unavailable", 503) from None
         if failure_code(outcome[0]) == "deadline" and time.monotonic() >= deadline:
             from .worker_activity import drain_sources
 
@@ -1117,12 +1150,130 @@ class DataHub:
                 raise asyncio.CancelledError
         return outcome
 
-    async def query(self, sid, call_id, query: Query | BusinessQuery):
-        self.store.session(sid)
+    async def execute_tool(
+        self,
+        sid: str,
+        call_id: str,
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        overrides: dict[str, Any] | None = None,
+    ):
+        """Validate one 7-domain business tool invocation and execute via DataHub.query."""
+        from ..mcp_facade.task_contracts import business_query
+
+        if not isinstance(arguments, dict):
+            raise StoreError("工具参数必须是对象", "invalid_data_query", 400)
+        payload = dict(arguments)
+        if "request_id" not in payload:
+            sanitized = re.sub(r"[^A-Za-z0-9_.:-]", "_", str(call_id))[:64] or "tool-exec"
+            payload["request_id"] = sanitized
+        try:
+            _, query = business_query(tool_name, payload)
+        except ValueError as exc:
+            raise StoreError("业务工具参数校验失败", "invalid_data_query", 400) from exc
+        if overrides:
+            allowed_overrides = {"refresh", "purpose", "quality", "source", "allow_fallback"}
+            if set(overrides) - allowed_overrides:
+                raise StoreError("业务工具覆盖字段不受支持", "invalid_data_query", 400)
+            query = BusinessQuery.model_validate({**query.model_dump(), **overrides})
+        return await self.query(sid, call_id, query)
+
+    async def query_system(
+        self,
+        scope_key: str,
+        tool_name: str,
+        arguments: dict[str, Any] | None = None,
+        *,
+        refresh: bool = False,
+        call_id: str | None = None,
+    ):
+        """System/workspace-scoped DataHub query under datahub_system/{scope_key}."""
+        from ..mcp_facade.task_contracts import business_query
+
+        if scope_key not in SYSTEM_SCOPES:
+            raise StoreError("系统数据域未登记", "invalid_system_scope", 400)
+        payload = dict(arguments or {})
+        effective_call_id = call_id or f"sys-{scope_key}-{uuid4().hex[:16]}"
+        if "request_id" not in payload:
+            payload["request_id"] = re.sub(r"[^A-Za-z0-9_.:-]", "_", effective_call_id)[:64]
+        try:
+            _, query = business_query(tool_name, payload)
+        except ValueError as exc:
+            raise StoreError("系统业务工具参数校验失败", "invalid_data_query", 400) from exc
+        if refresh:
+            query = query.model_copy(update={"refresh": True})
+        return await self.query(scope_key, effective_call_id, query, _system_scope=True)
+
+    def _cached_system_index_snapshot(self, sid: str, query: BusinessQuery) -> dict:
+        """Zero-write cache-only lookup for system index_set queries when refresh=False."""
+        self._authorize_query(sid, query, storage_read=False, system_scope=True)
+        target_fp = query.fingerprint()
+        for candidate in self.list(sid):
+            if candidate.get("query_fingerprint") != target_fp or candidate.get("status") not in {
+                "complete",
+                "snapshot",
+                "partial",
+                "empty",
+            }:
+                continue
+            try:
+                self._authorize_query(
+                    sid,
+                    query,
+                    provider=candidate.get("provider"),
+                    cached=True,
+                    authorization_fingerprint=candidate.get("authorization_fingerprint"),
+                    system_scope=True,
+                )
+            except StoreError:
+                log.warning("datahub_system_cache_authorization_changed", scope=sid)
+                continue
+            return self.short(sid, candidate, cache_hit=True)
+        return {
+            "id": None,
+            "dataset_id": None,
+            "status": "not_loaded",
+            "data_success": False,
+            "cache_hit": False,
+            "row_count": 0,
+            "sample": [],
+            "limitations": [],
+            "missing": [],
+            "files": [],
+            "provider_metadata": {
+                "payload": {
+                    "status": "not_loaded",
+                    "index_set": query.parameters.get("index_set"),
+                    "sections": {},
+                }
+            },
+        }
+
+    async def query(self, sid, call_id, query: BusinessQuery, *, _system_scope: bool = False):
+        if _system_scope:
+            if sid not in SYSTEM_SCOPES:
+                raise StoreError("系统数据域未登记", "invalid_system_scope", 400)
+        else:
+            self.store.session(sid)
+        if not isinstance(query, BusinessQuery):
+            raise StoreError("业务查询合同无效", "invalid_data_query", 400)
         if self.closed or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,256}", call_id):
             raise StoreError("资料服务关闭或调用标识非法")
+        if (
+            _system_scope
+            and query.capability == "index_data"
+            and query.parameters.get("index_set")
+            and not query.refresh
+        ):
+            return self._cached_system_index_snapshot(sid, query)
         # A receipt/cache is historical evidence, never current authorization.
-        self._authorize_query(sid, query, storage_read=self.warehouse is not None)
+        self._authorize_query(
+            sid,
+            query,
+            storage_read=self.warehouse is not None,
+            system_scope=_system_scope,
+        )
         key = (sid, call_id)
         receipt = self.snapshots.receipt(sid, call_id)
         fingerprint = query.fingerprint(include_refresh=True)
@@ -1135,16 +1286,16 @@ class DataHub:
                     raise StoreError(
                         "规范历史不能替代普通供应商查询缓存", "data_cache_not_equivalent", 409
                     )
-                if isinstance(query, BusinessQuery):
-                    self._authorize_query(
-                        sid,
-                        query,
-                        provider=manifest.get("provider"),
-                        cached=True,
-                        authorization_fingerprint=manifest.get("authorization_fingerprint"),
-                        storage_read=self.warehouse is not None
-                        and manifest.get("provider_metadata", {}).get("warehouse_hit") is True,
-                    )
+                self._authorize_query(
+                    sid,
+                    query,
+                    provider=manifest.get("provider"),
+                    cached=True,
+                    authorization_fingerprint=manifest.get("authorization_fingerprint"),
+                    storage_read=self.warehouse is not None
+                    and manifest.get("provider_metadata", {}).get("warehouse_hit") is True,
+                    system_scope=_system_scope,
+                )
                 return self.short(sid, manifest, cache_hit=receipt["cache_hit"])
             if key in self.tasks:
                 return await self._wait_query(key, self.tasks[key])
@@ -1156,7 +1307,10 @@ class DataHub:
             log.warning("datahub_acceptance_source_price_unknown")
             raise StoreError("验收数据来源费用尚未核算", SOURCE_ERROR, 409)
         self.snapshots.receipt(sid, call_id, {"status": "pending", "fingerprint": fingerprint})
-        task = asyncio.create_task(self._query(sid, call_id, query), name="datahub-query")
+        task = asyncio.create_task(
+            self._query(sid, call_id, query, system_scope=_system_scope),
+            name="datahub-query",
+        )
         self.tasks[key] = task
         self.query_deadlines[key] = time.monotonic() + TOTAL_DEADLINE
 
@@ -1690,31 +1844,35 @@ class DataHub:
         log.info("datahub_weekly_excel_registered", session_id=sid)
         return {"baseline_dataset_id": saved["dataset_id"]}
 
-    async def _query(self, sid, call_id, query):
+    async def _query(self, sid, call_id, query, *, system_scope: bool = False):
         fingerprint = query.fingerprint(include_refresh=True)
         try:
-            resolution = self._authorize_query(sid, query, storage_read=self.warehouse is not None)
+            resolution = self._authorize_query(
+                sid,
+                query,
+                storage_read=self.warehouse is not None,
+                system_scope=system_scope,
+            )
             warehouse_result = None
-            if isinstance(query, BusinessQuery):
-                prepare = getattr(self.warehouse, "prepare", None)
-                if callable(prepare):
-                    calendar_version = await prepare(
-                        query,
-                        runner=self.storage_runner,
-                        authorize=lambda value: self._authorize_query(sid, value),
-                        configuration_digest=self.source_configuration_digest,
-                        touch_source=lambda source: self.execution_sources.setdefault(
-                            (sid, call_id), set()
-                        ).add(source),
-                    )
-                    if isinstance(calendar_version, str):
-                        self.execution_commits.setdefault((sid, call_id), []).append(
-                            calendar_version
-                        )
-                if not query.refresh:
-                    warehouse_result, resolution = await self._warehouse_read(
-                        sid, query, resolution
-                    )
+            prepare = getattr(self.warehouse, "prepare", None)
+            if callable(prepare):
+                calendar_version = await prepare(
+                    query,
+                    runner=self.storage_runner,
+                    authorize=lambda value: self._authorize_query(
+                        sid, value, system_scope=system_scope
+                    ),
+                    configuration_digest=self.source_configuration_digest,
+                    touch_source=lambda source: self.execution_sources.setdefault(
+                        (sid, call_id), set()
+                    ).add(source),
+                )
+                if isinstance(calendar_version, str):
+                    self.execution_commits.setdefault((sid, call_id), []).append(calendar_version)
+            if not query.refresh:
+                warehouse_result, resolution = await self._warehouse_read(
+                    sid, query, resolution, system_scope=system_scope
+                )
             if not query.refresh and warehouse_result is None:
                 for candidate in self.list(sid):
                     if (
@@ -1816,25 +1974,25 @@ class DataHub:
                         <= age
                         < (
                             60
-                            if query.source == "cls_telegraph"
+                            if query.source in {"cls", "ext_golddata_intel"}
                             or getattr(query, "capability", None) == "search_news"
                             else 900
                         )
                     ):
-                        if isinstance(query, BusinessQuery):
-                            try:
-                                self._authorize_query(
-                                    sid,
-                                    query,
-                                    provider=candidate.get("provider"),
-                                    cached=True,
-                                    authorization_fingerprint=candidate.get(
-                                        "authorization_fingerprint"
-                                    ),
-                                )
-                            except StoreError:
-                                log.warning("datahub_cache_authorization_changed")
-                                continue
+                        try:
+                            self._authorize_query(
+                                sid,
+                                query,
+                                provider=candidate.get("provider"),
+                                cached=True,
+                                authorization_fingerprint=candidate.get(
+                                    "authorization_fingerprint"
+                                ),
+                                system_scope=system_scope,
+                            )
+                        except StoreError:
+                            log.warning("datahub_cache_authorization_changed")
+                            continue
                         self.snapshots.receipt(
                             sid,
                             call_id,
@@ -1855,31 +2013,28 @@ class DataHub:
                 # Live providers cannot prove historical availability. Only a
                 # warehouse as-of view may satisfy this contract.
                 raise StoreError("该历史时点尚无已验证的数据仓库视图", "data_pit_unavailable", 409)
-            if isinstance(query, BusinessQuery):
-                if warehouse_result is None:
-                    resolution = self._authorize_query(
-                        sid, query, defer_workload_limit=self._can_plan_wind_gaps(query)
-                    )
-                provider_query = resolution.query
-                source_label = resolution.provider_id
-            else:
-                provider_query = query
-                source_label = query.source
+            if warehouse_result is None:
+                resolution = self._authorize_query(
+                    sid,
+                    query,
+                    defer_workload_limit=self._can_plan_wind_gaps(query),
+                    system_scope=system_scope,
+                )
+            provider_query = resolution.query
+            source_label = resolution.provider_id
             log.info("datahub_query_started", session_id=sid, source=source_label)
             authorization_fingerprint = (
                 self.source_configuration_digest(source_label) if resolution else None
             )
             if warehouse_result is not None:
                 result = warehouse_result
-            elif resolution:
-                result, resolution = await self._execute_business(sid, call_id, query, resolution)
+            else:
+                result, resolution = await self._execute_business(
+                    sid, call_id, query, resolution, system_scope=system_scope
+                )
                 provider_query = resolution.query
                 source_label = resolution.provider_id
                 authorization_fingerprint = self.source_configuration_digest(source_label)
-            else:
-                result = await providers.fetch(
-                    provider_query, transport=self.transport, connections=self.connections
-                )
             if resolution:
                 result.provider_id = resolution.provider_id
                 result.metadata["execution_attempts"] = result.attempted_sources
@@ -1999,7 +2154,8 @@ class DataHub:
             self.execution_commits.pop((sid, call_id), None)
 
     async def cancel(self, sid, call_id=None):
-        self.store.session(sid)
+        if sid not in SYSTEM_SCOPES:
+            self.store.session(sid)
         keys = (
             [(sid, call_id)]
             if call_id is not None

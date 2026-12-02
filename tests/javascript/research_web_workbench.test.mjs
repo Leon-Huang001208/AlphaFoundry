@@ -392,3 +392,17 @@ test('business pages never load or display the retired cross-session artifact ca
   assert.match(loader, /loadAssetWorkspace\(current\)/);
   assert.doesNotMatch(loader, /loadCatalog\(\['artifacts'|api\.artifacts\(/);
 });
+
+test('desk retries an unaccepted stale session once with a fresh account context', async () => {
+  const { startWorkbenchQuery } = await import(new URL('workbench.mjs', root));
+  const calls = [];
+  const query = { capability: 'fund_data' };
+  const api = { async startDataQuery(body, key) {
+    calls.push({ body, key });
+    if (calls.length === 1) throw Object.assign(new Error('stale'), { code: 'workbench_session_unavailable' });
+    return { id: 'new-query' };
+  } };
+  assert.deepEqual(await startWorkbenchQuery(api, 'funds', query, [{ section: 'funds', session_id: 'stale' }], () => true), { id: 'new-query' });
+  assert.deepEqual(calls.map(call => call.body), [{ session_id: 'stale', section: 'funds', query }, { session_id: null, section: 'funds', query }]);
+  assert.notEqual(calls[0].key, calls[1].key);
+});

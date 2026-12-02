@@ -13,6 +13,8 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.research_web.datahub import DataHub
+from app.research_web.datahub.routes import router as datahub_router
 from app.research_web.event_timeline import TimelineService
 from app.research_web.event_timeline import storage as timeline_storage
 from app.research_web.event_timeline.routes import router as timeline_router
@@ -31,13 +33,14 @@ def _application(tmp_path):
     # Only the Host activity context is stubbed. Real account-local services
     # and real route validation are used, without a gateway/auth claim.
     research = SimpleNamespace(store=Store(tmp_path / "personal"))
-    research.market = MarketService(research.store.root)
+    research.datahub = DataHub(research.store)
+    research.market = MarketService(research.store.root, datahub=research.datahub)
     research.event_timeline = TimelineService(research)
     research.market_scores = ScoreService(research)
     research.event_inputs = SimpleNamespace(activity=nullcontext)
     app = FastAPI()
     app.state.research = research
-    for router in (market_router, scoring_router, timeline_router):
+    for router in (datahub_router, market_router, scoring_router, timeline_router):
         app.include_router(router)
     return app, research
 
@@ -58,8 +61,12 @@ import { createMarketDashboard } from './app/research_web/ui/market-dashboard.mj
 let input = ''; for await (const chunk of process.stdin) input += chunk;
 const profiles = JSON.parse(input), calls = [];
 const api = { async request(path, options = {}) {
-  calls.push({ path, method: options.method || 'GET' });
+  const method = options.method || 'GET';
+  calls.push({ path, method, body: options.body || null });
   const url = new URL(path, 'http://contract.invalid');
+  if (url.pathname === '/data/tools/get_index_price_indicators/execute' && method === 'POST') {
+    return { status: 'not_loaded', data_success: false, rows: [], payload: { status: 'not_loaded', sections: {} } };
+  }
   if (url.pathname === '/market') return { sections: {} };
   if (url.pathname === '/market-scores/profiles') return profiles;
   if (url.pathname === '/market-scores/runs') return { items: [], next_cursor: null, historical_only: true, production_enabled: false };
@@ -106,7 +113,25 @@ def test_actual_dashboard_mount_get_paths_pass_real_fastapi_without_store_writes
         assert captured["scoreCoverage"]["complete"] is True
         assert captured["scoreCoverage"]["rows"] == 0
         calls = captured["calls"]
-        assert calls and all(call["method"] == "GET" for call in calls)
+        assert calls
+        mount_tool_calls = [
+            call
+            for call in calls
+            if call["path"] == "/data/tools/get_index_price_indicators/execute"
+        ]
+        assert len(mount_tool_calls) == 1 and mount_tool_calls[0]["method"] == "POST"
+        mount_body = (
+            mount_tool_calls[0]["body"]
+            if isinstance(mount_tool_calls[0]["body"], dict)
+            else json.loads(mount_tool_calls[0]["body"])
+        )
+        assert mount_body["refresh"] is False
+        assert mount_body["arguments"]["refresh"] is False
+        assert all(
+            call["method"] == "GET"
+            for call in calls
+            if call["path"] != "/data/tools/get_index_price_indicators/execute"
+        )
         assert any(call["path"] == "/market-scores/profiles" for call in calls)
         assert any(call["path"].startswith("/market-scores/runs?") for call in calls)
         assert any(call["path"].startswith("/events/timeline?") for call in calls)
@@ -114,9 +139,23 @@ def test_actual_dashboard_mount_get_paths_pass_real_fastapi_without_store_writes
         assert any(call["path"] == "/events/coverage" for call in calls)
         with TestClient(app) as client:
             for call in calls:
-                response = client.request(call["method"], "/api/research" + call["path"])
+                if call["method"] == "POST":
+                    payload = (
+                        call["body"] if isinstance(call["body"], dict) else json.loads(call["body"])
+                    )
+                    kwargs = {"json": payload}
+                else:
+                    kwargs = {}
+                response = client.request(call["method"], "/api/research" + call["path"], **kwargs)
                 assert response.status_code == 200, (call["path"], response.text)
-                if call["path"] == "/market-scores/initial-evidence":
+                if call["path"] == "/data/tools/get_index_price_indicators/execute":
+                    data = response.json()
+                    assert data["status"] == "not_loaded"
+                    assert data["data_success"] is False
+                    assert data["rows"] == []
+                    assert data["export_url"] is None
+                    assert data["payload"]["status"] == "not_loaded"
+                elif call["path"] == "/market-scores/initial-evidence":
                     assert response.json()["production_enabled"] is False
                     assert {item["index_id"] for item in response.json()["items"]} == {
                         "SSE",

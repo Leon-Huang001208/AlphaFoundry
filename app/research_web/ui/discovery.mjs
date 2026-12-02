@@ -334,6 +334,7 @@ export function createDiscoveryController({ api, onChange = () => {}, onNavigate
     if (event.type === 'keydown' && event.key === 'Escape' && state.drawer) { event.preventDefault(); cancelSelection(); state.drawer = null; changed(); return true; }
     if (event.type === 'submit' && target.matches?.('[data-discovery-form]')) { event.preventDefault(); if (event.isComposing) return true; if (target.dataset.discoveryForm === 'research') await prepare(); else await saveTrack(); return true; }
     if (event.type !== 'click') return false;
+    if (state.drawer && target.matches?.('.d-drawer-backdrop')) { event.preventDefault(); cancelSelection(); state.drawer = null; changed(); return true; }
     const action = target.closest('[data-discovery-action]'); if (!action) return false;
     event.preventDefault(); const name = action.dataset.discoveryAction;
     if (name === 'theme') { cancelSelection(); state.drawer = null; state.selected = action.dataset.id; state.chain = 0; state.tab = 'evidence'; changed(); }

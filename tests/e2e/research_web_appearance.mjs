@@ -28,7 +28,7 @@ await context.route('**/*', async route => {
     const file = resolve(ui, url.pathname === '/' ? 'index.html' : url.pathname.slice('/static/'.length));
     if (!file.startsWith(ui + sep)) return route.abort();
     try {
-      const types = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', png: 'image/png' };
+      const types = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', png: 'image/png', json: 'application/json', svg: 'image/svg+xml' };
       return route.fulfill({ body: await readFile(file), contentType: types[file.split('.').at(-1)] || 'application/octet-stream' });
     } catch { return route.fulfill({ status: 404 }); }
   }
@@ -82,6 +82,7 @@ try {
       assert.equal(await page.locator(`select[data-appearance-option="${key}"]`).inputValue(), value);
     }
     assert.equal(await page.locator('.rail-link').first().evaluate(node => getComputedStyle(node).transitionDuration), '0s');
+    assert.equal(await page.locator('.primary-rail').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.menu-toggle').click();
     const sidebar = page.locator('.secondary-sidebar');
@@ -91,14 +92,63 @@ try {
     await page.locator('.menu-toggle').click();
     assert.match(await sidebar.evaluate(node => getComputedStyle(node).backdropFilter), /blur/);
     await page.locator('.secondary-sidebar .sidebar-collapse').click();
-    for (const [key, value] of Object.entries({ glass: 'frosted', motion: 'system', density: 'comfortable' })) {
-      await page.locator(`select[data-appearance-option="${key}"]`).selectOption(value);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.match(await page.locator('.primary-rail').evaluate(node => getComputedStyle(node).backdropFilter), /blur/);
+
+    for (const [key, value] of Object.entries({ contrast: 'high', fontScale: 'large', railMode: 'compact' })) {
+      await page.evaluate(({ key, value }) => window.__RWB_APPEARANCE__.appearance.set(key, value), { key, value });
+      const attr = `data-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`;
+      assert.equal(await page.locator('html').getAttribute(attr), value);
+      await secondTab.waitForFunction(({ key, value }) => document.documentElement.dataset[key] === value, { key, value });
     }
-    check('glass, motion and density apply immediately, sync across tabs and survive reload');
+    await page.reload();
+    for (const [key, value] of Object.entries({ contrast: 'high', fontScale: 'large', railMode: 'compact' })) {
+      const attr = `data-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`;
+      assert.equal(await page.locator('html').getAttribute(attr), value);
+    }
+    for (const [key, value] of Object.entries({ glass: 'frosted', motion: 'system', density: 'comfortable', contrast: 'standard', fontScale: 'default', railMode: 'standard' })) {
+      await page.evaluate(({ key, value }) => window.__RWB_APPEARANCE__.appearance.set(key, value), { key, value });
+    }
+    await page.reload();
+    check('glass, motion, density, contrast, fontScale and railMode apply immediately, sync across tabs and survive reload');
   } finally { await secondTab.close(); }
   for (const theme of ['light', 'dark']) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await setTheme(theme);
+    const contrastCheck = await page.evaluate(() => {
+      const parseRgb = value => {
+        const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : [0, 0, 0];
+      };
+      const lum = ([r, g, b]) => {
+        const toLin = c => {
+          const s = c / 255;
+          return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+      };
+      const ratio = (a, b) => {
+        const la = lum(parseRgb(a)), lb = lum(parseRgb(b));
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+      };
+      const mainBg = getComputedStyle(document.querySelector('#main')).backgroundColor;
+      const bodyStyle = getComputedStyle(document.body);
+      const fixture = document.createElement('button');
+      fixture.className = 'button primary';
+      fixture.textContent = '对比度';
+      document.body.append(fixture);
+      const btnStyle = getComputedStyle(fixture);
+      const btnRatio = ratio(btnStyle.color, btnStyle.backgroundColor);
+      fixture.remove();
+      return {
+        bodyRatio: ratio(bodyStyle.color, bodyStyle.backgroundColor),
+        btnRatio,
+        mainOpaque: mainBg === bodyStyle.backgroundColor,
+      };
+    });
+    assert.ok(contrastCheck.bodyRatio >= 4.5, `${theme} body contrast ${contrastCheck.bodyRatio}`);
+    assert.ok(contrastCheck.btnRatio >= 4.5, `${theme} primary button contrast ${contrastCheck.btnRatio}`);
+    assert.equal(contrastCheck.mainOpaque, true);
     const buttonStates = await page.evaluate(() => {
       const fixture = document.createElement('section');
       fixture.setAttribute('aria-label', '仅测试：按钮状态');
@@ -179,6 +229,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(base + `/?capability-keyboard=${theme}#/skills?kind=skill`);
     await page.locator('.capability-workspace-card').first().waitFor();
+    await page.waitForLoadState('networkidle');
     for (const kind of ['connector', 'plugin', 'skill']) {
       const link = page.locator(`#module-secondary-navigation a[href="#/skills?kind=${kind}"]`);
       await link.waitFor({ state: 'visible' });
@@ -257,9 +308,9 @@ try {
   const session = sessions.find(item => item.mode === 'claw') || sessions[0];
   if (session) {
     await page.goto(`${base}/#/${session.mode === 'claw' ? 'claw' : 'fingpt'}?session=${encodeURIComponent(session.id)}`);
-    await page.locator('[data-toggle-context]').waitFor();
+    await page.locator('.context-toggle[data-toggle-context]').waitFor();
     assert.equal(await page.locator('.context-panel').count(), 0);
-    await page.locator('[data-toggle-context]').click();
+    await page.locator('.context-toggle[data-toggle-context]').click();
     for (const tab of ['activity', 'datasets', 'files']) {
       await page.locator(`[data-context-tab="${tab}"]`).click();
       assert.equal(await page.locator(`[data-context-tab="${tab}"]`).getAttribute('aria-selected'), 'true');

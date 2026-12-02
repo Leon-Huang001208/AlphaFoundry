@@ -158,3 +158,34 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+## A 股工具迁移
+
+使用现有 `rwb.data.configured` 授权，通过 `tools/list` 或 `rwb_datahub_catalog` 发现正式工具。静态绑定调用方按下表替换工具名和业务参数。每行继续传原 `request_id`，用同一授权调用 `rwb_datahub_status` 读取原查询 ID 对应的冻结结果。旧名称直接调用返回 `tool_not_found`。
+
+| 旧工具 | 旧 `dataset` | 正式工具 | 迁移后的业务参数 |
+| --- | --- | --- | --- |
+| `get_stock_market_sample` | `market_page` | `get_stock_market_snapshot` | `page` 可选 |
+| `get_stock_market_sample` | `daily_sample` | `get_stock_kline` | `view="sina_recent"`，保留 `asset` 和可选 `count` |
+| `get_stock_market_sample` | `tencent_daily` | `get_stock_kline` | `view="tencent_qfq_recent"`，保留 `asset` |
+| `get_stock_market_sample` | `sina_quote` | `get_stock_quote` | `view="sina_source"`，把 `asset` 放入单元素数组 `assets` |
+| `get_stock_market_sample` | `limit_up` | `get_stock_limit_up_pool` | `date`，格式 `YYYY-MM-DD` |
+| `get_stock_research_data` | `financial_highlights` | `get_stock_financials` | 保留 `dataset`、`asset` 和可选 `page` |
+| `get_stock_research_data` | `billboard` | `get_stock_billboard` | 保留 `asset` 和可选 `page` |
+| `get_stock_research_data` | `free_float_holders` | `get_stock_equity_holders` | `dataset="historical_top10_free_float"`，保留 `asset` 和可选 `page` |
+| `get_stock_research_data` | `profile` | `get_stock_company_profile` | 保留 `dataset` 和 `asset` |
+| `get_stock_research_data` | `operations` | `get_stock_company_profile` | 保留 `dataset` 和 `asset` |
+| `get_stock_activity` | `fund_flow` | `get_stock_fund_flow` | 保留 `asset`、`start_date`、`end_date` |
+| `get_stock_activity` | `margin_trading` | `get_stock_margin_trading` | 保留 `asset`、`start_date`、`end_date` |
+| `get_stock_activity` | `holder_count` | `get_stock_equity_holders` | `dataset="latest_count"`，保留 `asset` |
+| `get_stock_activity` | `holder_count_history` | `get_stock_equity_holders` | `dataset="count_history"`，保留 `asset` 和可选 `page` |
+| `get_stock_activity` | `holder_data` | `get_stock_equity_holders` | `dataset="latest_top10_summary"`，保留 `asset` |
+| `get_stock_activity` | `holder_details` | `get_stock_equity_holders` | `dataset="latest_top10_details"`，保留 `asset` |
+| `get_industry_snapshot` | — | `get_industry_classification_snapshot` | 仅传 `request_id` |
+
+迁移时只发送该行列出的业务参数。新浪报价原生视图省略 `fields`，新浪和腾讯日线原生视图省略 `adjustment`，东财财务指标原生分页省略 `period` 和 `periods`。可选参数无值时省略，采用工具默认值。
+
+`get_stock_disclosure` 继续提供 `dataset="list"` 和 `dataset="body"`。完整工具合同见 [MCP 工具参考](manual/pages/reference-mcp.md)。
+
+<!-- 2026-12-02 七域全量收敛与旧 raw 工具移除 -->
+2026-12-02 `mcp_facade/tools.py` 已完全移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`（上表仅作早期迁移历史对照）；`rwb.read + rwb.data.query` 暴露 6 个工具，`rwb.data.configured` 暴露 7 个 `rwb_*` 公共工具及 7 域 52 个业务工具（共 59 个工具），并与 `docs/manual/pages/reference-mcp.md` 保持 1:1 标识符同步。
