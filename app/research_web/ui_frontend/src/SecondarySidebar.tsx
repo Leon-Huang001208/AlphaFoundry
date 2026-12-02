@@ -67,6 +67,7 @@ export interface ConversationSidebarProps {
   clawView: string;
   workspaces: Array<{ id: string; name: string }>;
   selectedWorkspace: string;
+  onWorkspaceChange?: (value: string) => void;
   hasDetail: boolean;
   busy: boolean;
   loaded: boolean;
@@ -379,7 +380,11 @@ function ConversationSecondarySidebar(props: ConversationSidebarProps) {
             {props.workspaces.length ? (
               <>
                 <label htmlFor="workspace-select">新会话工作空间</label>
-                <select id="workspace-select" value={props.selectedWorkspace} onChange={() => {}}>
+                <select
+                  id="workspace-select"
+                  value={props.selectedWorkspace}
+                  onChange={(event) => props.onWorkspaceChange?.(event.target.value)}
+                >
                   <option value="">默认工作空间</option>
                   {props.workspaces.map((w) => (
                     <option key={w.id} value={w.id}>{w.name}</option>

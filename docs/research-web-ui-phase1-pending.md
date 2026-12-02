@@ -7,7 +7,7 @@
 | 模块 / 设置页签 | 已交付前端能力 | 对应后端契约 / 本地持久化 |
 | --- | --- | --- |
 | 通用设置 (`#/settings/general`) | 主题（跟随系统/浅色/深色）、玻璃质感（磨砂/通透/不透明）、界面动效、界面密度、对比度、字号缩放、主导航栏模式、恢复默认外观 | 浏览器本地 `localStorage`（`theme.js` + `rwb-appearance-change` 跨组件同步） |
-| 通用设置 · 运行与发现诊断 (`#/settings/general`) | 读取 `/api/server/discovery-tracking-status`；单机模式 `404` 友好显示「单机运行模式」且不产生控制台错误 | `GET /api/server/discovery-tracking-status`（仅多用户网关挂载） |
+| 通用设置 · 运行与发现诊断 (`#/settings/general`) | 单机模式（未登录多用户会话）直接显示「单机运行模式」，不发起无效请求且零控制台报错；多用户模式读取 `/api/server/discovery-tracking-status`（并兼容 `404`/`401`/`403` 降级） | `GET /api/server/discovery-tracking-status`（仅多用户网关挂载） |
 | 模型连接与 Runtime 诊断 (`#/settings/model`) | `Research Runtime` 诊断卡片（连接状态、版本、执行引擎/模式、归属、服务商/模型、凭据与保存状态、联网/Bot 开关）与 `[data-model-profiles-root]` 连接管理 | `GET /api/research/runtime`、`GET/PUT /api/research/runtime/model`、`/api/research/model-profiles` |
 | 数据源中心 (`#/settings/data`) | 补齐 `ext_finance_mcp` 单秘密 `api_key` 配置、只读状态探测（`probe`）与清除（`verify` 仍仅限 `ext_ths`） | `GET/PUT/DELETE /api/research/data/sources/{id}/configuration` |
 | 本机集成与 Tabbit CLI (`#/settings/local`) | 将 Tabbit CLI 从折叠 `<details>` 提升为显式诊断与配置卡片，展示 `saved_config` / `applied_config` 与 `restart_required` 提示，兼容租户模式 `403` | `GET/PUT /api/research/runtime/tabbit` |

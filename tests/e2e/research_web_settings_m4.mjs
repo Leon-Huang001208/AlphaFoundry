@@ -35,10 +35,10 @@ const MIME = {
 };
 
 function startFixtureServer() {
-  let account = { id: 'admin-1', username: 'admin', role: 'admin', primary: true };
+  let account = null;
   let qaEnabled = false;
   let discoveryMode = 'standalone'; // 'standalone' | 'multiuser'
-  let channelsMode = 'ready'; // 'ready' | 'disabled_404' | 'tenant_403'
+  let channelsMode = 'ready'; // 'ready' | 'disabled_404' | 'tenant_403' | 'put_422'
   let tabbitForbidden = false;
   let runtimeVersion = '0.9.42';
   let mcpConfigured = false;
@@ -82,6 +82,7 @@ function startFixtureServer() {
     revision: 1,
   };
   const capturedRequests = [];
+  const sseStreams = new Set();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -199,12 +200,34 @@ function startFixtureServer() {
       });
       return;
     }
+    if (url.pathname.endsWith('/events')) {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.write(': connected\n\n');
+      sseStreams.add(res);
+      req.on('close', () => {
+        sseStreams.delete(res);
+        res.end();
+      });
+      return;
+    }
     if (url.pathname === '/api/research/navigation/claw' || url.pathname === '/api/research/navigation/fingpt') {
       sendJson({ mode: url.pathname.split('/').at(-1), view: { collapsed: false }, pinned: [], project_order: [], projects: [] });
       return;
     }
     if (url.pathname === '/api/research/projects') {
       sendJson({ items: [{ id: 'p1', name: '默认项目' }] });
+      return;
+    }
+    if (url.pathname === '/api/research/workspaces') {
+      sendJson({
+        items: [
+          { id: 'ws-alpha', name: 'Alpha Workspace' },
+          { id: 'ws-beta', name: 'Beta Workspace' },
+        ],
+      });
       return;
     }
 
@@ -285,7 +308,7 @@ function startFixtureServer() {
 
     if (url.pathname === '/api/research/runtime/tabbit') {
       if (tabbitForbidden) {
-        sendJson({ error: { code: 'server_capability_disabled', message: '租户模式下已禁用 Tabbit CLI' } }, 403);
+        sendJson({ error: { code: 'server_capability_disabled', message: '服务器模式不允许此操作' } }, 403);
         return;
       }
       if (req.method === 'PUT') {
@@ -315,6 +338,10 @@ function startFixtureServer() {
         return;
       }
       if (req.method === 'PUT') {
+        if (channelsMode === 'put_422') {
+          sendJson({ error: { code: 'delivery_endpoint_invalid', message: '后端拒绝：交付地址校验失败 (422)' } }, 422);
+          return;
+        }
         assert.ok(jsonBody?.name && jsonBody?.kind);
         const existingIdx = deliveryChannels.findIndex((c) => c.id === jsonBody.id);
         const id = jsonBody.id || `dc-${deliveryChannels.length + 1}`;
@@ -369,6 +396,10 @@ function startFixtureServer() {
       if ('runtimeVersion' in patch) runtimeVersion = patch.runtimeVersion;
     },
     requests: () => capturedRequests,
+    closeStreams() {
+      for (const stream of sseStreams) stream.end();
+      sseStreams.clear();
+    },
   };
 }
 
@@ -382,7 +413,29 @@ const pageErrors = [];
 const consoleErrors = [];
 
 try {
+  // 0. Standalone mode (account === null): zero /api/server/discovery-tracking-status 404 fetch, zero console errors
+  const standaloneCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const standalonePage = await standaloneCtx.newPage();
+  standalonePage.on('pageerror', (err) => pageErrors.push(`standalone pageerror: ${err.message}`));
+  standalonePage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`standalone console.error: ${msg.text()}`);
+  });
+  await standalonePage.goto(`${origin}/#/settings/general`);
+  await standalonePage.waitForSelector('.rwb-discovery-diagnostics');
+  const standaloneDiscText = await standalonePage.locator('.rwb-discovery-diagnostics').innerText();
+  assert.ok(standaloneDiscText.includes('单机运行模式'), `Expected standalone mode in discovery card, got: ${standaloneDiscText}`);
+  assert.equal(
+    fixture.requests().some((r) => r.path === '/api/server/discovery-tracking-status'),
+    false,
+    'Standalone mode must not probe /api/server/discovery-tracking-status (prevents 404 console error)',
+  );
+  await standaloneCtx.close();
+
   // 1. Admin desktop checks across all 8 tabs + appearance + discovery + model + data + local + channels
+  fixture.setState({
+    account: { id: 'admin-1', username: 'admin', role: 'admin', primary: true },
+    discoveryMode: 'multiuser',
+  });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   page.on('pageerror', (err) => pageErrors.push(`pageerror: ${err.message}`));
@@ -402,16 +455,7 @@ try {
     assert.ok(navHrefs.includes(`#/settings/${sec}`), `Missing settings nav tab #/settings/${sec}`);
   }
 
-  // Discovery tracking standalone (404) produces 0 console errors (Wait: browser logs 404 resource error automatically for fetch 404? Check!)
-  // Clear consoleErrors check: Playwright console.error fires on 404 network response in Chromium!
-  // Let's verify DOM displays standalone mode cleanly and check runtime pageerrors separately.
-  await page.waitForSelector('.rwb-discovery-diagnostics');
-  const discText = await page.locator('.rwb-discovery-diagnostics').innerText();
-  assert.ok(discText.includes('单机运行模式'), `Expected standalone mode in discovery card, got: ${discText}`);
-
-  // Test multiuser discovery tracking 200
-  fixture.setState({ discoveryMode: 'multiuser' });
-  await page.click('[data-discovery-tracking-refresh]');
+  // Multiuser discovery tracking 200
   await page.waitForFunction(() =>
     document.querySelector('.rwb-discovery-diagnostics')?.textContent?.includes('多用户网关模式'),
   );
@@ -489,16 +533,48 @@ try {
   await page.click('#tabbit-settings-form button[type="submit"]');
   await page.waitForFunction(() => document.body.innerText.includes('重启 Runtime'));
 
-  // Tenant 403 on Tabbit
+  // Tenant 403 on Tabbit (exact tenant_policy.py payload)
+  assert.deepEqual(consoleErrors, [], `Unexpected console errors before Tabbit 403 probe: ${consoleErrors.join('; ')}`);
   fixture.setState({ tabbitForbidden: true });
   await page.click('[data-tabbit-refresh]');
-  await page.waitForFunction(() => document.body.innerText.includes('多用户租户模式'));
+  await page.waitForFunction(() => document.querySelector('.tabbit-settings .rwb-status[data-tone="warning"]')?.textContent?.includes('多用户租户模式'));
+  assert.equal(await page.locator('#tabbit-settings-form').count(), 0, 'HTTP 403 server_capability_disabled must disable/hide #tabbit-settings-form');
+  consoleErrors.length = 0; // consume the intentional 403 browser resource error from this probe
   fixture.setState({ tabbitForbidden: false });
 
   // Channels tab: Delivery Channels CRUD + validation + Chart Preferences PUT (no revision)
   await page.goto(`${origin}/#/settings/channels`);
   await page.waitForSelector('[data-settings-delivery-channel-form]');
   assert.ok((await page.locator('.rwb-channel-list').innerText()).includes('初始飞书群'));
+
+  // startEditChannel must clear stale endpoint & SMTP fields
+  await page.fill('#dc-endpoint', 'https://stale-leaked.example.com/hook');
+  await page.click('[data-channel-edit="dc-initial"]');
+  assert.equal(await page.inputValue('#dc-endpoint'), '', 'startEditChannel must clear stale #dc-endpoint');
+  await page.click('button:has-text("取消编辑")');
+
+  // HTTP 422 from PUT /api/research/delivery-channels must show exactly 1 dismissible danger banner
+  assert.deepEqual(consoleErrors, [], `Unexpected console errors before 422 probe: ${consoleErrors.join('; ')}`);
+  fixture.setState({ channelsMode: 'put_422' });
+  await page.fill('#dc-name', '422校验测试');
+  await page.selectOption('#dc-kind', 'webhook');
+  await page.fill('#dc-endpoint', 'https://hooks.example.com/422');
+  await page.fill('#dc-secret', 'wh-secret-422');
+  await page.click('[data-settings-delivery-channel-form] button[type="submit"]');
+  await page.waitForSelector('.rwb-delivery-channels-card .rwb-status[data-tone="danger"]');
+  assert.equal(
+    await page.locator('.rwb-delivery-channels-card .rwb-status[data-tone="danger"]').count(),
+    1,
+    'HTTP 422 PUT failure must render exactly 1 danger banner',
+  );
+  await page.click('.rwb-delivery-channels-card .rwb-status[data-tone="danger"] button[aria-label="关闭提示"]');
+  assert.equal(
+    await page.locator('.rwb-delivery-channels-card .rwb-status[data-tone="danger"]').count(),
+    0,
+    'Dismissing channelFeedback danger banner must leave 0 danger banners',
+  );
+  consoleErrors.length = 0; // consume the intentional 422 browser resource error from this probe
+  fixture.setState({ channelsMode: 'ready' });
 
   // Reject unsafe non-HTTPS webhook
   await page.fill('#dc-name', '不安全测试');
@@ -516,21 +592,34 @@ try {
   await page.waitForFunction(() => document.querySelector('.rwb-channel-list')?.textContent?.includes('研究飞书 Webhook'));
   assert.equal(await page.inputValue('#dc-secret'), '', 'Webhook secret must clear after submit');
 
-  // Chart Preferences toggle + save + reload readback
+  // Chart Preferences: numeric "" must not snap to "0", plus toggle + save + reload readback
+  await page.click('details.rwb-indicator-details summary');
+  const rsiInput = page.locator('[data-indicator-param="rsi.period"]');
+  await rsiInput.fill('');
+  assert.equal(await rsiInput.inputValue(), '', 'Clearing numeric indicator param must allow temporary "" without snapping to "0"');
+  await rsiInput.type('21');
+  assert.equal(await rsiInput.inputValue(), '21');
+  const decayInput = page.locator('input[name="chip_decay"]');
+  await decayInput.fill('');
+  assert.equal(await decayInput.inputValue(), '', 'Clearing chip_decay must allow temporary "" without snapping to "0"');
+  await decayInput.type('1.5');
   await page.click('[data-chart-panel="rsi"]');
   await page.click('[data-chart-preferences-form] button[type="submit"]');
   await page.waitForFunction(() => document.body.innerText.includes('版本 r2'));
   await page.reload();
   await page.waitForSelector('[data-chart-panel="rsi"]');
   assert.equal(await page.isChecked('[data-chart-panel="rsi"]'), true, 'Saved chart preference rsi panel must persist');
+  assert.equal(await page.inputValue('[data-indicator-param="rsi.period"]'), '21');
 
   // Channels 404 automation_disabled & 403 tenant fallback
+  assert.deepEqual(consoleErrors, [], `Unexpected console errors before channels 404/403 probe: ${consoleErrors.join('; ')}`);
   fixture.setState({ channelsMode: 'disabled_404' });
   await page.click('.settings-page-header [data-refresh]');
   await page.waitForFunction(() => document.body.innerText.includes('自动化外发渠道已禁用'));
   fixture.setState({ channelsMode: 'tenant_403' });
   await page.click('.settings-page-header [data-refresh]');
   await page.waitForFunction(() => document.body.innerText.includes('多用户租户模式'));
+  consoleErrors.length = 0; // consume intentional 404 & 403 browser resource errors from those probes
   fixture.setState({ channelsMode: 'ready' });
 
   // Hot, Users (admin), Docs tabs render cleanly
@@ -541,33 +630,87 @@ try {
   await page.goto(`${origin}/#/settings/docs`);
   await page.waitForFunction(() => document.body.innerText.includes('research-web-ui-phase1-pending.md'));
 
-  // Desktop ContextPanel toggle keeps page HTML invariant (static aria-expanded + post-paint sync) & preserves #prompt DOM node
+  // Controlled #workspace-select retention & dirty #prompt ContextPanel toggles (both topbar & session-toolbar)
   await page.goto(`${origin}/#/claw?session=s-claw-1`);
   await page.waitForSelector('#prompt');
-  await page.focus('#prompt');
+  await page.waitForSelector('#workspace-select', { state: 'attached' });
   await page.evaluate(() => {
+    document.querySelector('.nav-mode-menu')?.setAttribute('open', '');
+  });
+  await page.selectOption('#workspace-select', 'ws-beta');
+  assert.equal(
+    await page.inputValue('#workspace-select'),
+    'ws-beta',
+    'Controlled #workspace-select must retain newly selected workspace',
+  );
+
+  await page.focus('#prompt');
+  await page.fill('#prompt', 'draft text here');
+  await page.evaluate(() => {
+    const prompt = document.getElementById('prompt');
+    prompt.setSelectionRange(2, 6);
     window.__m4PageNode = document.querySelector('#main > .page-content');
-    window.__m4PromptNode = document.getElementById('prompt');
+    window.__m4PromptNode = prompt;
   });
   await page.click('.topbar [data-toggle-context]');
   await page.waitForSelector('.context-panel:not(.collapsed)');
-  const desktopCtxOpen = await page.evaluate(() => ({
-    samePageNode: document.querySelector('#main > .page-content') === window.__m4PageNode,
-    samePromptNode: document.getElementById('prompt') === window.__m4PromptNode,
-    expanded: document.querySelector('.session-toolbar [data-toggle-context]')?.getAttribute('aria-expanded'),
-    focusKept: document.activeElement?.matches('.topbar [data-toggle-context]'),
-  }));
+  const desktopCtxOpen = await page.evaluate(() => {
+    const prompt = document.getElementById('prompt');
+    return {
+      samePageNode: document.querySelector('#main > .page-content') === window.__m4PageNode,
+      samePromptNode: prompt === window.__m4PromptNode,
+      promptValue: prompt?.value,
+      selStart: prompt?.selectionStart,
+      selEnd: prompt?.selectionEnd,
+      expanded: document.querySelector('.session-toolbar [data-toggle-context]')?.getAttribute('aria-expanded'),
+      focusKept: document.activeElement?.matches('.topbar [data-toggle-context]'),
+    };
+  });
   assert.equal(desktopCtxOpen.samePageNode, true, 'Desktop ContextPanel open must NOT remount #main > .page-content');
   assert.equal(desktopCtxOpen.samePromptNode, true, 'Desktop ContextPanel open must preserve #prompt DOM node');
+  assert.equal(desktopCtxOpen.promptValue, 'draft text here');
+  assert.equal(desktopCtxOpen.selStart, 2);
+  assert.equal(desktopCtxOpen.selEnd, 6);
   assert.equal(desktopCtxOpen.expanded, 'true', 'Post-paint aria-expanded sync must update to true');
   assert.equal(desktopCtxOpen.focusKept, true);
-  await page.click('.topbar [data-toggle-context]');
+
+  // Close via .session-toolbar [data-toggle-context] -> keeps toolbar focus & dirty #prompt selection
+  await page.click('.session-toolbar [data-toggle-context]');
   await page.waitForFunction(() => document.querySelector('.session-toolbar [data-toggle-context]')?.getAttribute('aria-expanded') === 'false');
-  assert.equal(
-    await page.evaluate(() => document.getElementById('prompt') === window.__m4PromptNode),
-    true,
-    'Desktop ContextPanel close must preserve #prompt DOM node',
-  );
+  const toolbarClose = await page.evaluate(() => {
+    const prompt = document.getElementById('prompt');
+    return {
+      samePageNode: document.querySelector('#main > .page-content') === window.__m4PageNode,
+      samePromptNode: prompt === window.__m4PromptNode,
+      promptValue: prompt?.value,
+      selStart: prompt?.selectionStart,
+      selEnd: prompt?.selectionEnd,
+      toolbarFocused: document.activeElement?.matches('.session-toolbar [data-toggle-context]'),
+    };
+  });
+  assert.equal(toolbarClose.samePageNode, true);
+  assert.equal(toolbarClose.samePromptNode, true, 'Desktop ContextPanel close must preserve #prompt DOM node');
+  assert.equal(toolbarClose.promptValue, 'draft text here');
+  assert.equal(toolbarClose.selStart, 2);
+  assert.equal(toolbarClose.selEnd, 6);
+  assert.equal(toolbarClose.toolbarFocused, true, '.session-toolbar [data-toggle-context] must keep focus on close');
+
+  // Reopen via .session-toolbar [data-toggle-context] -> keeps toolbar focus & dirty #prompt selection
+  await page.click('.session-toolbar [data-toggle-context]');
+  await page.waitForFunction(() => document.querySelector('.session-toolbar [data-toggle-context]')?.getAttribute('aria-expanded') === 'true');
+  const toolbarOpen = await page.evaluate(() => {
+    const prompt = document.getElementById('prompt');
+    return {
+      samePromptNode: prompt === window.__m4PromptNode,
+      selStart: prompt?.selectionStart,
+      selEnd: prompt?.selectionEnd,
+      toolbarFocused: document.activeElement?.matches('.session-toolbar [data-toggle-context]'),
+    };
+  });
+  assert.equal(toolbarOpen.samePromptNode, true);
+  assert.equal(toolbarOpen.selStart, 2);
+  assert.equal(toolbarOpen.selEnd, 6);
+  assert.equal(toolbarOpen.toolbarFocused, true, '.session-toolbar [data-toggle-context] must keep focus on open');
 
   await ctx.close();
 
@@ -576,6 +719,9 @@ try {
   const memberCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const memberPage = await memberCtx.newPage();
   memberPage.on('pageerror', (err) => pageErrors.push(`member pageerror: ${err.message}`));
+  memberPage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`member console.error: ${msg.text()}`);
+  });
   await memberPage.goto(`${origin}/#/settings/general`);
   await memberPage.waitForSelector('.secondary-sidebar .module-links');
   assert.equal(await memberPage.locator('a[href="#/settings/users"]').count(), 0);
@@ -594,6 +740,9 @@ try {
   const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const mPage = await mCtx.newPage();
   mPage.on('pageerror', (err) => pageErrors.push(`mobile pageerror: ${err.message}`));
+  mPage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`mobile console.error: ${msg.text()}`);
+  });
   await mPage.goto(`${origin}/#/settings/general`);
   await mPage.waitForSelector('[role="radiogroup"][aria-label="字体缩放"]');
   await mPage.click('[role="radiogroup"][aria-label="字体缩放"] label:has-text("紧凑")');
@@ -631,12 +780,16 @@ try {
   });
   const qaPage = await qaCtx.newPage();
   qaPage.on('pageerror', (err) => pageErrors.push(`qa pageerror: ${err.message}`));
+  qaPage.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(`qa console.error: ${msg.text()}`);
+  });
   await qaPage.goto(`${origin}/#/fingpt`);
   await qaPage.waitForSelector('.rwb-topbar');
   assert.equal(await qaPage.locator('.topbar .menu-toggle').count(), 0, 'nativeFinGPTEntry must hide .menu-toggle');
   await qaCtx.close();
 
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`);
+  assert.deepEqual(consoleErrors, [], `Unexpected console errors: ${consoleErrors.join('; ')}`);
   console.log(
     JSON.stringify({
       status: 'PASS',
@@ -657,6 +810,7 @@ try {
     }),
   );
 } finally {
+  fixture.closeStreams();
   await browser.close();
   fixture.server.close();
 }

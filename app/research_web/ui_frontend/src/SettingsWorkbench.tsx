@@ -139,6 +139,8 @@ export interface SettingsWorkbenchProps {
   runtimeLabel: string;
   tabbit: TabbitStatusData | null;
   tabbitError?: string;
+  tabbitErrorCode?: string;
+  tabbitErrorStatus?: number | null;
   localCategory: string;
   connectionsHtml: string;
   localIntegrationsHtml: string;
@@ -696,10 +698,14 @@ function ModelSettingsTab({
 function TabbitCliCard({
   tabbit,
   error,
+  errorCode,
+  errorStatus,
   busy,
 }: {
   tabbit: TabbitStatusData | null;
   error?: string;
+  errorCode?: string;
+  errorStatus?: number | null;
   busy: boolean;
 }) {
   const labels: Record<string, string> = {
@@ -730,7 +736,11 @@ function TabbitCliCard({
     setInstanceId(String(tabbit?.selected_instance || tabbit?.instance_id || ''));
   }, [saved.browser_enabled, saved.web_fetch_enabled, tabbit?.selected_instance, tabbit?.instance_id]);
 
-  const isTenantForbidden = Boolean(error && /403|租户|tenant|server_capability_disabled/i.test(error));
+  const isTenantForbidden = Boolean(
+    errorStatus === 403 ||
+      errorCode === 'server_capability_disabled' ||
+      (error && /403|租户|tenant|服务器模式|server_capability_disabled/i.test(error)),
+  );
 
   return (
     <GlassCard
@@ -919,6 +929,12 @@ function ChannelsAndPreferencesTab({
     setChannelName(item.name);
     setChannelKind(item.kind);
     setChannelEnabled(Boolean(item.enabled));
+    setEndpoint('');
+    setSmtpHost('');
+    setSmtpPort('587');
+    setSmtpUsername('');
+    setSender('');
+    setRecipients('');
     setSecret('');
     setChannelFieldErrors({});
     setChannelFeedback(null);
@@ -1008,11 +1024,13 @@ function ChannelsAndPreferencesTab({
   const [chartDraft, setChartDraft] = useState<ChartPreferencesData>(() =>
     normalizeChartPreferencesDraft(chartPreferences.data),
   );
+  const [numericTextDrafts, setNumericTextDrafts] = useState<Record<string, string>>({});
   const [chartFeedback, setChartFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
   useEffect(() => {
     if (chartPreferences.data) {
       setChartDraft(normalizeChartPreferencesDraft(chartPreferences.data));
+      setNumericTextDrafts({});
     }
   }, [chartPreferences.data]);
 
@@ -1025,10 +1043,16 @@ function ChannelsAndPreferencesTab({
     });
   };
 
-  const updateIndicatorParam = (id: string, key: string, raw: string) => {
+  const numericInputValue = (draftKey: string, current: number) =>
+    Object.hasOwn(numericTextDrafts, draftKey) ? numericTextDrafts[draftKey] : String(current);
+
+  const handleIndicatorInputChange = (id: string, key: string, raw: string) => {
+    const draftKey = `ind:${id}.${key}`;
+    setChartFeedback(null);
+    setNumericTextDrafts((prev) => ({ ...prev, [draftKey]: raw }));
+    if (raw.trim() === '') return;
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return;
-    setChartFeedback(null);
     setChartDraft((prev) => ({
       ...prev,
       indicator_settings: {
@@ -1038,8 +1062,41 @@ function ChannelsAndPreferencesTab({
     }));
   };
 
+  const handleChipNumericChange = (
+    chipKey: 'decay' | 'overlayDays' | 'ageShort' | 'ageMiddle' | 'ageLong',
+    raw: string,
+  ) => {
+    const draftKey = `chip:${chipKey}`;
+    setChartFeedback(null);
+    setNumericTextDrafts((prev) => ({ ...prev, [draftKey]: raw }));
+    if (raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    setChartDraft((prev) => ({
+      ...prev,
+      chip_settings: { ...prev.chip_settings, [chipKey]: parsed },
+    }));
+  };
+
+  const handleNumericInputBlur = (draftKey: string) => {
+    setNumericTextDrafts((prev) => {
+      if (!Object.hasOwn(prev, draftKey)) return prev;
+      const next = { ...prev };
+      delete next[draftKey];
+      return next;
+    });
+  };
+
   const validateChartDraft = (draft: ChartPreferencesData): string => {
     const ind = draft.indicator_settings;
+    for (const def of INDICATOR_DEFS) {
+      for (const field of def.fields) {
+        const val = ind[def.id]?.[field.key];
+        if (!Number.isFinite(val) || val < field.min || val > field.max || (field.integer && !Number.isInteger(val))) {
+          return `${def.name} · ${field.label} 参数须在 ${field.min}–${field.max} 之间${field.integer ? '（整数）' : ''}`;
+        }
+      }
+    }
     if (ind.volume.short >= ind.volume.long) return '成交量短期周期必须小于长期周期';
     if (ind.wr.short >= ind.wr.long) return 'W&R 短期周期必须小于长期周期';
     if (ind.macd.fast >= ind.macd.slow) return 'MACD 快线周期必须小于慢线周期';
@@ -1048,11 +1105,11 @@ function ChannelsAndPreferencesTab({
     }
     if (ind.sar.step > ind.sar.maximum) return 'SAR 步长不能超过极值';
     const c = draft.chip_settings;
-    if (!(c.ageShort < c.ageMiddle && c.ageMiddle < c.ageLong)) {
+    if (!Number.isFinite(c.ageShort) || !Number.isFinite(c.ageMiddle) || !Number.isFinite(c.ageLong) || !(c.ageShort < c.ageMiddle && c.ageMiddle < c.ageLong)) {
       return '筹码峰时间分段必须满足 短线 < 中线 < 长线';
     }
-    if (c.decay < 0 || c.decay > 10) return '筹码衰减系数必须在 0–10 之间';
-    if (c.overlayDays < 1 || c.overlayDays > 10000 || !Number.isInteger(c.overlayDays)) {
+    if (!Number.isFinite(c.decay) || c.decay < 0 || c.decay > 10) return '筹码衰减系数必须在 0–10 之间';
+    if (!Number.isFinite(c.overlayDays) || c.overlayDays < 1 || c.overlayDays > 10000 || !Number.isInteger(c.overlayDays)) {
       return '叠加天数必须为 1–10000 整数';
     }
     return '';
@@ -1060,11 +1117,19 @@ function ChannelsAndPreferencesTab({
 
   const handleSaveChartPrefs = async (event: FormEvent) => {
     event.preventDefault();
+    const hasIncompleteNumeric = Object.values(numericTextDrafts).some(
+      (val) => val.trim() === '' || !Number.isFinite(Number(val)),
+    );
+    if (hasIncompleteNumeric) {
+      setChartFeedback({ tone: 'danger', text: '请填写完整的指标与筹码数值参数' });
+      return;
+    }
     const error = validateChartDraft(chartDraft);
     if (error) {
       setChartFeedback({ tone: 'danger', text: error });
       return;
     }
+    setNumericTextDrafts({});
     setChartFeedback(null);
     const payload: ChartPreferencesData = {
       panels: chartDraft.panels,
@@ -1434,20 +1499,27 @@ function ChannelsAndPreferencesTab({
                   <div key={def.id} className="rwb-indicator-card">
                     <strong>{def.name}</strong>
                     <div className="rwb-indicator-fields">
-                      {def.fields.map((field) => (
-                        <label key={field.key} className="rwb-mini-field">
-                          <span>{field.label}</span>
-                          <input
-                            type="number"
-                            data-indicator-param={`${def.id}.${field.key}`}
-                            min={field.min}
-                            max={field.max}
-                            step={field.step}
-                            value={chartDraft.indicator_settings[def.id]?.[field.key] ?? field.def}
-                            onChange={(e) => updateIndicatorParam(def.id, field.key, e.target.value)}
-                          />
-                        </label>
-                      ))}
+                      {def.fields.map((field) => {
+                        const draftKey = `ind:${def.id}.${field.key}`;
+                        return (
+                          <label key={field.key} className="rwb-mini-field">
+                            <span>{field.label}</span>
+                            <input
+                              type="number"
+                              data-indicator-param={`${def.id}.${field.key}`}
+                              min={field.min}
+                              max={field.max}
+                              step={field.step}
+                              value={numericInputValue(
+                                draftKey,
+                                chartDraft.indicator_settings[def.id]?.[field.key] ?? field.def,
+                              )}
+                              onChange={(e) => handleIndicatorInputChange(def.id, field.key, e.target.value)}
+                              onBlur={() => handleNumericInputBlur(draftKey)}
+                            />
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
@@ -1487,13 +1559,9 @@ function ChannelsAndPreferencesTab({
                       min={0}
                       max={10}
                       step={0.1}
-                      value={chartDraft.chip_settings.decay}
-                      onChange={(e) =>
-                        setChartDraft((prev) => ({
-                          ...prev,
-                          chip_settings: { ...prev.chip_settings, decay: Number(e.target.value) },
-                        }))
-                      }
+                      value={numericInputValue('chip:decay', chartDraft.chip_settings.decay)}
+                      onChange={(e) => handleChipNumericChange('decay', e.target.value)}
+                      onBlur={() => handleNumericInputBlur('chip:decay')}
                     />
                   )}
                 </Field>
@@ -1506,16 +1574,9 @@ function ChannelsAndPreferencesTab({
                       min={1}
                       max={10000}
                       step={1}
-                      value={chartDraft.chip_settings.overlayDays}
-                      onChange={(e) =>
-                        setChartDraft((prev) => ({
-                          ...prev,
-                          chip_settings: {
-                            ...prev.chip_settings,
-                            overlayDays: Number(e.target.value),
-                          },
-                        }))
-                      }
+                      value={numericInputValue('chip:overlayDays', chartDraft.chip_settings.overlayDays)}
+                      onChange={(e) => handleChipNumericChange('overlayDays', e.target.value)}
+                      onBlur={() => handleNumericInputBlur('chip:overlayDays')}
                     />
                   )}
                 </Field>
@@ -1528,13 +1589,9 @@ function ChannelsAndPreferencesTab({
                       min={1}
                       max={9998}
                       step={1}
-                      value={chartDraft.chip_settings.ageShort}
-                      onChange={(e) =>
-                        setChartDraft((prev) => ({
-                          ...prev,
-                          chip_settings: { ...prev.chip_settings, ageShort: Number(e.target.value) },
-                        }))
-                      }
+                      value={numericInputValue('chip:ageShort', chartDraft.chip_settings.ageShort)}
+                      onChange={(e) => handleChipNumericChange('ageShort', e.target.value)}
+                      onBlur={() => handleNumericInputBlur('chip:ageShort')}
                     />
                   )}
                 </Field>
@@ -1547,13 +1604,9 @@ function ChannelsAndPreferencesTab({
                       min={2}
                       max={9999}
                       step={1}
-                      value={chartDraft.chip_settings.ageMiddle}
-                      onChange={(e) =>
-                        setChartDraft((prev) => ({
-                          ...prev,
-                          chip_settings: { ...prev.chip_settings, ageMiddle: Number(e.target.value) },
-                        }))
-                      }
+                      value={numericInputValue('chip:ageMiddle', chartDraft.chip_settings.ageMiddle)}
+                      onChange={(e) => handleChipNumericChange('ageMiddle', e.target.value)}
+                      onBlur={() => handleNumericInputBlur('chip:ageMiddle')}
                     />
                   )}
                 </Field>
@@ -1566,13 +1619,9 @@ function ChannelsAndPreferencesTab({
                       min={3}
                       max={10000}
                       step={1}
-                      value={chartDraft.chip_settings.ageLong}
-                      onChange={(e) =>
-                        setChartDraft((prev) => ({
-                          ...prev,
-                          chip_settings: { ...prev.chip_settings, ageLong: Number(e.target.value) },
-                        }))
-                      }
+                      value={numericInputValue('chip:ageLong', chartDraft.chip_settings.ageLong)}
+                      onChange={(e) => handleChipNumericChange('ageLong', e.target.value)}
+                      onBlur={() => handleNumericInputBlur('chip:ageLong')}
                     />
                   )}
                 </Field>
@@ -1636,6 +1685,7 @@ function ChannelsAndPreferencesTab({
                 type="button"
                 onClick={() => {
                   setChartDraft(normalizeChartPreferencesDraft(null));
+                  setNumericTextDrafts({});
                   setChartFeedback(null);
                 }}
               >
@@ -1659,6 +1709,8 @@ export function SettingsWorkbench({
   runtimeLabel,
   tabbit,
   tabbitError,
+  tabbitErrorCode,
+  tabbitErrorStatus,
   localCategory,
   connectionsHtml,
   localIntegrationsHtml,
@@ -1737,7 +1789,15 @@ export function SettingsWorkbench({
         {activeId === 'local' ? (
           <div className="rwb-settings-stack">
             <HtmlIslandHost html={localIntegrationsHtml} />
-            {showTabbit ? <TabbitCliCard tabbit={tabbit} error={tabbitError} busy={busy} /> : null}
+            {showTabbit ? (
+              <TabbitCliCard
+                tabbit={tabbit}
+                error={tabbitError}
+                errorCode={tabbitErrorCode}
+                errorStatus={tabbitErrorStatus}
+                busy={busy}
+              />
+            ) : null}
           </div>
         ) : null}
 

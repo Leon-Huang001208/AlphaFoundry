@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { renderComposer } from '../../app/research_web/ui/composer.mjs';
 import {
   buildConfigurationPayload,
   renderConnectionCenter,
@@ -196,4 +197,156 @@ test('M4 frontend sources keep required markers, touch targets, and controlled w
   assert.ok(shellCss.includes('2.9375rem'));
   assert.ok(shellCss.includes('pointer: coarse'));
   assert.ok(shellCss.includes('.settings-navigation-link'));
+
+  assert.ok(settingsTsx.includes("errorCode === 'server_capability_disabled'"));
+  assert.ok(settingsTsx.includes('errorStatus === 403'));
+  assert.ok(settingsTsx.includes("setEndpoint('')"));
+  assert.ok(settingsTsx.includes("setSmtpHost('')"));
+  assert.ok(settingsTsx.includes("setSmtpPort('587')"));
+  assert.ok(settingsTsx.includes('!Number.isFinite(c.decay)'));
+  assert.ok(settingsTsx.includes('numericTextDrafts'));
+
+  const appMjs = readText('app/research_web/ui/app.mjs');
+  assert.ok(appMjs.includes('id="session-context-toggle"'));
+  assert.ok(appMjs.includes('onWorkspaceChange:'));
+  assert.ok(appMjs.includes('selectedWorkspace = value;'));
+  assert.ok(appMjs.includes('catalog.errorDetails'));
+  assert.ok(appMjs.includes('omitDraftValue: Boolean(workbench)'));
+});
+
+test('renderComposer omitDraftValue keeps #prompt HTML invariant when requested while preserving default behavior', () => {
+  const withDraft = renderComposer({ page: 'claw', draft: '保留草稿' });
+  assert.match(withDraft, /<textarea id="prompt"[^>]*>保留草稿<\/textarea>/);
+  const invariantHtml = renderComposer({ page: 'claw', draft: '保留草稿', omitDraftValue: true });
+  assert.match(invariantHtml, /<textarea id="prompt"[^>]*><\/textarea>/);
+});
+
+test('app.mjs discovery-tracking avoids 404 fetch in standalone mode and handles 200/404 in multiuser mode', async () => {
+  const uiRoot = new URL('../../app/research_web/ui/', import.meta.url);
+  const previous = new Map(
+    ['document', 'window', 'location', 'history', 'fetch', '__RWB_ACCOUNT__', '__RWB_USER_ID__'].map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
+  );
+  const originalInfo = console.info;
+  const runScenario = async ({ multiuser, discoveryStatus }) => {
+    const calls = [];
+    const handlers = new Map();
+    const appShell = { inert: false };
+    const rootElement = {
+      innerHTML: '',
+      appShell,
+      setAttribute() {},
+      addEventListener: (name, handler) => handlers.set(name, handler),
+      querySelectorAll: () => [],
+      querySelector: (selector) => (selector === '.app-shell' ? appShell : null),
+    };
+    const selectors = {
+      '#app': rootElement,
+      '#main': { scrollTop: 0, scrollTo() {}, focus() {} },
+      '.skip-link': { addEventListener() {} },
+    };
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        hidden: false,
+        title: '',
+        activeElement: null,
+        body: { append() {} },
+        head: { append() {} },
+        documentElement: { dataset: {} },
+        createElement: () => ({
+          id: '',
+          className: '',
+          hidden: true,
+          rel: '',
+          href: '',
+          innerHTML: '',
+          style: {},
+          setAttribute() {},
+          addEventListener() {},
+          querySelectorAll: () => [],
+        }),
+        querySelector: (sel) => selectors[sel] || null,
+        querySelectorAll: () => [],
+        getElementById: () => null,
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        location: globalThis.location,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        addEventListener() {},
+      },
+    });
+    Object.defineProperty(globalThis, 'location', {
+      configurable: true,
+      value: { hash: '#/settings/general', origin: 'http://127.0.0.1:8088' },
+    });
+    Object.defineProperty(globalThis, 'history', {
+      configurable: true,
+      value: { pushState: (_a, _b, h) => { globalThis.location.hash = h; } },
+    });
+    if (multiuser) {
+      globalThis.__RWB_USER_ID__ = 'admin-1';
+      globalThis.__RWB_ACCOUNT__ = { username: 'admin', role: 'admin', primary: true };
+    } else {
+      delete globalThis.__RWB_USER_ID__;
+      delete globalThis.__RWB_ACCOUNT__;
+    }
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (url) => {
+        const href = String(url);
+        calls.push(href);
+        if (href.includes('/api/server/discovery-tracking-status')) {
+          if (discoveryStatus === 404) {
+            return new Response(JSON.stringify({ error: { code: 'not_found', message: 'Not Found' } }), { status: 404 });
+          }
+          return new Response(JSON.stringify({ status: 'running', running: true, detail: 'ok' }), { status: 200 });
+        }
+        if (href.endsWith('/runtime')) {
+          return new Response(JSON.stringify({ connected: true, credential_configured: true }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ items: [], groups: [], sources: [] }), { status: 200 });
+      },
+    });
+    console.info = () => {};
+    await import(new URL(`app.mjs?m4-disc=${multiuser}-${discoveryStatus}-${Date.now()}-${Math.random()}`, uiRoot));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return calls;
+  };
+
+  try {
+    const standaloneCalls = await runScenario({ multiuser: false, discoveryStatus: 404 });
+    assert.equal(
+      standaloneCalls.some((u) => u.includes('/api/server/discovery-tracking-status')),
+      false,
+      'Standalone mode must not probe /api/server/discovery-tracking-status',
+    );
+
+    const multi200Calls = await runScenario({ multiuser: true, discoveryStatus: 200 });
+    assert.equal(
+      multi200Calls.some((u) => u.includes('/api/server/discovery-tracking-status')),
+      true,
+      'Multiuser mode must probe /api/server/discovery-tracking-status (200)',
+    );
+
+    const multi404Calls = await runScenario({ multiuser: true, discoveryStatus: 404 });
+    assert.equal(
+      multi404Calls.some((u) => u.includes('/api/server/discovery-tracking-status')),
+      true,
+      'Multiuser mode must handle /api/server/discovery-tracking-status 404 gracefully',
+    );
+  } finally {
+    console.info = originalInfo;
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
 });

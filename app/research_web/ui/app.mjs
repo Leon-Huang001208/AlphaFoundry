@@ -147,7 +147,7 @@ function updateGlobalSearchResults() {
 const defaultCatalogNames = ['runtime', 'models', 'workspaces', 'sessions', 'capabilities', 'tools', 'reportWorkflows'];
 const reportWorkflowsAllowed = canUseReportWorkflows(globalThis.__RWB_USER_ID__, globalThis.__RWB_ACCOUNT__);
 if (!reportWorkflowsAllowed) defaultCatalogNames.splice(defaultCatalogNames.indexOf('reportWorkflows'), 1);
-const catalog = { runtime: null, tabbit: null, integrations: { summary: {}, items: [], latest_batch: null }, localIntegrations: { categories: [], items: [], summary: {}, service: {} }, connections: { groups: [], sources: [], platform: {}, migration: {} }, models: [], sessions: [], deletedSessions: [], workspaces: [], capabilities: [], tools: [], reportWorkflows: [], automations: [], automationRuns: [], deliveryChannels: [], artifacts: [], dataCatalog: { summary: {}, capabilities: [], sources: [], bindings: [] }, errors: {}, modelFailures: [], pending: new Set(defaultCatalogNames) };
+const catalog = { runtime: null, tabbit: null, integrations: { summary: {}, items: [], latest_batch: null }, localIntegrations: { categories: [], items: [], summary: {}, service: {} }, connections: { groups: [], sources: [], platform: {}, migration: {} }, models: [], sessions: [], deletedSessions: [], workspaces: [], capabilities: [], tools: [], reportWorkflows: [], automations: [], automationRuns: [], deliveryChannels: [], artifacts: [], dataCatalog: { summary: {}, capabilities: [], sources: [], bindings: [] }, errors: {}, errorDetails: {}, modelFailures: [], pending: new Set(defaultCatalogNames) };
 const catalogPendingCounts = new Map();
 const catalogRequestGenerations = new Map();
 
@@ -493,7 +493,7 @@ function composer() {
   const taskPending = state.detail && (isRunning(state.detail.status) || state.detail.can_cancel || state.detail.can_recheck_stop || ['pending', 'admission_unknown'].includes(state.detail.delivery?.status));
   const runtimePending = catalog.pending.has('runtime');
   const runtimeReady = !runtimePending && catalog.runtime?.connected === true && catalog.runtime?.credential_configured !== false;
-  return `<button type="button" class="button" data-scenario-open>选择研究场景</button>` + renderComposer({ models: catalog.models, model: catalog.runtime?.model, modelEndpoint: catalog.runtime?.connection?.base_url, modelProvider: catalog.runtime?.provider, page: state.route.page, draft: state.draft, attachments: state.attachments, tabbitTabs: state.tabbitTabs, tabbitCandidates, tabbitOpen, tabbitLoading, tabbitIndex, sourceScope: state.sourceScope, researchDepth: state.researchDepth, researchMode: state.researchMode, researchAsOf: state.researchAsOf, specialistBudget: state.specialistBudget, expectedFormats: state.expectedFormats, skills: catalog.capabilities, skillId: state.skillId, disabled, busy: state.busy, stopping: state.stopping, taskPending, detail: state.detail, slashOpen, slashIndex, composerMenu, capability: state.capability, toolIds: state.toolIds, tools: catalog.tools, methods: catalog.capabilities.filter(item => item.kind === 'method'), methodIds: state.methodIds, runtimeReady, runtimePending });
+  return `<button type="button" class="button" data-scenario-open>选择研究场景</button>` + renderComposer({ models: catalog.models, model: catalog.runtime?.model, modelEndpoint: catalog.runtime?.connection?.base_url, modelProvider: catalog.runtime?.provider, page: state.route.page, draft: state.draft, attachments: state.attachments, tabbitTabs: state.tabbitTabs, tabbitCandidates, tabbitOpen, tabbitLoading, tabbitIndex, sourceScope: state.sourceScope, researchDepth: state.researchDepth, researchMode: state.researchMode, researchAsOf: state.researchAsOf, specialistBudget: state.specialistBudget, expectedFormats: state.expectedFormats, skills: catalog.capabilities, skillId: state.skillId, disabled, busy: state.busy, stopping: state.stopping, taskPending, detail: state.detail, slashOpen, slashIndex, composerMenu, capability: state.capability, toolIds: state.toolIds, tools: catalog.tools, methods: catalog.capabilities.filter(item => item.kind === 'method'), methodIds: state.methodIds, runtimeReady, runtimePending, omitDraftValue: Boolean(workbench) });
 }
 
 function landing() {
@@ -524,10 +524,20 @@ function researchPage() {
   const sourceLabels = { required: '能力必需', 'user-selected': '用户选择', recommended: '能力推荐', 'model-supplemented': '模型补选' };
   const methodSummary = (detail.methods || []).length ? `<p class="small muted" data-method-adoption>采用方法：${detail.methods.map(item => `${e(item.title || item.method_id)} · ${e(sourceLabels[item.source] || item.source)}`).join('；')}</p>` : '';
   const methodWarning = detail.method_trace_incomplete ? notice('部分推荐或模型补选方法缺少调用证据；本次结果已降级标记 method_trace_incomplete。', 'warning') : '';
-  return `<div class="conversation-scroll" data-conversation-scroll="${e(detail.id)}"><header class="session-toolbar" aria-label="会话状态与资料"><div class="session-meta">${detail.model ? `<span>${e(detail.model)}</span>` : ''}</div><div class="button-row">${detail.mode !== 'claw' ? `<button class="button small" data-upgrade ${state.busy || isRunning(detail.status) ? 'disabled' : ''}>升级为 Claw ↗</button>` : ''}<button class="button small context-toggle" data-toggle-context aria-expanded="false">活动与文件</button></div></header>${notice(state.streamError, 'warning')}${renderCreationArtifacts(detail, state.busy || isRunning(detail.status))}${detail.capability ? `<p class="small muted">所选能力版本：${e(detail.capability.id)} · v${e(detail.capability.version)}（选择记录，不代表每个工具已执行）</p>` : ''}${methodSummary}${methodWarning}${renderResearchAttention(detail)}${renderSpecialistPanel(detail, state.busy || state.stopping)}${packResults(detail)}${canvas}${detail.mode === 'claw' ? (cards.unpositionedDrafts.length || cards.unpositionedRuns.length ? '<p class="muted small">以下日程记录缺少唯一原生调用位置，未推断其回答顺序。</p>' : '') + renderAutomationDrafts(cards.unpositionedDrafts,clawActions.draftEdits,clawActions.workspace.busy) + (cards.unpositionedRuns.length ? renderClawRunCards(cards.unpositionedRuns) : '') : ''}</div><div class="composer-dock">${composer()}</div>`;
+  return `<div class="conversation-scroll" data-conversation-scroll="${e(detail.id)}"><header class="session-toolbar" aria-label="会话状态与资料"><div class="session-meta">${detail.model ? `<span>${e(detail.model)}</span>` : ''}</div><div class="button-row">${detail.mode !== 'claw' ? `<button class="button small" data-upgrade ${state.busy || isRunning(detail.status) ? 'disabled' : ''}>升级为 Claw ↗</button>` : ''}<button id="session-context-toggle" class="button small context-toggle" data-toggle-context aria-expanded="false">活动与文件</button></div></header>${notice(state.streamError, 'warning')}${renderCreationArtifacts(detail, state.busy || isRunning(detail.status))}${detail.capability ? `<p class="small muted">所选能力版本：${e(detail.capability.id)} · v${e(detail.capability.version)}（选择记录，不代表每个工具已执行）</p>` : ''}${methodSummary}${methodWarning}${renderResearchAttention(detail)}${renderSpecialistPanel(detail, state.busy || state.stopping)}${packResults(detail)}${canvas}${detail.mode === 'claw' ? (cards.unpositionedDrafts.length || cards.unpositionedRuns.length ? '<p class="muted small">以下日程记录缺少唯一原生调用位置，未推断其回答顺序。</p>' : '') + renderAutomationDrafts(cards.unpositionedDrafts,clawActions.draftEdits,clawActions.workspace.busy) + (cards.unpositionedRuns.length ? renderClawRunCards(cards.unpositionedRuns) : '') : ''}</div><div class="composer-dock">${composer()}</div>`;
 }
 
 async function loadDiscoveryTrackingStatus() {
+  if (!(globalThis.__RWB_ACCOUNT__ || globalThis.__RWB_USER_ID__)) {
+    discoveryTrackingState = {
+      status: 'standalone',
+      mode: 'standalone',
+      httpStatus: null,
+      detail: '当前处于单机运行模式（未挂载多用户发现追踪网关）。',
+    };
+    if (state.route.page === 'settings') render();
+    return;
+  }
   discoveryTrackingState = { ...discoveryTrackingState, mode: 'loading' };
   if (state.route.page === 'settings') render();
   try {
@@ -595,7 +605,7 @@ async function loadSettingsDeliveryChannels() {
 }
 
 async function saveSettingsDeliveryChannel(payload) {
-  deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: true, error: '', errorStatus: null, errorCode: '' };
+  deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: true };
   if (state.route.page === 'settings') render();
   try {
     await api.saveDeliveryChannel(payload);
@@ -605,9 +615,6 @@ async function saveSettingsDeliveryChannel(payload) {
     deliveryChannelsSettingsState = {
       ...deliveryChannelsSettingsState,
       saving: false,
-      error: error?.message || '保存交付渠道失败。',
-      errorStatus: error?.status ?? null,
-      errorCode: error?.code || '',
     };
     if (state.route.page === 'settings') render();
     return { ok: false, error: error?.message || '保存交付渠道失败。' };
@@ -670,6 +677,8 @@ function buildSettingsModel() {
     runtimeLabel: runtimeLabel(catalog),
     tabbit: catalog.tabbit,
     tabbitError: catalog.errors?.tabbit || '',
+    tabbitErrorCode: catalog.errorDetails?.tabbit?.code || '',
+    tabbitErrorStatus: catalog.errorDetails?.tabbit?.status ?? null,
     localCategory,
     connectionsHtml: section === 'data' ? renderConnectionCenter({
       connections: catalog.connections,
@@ -799,22 +808,28 @@ function buildSidebarModel() {
   const qaSessions = ['qa', 'specialist'].includes(state.route.page)
     ? catalog.sessions.filter(specialist ? isSpecialistSession : isQASession)
     : [];
-  return sidebarModel({
-    route: state.route,
-    sessions: catalog.sessions,
-    qaSessions,
-    workspaces: catalog.workspaces,
-    selectedWorkspace,
-    collapsed: sidebarCollapsed,
-    mobileOpen: sidebarOpen,
-    detail: state.detail,
-    navigation: conversationNavigation.state(state.route.page),
-    openMenuId: sessionActions.sessionMenu?.id,
-    canManageNews: aihotController.state.canManage !== false,
-    settingsSection: state.route.page === 'settings' ? currentSettingsSection() : '',
-    account: globalThis.__RWB_ACCOUNT__,
-    nativeFinGPTEntry: isNativeFinGPTEntry(state.route),
-  });
+  return {
+    ...sidebarModel({
+      route: state.route,
+      sessions: catalog.sessions,
+      qaSessions,
+      workspaces: catalog.workspaces,
+      selectedWorkspace,
+      collapsed: sidebarCollapsed,
+      mobileOpen: sidebarOpen,
+      detail: state.detail,
+      navigation: conversationNavigation.state(state.route.page),
+      openMenuId: sessionActions.sessionMenu?.id,
+      canManageNews: aihotController.state.canManage !== false,
+      settingsSection: state.route.page === 'settings' ? currentSettingsSection() : '',
+      account: globalThis.__RWB_ACCOUNT__,
+      nativeFinGPTEntry: isNativeFinGPTEntry(state.route),
+    }),
+    onWorkspaceChange: (value) => {
+      selectedWorkspace = value;
+      queueMicrotask(() => render());
+    },
+  };
 }
 
 function sidebar() {
@@ -958,6 +973,11 @@ function render() {
   });
   paintQA();
   if (isNativeFinGPTEntry(state.route)) void mountFinGPT(root);
+  const promptNode = root.querySelector('#prompt');
+  if (workbench && promptNode) {
+    const nextDraft = state.draft || '';
+    if (promptNode.value !== nextDraft) promptNode.value = nextDraft;
+  }
   if (active?.isConnected && active.closest('[data-qa-app]')) active.focus({ preventScroll: true });
   syncAssetResearch();
   eventResearch.restore(root);
@@ -1113,10 +1133,12 @@ async function loadCatalog(names = defaultCatalogNames) {
       else if (name === 'artifacts') catalog.artifacts = data.items || [];
       else catalog[name] = data.items || [];
       delete catalog.errors[name];
+      delete catalog.errorDetails[name];
       if (name === 'localIntegrations') scheduleLocalStatusRefresh();
     } catch (error) {
       if (!isLatestCatalogRequest(name, generation)) return;
       catalog.errors[name] = error.message;
+      catalog.errorDetails[name] = { message: error.message || '', code: error.code || '', status: error.status ?? null };
       if (name === 'runtime') catalog.runtime = null;
       if (name === 'localIntegrations') { catalog.localIntegrations = invalidateLocalIntegrationSnapshot(catalog.localIntegrations); scheduleLocalStatusRefresh(); }
     }
@@ -1928,7 +1950,7 @@ root.addEventListener('change', async (event) => {
   if (handleSpecialistBudgetChange(target, controller)) { render(); return; }
   if (target.id === 'research-depth') { controller.setResearchMode(target.value); render(); }
   if (target.id === 'research-as-of') { controller.setResearchAsOf(target.value); render(); }
-  if (target.id === 'workspace-select') selectedWorkspace = target.value;
+  if (target.id === 'workspace-select' && !workbench) { selectedWorkspace = target.value; render(); }
   if ('quickCategory' in target.dataset) { quickCategory = target.value; render(); }
   if (target.id === 'skill-select') { if (target.value) await capabilityActions.selectCapability(target.value); else { controller.setCapability(null); render(); } }
 
