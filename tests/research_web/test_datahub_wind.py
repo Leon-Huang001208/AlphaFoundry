@@ -1252,7 +1252,7 @@ def test_wind_catalog_and_broker_expose_only_bounded_business_bindings(monkeypat
         if row["source_id"] == "wind" and row["implemented"]
     )
     assert not any(
-        row["source_id"] == "wind" and row["capability_id"] in {"factor_macro", "fund_data"}
+        row["source_id"] == "wind" and row["capability_id"] == "factor_macro"
         for row in built["bindings"]
     )
     capabilities = {row["id"]: row for row in built["capabilities"]}

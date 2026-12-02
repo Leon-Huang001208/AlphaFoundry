@@ -62,31 +62,62 @@ MCP_SUBPAGES = (
     "stock",
     "fund",
     "index",
+    "bond",
     "docs",
     "economic",
+    "analytics",
+    "search-stocks",
+    "get-stock-price-indicators",
     "get-stock-kline",
     "get-stock-quote",
+    "get-stock-basicinfo",
+    "get-stock-fundamentals",
+    "get-stock-equity-holders",
+    "get-stock-events",
+    "get-stock-technicals",
+    "get-risk-metrics",
     "get-stock-financials",
-    "get-stock-disclosure",
     "get-stock-market-snapshot",
     "get-stock-limit-up-pool",
     "get-stock-billboard",
     "get-stock-company-profile",
-    "get-stock-equity-holders",
     "get-stock-fund-flow",
     "get-stock-margin-trading",
-    "get-industry-classification-snapshot",
     "search-assets",
     "get-trading-calendar",
+    "search-funds",
+    "get-fund-price-indicators",
+    "get-fund-kline",
+    "get-fund-quote",
+    "get-fund-info",
+    "get-fund-financials",
+    "get-fund-holdings",
+    "get-fund-performance",
+    "get-fund-holders",
+    "get-fund-company-info",
     "get-fund-detail",
-    "get-index-quote",
+    "get-index-price-indicators",
     "get-index-kline",
+    "get-index-quote",
+    "get-index-basicinfo",
+    "get-index-fundamentals",
+    "get-index-technicals",
+    "get-industry-classification-snapshot",
+    "get-bond-basicinfo",
+    "get-bond-issuer-info",
+    "get-bond-market-data",
+    "get-bond-financial-data",
+    "get-company-announcements",
     "get-financial-news",
+    "get-stock-disclosure",
     "search-announcements",
     "get-stock-news",
     "search-research-reports",
+    "get-intel-feed",
+    "get-economic-data",
     "get-economic-series",
     "get-economic-calendar",
+    "get-financial-data",
 )
 
 
@@ -193,12 +224,25 @@ def test_home_lists_task_entry_points_without_reference_subpages():
 
 def test_rewritten_guides_keep_published_heading_fragments():
     fragments = {
-        "architecture-guide.html": {"从哪个问题开始", "保留的设计资料", "接口与源码定位", "系统与流程", "设计限制"},
+        "architecture-guide.html": {
+            "从哪个问题开始",
+            "保留的设计资料",
+            "接口与源码定位",
+            "系统与流程",
+            "设计限制",
+        },
         "documentation-version.html": {"如何更新", "本版内容", "正在开发的接口", "结构定义的来源"},
         "getting-started.html": {"一个小任务示例", "前置条件", "最短路径", "要完成什么"},
         "guide-data.html": {"前置条件", "最小可运行示例", "要完成什么", "预期结果"},
         "guide-mcp.html": {"前置条件", "最小工具调用", "要完成什么", "连接步骤", "预期结果"},
-        "guide-skills.html": {"使用路径", "前置条件", "常见错误", "最小可运行示例", "要完成什么", "预期结果"},
+        "guide-skills.html": {
+            "使用路径",
+            "前置条件",
+            "常见错误",
+            "最小可运行示例",
+            "要完成什么",
+            "预期结果",
+        },
         "operations-guide.html": {"安装前确认", "相关内容"},
     }
     for name, anchors in fragments.items():
@@ -207,21 +251,9 @@ def test_rewritten_guides_keep_published_heading_fragments():
 
 
 def test_mcp_pages_publish_complete_tool_contracts():
-    for slug in (
-        "get-stock-disclosure",
-        "get-stock-market-snapshot",
-        "get-stock-limit-up-pool",
-        "get-stock-billboard",
-        "get-stock-company-profile",
-        "get-stock-equity-holders",
-        "get-stock-fund-flow",
-        "get-stock-margin-trading",
-        "get-industry-classification-snapshot",
-        "search-announcements",
-        "get-stock-news",
-        "search-research-reports",
-        "get-economic-calendar",
-    ):
+    all_tools = MCP_SUBPAGES[7:]
+    assert len(all_tools) == 52
+    for slug in all_tools:
         content = (ARTIFACTS / f"reference-mcp-{slug}.html").read_text()
         for section in ("输入参数", "返回字段", "调用示例", "底层已接入数据源"):
             assert section in content, (slug, section)
@@ -349,7 +381,9 @@ def test_every_fixed_document_has_a_navigation_path_from_home():
         sidebar = page.split('id="doc-sidebar"', 1)[1].split("</aside>", 1)[0]
         section_links = Document()
         section_links.feed(sidebar)
-        reached.update(urlsplit(href).path.removeprefix(DOCUMENT_PREFIX) for href in section_links.links)
+        reached.update(
+            urlsplit(href).path.removeprefix(DOCUMENT_PREFIX) for href in section_links.links
+        )
     assert reached == approved_names()
 
 
@@ -391,14 +425,18 @@ def test_one_snapshot_preserves_all_operation_anchors():
         anchors = document("reference-api-" + domain["slug"] + ".html").operations
         assert len(anchors) == domain["operations"]
         operations.extend(anchors)
-    assert len(operations) == 460
+    assert len(operations) == 446
     assert operations == document("api-manual.html").operations
 
 
 def test_design_routes_legacy_anchors_to_short_topics():
     snapshot = (ROOT / "docs/manual/design-weknora-datahub.md").read_text()
     source = subprocess.run(
-        [sys.executable, "-c", "import sys; from documentation_markdown import render; print(render(sys.stdin.read()))"],
+        [
+            sys.executable,
+            "-c",
+            "import sys; from documentation_markdown import render; print(render(sys.stdin.read()))",
+        ],
         input=snapshot.split("\n", 1)[1],
         text=True,
         cwd=ROOT / "scripts",
@@ -417,7 +455,7 @@ def test_design_routes_legacy_anchors_to_short_topics():
         ("12-工具输入契约12-个", "工具目录与技能"),
         ("17-资产观察首条接入的源码候选", "架构与职责"),
     ):
-        assert re.search(fr'<a id="{anchor}"></a>(?:<a id="[^"]+"></a>)*<h2 id="{topic}">', body)
+        assert re.search(rf'<a id="{anchor}"></a>(?:<a id="[^"]+"></a>)*<h2 id="{topic}">', body)
     assert "docs/manual/design-weknora-datahub.md" in body
     assert "get_stock_activity" not in re.sub(r"<[^>]+>", "", body)
 

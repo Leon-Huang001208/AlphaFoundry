@@ -5,11 +5,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import HTTPException
 
-from app.research_web import intel_routes, qa_model, research_web_sources
+from app.research_web import qa_model, research_web_sources
 from app.research_web.datahub import DataHub
-from app.research_web.datahub.contracts import Query
+from app.research_web.datahub.contracts import BusinessQuery
 from app.research_web.datahub.providers import Result
 from app.research_web.multiuser.runtime import RuntimeConfig, RuntimePool
 from app.research_web.store import Store, StoreError
@@ -136,11 +135,12 @@ async def test_unpriced_external_sources_are_blocked_before_io(tmp_path, monkeyp
     def forbidden(*_args, **_kwargs):
         pytest.fail("unpriced source reached the network boundary")
 
-    monkeypatch.setattr(intel_routes.httpx, "AsyncClient", forbidden)
+    monkeypatch.setattr(httpx, "AsyncClient", forbidden)
     monkeypatch.setattr(research_web_sources.asyncio, "create_subprocess_exec", forbidden)
-    with pytest.raises(HTTPException) as intel:
-        await intel_routes.read_upstream("/radar")
-    assert intel.value.detail["code"] == "qa_acceptance_source_price_unknown"
+    hub = DataHub(Store(tmp_path / "data"))
+    with pytest.raises(StoreError) as intel:
+        await hub.query_system("discovery", "get_intel_feed", {"feed": "radar"})
+    assert intel.value.code == "qa_acceptance_source_price_unknown"
     with pytest.raises(StoreError) as web:
         await research_web_sources.fetch_owned_document("https://example.com/research")
     assert web.value.code == "qa_acceptance_source_price_unknown"
@@ -152,11 +152,20 @@ async def test_datahub_replays_owned_snapshot_but_refuses_new_provider_calls(tmp
     store = Store(tmp_path / "data")
     session = store.create("fingpt", "Frozen evidence")
     hub = DataHub(store)
-    query = Query(source="fund_nav", code="000001")
+    query = BusinessQuery(
+        capability="fund_data",
+        source="eastmoney_fund",
+        parameters={"dataset": "nav", "code": "000001"},
+    )
     snapshot = hub.snapshots.publish(
         session["id"],
         query,
-        Result(rows=[{"date": "2026-11-10", "nav": 12.5}], status="complete"),
+        Result(
+            rows=[{"date": "2026-11-10", "nav": 12.5}],
+            status="complete",
+            provider_id="eastmoney_fund",
+        ),
+        authorization_fingerprint=hub.source_configuration_digest("eastmoney_fund"),
     )
     hub.snapshots.receipt(
         session["id"],

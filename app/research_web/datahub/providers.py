@@ -13,7 +13,7 @@ import httpx
 
 from core.observability import get_logger
 
-from .contracts import BusinessQuery, Query
+from .contracts import BusinessQuery
 
 log = get_logger(__name__)
 MAX_PAGES = 100
@@ -252,13 +252,17 @@ async def fund_nav(client, query, result):
     raise ProviderError("page_limit")
 
 
-async def cls_telegraph(client, query, result):
+async def cls_telegraph(client, query: BusinessQuery, result: Result):
+    raw_limit = query.parameters.get("limit") or query.parameters.get("top_k") or 30
+    if type(raw_limit) is not int or not 1 <= raw_limit <= 100:
+        raise ProviderError("invalid_limit")
+    limit = raw_limit
     result.source_url = "https://www.cls.cn/telegraph"
     raw = await response_bytes(
         client,
         result,
         "https://www.cls.cn/api/cache",
-        {"rn": query.limit, "lastTime": "0", "name": "telegraphList"},
+        {"rn": limit, "lastTime": "0", "name": "telegraphList"},
         result.source_url,
     )
     payload = json_payload(raw)
@@ -269,7 +273,7 @@ async def cls_telegraph(client, query, result):
     ):
         raise ProviderError("cls_provider_schema")
     skipped_empty = 0
-    for row in payload["data"]["roll_data"][: query.limit]:
+    for row in payload["data"]["roll_data"][:limit]:
         if (
             not isinstance(row, dict)
             or not re.fullmatch(r"[0-9]+", str(row.get("id")))
@@ -494,59 +498,8 @@ async def supplement(client, query, result):
     supplement_rows(query, result, raw)
 
 
-async def fetch(query: Query | BusinessQuery, *, transport=None, connections=None):
-    if isinstance(query, BusinessQuery):
-        if query.source == "openbb":
-            from .providers_openbb import fetch as openbb_fetch
-
-            return await openbb_fetch(query, connections=connections)
-        if query.capability == "market_bars" and query.source == "ext_finance_mcp":
-            from .providers_finance_market import fetch_market
-
-            return await fetch_market(query, transport=transport, connections=connections)
-        if query.capability == "external_data" and query.source == "ext_finance_mcp":
-            from .providers_finance_mcp import fetch as finance_fetch
-
-            return await finance_fetch(query, transport=transport, connections=connections)
-        if query.capability == "external_data":
-            from .providers_external import fetch as external_fetch
-
-            return await external_fetch(query, transport=transport, connections=connections)
-        if query.source == "tinysoft":
-            from .providers_cjpy import fetch as tinysoft_fetch
-
-            token = (
-                await asyncio.to_thread(connections.read_source_secret, "tinysoft")
-                if connections is not None
-                else None
-            )
-            return await tinysoft_fetch(query, token=token)
-        elif query.source == "akshare":
-            from .providers_akshare import fetch as akshare_fetch
-
-            return await akshare_fetch(query)
-        elif query.source == "bea_archive":
-            from .providers_bea_archive import fetch as bea_fetch
-
-            return await bea_fetch(query, transport=transport)
-        elif query.source == "baostock":
-            from .providers_baostock import fetch as baostock_fetch
-
-            return await baostock_fetch(query)
-        elif query.source == "mysql":
-            from .providers_mysql import fetch as mysql_fetch
-
-            if connections is None:
-                raise ProviderError("mysql_configuration_unavailable")
-            configuration, password = connections.credentials()
-            return await mysql_fetch(query, configuration, password)
-        elif query.source == "wind":
-            from .providers_wind import fetch as wind_fetch
-
-            return await wind_fetch(query)
-        else:
-            raise ProviderError("business_provider_not_implemented")
-    result = Result()
+async def _fetch_cls(query: BusinessQuery, *, transport=None) -> Result:
+    result = Result(provider_id="cls")
     try:
         async with asyncio.timeout(DEADLINE):
             async with httpx.AsyncClient(
@@ -559,14 +512,9 @@ async def fetch(query: Query | BusinessQuery, *, transport=None, connections=Non
                     "Accept": "application/json,text/html",
                 },
             ) as client:
-                provider = (
-                    fund_nav
-                    if query.source == "fund_nav"
-                    else cls_telegraph if query.source == "cls_telegraph" else supplement
-                )
-                await provider(client, query, result)
+                await cls_telegraph(client, query, result)
     except asyncio.CancelledError:
-        log.info("datahub_provider_cancelled", source=query.source)
+        log.info("datahub_provider_cancelled", source="cls")
         raise
     except (ProviderError, httpx.HTTPError, TimeoutError) as exc:
         reason = (
@@ -579,20 +527,154 @@ async def fetch(query: Query | BusinessQuery, *, transport=None, connections=Non
         result.limitations.append(reason)
         log.warning(
             "datahub_provider_incomplete",
-            source=query.source,
+            source="cls",
             reason=reason,
             pages=result.pages_fetched,
-        )
-    if query.source == "fund_nav":
-        result.as_of = max((row["date"] for row in result.rows), default=None)
-    if query.source == "fund_holdings":
-        result.as_of = max(
-            (row["report_period"] for row in result.rows if row.get("report_period")), default=None
         )
     for row in result.rows:
         for key in row:
             result.fields.setdefault(key, {"unit": None, "currency": None})
     return result
+
+
+async def fetch(query: BusinessQuery, *, transport=None, connections=None):
+    if not isinstance(query, BusinessQuery):
+        raise ProviderError("invalid_business_query")
+    if query.source == "openbb":
+        from .providers_openbb import fetch as openbb_fetch
+
+        return await openbb_fetch(query, connections=connections)
+    if query.capability == "market_bars" and query.source == "ext_finance_mcp":
+        from .providers_finance_market import fetch_market
+
+        return await fetch_market(query, transport=transport, connections=connections)
+    if query.capability == "external_data" and query.source == "ext_finance_mcp":
+        from .providers_finance_mcp import fetch as finance_fetch
+
+        return await finance_fetch(query, transport=transport, connections=connections)
+    if query.source == "ext_golddata_intel":
+        from .providers_intel import fetch as intel_fetch
+
+        return await intel_fetch(query, transport=transport)
+    if query.source == "ext_official_schedule":
+        from .providers_event_sources import fetch as event_fetch
+
+        return await event_fetch(query, transport=transport)
+    if query.capability == "company_profile" and query.source == "ext_eastmoney":
+        from .providers_external import fetch as external_fetch
+
+        asset = query.parameters.get("asset")
+        identity = cn_stock_identity(asset)
+        code, exchange = identity.split(".")
+        dataset = (
+            "stock-company-operations"
+            if query.parameters.get("dataset") in {"operations", "stock-company-operations"}
+            else "stock-company-profile"
+        )
+        translated = BusinessQuery(
+            capability="external_data",
+            source="ext_eastmoney",
+            allow_fallback=False,
+            parameters={
+                "dataset": dataset,
+                "arguments_json": json.dumps({"params": {"symbol": exchange + code}}),
+            },
+            refresh=query.refresh,
+            purpose=query.purpose,
+            quality=query.quality,
+        )
+        return await external_fetch(translated, transport=transport, connections=connections)
+    if query.capability == "external_data":
+        from .providers_external import fetch as external_fetch
+
+        return await external_fetch(query, transport=transport, connections=connections)
+    if query.source == "eastmoney_fund" or (
+        query.capability == "fund_data" and query.source == "auto"
+    ):
+        from .providers_fund import fetch as fund_fetch
+
+        return await fund_fetch(query, transport=transport)
+    if query.source == "cls" or (query.capability == "search_news" and query.source == "auto"):
+        return await _fetch_cls(query, transport=transport)
+    if query.source == "eastmoney_market":
+        from .providers_market import fetch as market_fetch
+
+        return await market_fetch(query, transport=transport)
+    if query.source == "global_indices":
+        from .providers_global_indices import fetch as global_fetch
+
+        return await global_fetch(query, transport=transport)
+    if query.capability == "bond_data" and query.source != "wind":
+        from .providers_bond import fetch as bond_fetch
+
+        return await bond_fetch(query, transport=transport, connections=connections)
+    if query.capability == "risk_metrics" and query.source != "wind":
+        from .providers_analytics import fetch as analytics_fetch
+
+        return await analytics_fetch(query, transport=transport, connections=connections)
+    if query.source == "tinysoft":
+        from .providers_cjpy import fetch as tinysoft_fetch
+
+        if query.capability == "market_intraday":
+            today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+            begin = query.parameters.get("begin")
+            end = query.parameters.get("end")
+            start_day = (
+                begin
+                if isinstance(begin, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", begin)
+                else today.isoformat()
+            )
+            end_day = (
+                end
+                if isinstance(end, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end)
+                else start_day
+            )
+            query = BusinessQuery(
+                capability="market_bars",
+                source="tinysoft",
+                allow_fallback=False,
+                parameters={
+                    "asset": query.parameters.get("asset"),
+                    "asset_type": query.parameters.get("asset_type", "stock"),
+                    "start_date": start_day,
+                    "end_date": end_day,
+                    "frequency": "1m",
+                    "adjustment": "none",
+                },
+                refresh=query.refresh,
+                purpose=query.purpose,
+                quality=query.quality,
+            )
+        token = (
+            await asyncio.to_thread(connections.read_source_secret, "tinysoft")
+            if connections is not None
+            else None
+        )
+        return await tinysoft_fetch(query, token=token)
+    if query.source == "akshare":
+        from .providers_akshare import fetch as akshare_fetch
+
+        return await akshare_fetch(query)
+    if query.source == "bea_archive":
+        from .providers_bea_archive import fetch as bea_fetch
+
+        return await bea_fetch(query, transport=transport)
+    if query.source == "baostock":
+        from .providers_baostock import fetch as baostock_fetch
+
+        return await baostock_fetch(query)
+    if query.source == "mysql":
+        from .providers_mysql import fetch as mysql_fetch
+
+        if connections is None:
+            raise ProviderError("mysql_configuration_unavailable")
+        configuration, password = connections.credentials()
+        return await mysql_fetch(query, configuration, password)
+    if query.source == "wind":
+        from .providers_wind import fetch as wind_fetch
+
+        return await wind_fetch(query)
+    raise ProviderError("business_provider_not_implemented")
 
 
 async def probe(source_id: str, *, transport=None, connections=None):
@@ -696,10 +778,20 @@ async def probe(source_id: str, *, transport=None, connections=None):
             if not configured:
                 return {"health": "unavailable", "failure_code": "blocked_config"}
         return {"health": "degraded", "failure_code": "not_live_verified"}
+    if source_id in {"eastmoney_market", "global_indices"}:
+        return {"health": "degraded", "failure_code": "not_live_verified"}
     if source_id == "eastmoney_fund":
-        query = Query(source="fund_profile", code="000001", limit=1)
+        query = BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "profile", "code": "000001", "limit": 1},
+        )
     elif source_id == "cls":
-        query = Query(source="cls_telegraph", limit=1)
+        query = BusinessQuery(
+            capability="search_news",
+            source="cls",
+            parameters={"limit": 1},
+        )
     else:
         raise ProviderError("probe_not_implemented")
     result = await fetch(query, transport=transport)

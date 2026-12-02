@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from collections import OrderedDict, defaultdict
@@ -21,7 +22,6 @@ from .datahub.providers_market_calendar import (
     OFFICIAL_SOURCES,
     CalendarCapture,
     CalendarEvent,
-    fetch_official_schedule,
 )
 from .event_timeline import sources
 from .market_service import MarketError
@@ -121,15 +121,55 @@ class MarketFinancialCalendar:
     def __init__(
         self,
         *,
-        fetcher: Callable[[str], Awaitable[CalendarCapture]] = fetch_official_schedule,
+        datahub=None,
+        fetcher: Callable[[str], Awaitable[CalendarCapture]] | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._fetcher = fetcher
+        self._datahub = datahub
+        self._fetcher = fetcher or self._fetch_via_datahub
         self._clock = clock
         self._states = dict.fromkeys(OFFICIAL_SOURCES, SourceState())
         self._snapshots: OrderedDict[str, EventSnapshot] = OrderedDict()
         self._refresh_task: asyncio.Task[None] | None = None
         self._closed = False
+
+    async def _fetch_via_datahub(self, source_id: str) -> CalendarCapture:
+        if self._datahub is None:
+            raise MarketError(
+                "market_calendar_datahub_unavailable", "财经日历需经 DataHub 执行。", 503
+            )
+        result = await self._datahub.query_system(
+            "calendar",
+            "get_economic_calendar",
+            {"scope": "official_schedule", "source_id": source_id},
+            refresh=True,
+        )
+        if not result.get("data_success"):
+            raise ValueError("market_calendar_source_unavailable")
+        dataset_id = result.get("dataset_id")
+        rows = (
+            json.loads(self._datahub.snapshots.read("calendar", dataset_id, "rows.json"))
+            if isinstance(dataset_id, str) and dataset_id
+            else list(result.get("sample") or [])
+        )
+        items = tuple(
+            CalendarEvent(
+                id=(str(row["id"]) if row.get("id") else f"{source_id}:{row['external_id']}"),
+                date=str(row.get("date") or row["occurrence_start"]),
+                title=str(row["title"]),
+                end_date=(
+                    str(row.get("end_date") or row["occurrence_end"])
+                    if (row.get("end_date") or row.get("occurrence_end"))
+                    else None
+                ),
+            )
+            for row in rows
+        )
+        meta = result.get("provider_metadata") or {}
+        observed_at = str(
+            meta.get("observed_at") or result.get("retrieved_at") or result.get("as_of") or ""
+        )
+        return CalendarCapture(source_id=source_id, items=items, observed_at=observed_at)
 
     @staticmethod
     def _unavailable() -> MarketError:

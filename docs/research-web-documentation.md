@@ -36,7 +36,7 @@ HTTP 分域、单页兼容版及 API Atlas 从「HTTP API」子目录进入。
 作为上线能力；交接边界和迁移映射见 [迁移清单](manual/migration.md)。
 
 API Manual 通过固定白名单 `api-manual.html` 发布，架构阅读页和 HTTP API 侧栏提供入口。
-该静态手册包含 460 个操作、457 个业务参数说明与 7 个响应结构，来源绑定上一轮已审源码。
+该静态手册包含 446 个操作、426 个业务参数说明与 7 个响应结构（其余 439 个操作的响应 schema 尚未登记），来源绑定最新已审源码。
 沿用登录鉴权、文档导航 Cookie 与隔离 CSP；搜索在本页运行，不读取业务数据。
 
 「参考手册 → 数据源清单」从 [数据源清单](DATA_SOURCES.md) 生成 `reference-data-sources.html`。
@@ -258,4 +258,7 @@ API Atlas 采用领域目录与单列表查阅，领域、Method 和关键词联
 <!-- 2026-11-30 PyTorch 单行折叠侧栏与编写维护规范 -->
 2026-11-30 将 `API 参考手册` 与 `MCP 工具参考` 侧栏折叠收拢为 PyTorch 单行固定宽度（`scrollbar-gutter: stable`）+ 内联 SVG 箭头，将 MCP 工具参考拆分为总览→业务域→单工具三级子页并在 `DOCUMENT_NAMES` 同步登记 16 个只读子页，同时在 `docs/manual/writing-guide.md` 固化编写与维护规范；目录隔离与 CSP 不变。
 
-MCP 手册按用途列出 A 股工具。八个新增单工具页登记在构建清单、文档提供器及验证范围，四个旧参考 URL 已退役。
+MCP 手册按用途列出七个 Wind 业务域（52 个业务工具）及 7 个 `rwb_*` 公共工具。59 个三级子页（7 域 + 52 单工具）均已在构建清单、文档提供器及验证范围同步登记，已下线工具与路由不再保留说明。
+
+<!-- 2026-12-02 PyTorch 风格七域全量文档收口 -->
+2026-12-02 将文档中心扩展至全部 7 个 Wind 业务域共 52 个单工具三级子页（`MCP_SUBPAGES` 共 59 项），为 `reference-mcp.html` 及单工具页补充 PyTorch 风格域卡片与诚实能力/凭据状态徽章（纯 CSS、零内联脚本/外链），同步更新 `api-reference.json` 至 446 个操作，并清除已退出的 `/api/research/intel/*`、旧 `/api/research/market/*` 取数入口及 `rwb_datahub_query` / `rwb_datahub_business_query`。

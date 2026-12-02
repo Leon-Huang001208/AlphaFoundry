@@ -188,7 +188,7 @@ def test_connections_summary_has_safe_catalog_sources_and_platform_sections(tmp_
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"groups", "sources", "platform", "migration"}
-    assert len(body["sources"]) == 68
+    assert len(body["sources"]) == 72
     finance = next(item for item in body["sources"] if item["id"] == "ext_finance_mcp")
     assert finance["configuration_supported"] is True
     assert finance["configured"] is False
@@ -237,6 +237,8 @@ def test_connections_summary_has_safe_catalog_sources_and_platform_sections(tmp_
                 "cnstock_flash",
                 "cnstock_news",
                 "eastmoney_fund",
+                "eastmoney_market",
+                "global_indices",
             ],
         },
         {"id": "local", "label": "本机集成", "items": ["local_cache"]},
@@ -289,7 +291,7 @@ def test_corrupt_single_source_profile_does_not_break_connection_catalog(tmp_pat
         response = client.get("/api/research/data/connections")
     assert response.status_code == 200
     sources = {item["id"]: item for item in response.json()["sources"]}
-    assert len(sources) == 68
+    assert len(sources) == 72
     assert sources["ifind"]["configured"] is False
     assert "configuration_read_failed" in sources["ifind"]["warnings"]
     assert sources["mysql"]["warnings"] == []

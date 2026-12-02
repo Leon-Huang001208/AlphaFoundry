@@ -32,14 +32,12 @@ TOOL_ARGUMENTS = {
     "rwb_source_read": frozenset({"context_id", "file_id", "offset", "limit"}),
 }
 DATA_TOOL_ARGUMENTS = {
-    "rwb_datahub_query": frozenset({"request_id", "source", "series_id", "start_date", "end_date"}),
     "rwb_datahub_status": frozenset({"query_id", "offset", "limit"}),
     "rwb_datahub_cancel": frozenset({"query_id"}),
 }
 TOOL_ARGUMENTS.update(DATA_TOOL_ARGUMENTS)
 CONFIGURED_TOOL_ARGUMENTS = {
     "rwb_datahub_catalog": frozenset(),
-    "rwb_datahub_business_query": frozenset({"request_id", "query"}),
 }
 TOOL_ARGUMENTS.update(CONFIGURED_TOOL_ARGUMENTS)
 TASK_TOOL_ARGUMENTS = {name: frozenset(task.schema.model_fields) for name, task in TASKS.items()}
@@ -279,19 +277,6 @@ def register_tools(server, store, backend, datahub=None):
         readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True
     )
 
-    @server.tool(annotations=execution)
-    async def rwb_datahub_query(
-        request_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")],
-        source: Literal["ext_fred", "ext_bls"],
-        series_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{1,64}$")],
-        start_date: str,
-        end_date: str,
-    ) -> dict:
-        """[DEPRECATED: hidden when rwb.data.configured is active; use get_economic_series instead] Submit a FRED/BLS public series query (at most 366 days), creating a frozen DataHub snapshot. Pass the returned id to rwb_datahub_status; reuse request_id only for identical inputs. No model or script execution."""
-        return await data_operation(
-            datahub.query, request_id, source, series_id, start_date, end_date
-        )
-
     @server.tool(annotations=annotations)
     async def rwb_datahub_status(
         query_id: UUIDArg, offset: Offset = 0, limit: RowsLimit = 100
@@ -325,14 +310,6 @@ def register_tools(server, store, backend, datahub=None):
                 "business_domains": directory["domains"],
             }
         )
-
-    @server.tool(annotations=execution)
-    async def rwb_datahub_business_query(
-        request_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")],
-        query: dict,
-    ) -> dict:
-        """[DEPRECATED: hidden from tools/list; use Wind 7-domain business tools instead] Submit a DataHub BusinessQuery for an explicit source/capability returned by rwb_datahub_catalog. query contains capability, source, parameters and optional purpose/quality/refresh; no credentials or arbitrary endpoints. Uses that account's configured provider without fallback. Read the returned id with rwb_datahub_status; check data_success, provenance, units, missing values and PIT separately."""
-        return await data_operation(datahub.configured_query, request_id, query)
 
     if callable(getattr(datahub, "task_query", None)):
         for name, (domain, _, schema, description) in TASKS.items():

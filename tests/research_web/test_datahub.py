@@ -41,13 +41,18 @@ def nav_page(rows, total, index=1, size=20):
     }
 
 
-def query(module, **kw):
-    return module.Query(
-        source="fund_nav",
-        code="000001",
-        start_date="2025-01-01",
-        end_date="2025-12-31",
-        **kw,
+def query(module, *, refresh=False, **kw):
+    return module.BusinessQuery(
+        capability="fund_data",
+        source="eastmoney_fund",
+        refresh=refresh,
+        parameters={
+            "dataset": "nav",
+            "code": "000001",
+            "start_date": "2025-01-01",
+            "end_date": "2025-12-31",
+            **kw,
+        },
     )
 
 
@@ -147,6 +152,13 @@ async def test_out_of_order_probe_completion_protects_awaited_result(hub_module,
     await hub.close()
 
 
+def test_legacy_query_class_is_retired(hub_module):
+    from app.research_web.datahub import contracts
+
+    assert not hasattr(contracts, "Query")
+    assert not hasattr(hub_module, "Query")
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -167,8 +179,15 @@ async def test_out_of_order_probe_completion_protects_awaited_result(hub_module,
     ],
 )
 def test_query_rejects_untrusted_or_invalid_business_arguments(hub_module, overrides):
-    with pytest.raises(ValueError):
-        hub_module.Query.model_validate({"source": "fund_nav", "code": "000001", **overrides})
+    from app.research_web.datahub.broker import resolve
+
+    with pytest.raises((ValueError, StoreError)):
+        bq = hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "nav", "code": "000001", **overrides},
+        )
+        resolve(bq, environ={})
 
 
 @pytest.mark.asyncio
@@ -293,7 +312,15 @@ async def test_cache_refresh_same_call_and_restart_receipts(hub_module, tmp_path
     assert refreshed["dataset_id"] != first["dataset_id"] and not refreshed["cache_hit"]
     assert calls == 2
     with pytest.raises(StoreError):
-        await hub.query(sid, "first", hub_module.Query(source="fund_nav", code="000002"))
+        await hub.query(
+            sid,
+            "first",
+            hub_module.BusinessQuery(
+                capability="fund_data",
+                source="eastmoney_fund",
+                parameters={"dataset": "nav", "code": "000002"},
+            ),
+        )
     await hub.close()
     restarted = hub_module.DataHub(Store(tmp_path), transport=httpx.MockTransport(respond))
     assert (await restarted.query(sid, "first", query(hub_module)))["dataset_id"] == first[
@@ -346,7 +373,13 @@ async def test_legacy_limit_is_a_snapshot_not_all_history(hub_module, tmp_path):
         lambda r: httpx.Response(200, json=nav_page([nav_row("2025-12-31")], 1000)),
     )
     result = await hub.query(
-        sid, "legacy", hub_module.Query(source="fund_nav", code="000001", limit=20)
+        sid,
+        "legacy",
+        hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "nav", "code": "000001", "limit": 20},
+        ),
     )
     assert result["pages_fetched"] == 1 and not result["pagination_complete"]
     assert result["status"] == "snapshot"
@@ -484,7 +517,15 @@ async def test_verified_supplemental_tables_preserve_original_units(
     hub_module, tmp_path, source, payload, expected
 ):
     hub, _, sid = make_hub(hub_module, tmp_path, lambda r: httpx.Response(200, text=payload))
-    result = await hub.query(sid, "supplement", hub_module.Query(source=source, code="000001"))
+    result = await hub.query(
+        sid,
+        "supplement",
+        hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": source, "code": "000001"},
+        ),
+    )
     assert result["status"] == "snapshot", result
     rows = hub.rows(sid, result["dataset_id"], 0, 100)["items"]
     assert expected in json.dumps(rows, ensure_ascii=False)
@@ -506,7 +547,11 @@ async def test_distribution_currency_is_unverified_and_original_is_preserved(
     result = await hub.query(
         sid,
         "distribution-currency",
-        hub_module.Query(source="fund_distributions", code="000001"),
+        hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "distributions", "code": "000001"},
+        ),
     )
     assert result["status"] == "snapshot"
     assert result["fields"]["每10份分红"]["currency"] is None
@@ -528,7 +573,11 @@ async def test_real_holdings_headers_with_breaks_and_profile_asset_label(hub_mod
     result = await hub.query(
         sid,
         "real-header",
-        hub_module.Query(source="fund_holdings", code="000001", year=2025),
+        hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "holdings", "code": "000001", "year": 2025},
+        ),
     )
     assert result["status"] == "snapshot"
     assert result["row_count"] == 1
@@ -544,7 +593,13 @@ async def test_real_holdings_headers_with_breaks_and_profile_asset_label(hub_mod
         ),
     )
     result = await hub.query(
-        sid, "profile-real", hub_module.Query(source="fund_profile", code="000001")
+        sid,
+        "profile-real",
+        hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "profile", "code": "000001"},
+        ),
     )
     assert result["status"] == "snapshot"
     assert result["sample"][0]["field"] == "净资产规模"
@@ -670,7 +725,13 @@ async def test_profile_malformed_real_cells_do_not_merge_fields_and_decorated_mi
     html = '<table class="info"><tr><th>基金代码</th><td>000001（前端）、000002（后端）<th>基金类型</th><td>混合型-灵活</td></td></tr><tr><th>净资产规模</th><td>39.38亿元（截止至：2026年06月30日）<th>份额规模</th><td><a href="gmbd_000001.html">24.0598亿份</a>（截止至：2026年06月30日）</td></td></tr><tr><th>销售服务费率</th><td>---（每年）</td><th>最高认购费率</th><td>1.00%（前端）</td></tr></table>'
     hub, _, sid = make_hub(hub_module, tmp_path, lambda r: httpx.Response(200, text=html))
     result = await hub.query(
-        sid, "malformed-profile", hub_module.Query(source="fund_profile", code="000001")
+        sid,
+        "malformed-profile",
+        hub_module.BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "profile", "code": "000001"},
+        ),
     )
     rows = {row["field"]: row for row in hub.rows(sid, result["dataset_id"])["items"]}
     assert rows["基金代码"]["value"] == "000001（前端）、000002（后端）"
@@ -726,7 +787,7 @@ async def test_cls_timestamp_validation_and_ttl_expiry(hub_module, tmp_path, mon
         )
 
     hub, _, sid = make_hub(hub_module, tmp_path, respond)
-    q = hub_module.Query(source="cls_telegraph", limit=2)
+    q = hub_module.BusinessQuery(capability="search_news", source="cls", parameters={"limit": 2})
     first = await hub.query(sid, "cls-1", q)
     assert first["sample"][0]["content"] == "news"
     assert first["sample"][0]["source_url"] == "https://www.cls.cn/detail/123"
@@ -761,7 +822,11 @@ async def test_cls_keeps_valid_rows_when_provider_includes_empty_content(hub_mod
         )
 
     hub, _, sid = make_hub(hub_module, tmp_path, respond)
-    result = await hub.query(sid, "cls-partial", hub_module.Query(source="cls_telegraph", limit=2))
+    result = await hub.query(
+        sid,
+        "cls-partial",
+        hub_module.BusinessQuery(capability="search_news", source="cls", parameters={"limit": 2}),
+    )
     assert result["status"] == "partial"
     assert result["row_count"] == 1
     assert any("1 条空内容已跳过" in item for item in result["limitations"])
@@ -790,7 +855,11 @@ async def test_crash_between_snapshot_renames_does_not_poison_catalog_or_retry_p
 
     hub, store, sid = make_hub(hub_module, tmp_path, respond)
     healthy = await hub.query(sid, "healthy", query(hub_module))
-    interrupted_query = hub_module.Query(source="fund_nav", code="000002")
+    interrupted_query = hub_module.BusinessQuery(
+        capability="fund_data",
+        source="eastmoney_fund",
+        parameters={"dataset": "nav", "code": "000002"},
+    )
     hub.snapshots.receipt(
         sid,
         "interrupted",

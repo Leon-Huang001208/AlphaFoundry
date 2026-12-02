@@ -1,7 +1,9 @@
 """Read-only browser catalog; authenticated native-only query and cancel ingress."""
 
 import asyncio
+import json
 from typing import Any, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -9,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from ..market_store import MarketStoreError
 from ..mcp_facade.read_policy import HEADER, VERSION, strict_read
+from ..mcp_facade.task_contracts import TASKS, business_directory
 from ..scenario_handoffs import trusted_context as scenario_context
 from ..store import StoreError
 from .connections import (
@@ -16,7 +19,13 @@ from .connections import (
     MySQLConfiguration,
     canonical_source_id,
 )
-from .contracts import BusinessQuery, InternalBusinessQuery, InternalCancel
+from .contracts import (
+    BusinessQuery,
+    InternalBusinessQuery,
+    InternalCancel,
+    ToolExecutionRequest,
+)
+from .snapshots import SYSTEM_SCOPES
 
 router = APIRouter(prefix="/api/research")
 
@@ -290,6 +299,149 @@ async def probe(probe_id: str, request: Request):
     return request.app.state.research.datahub.probe(probe_id)
 
 
+def _default_system_scope(tool_name: str) -> str:
+    if tool_name == "get_intel_feed":
+        return "intel"
+    if tool_name == "get_economic_calendar":
+        return "calendar"
+    if tool_name == "get_economic_data":
+        return "frameworks"
+    return "market"
+
+
+@router.get("/data/tools")
+async def data_tools():
+    return business_directory()
+
+
+@router.get("/data/tools/{tool_name}")
+async def data_tool_detail(tool_name: str):
+    if tool_name not in TASKS:
+        raise StoreError("业务工具不存在", "unknown_business_tool", 404)
+    directory = business_directory(tool_names=[tool_name])
+    tool_item = None
+    domain_item = None
+    for domain in directory.get("domains") or []:
+        for item in domain.get("tools") or []:
+            if item.get("name") == tool_name:
+                tool_item = item
+                domain_item = {k: v for k, v in domain.items() if k != "tools"}
+                break
+        if tool_item is not None:
+            break
+    if tool_item is None:
+        raise StoreError("业务工具不存在", "unknown_business_tool", 404)
+    return {"tool": tool_item, "domain": domain_item}
+
+
+@router.post("/data/tools/{tool_name}/execute")
+async def execute_data_tool(tool_name: str, body: ToolExecutionRequest, request: Request):
+    if tool_name not in TASKS:
+        raise StoreError("业务工具不存在", "unknown_business_tool", 404)
+    hub = request.app.state.research.datahub
+    call_id = body.call_id or f"tool-{uuid4().hex[:16]}"
+    if body.session_id is not None:
+        overrides = {"refresh": True} if body.refresh else None
+        result = await hub.execute_tool(
+            body.session_id,
+            call_id,
+            tool_name,
+            body.arguments,
+            overrides=overrides,
+        )
+        scope_or_sid = body.session_id
+        is_system = False
+    else:
+        scope_key = body.scope or _default_system_scope(tool_name)
+        if scope_key not in SYSTEM_SCOPES:
+            raise StoreError("系统数据域未登记", "invalid_system_scope", 422)
+        result = await hub.query_system(
+            scope_key,
+            tool_name,
+            body.arguments,
+            refresh=body.refresh,
+            call_id=call_id,
+        )
+        scope_or_sid = scope_key
+        is_system = True
+    dataset_id = result.get("dataset_id")
+    rows_payload: list[dict[str, Any]] = list(result.get("sample") or [])
+    if isinstance(dataset_id, str) and dataset_id:
+        try:
+            raw_rows = hub.snapshots.read(scope_or_sid, dataset_id, "rows.json")
+            parsed_rows = json.loads(raw_rows)
+            if isinstance(parsed_rows, list):
+                rows_payload = parsed_rows
+        except (StoreError, ValueError, TypeError):
+            pass
+    provider_metadata = dict(result.get("provider_metadata") or {})
+    payload = provider_metadata.get("payload")
+    export_url = None
+    if isinstance(dataset_id, str) and dataset_id:
+        export_url = (
+            f"/api/research/data/system/{scope_or_sid}/datasets/{dataset_id}/files/rows.csv"
+            if is_system
+            else f"/api/research/sessions/{scope_or_sid}/datasets/{dataset_id}/files/rows.csv"
+        )
+    return {
+        "query_id": result.get("call_id") or call_id,
+        "tool_name": tool_name,
+        "scope": scope_or_sid if is_system else None,
+        "session_id": None if is_system else scope_or_sid,
+        "status": result.get("status"),
+        "data_success": bool(result.get("data_success")),
+        "source": result.get("source"),
+        "provider": result.get("provider"),
+        "dataset_id": dataset_id,
+        "retrieved_at": result.get("retrieved_at"),
+        "as_of": result.get("as_of"),
+        "row_count": result.get("row_count", len(rows_payload)),
+        "rows": rows_payload,
+        "payload": payload,
+        "provider_metadata": provider_metadata,
+        "limitations": list(result.get("limitations") or []),
+        "missing": list(result.get("missing") or []),
+        "cache_hit": bool(result.get("cache_hit")),
+        "export_url": export_url,
+        "manifest": result,
+    }
+
+
+@router.get("/data/system/{scope_key}/datasets/{did}/files/{name}")
+async def system_dataset_file(
+    scope_key: str,
+    did: str,
+    name: Literal["rows.csv", "rows.json", "manifest.json"],
+    request: Request,
+):
+    if scope_key not in SYSTEM_SCOPES:
+        raise StoreError("系统数据域未登记", "invalid_system_scope", 404)
+    service = request.app.state.research
+    readonly = strict_read(request)
+    content = service.datahub.snapshots.read(scope_key, did, name)
+    return Response(
+        content,
+        media_type="text/csv; charset=utf-8" if name.endswith(".csv") else "application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            **({HEADER: VERSION} if readonly else {}),
+        },
+    )
+
+
+@router.get("/data/system/{scope_key}/{did}/export")
+async def system_dataset_export(scope_key: str, did: str, request: Request):
+    if scope_key not in SYSTEM_SCOPES:
+        raise StoreError("系统数据域未登记", "invalid_system_scope", 404)
+    service = request.app.state.research
+    content = service.datahub.snapshots.read(scope_key, did, "rows.csv")
+    return Response(
+        content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{scope_key}-{did}.csv"'},
+    )
+
+
 @router.get("/sessions/{sid}/datasets")
 async def datasets(sid: str, request: Request):
     return {"items": request.app.state.research.datahub.summaries(sid)}
@@ -372,8 +524,20 @@ class OwnedLatestClsNews(BaseModel):
     arguments: dict[str, Any]
 
 
+class InternalToolQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    session_id: str = Field(pattern=r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+    call_id: str = Field(pattern=r"^[a-zA-Z0-9_.:-]{1,241}$")
+    tool_name: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    refresh: bool = False
+
+
 @router.post("/internal/data/business-query")
-async def business_query(body: InternalBusinessQuery | OwnedLatestClsNews, request: Request):
+async def business_query(
+    body: InternalBusinessQuery | OwnedLatestClsNews | InternalToolQuery,
+    request: Request,
+):
     service = request.app.state.research
     await service.ensure_owned()
     query = body.query if isinstance(body, InternalBusinessQuery) else None
@@ -396,7 +560,17 @@ async def business_query(body: InternalBusinessQuery | OwnedLatestClsNews, reque
             parameters=parameters,
         )
     try:
-        result = await service.datahub.query(body.session_id, body.call_id, query)
+        if isinstance(body, InternalToolQuery):
+            overrides = {"refresh": True} if body.refresh else None
+            result = await service.datahub.execute_tool(
+                body.session_id,
+                body.call_id,
+                body.tool_name,
+                body.arguments,
+                overrides=overrides,
+            )
+        else:
+            result = await service.datahub.query(body.session_id, body.call_id, query)
         if service.store.session(body.session_id).get("report_workflow", {}).get("quality_policy"):
             from ..report_workflows.evidence import refresh_weekly_news_evidence
             from ..research_quality_service import latest_receipt, write_business_snapshot

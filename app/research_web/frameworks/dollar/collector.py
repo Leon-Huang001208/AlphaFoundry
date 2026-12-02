@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
-
 from core.observability import get_logger
 
+from ...store import StoreError
 from ..sources import (
     clamp,
+    datahub_json,
+    datahub_list,
     fred_series_map,
-    get_json,
-    get_list,
     latest_change,
     source_record,
     utc_now,
@@ -27,9 +25,6 @@ log = get_logger(__name__)
 FRED = "https://fred.stlouisfed.org/"
 CUSTODY_SERIES_ID = "WMTSECL1"
 CUSTODY_SERIES_URL = FRED + "series/" + CUSTODY_SERIES_ID
-NY_RATES = "https://markets.newyorkfed.org/api/rates/all/search.json"
-FISCAL = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance"
-AUCTIONS = "https://www.treasurydirect.gov/TA_WS/securities/upcoming?format=json"
 FRED_IDS = (
     "WALCL",
     "WRESBAL",
@@ -46,10 +41,6 @@ FRED_IDS = (
     "BAMLH0A0HYM2",
     CUSTODY_SERIES_ID,
 )
-
-
-def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=30, follow_redirects=True)
 
 
 def _nearest(points: list[dict], date: str) -> float:
@@ -87,10 +78,10 @@ class DollarCollector:
     def __init__(
         self,
         store: DollarSnapshotStore,
-        client_factory: Callable[[], httpx.AsyncClient] = _client,
+        datahub=None,
     ) -> None:
         self.store = store
-        self.client_factory = client_factory
+        self.datahub = datahub
         self.lock = asyncio.Lock()
 
     def _finish(self, value: dict) -> DollarSnapshot:
@@ -163,11 +154,17 @@ class DollarCollector:
     async def collect_core(self) -> None:
         async with self.lock:
             try:
-                async with self.client_factory() as client:
-                    rows = await fred_series_map(client, FRED_IDS)
-                    start = (datetime.now(UTC).date() - timedelta(days=180)).isoformat()
-                    end = datetime.now(UTC).date().isoformat()
-                    rates = await get_json(client, f"{NY_RATES}?startDate={start}&endDate={end}")
+                start = (datetime.now(UTC).date() - timedelta(days=180)).isoformat()
+                end = datetime.now(UTC).date().isoformat()
+                rows, rates = await asyncio.gather(
+                    fred_series_map(self.datahub, FRED_IDS),
+                    datahub_json(
+                        self.datahub,
+                        "ext_nyfed",
+                        "rates",
+                        {"params": {"start": start, "end": end}},
+                    ),
+                )
                 fred_rows = [rows[item] for item in FRED_IDS]
                 walcl = [{**item, "value": item["value"] / 1000} for item in rows["WALCL"]]
                 reserves = [{**item, "value": item["value"] / 1000} for item in rows["WRESBAL"]]
@@ -488,7 +485,7 @@ class DollarCollector:
                 ]
                 self._finish(value)
                 log.info("dollar_core_collected", as_of=observed)
-            except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
+            except (StoreError, ValueError, KeyError, TypeError, IndexError) as exc:
                 self._mark_failure(
                     ("quantity_q", "price_p", "fiscal_g", "plumbing_m", "cross_border_x"),
                     "dollar_core_failed",
@@ -499,12 +496,15 @@ class DollarCollector:
         async with self.lock:
             try:
                 start = (datetime.now(UTC).date() - timedelta(days=180)).isoformat()
-                params = f"?filter=record_date:gte:{start}&sort=record_date&page[size]=10000"
-                async with self.client_factory() as client:
-                    fiscal, auctions = await asyncio.gather(
-                        get_json(client, FISCAL + params),
-                        get_list(client, AUCTIONS),
-                    )
+                fiscal, auctions = await asyncio.gather(
+                    datahub_json(
+                        self.datahub,
+                        "ext_treasury",
+                        "cash",
+                        {"query": {"filter": f"record_date:gte:{start}", "page[size]": "10000"}},
+                    ),
+                    datahub_list(self.datahub, "ext_treasury", "upcoming"),
+                )
                 points: list[dict[str, Any]] = []
                 for row in fiscal["data"]:
                     account = str(row.get("account_type", ""))
@@ -595,6 +595,6 @@ class DollarCollector:
                 value["events"] = events[-20:]
                 self._finish(value)
                 log.info("dollar_fiscal_collected", as_of=points[-1]["date"])
-            except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
+            except (StoreError, ValueError, KeyError, TypeError, IndexError) as exc:
                 self._mark_failure(("fiscal_g",), "dollar_fiscal_failed")
                 log.warning("dollar_fiscal_collect_failed", error_type=type(exc).__name__)

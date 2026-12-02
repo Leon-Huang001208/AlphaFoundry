@@ -1130,3 +1130,143 @@ class MarketProvider:
             raise MarketProviderError(
                 "market_calendar_unavailable", "交易日历暂不可用，交易状态未知。"
             ) from exc
+
+
+async def fetch(query, *, transport: httpx.AsyncBaseTransport | None = None):
+    """DataHub BusinessQuery entry wrapping MarketProvider and global indices."""
+    from .providers import ProviderError, Result
+
+    params = query.parameters
+    if query.capability == "index_data" and params.get("index_set") == GLOBAL:
+        from .providers_global_indices import fetch as fetch_global
+
+        return await fetch_global(query, transport=transport)
+
+    result = Result(provider_id="eastmoney_market", source_url=SOURCE_URL)
+    try:
+        async with MarketProvider(transport=transport) as provider:
+            if query.capability == "trading_calendar":
+                payload = await provider.fetch("calendar")
+                start_date = params.get("start_date")
+                end_date = params.get("end_date")
+                dates = payload.get("summary", {}).get("trading_dates", [])
+                filtered = [
+                    {"date": d, "is_open": True}
+                    for d in dates
+                    if (not start_date or d >= start_date) and (not end_date or d <= end_date)
+                ]
+                payload["rows"] = filtered
+            elif query.capability in {"market_snapshot", "search_assets"}:
+                payload = await provider.fetch("quotes")
+                rows = payload["rows"]
+                exchange = params.get("exchange")
+                if isinstance(exchange, str) and exchange.upper() in {"SH", "SZ", "BJ"}:
+                    rows = [row for row in rows if row.get("exchange") == exchange.upper()]
+                board = params.get("board")
+                if isinstance(board, str) and board != "all":
+                    rows = [row for row in rows if row.get("board") == board]
+                assets = params.get("assets")
+                if isinstance(assets, list) and assets:
+                    wanted = {a.upper() for a in assets if isinstance(a, str)}
+                    rows = [
+                        row
+                        for row in rows
+                        if row.get("asset", "").upper() in wanted or row.get("code", "") in wanted
+                    ]
+                needle = params.get("query")
+                if isinstance(needle, str) and needle.strip():
+                    q = needle.strip().casefold()
+                    rows = [
+                        row
+                        for row in rows
+                        if q in str(row.get("code", "")).casefold()
+                        or q in str(row.get("name", "")).casefold()
+                        or q in str(row.get("asset", "")).casefold()
+                    ]
+                page = params.get("page")
+                limit = params.get("limit")
+                if isinstance(page, int) and page >= 1:
+                    rows = rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+                elif isinstance(limit, int) and limit >= 1:
+                    rows = rows[:limit]
+                payload["rows"] = rows
+            elif query.capability == "index_data":
+                dataset = params.get("dataset") or "price_indicators"
+                if dataset in {"quotes", "price_indicators"}:
+                    index_set = params.get("index_set") or CORE
+                    payload = await provider.fetch("indices", index_set=index_set)
+                    target = params.get("index")
+                    assets = params.get("assets")
+                    if isinstance(target, str) and target:
+                        payload["rows"] = [
+                            row
+                            for row in payload["rows"]
+                            if target in {row.get("asset"), row.get("code")}
+                        ]
+                    elif isinstance(assets, list) and assets:
+                        wanted = set(assets)
+                        payload["rows"] = [
+                            row
+                            for row in payload["rows"]
+                            if row.get("asset") in wanted or row.get("code") in wanted
+                        ]
+                elif dataset in {"basicinfo", "industry", "concept", "boards"}:
+                    kind = params.get("kind") or ("concept" if dataset == "concept" else "industry")
+                    payload = await provider.fetch(kind)
+                elif dataset == "members":
+                    payload = await provider.fetch(
+                        "members",
+                        board_id=params.get("board_id"),
+                        kind=params.get("kind") or "industry",
+                    )
+                elif dataset in {"technicals", "flows"}:
+                    payload = await provider.fetch(
+                        "flows",
+                        kind=params.get("kind") or "industry",
+                        period=params.get("period") or "today",
+                    )
+                else:
+                    raise ProviderError("data_capability_unavailable")
+            else:
+                raise ProviderError("data_capability_unavailable")
+
+        rows = payload.get("rows", [])
+        raw_bytes = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
+        result.rows = rows
+        result.raw = [raw_bytes]
+        result.raw_bytes = len(raw_bytes)
+        result.source_url = payload.get("source_url", SOURCE_URL)
+        result.pages_fetched = payload.get("pages_fetched", 1)
+        result.provider_total = payload.get("provider_total")
+        result.pagination_complete = bool(payload.get("pagination_complete"))
+        result.limitations = list(payload.get("limitations", []))
+        result.as_of = payload.get("as_of")
+        result.status = "complete" if payload.get("complete") else ("partial" if rows else "empty")
+        result.fields = {key: {"unit": None, "currency": None} for row in rows for key in row}
+        result.metadata = {
+            "summary": payload.get("summary", {}),
+            "missing": payload.get("missing", {}),
+            "index_set": payload.get("index_set"),
+            "catalog_version": payload.get("catalog_version"),
+            "quote_trade_date": payload.get("quote_trade_date"),
+            "quote_time_range": payload.get("quote_time_range"),
+            "temporal_complete": payload.get("temporal_complete"),
+            "missing_daily_history": payload.get("missing_daily_history"),
+            "started_at": payload.get("started_at"),
+            "retrieved_at": payload.get("retrieved_at"),
+            "complete": payload.get("complete"),
+            "quality_accepted": bool(payload.get("complete")),
+        }
+    except asyncio.CancelledError:
+        raise
+    except MarketProviderError as exc:
+        result.status = "failed"
+        result.limitations = [exc.code]
+    except ProviderError as exc:
+        result.status = "failed"
+        result.limitations = [str(exc)]
+    except (ValueError, httpx.HTTPError) as exc:
+        result.status = "failed"
+        result.limitations = ["market_network_error"]
+        log.warning("datahub_market_fetch_failed", error_type=type(exc).__name__)
+    return result

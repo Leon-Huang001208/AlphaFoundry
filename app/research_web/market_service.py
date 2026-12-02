@@ -109,12 +109,14 @@ class MarketService:
         root: Path,
         provider=None,
         *,
+        datahub=None,
         market_reader=None,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
     ):
         self.root = Path(root) / "market-cache"
         self.provider = provider
+        self.datahub = datahub
         self.market_reader = market_reader
         self.clock = clock
         self.now = now or (lambda: datetime.now(UTC))
@@ -606,18 +608,23 @@ class MarketService:
             result["summary"].pop("previous_close", None)
         return result
 
-    def overview(self) -> dict:
-        keys = list(
-            dict.fromkeys([*DEFAULT_SECTIONS, *self._snapshots, *self._partials, *self._attempts])
-        )
+    def witness_overview(self) -> dict:
         return {
-            "sections": {key: self._project(key) for key in keys},
             "market_state": self.market_state(),
             "inflight": [
                 {"section": key, "readers": len(value["readers"])}
                 for key, value in self._collectors.items()
                 if not value["task"].done()
             ],
+        }
+
+    def overview(self) -> dict:
+        keys = list(
+            dict.fromkeys([*DEFAULT_SECTIONS, *self._snapshots, *self._partials, *self._attempts])
+        )
+        return {
+            "sections": {key: self._project(key) for key in keys},
+            **self.witness_overview(),
         }
 
     def analysis(self, horizon: str = "swing") -> dict:
@@ -881,19 +888,112 @@ class MarketService:
         if not job["pending"] and job["status"] != "cancelled":
             job["status"] = "failed" if job["errors"] else "completed"
 
+    async def _collect_via_datahub(self, section: str, parameters: dict) -> dict:
+        if self.datahub is None:
+            raise MarketError("market_datahub_unavailable", "市场采集需经 DataHub 执行。", 503)
+        if section == "quotes":
+            tool_name, args = "get_stock_quote", {"exchange": "ALL"}
+        elif section == "indices":
+            index_set = parameters.get("index_set") or "core-v1"
+            tool_name, args = "get_index_price_indicators", {
+                "index_set": index_set,
+                "refresh": True,
+            }
+        elif section in {"industry", "concept"}:
+            tool_name, args = "get_index_basicinfo", {"kind": section}
+        elif section == "members":
+            tool_name, args = (
+                "get_index_basicinfo",
+                {
+                    "kind": parameters.get("kind") or "industry",
+                    "board_id": parameters.get("board_id"),
+                },
+            )
+        elif section == "flows":
+            tool_name, args = (
+                "get_index_technicals",
+                {
+                    "kind": parameters.get("kind") or "industry",
+                    "period": parameters.get("period") or "today",
+                },
+            )
+        elif section == "calendar":
+            year = self.now().astimezone(SHANGHAI).year
+            tool_name, args = (
+                "get_trading_calendar",
+                {"start_date": f"{year}-01-01", "end_date": f"{year}-12-31"},
+            )
+        else:
+            raise MarketError("market_section_invalid", "不支持的市场分区。", 422)
+
+        result = await self.datahub.query_system("market", tool_name, args, refresh=True)
+        if not result.get("data_success"):
+            raise MarketError("market_fetch_failed", "市场数据暂不可用，请稍后重试。", 502)
+        dataset_id = result.get("dataset_id")
+        rows = (
+            json.loads(self.datahub.snapshots.read("market", dataset_id, "rows.json"))
+            if isinstance(dataset_id, str) and dataset_id
+            else list(result.get("sample") or [])
+        )
+        meta = dict(result.get("provider_metadata") or {})
+        summary = dict(meta.get("summary") or {}) if isinstance(meta.get("summary"), dict) else {}
+        if section == "calendar" and "trading_dates" not in summary:
+            summary["trading_dates"] = [
+                row["date"]
+                for row in rows
+                if isinstance(row, dict)
+                and isinstance(row.get("date"), str)
+                and row.get("is_open", True)
+            ]
+        payload: dict = {
+            "section": section,
+            "rows": rows,
+            "row_count": len(rows),
+            "summary": summary,
+            "missing": (
+                dict(meta.get("missing") or {}) if isinstance(meta.get("missing"), dict) else {}
+            ),
+            "limitations": list(result.get("limitations") or []),
+            "as_of": result.get("as_of"),
+            "retrieved_at": meta.get("retrieved_at") or result.get("retrieved_at"),
+            "started_at": meta.get("started_at") or result.get("retrieved_at"),
+            "provider": result.get("provider") or result.get("source"),
+            "source_url": result.get("source_url") or "",
+            "complete": bool(meta.get("complete", result.get("data_success"))),
+            "pagination_complete": bool(
+                result.get("pagination_complete", result.get("data_success"))
+            ),
+        }
+        if meta.get("index_set"):
+            payload["index_set"] = meta["index_set"]
+        if meta.get("catalog_version"):
+            payload["catalog_version"] = meta["catalog_version"]
+        for extra in (
+            "quote_trade_date",
+            "quote_time_range",
+            "temporal_complete",
+            "missing_daily_history",
+        ):
+            if extra in meta and meta[extra] is not None:
+                payload[extra] = meta[extra]
+        return payload
+
     async def _collect(self, key: str, section: str, *, collector: dict, **parameters) -> None:
         try:
             async with asyncio.timeout(COLLECTION_TIMEOUT):
                 async with self._slots:
-                    if self.provider is None:
-                        from .datahub.providers_market import MarketProvider
-
-                        self.provider = MarketProvider()
-                    if section == "indices" and key == "indices" and self.market_reader is not None:
-                        # An explicit product refresh must always contact upstream.
-                        payload = await self.market_reader.indices(self.provider, refresh=True)
+                    if self.provider is not None:
+                        if (
+                            section == "indices"
+                            and key == "indices"
+                            and self.market_reader is not None
+                        ):
+                            # An explicit product refresh must always contact upstream.
+                            payload = await self.market_reader.indices(self.provider, refresh=True)
+                        else:
+                            payload = await self.provider.fetch(section, **parameters)
                     else:
-                        payload = await self.provider.fetch(section, **parameters)
+                        payload = await self._collect_via_datahub(section, parameters)
             raw = json.dumps(payload, allow_nan=False)
             if len(raw.encode()) > MAX_RECORD_BYTES:
                 raise MarketError("market_response_limit", "市场数据超过容量限制。", 502)
