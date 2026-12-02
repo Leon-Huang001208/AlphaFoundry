@@ -189,3 +189,73 @@ test('approved composition keeps sidebar actions and model inside composer', asy
   assert.match(composer, /composer-send/);
   assert.ok(composer.indexOf('composer-tools') < composer.indexOf('format-picker'));
 });
+
+test('extended appearance controller normalizes, persists and handles storage failures for all six dimensions', async () => {
+  const { createAppearanceController, APPEARANCE_OPTIONS, appearanceKey } = await factory();
+  assert.deepEqual(Object.keys(APPEARANCE_OPTIONS).sort(), [
+    'contrast',
+    'density',
+    'fontScale',
+    'glass',
+    'motion',
+    'railMode',
+  ]);
+  const values = new Map([
+    [appearanceKey('glass'), 'clear'],
+    [appearanceKey('contrast'), 'high'],
+    [appearanceKey('fontScale'), 'invalid-scale'],
+  ]);
+  const root = { dataset: {}, style: {} };
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  const appearance = createAppearanceController({ root, storage });
+  assert.equal(appearance.get('glass'), 'clear');
+  assert.equal(appearance.get('contrast'), 'high');
+  assert.equal(appearance.get('fontScale'), 'default');
+  assert.equal(appearance.get('railMode'), 'standard');
+  assert.equal(root.dataset.contrast, 'high');
+  assert.equal(root.dataset.fontScale, 'default');
+  assert.equal(root.dataset.railMode, 'standard');
+
+  appearance.set('railMode', 'compact');
+  appearance.set('fontScale', 'large');
+  assert.equal(values.get(appearanceKey('railMode')), 'compact');
+  assert.equal(values.get(appearanceKey('fontScale')), 'large');
+  assert.deepEqual({ ...appearance.snapshot() }, {
+    glass: 'clear',
+    motion: 'system',
+    density: 'comfortable',
+    contrast: 'high',
+    fontScale: 'large',
+    railMode: 'compact',
+  });
+
+  const logs = [];
+  const broken = createAppearanceController({
+    root: { dataset: {}, style: {} },
+    storage: {
+      getItem() { throw Error('secret read leak'); },
+      setItem() { throw Error('secret write leak'); },
+    },
+    log: event => logs.push(event),
+  });
+  broken.set('contrast', 'high');
+  assert.equal(broken.get('contrast'), 'high');
+  assert.ok(logs.includes('appearance_storage_read_failed'));
+  assert.ok(logs.includes('appearance_storage_write_failed'));
+  assert.doesNotMatch(JSON.stringify(logs), /secret/);
+});
+
+test('frosted-glass desktop and mobile chrome preserves opaque research canvas and reduced-motion zeroing', async () => {
+  const appearanceCss = await readFile(new URL('appearance.css', ui), 'utf8');
+  const tokensCss = await readFile(new URL('tokens.css', ui), 'utf8');
+  assert.match(appearanceCss, /#app \.app-shell #main \{ background: var\(--canvas\); \}/);
+  assert.match(appearanceCss, /#app \.app-shell \.primary-rail \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
+  assert.match(appearanceCss, /#app \.app-shell \.secondary-sidebar, #app \.app-shell \.context-panel, #app \.app-shell \.topbar \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
+  assert.match(appearanceCss, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
+  assert.match(appearanceCss, /:root\[data-motion='reduced'\] \*/);
+  assert.match(appearanceCss, /\.capability-preview-dialog \{[^}]*background: var\(--canvas\);/);
+  assert.match(tokensCss, /--glass-backdrop-wash:/);
+  assert.match(tokensCss, /--glass-card:/);
+  assert.match(tokensCss, /--glass-overlay:/);
+  assert.match(tokensCss, /:root\[data-glass='solid'\][^}]*--glass-filter: none;/s);
+});

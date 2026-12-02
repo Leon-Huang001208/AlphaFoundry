@@ -54,6 +54,14 @@ test('ui_frontend entry exports mountResearchShell and health markers while lega
   assert.match(entry, /export const SHELL_HEALTH_MARKER\b/);
   assert.match(entry, /export function getShellHealth\(/);
   assert.match(entry, /export function mountResearchShell\(/);
+  assert.match(entry, /export \{ createWorkbench \} from '\.\/workbench';/);
+  for (const primitive of [
+    'Badge', 'Button', 'Field', 'GlassCard', 'GlassModal', 'GlassSurface',
+    'SecretInput', 'SegmentedControl', 'Select', 'StateView', 'StatusBanner',
+    'Tabs', 'ToggleSwitch',
+  ]) {
+    assert.match(entry, new RegExp(`\\b${primitive}\\b`), `entry.tsx must export ${primitive}`);
+  }
   assert.doesNotMatch(entry, /document\.getElementById\(['"]app['"]\)/);
 
   const indexHtml = read('app/research_web/ui/index.html');

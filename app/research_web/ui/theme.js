@@ -6,6 +6,9 @@
     glass: ['frosted', 'solid', 'clear'],
     motion: ['system', 'reduced'],
     density: ['comfortable', 'compact'],
+    contrast: ['standard', 'high'],
+    fontScale: ['default', 'compact', 'large'],
+    railMode: ['standard', 'compact'],
   });
   const appearanceKey = name => `rwb.appearance.${name}.v1`;
 
@@ -21,6 +24,7 @@
         try { storage?.setItem(appearanceKey(name), normalized); }
         catch { log('appearance_storage_write_failed'); }
       }
+      return normalized;
     };
     for (const name of Object.keys(APPEARANCE_OPTIONS)) {
       let value;
@@ -28,7 +32,12 @@
       catch { log('appearance_storage_read_failed'); }
       set(name, value, { persist: false });
     }
-    return { get: name => preferences[name], set };
+    return {
+      get: name => preferences[name],
+      set,
+      snapshot: () => ({ ...preferences }),
+      keys: () => Object.keys(APPEARANCE_OPTIONS),
+    };
   }
 
   function createThemeController({ root, storage, systemDark = false, log = () => {} }) {
@@ -61,7 +70,13 @@
     };
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { createThemeController, createAppearanceController, STORAGE_KEY };
+    module.exports = {
+      createThemeController,
+      createAppearanceController,
+      STORAGE_KEY,
+      APPEARANCE_OPTIONS,
+      appearanceKey,
+    };
     return;
   }
   // Fixed event names only: no storage contents, document text or exception bodies.
@@ -79,13 +94,45 @@
     document.querySelectorAll('select[data-appearance-option]').forEach(select => {
       select.value = appearance.get(select.dataset.appearanceOption);
     });
+    document.querySelectorAll('input[data-appearance-option]').forEach(input => {
+      const name = input.dataset.appearanceOption;
+      if (!Object.hasOwn(APPEARANCE_OPTIONS, name)) return;
+      const current = appearance.get(name);
+      if (input.type === 'checkbox') {
+        const onValue = input.dataset.onValue || APPEARANCE_OPTIONS[name][1] || '';
+        input.checked = current === onValue;
+      } else {
+        input.checked = input.value === current;
+      }
+    });
   };
-  window.ResearchWebTheme = { controller, syncControls };
+  window.ResearchWebTheme = { controller, appearance, syncControls };
+  window.__RWB_APPEARANCE__ = {
+    controller,
+    appearance,
+    syncControls,
+    options: APPEARANCE_OPTIONS,
+    STORAGE_KEY,
+    appearanceKey,
+  };
   document.addEventListener('DOMContentLoaded', syncControls, { once: true });
   document.addEventListener('change', event => {
-    if (event.target.matches('[data-theme-option]')) controller.setPreference(event.target.value);
-    else if (event.target.matches('select[data-appearance-option]')) {
-      appearance.set(event.target.dataset.appearanceOption, event.target.value);
+    const target = event.target;
+    if (!target || typeof target.matches !== 'function') return;
+    if (target.matches('[data-theme-option]')) controller.setPreference(target.value);
+    else if (target.matches('select[data-appearance-option]')) {
+      appearance.set(target.dataset.appearanceOption, target.value);
+    } else if (target.matches('input[data-appearance-option]')) {
+      const name = target.dataset.appearanceOption;
+      if (!Object.hasOwn(APPEARANCE_OPTIONS, name)) return;
+      if (target.type === 'checkbox') {
+        const options = APPEARANCE_OPTIONS[name];
+        const onValue = target.dataset.onValue || options[1] || '';
+        const offValue = target.dataset.offValue || options[0] || '';
+        appearance.set(name, target.checked ? onValue : offValue);
+      } else {
+        appearance.set(name, target.value);
+      }
     } else return;
     syncControls();
   });
