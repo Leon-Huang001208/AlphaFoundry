@@ -1,5 +1,7 @@
 # Research Web 能力包与版本
 
+> **2026-12-02 常驻维护围栏兼容**：`automation/service.py` 现同时识别 `<home>/resident/transaction.json` 与 `<home>/resident/deploy-journal.json` 作为不可变 release-slot 切换期间的维护围栏；能力目录、技能分类与既有 Automation 调度契约保持不变。
+
 ## 技能分类与当前可用性
 
 从「能力中心 → 技能」按分类浏览已登记的内置 Skill、通用 Workflow 与推理方法。再选「状态 → 当前可用」查看适合在研究页直接选择的版本。数据源、模型工具、关联版本和场景要求会影响就绪状态。受限技能的快览列出需省略的章节，场景专用能力回到对应研究入口。当前可用表示目录通过预检，真正提交时仍核对会话、已选版本与原生发现。

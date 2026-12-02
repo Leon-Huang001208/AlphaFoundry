@@ -1,0 +1,1359 @@
+"""Unit and integration tests for F7-F9 immutable release-slot resident delivery."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.research_web.main import create_app
+from app.research_web.multiuser import gateway as gateway_module
+from app.research_web.multiuser import resident as multiuser_resident
+from app.research_web.multiuser.accounts import AccountStore
+from app.research_web.multiuser.resident_binding import LegacyBinding
+from app.research_web.service_diagnostics import ServiceProbe
+from app.research_web.service_manager import ServiceManagerError, WebServiceManager
+from research_workbench_entrypoint.resident import admission as resident_admission
+from research_workbench_entrypoint.resident import controller, deploy
+from research_workbench_entrypoint.resident.evidence import UpdateBlocked
+
+
+def _init_source_repo(tmp_path: Path) -> tuple[Path, str, str, str]:
+    repo = tmp_path / "source_repo"
+    repo.mkdir()
+    (repo / "requirements").mkdir(parents=True)
+    (repo / "requirements/web.lock").write_text(
+        "requests==2.32.3 --hash=sha256:abc\n", encoding="utf-8"
+    )
+    (repo / "app/research_web").mkdir(parents=True)
+    (repo / "app/research_web/main.py").write_text("app = object()\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".rwb-release.json\n", encoding="utf-8")
+    subprocess.run(["/usr/bin/git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        ["/usr/bin/git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True
+    )
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "commit", "-q", "-m", "A"], check=True)
+    sha_a = subprocess.check_output(
+        ["/usr/bin/git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+    (repo / "marker.txt").write_text("B\n", encoding="utf-8")
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "add", "marker.txt"], check=True)
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "commit", "-q", "-m", "B"], check=True)
+    sha_b = subprocess.check_output(
+        ["/usr/bin/git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+    (repo / "requirements/web.lock").write_text(
+        "requests==2.32.3 --hash=sha256:def\n", encoding="utf-8"
+    )
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "add", "requirements/web.lock"], check=True)
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "commit", "-q", "-m", "B_lock"], check=True)
+    sha_b_lock = subprocess.check_output(
+        ["/usr/bin/git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+    ).strip()
+    return repo, sha_a, sha_b, sha_b_lock
+
+
+def _mock_staging_toolchain(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> dict[str, list[str]]:
+    py = Path(sys.executable)
+    node = tmp_path / "fake-node"
+    node.write_text("#!/bin/sh\necho v24.19.0\n", encoding="utf-8")
+    node.chmod(0o755)
+    monkeypatch.setattr(deploy, "_discover_python312", lambda preferred=None: py)
+    monkeypatch.setattr(deploy, "_discover_node24", lambda home, service_cfg=None: node)
+    monkeypatch.setattr(
+        deploy, "_command_version", lambda path: "v24.19.0" if path == node else "3.12.13"
+    )
+    monkeypatch.setattr(deploy, "_seed_local_caches", lambda home: {})
+    monkeypatch.setattr(
+        deploy,
+        "_provision_or_reuse_dsh",
+        lambda home, installer: {
+            "commit": deploy.DSH_COMMIT,
+            "closure_sha256": "c" * 64,
+            "closure_files": 16098,
+        },
+    )
+
+    events: dict[str, list[str]] = {"full_installs": [], "started": [], "stopped": []}
+
+    class FakeInstaller:
+        def __init__(self, *, project_root: Path, data_home: Path, **_kwargs: object) -> None:
+            self.project_root = project_root.resolve()
+            self.data_home = data_home
+            self.dsh_root = data_home / "runtime/dsh"
+            self.dsh_source = self.dsh_root / deploy.DSH_COMMIT
+
+        def build_qa_assets(self) -> None:
+            return None
+
+        def install_hot_dependencies(self) -> dict[str, str]:
+            return {"state": "not_included"}
+
+        def install_ai_news_dependencies(self) -> dict[str, str]:
+            return {"state": "not_included"}
+
+        def verify_cjpy_bundle(self) -> dict[str, str]:
+            return {
+                "version": deploy.CJPY_VERSION,
+                "wheel": deploy.CJPY_WHEEL,
+                "sha256": deploy.CJPY_SHA256,
+            }
+
+        def _python_subprocess_environment(self) -> dict[str, str]:
+            return dict(os.environ)
+
+        def prepare_environment(self) -> Path:
+            venv = self.project_root / ".venv"
+            (venv / "bin").mkdir(parents=True, exist_ok=True)
+            env_py = venv / "bin/python"
+            env_py.symlink_to(sys.executable)
+            marker = {
+                "schema_version": 1,
+                "owner": "research-workbench-web-installer",
+                "project_root_sha256": hashlib.sha256(str(self.project_root).encode()).hexdigest(),
+                "python": "3.12.13",
+                "created_at": "2026-12-02T00:00:00+00:00",
+            }
+            (venv / deploy.ENVIRONMENT_MARKER).write_text(json.dumps(marker), encoding="utf-8")
+            return env_py
+
+        def install_python_dependencies(self, _env_py: Path) -> dict[str, str]:
+            events["full_installs"].append(self.project_root.name)
+            return {
+                "lock_sha256": deploy._sha256_file(self.project_root / "requirements/web.lock"),
+                "cjpy_version": deploy.CJPY_VERSION,
+                "cjpy_sha256": deploy.CJPY_SHA256,
+            }
+
+        def write_runtime_build_lock(self, *, dsh_state: dict[str, object]) -> dict[str, object]:
+            return dict(dsh_state)
+
+    import scripts.setup_web as setup_web_mod
+
+    monkeypatch.setattr(setup_web_mod, "SetupWebInstaller", FakeInstaller)
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *args, **kwargs):
+        if isinstance(cmd, list) and len(cmd) >= 3 and cmd[1] == "-m" and cmd[2] == "pip":
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if (
+            isinstance(cmd, list)
+            and len(cmd) >= 3
+            and cmd[1] == "-B"
+            and cmd[2] == "-c"
+            and "multiuser.resident" in cmd[3]
+        ):
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(deploy.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        deploy,
+        "_stop_gateway",
+        lambda home, g_port, *, no_launchd: events["stopped"].append(f"gw:{g_port}"),
+    )
+    monkeypatch.setattr(
+        deploy,
+        "_stop_web_and_runtime",
+        lambda home, cands, w_port, r_port, node_bin: events["stopped"].append(f"web:{w_port}"),
+    )
+    monkeypatch.setattr(
+        deploy,
+        "_start_web_and_runtime",
+        lambda home, slot, dsh, node_bin, w_port, r_port, sha: events["started"].append(
+            f"web:{sha}"
+        ),
+    )
+    monkeypatch.setattr(
+        deploy,
+        "_start_gateway",
+        lambda home, cur, node_bin, g_port, origin, sha, *, no_launchd: events["started"].append(
+            f"gw:{sha}"
+        ),
+    )
+    return events
+
+
+def test_status_uninstalled_returns_falsy_fields(tmp_path: Path) -> None:
+    import io
+    from contextlib import redirect_stdout
+
+    home = tmp_path / "rwb-home"
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = controller.main(["status", "--home", str(home), "--json"])
+    assert rc == 0
+    payload = json.loads(buf.getvalue())
+    assert payload["status"] == "not_installed"
+    assert not payload.get("active_release")
+    assert not payload.get("current_revision")
+    assert not payload.get("revision")
+
+
+def test_deploy_rejects_invalid_ref_dirty_source_unsafe_dir_and_corrupt_journal(
+    tmp_path: Path,
+) -> None:
+    repo, sha_a, _sha_b, _sha_b_lock = _init_source_repo(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+
+    # Unsafe server dir permissions rejected before mutation
+    (home / "server").mkdir(mode=0o755)
+    with pytest.raises(RuntimeError, match="resident_directory_unsafe"):
+        deploy.deploy(
+            home,
+            source=repo,
+            ref=sha_a,
+            web_port=48088,
+            runtime_port=43081,
+            gateway_port=48089,
+            no_launchd=True,
+            allow_unpushed=True,
+        )
+    os.chmod(home / "server", 0o700)
+
+    # Invalid ref rejected cleanly
+    with pytest.raises(UpdateBlocked, match="resident_invalid_ref"):
+        deploy.deploy(
+            home,
+            source=repo,
+            ref="refs/heads/does-not-exist",
+            web_port=48088,
+            runtime_port=43081,
+            gateway_port=48089,
+            no_launchd=True,
+            allow_unpushed=True,
+        )
+    assert not (home / "current").exists()
+
+    # Dirty source rejected cleanly
+    (repo / "dirty.txt").write_text("dirty\n", encoding="utf-8")
+    with pytest.raises(UpdateBlocked, match="resident_source_dirty"):
+        deploy.deploy(
+            home,
+            source=repo,
+            ref=sha_a,
+            web_port=48088,
+            runtime_port=43081,
+            gateway_port=48089,
+            no_launchd=True,
+            allow_unpushed=True,
+        )
+    (repo / "dirty.txt").unlink()
+
+    # Corrupt deploy-journal fails closed on both deploy and recover
+    (home / "resident").mkdir(mode=0o700, exist_ok=True)
+    (home / "resident/deploy-journal.json").write_text("{corrupt", encoding="utf-8")
+    (home / "resident/deploy-journal.json").chmod(0o600)
+    with pytest.raises(UpdateBlocked, match="resident_recovery_required"):
+        deploy.deploy(
+            home,
+            source=repo,
+            ref=sha_a,
+            web_port=48088,
+            runtime_port=43081,
+            gateway_port=48089,
+            no_launchd=True,
+            allow_unpushed=True,
+        )
+    with pytest.raises(UpdateBlocked, match="resident_record_invalid"):
+        deploy.recover(home, no_launchd=True)
+
+
+def test_deploy_fast_reuse_full_rebuild_config_sync_and_pruning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, sha_a, sha_b, sha_b_lock = _init_source_repo(tmp_path)
+    events = _mock_staging_toolchain(monkeypatch, tmp_path)
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    deploy.load_or_init_service_config(
+        home, web_port=48088, runtime_port=43081, gateway_port=48089, persist=True
+    )
+
+    res_a, rc_a = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_a,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_a == 0 and res_a["venv_reused"] is False
+    assert (home / "current").is_symlink()
+    assert (home / "current").resolve().name.startswith(sha_a[:8])
+    assert ((home / "current") / ".rwb-release.json").is_file()
+    manifest = json.loads((home / "install/manifest.json").read_text(encoding="utf-8"))
+    resident_json = json.loads((home / "server/resident.json").read_text(encoding="utf-8"))
+    assert manifest["code_commit"] == sha_a
+    assert resident_json["revision"] == sha_a
+    assert "weknora_origin" not in resident_json
+    assert "weknora_oauth_origin" not in resident_json
+
+    # Deploy B (unchanged web.lock) -> fast reuse
+    res_b, rc_b = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_b,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_b == 0 and res_b["venv_reused"] is True
+    assert res_b["install_mode"] == "fast_reuse"
+    assert (home / "current").resolve().name.startswith(sha_b[:8])
+    assert (home / "previous").resolve().name.startswith(sha_a[:8])
+    assert len(events["full_installs"]) == 1
+
+    # Deploy B_lock (changed web.lock) -> full install
+    res_bl, rc_bl = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_b_lock,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+        keep_releases=2,
+    )
+    assert rc_bl == 0 and res_bl["venv_reused"] is False
+    assert len(events["full_installs"]) == 2
+    assert len([p for p in (home / "releases").iterdir() if p.is_dir()]) <= 2
+
+
+def test_deploy_busy_deferral_wait_timeout_auto_rollback_and_recover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, sha_a, sha_b, _ = _init_source_repo(tmp_path)
+    _mock_staging_toolchain(monkeypatch, tmp_path)
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+
+    _, rc_a = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_a,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_a == 0
+
+    # Mark busy in index.json -> deferred without --wait
+    idx = home / "research-web/index.json"
+    idx.parent.mkdir(parents=True, exist_ok=True)
+    idx.write_text(
+        json.dumps({"asset_history_jobs": {"j1": {"state": "running"}}}), encoding="utf-8"
+    )
+    res_def, rc_def = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_b,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_def == 0 and res_def["status"] == "deferred"
+    assert (home / "current").resolve().name.startswith(sha_a[:8])
+
+    # Busy with --wait & short timeout -> exit 1
+    monkeypatch.setenv("RWB_RESIDENT_WAIT_TIMEOUT", "0.1")
+    res_to, rc_to = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_b,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+        wait=True,
+    )
+    assert rc_to == 1 and res_to["reason"] == "resident_wait_timeout"
+    monkeypatch.delenv("RWB_RESIDENT_WAIT_TIMEOUT", raising=False)
+
+    # Clear busy, inject Phase 2 cutover fault -> auto-rollback to A
+    idx.write_text(
+        json.dumps({"asset_history_jobs": {"j1": {"state": "completed"}}}), encoding="utf-8"
+    )
+    orig_start_gw = deploy._start_gateway
+
+    def fail_on_b(home_arg, cur, node_bin, g_port, origin, sha, *, no_launchd):
+        if sha == sha_b:
+            raise UpdateBlocked("resident_gateway_health_failed")
+        return orig_start_gw(home_arg, cur, node_bin, g_port, origin, sha, no_launchd=no_launchd)
+
+    monkeypatch.setattr(deploy, "_start_gateway", fail_on_b)
+    with pytest.raises(UpdateBlocked, match="resident_gateway_health_failed"):
+        deploy.deploy(
+            home,
+            source=repo,
+            ref=sha_b,
+            web_port=48088,
+            runtime_port=43081,
+            gateway_port=48089,
+            no_launchd=True,
+            allow_unpushed=True,
+        )
+    assert (home / "current").resolve().name.startswith(sha_a[:8])
+    assert not (home / "resident/deploy-journal.json").exists()
+    assert (
+        json.loads((home / "install/manifest.json").read_text(encoding="utf-8"))["code_commit"]
+        == sha_a
+    )
+
+    # Clean recover -> noop
+    rec_noop, rc_noop = deploy.recover(home, no_launchd=True)
+    assert rc_noop == 0 and rec_noop["status"] == "noop"
+
+    # Interrupted journal without snapshots -> recover restores A cleanly
+    slot_a = (home / "current").resolve()
+    (home / "resident/deploy-journal.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "phase": "switching",
+                "previous_release": str(slot_a),
+                "target_release": str(slot_a),
+                "previous_revision": sha_a,
+                "target_revision": sha_b,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (home / "resident/deploy-journal.json").chmod(0o600)
+    rec_ok, rc_rec = deploy.recover(home, no_launchd=True)
+    assert rc_rec == 0 and rec_ok["status"] == "rolled_back"
+    assert not (home / "resident/deploy-journal.json").exists()
+    assert not list(home.rglob("model-recovery.*.plist"))
+
+    # Rollback without previous fails safely; after deploying B, rollback restores A
+    with pytest.raises(UpdateBlocked, match="resident_no_previous_release"):
+        deploy.rollback(home, no_launchd=True)
+    monkeypatch.setattr(deploy, "_start_gateway", orig_start_gw)
+    _, rc_b = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_b,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_b == 0
+    assert (home / "current").resolve().name.startswith(sha_b[:8])
+    rb_res, rc_rb = deploy.rollback(home, no_launchd=True)
+    assert rc_rb == 0 and rb_res["status"] == "rolled_back"
+    assert rb_res["revision"] == sha_a
+    assert (home / "current").resolve().name.startswith(sha_a[:8])
+
+
+def test_service_manager_release_checkout_and_active_restart_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    slot = home / "releases" / ("a" * 8 + "-20261202T000000Z")
+    slot.mkdir(parents=True)
+    (home / "resident").mkdir(mode=0o700)
+    (home / "install").mkdir(mode=0o700)
+    (home / "research-web").mkdir(mode=0o700)
+    (home / "current").symlink_to(slot)
+    rev = "a" * 40
+    (slot / ".rwb-release.json").write_text(json.dumps({"revision": rev}), encoding="utf-8")
+    (home / "install/manifest.json").write_text(
+        json.dumps(
+            {"schema_version": 1, "status": "installed", "code_commit": rev, "alphadesk_qa": True}
+        ),
+        encoding="utf-8",
+    )
+    (home / "resident/service.json").write_text(
+        json.dumps({"schema_version": 1, "alphadesk_qa": True}), encoding="utf-8"
+    )
+    (home / "resident/service.json").chmod(0o600)
+    py = tmp_path / "py"
+    node = tmp_path / "node"
+    py.touch()
+    node.touch()
+
+    mgr = WebServiceManager(
+        project_root=slot,
+        data_root=home / "research-web",
+        python=str(py),
+        node=str(node),
+    )
+    monkeypatch.delenv("RESEARCH_RESIDENT_HOME", raising=False)
+    monkeypatch.delenv("RESEARCH_RESIDENT_REVISION", raising=False)
+    # Must succeed without RESEARCH_RESIDENT_REVISION when operating on active release slot
+    mgr._require_resident_qa_operator(
+        {"status": "installed", "code_commit": rev, "alphadesk_qa": True}
+    )
+
+    # Active asset_history_jobs in index.json blocks non-force restart
+    (home / "research-web/index.json").write_text(
+        json.dumps({"asset_history_jobs": {"j1": {"state": "running"}}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(mgr, "_require_installation_ready", lambda: {"ok": True, "issues": []})
+    monkeypatch.setattr(
+        mgr,
+        "_service_probes",
+        lambda: (
+            ServiceProbe(
+                "runtime",
+                43081,
+                "missing",
+                "missing",
+                "missing",
+                "closed",
+                "not_run",
+                False,
+                None,
+                (),
+            ),
+            ServiceProbe(
+                "web", 48088, "valid", "alive", "owned", "listening", "ready", True, 99999, ()
+            ),
+        ),
+    )
+    with pytest.raises(ServiceManagerError) as err:
+        mgr.restart(force=False, open_browser=False)
+    assert err.value.code == "active_research"
+
+
+def test_resident_endpoint_fallback_and_deploy_journal_admission(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    (home / "resident").mkdir(mode=0o700)
+    (home / "install").mkdir(mode=0o700)
+    (home / "research-web").mkdir(mode=0o700)
+    rev = "b" * 40
+    (home / "resident/service.json").write_text(
+        json.dumps({"schema_version": 1, "alphadesk_qa": True}), encoding="utf-8"
+    )
+    (home / "resident/service.json").chmod(0o600)
+    (home / "install/manifest.json").write_text(
+        json.dumps({"schema_version": 1, "status": "installed", "code_commit": rev}),
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("RESEARCH_RESIDENT_HOME", raising=False)
+    monkeypatch.delenv("RESEARCH_RESIDENT_REVISION", raising=False)
+    monkeypatch.setenv("RESEARCH_DATA_HOME", str(home / "research-web"))
+
+    (home / "resident/deploy-journal.json").write_text(
+        json.dumps({"phase": "switching"}), encoding="utf-8"
+    )
+    with (
+        pytest.raises(resident_admission.MaintenanceBusy, match="resident_recovery_pending"),
+        resident_admission.admission(),
+    ):
+        pass
+
+    client = TestClient(create_app())
+    resp = client.get("/api/research/resident")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["enabled"] is True
+    assert body["maintenance"] is True
+    assert body["revision"] == rev
+
+
+def test_multiuser_legacy_binding_and_gateway_health_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    slot = home / "releases" / ("c" * 8 + "-20261202T000000Z")
+    for d in (
+        home,
+        home / "resident",
+        home / "install",
+        home / "research-web",
+        home / "server",
+        slot,
+    ):
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (home / "current").symlink_to(slot)
+    rev = subprocess.check_output(
+        ["/usr/bin/git", "-C", str(Path(__file__).resolve().parents[2]), "rev-parse", "HEAD"],
+        text=True,
+    ).strip()
+    (slot / ".rwb-release.json").write_text(json.dumps({"revision": rev}), encoding="utf-8")
+    (home / "resident/service.json").write_text(
+        json.dumps(
+            {"schema_version": 1, "ports": {"web": 48088, "runtime": 43081, "gateway": 48089}}
+        ),
+        encoding="utf-8",
+    )
+    (home / "resident/service.json").chmod(0o600)
+    (home / "install/manifest.json").write_text(
+        json.dumps({"schema_version": 1, "status": "installed", "code_commit": rev}),
+        encoding="utf-8",
+    )
+    (home / "install/manifest.json").chmod(0o600)
+
+    binding = LegacyBinding.discover(home, "00000000-0000-4000-8000-000000000001")
+    assert binding.project == slot
+    assert binding.web_port == 48088
+    assert binding.runtime_port == 43081
+
+    # Fallback RuntimePool health exposes revision & deploy_journal_path fences with 503
+    accounts = AccountStore(home / "server")
+    journal = home / "resident/deploy-journal.json"
+
+    async def _close():
+        return None
+
+    pool = SimpleNamespace(
+        deploy_journal_path=journal,
+        config=SimpleNamespace(service_only=False),
+        close=_close,
+    )
+    monkeypatch.setattr(multiuser_resident, "verify_local_checkout", lambda *a: None)
+    app = gateway_module.create_gateway(
+        accounts, pool, origin="http://127.0.0.1:48089", mcp_enabled=False
+    )
+    with TestClient(app, base_url="http://127.0.0.1:48089") as client:
+        h1 = client.get("/api/server/health")
+        assert h1.status_code == 200
+        assert h1.json().get("revision")
+        journal.write_text("{}", encoding="utf-8")
+        r_fenced = client.get("/api/server/users")
+        assert r_fenced.status_code == 503
+        assert r_fenced.json()["error"]["code"] == "server_maintenance"
+
+
+@pytest.mark.asyncio
+async def test_automation_service_start_does_not_deadlock_without_resident_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from app.research_web.automation.service import AutomationService
+
+    monkeypatch.delenv("RESEARCH_RESIDENT_HOME", raising=False)
+
+    for case in ("journal", "dangling_symlink", "admission_lock"):
+        home = tmp_path / case
+        data_root = home / "research-web"
+        resident_dir = home / "resident"
+        data_root.mkdir(parents=True)
+        resident_dir.mkdir(mode=0o700, parents=True)
+        monkeypatch.setenv("RESEARCH_DATA_HOME", str(data_root))
+
+        store = SimpleNamespace(
+            root=data_root,
+            data={"automations": {}, "automation_runs": {}, "delivery_channels": {}},
+            save=lambda: None,
+        )
+        svc = AutomationService(store, scheduler=False)
+
+        if case == "journal":
+            (resident_dir / "deploy-journal.json").write_text(
+                json.dumps({"phase": "switching"}), encoding="utf-8"
+            )
+            await asyncio.wait_for(svc.start(), timeout=2.0)
+            assert "resident-startup-tick" in svc.tasks
+            await svc.close()
+        elif case == "dangling_symlink":
+            (resident_dir / "deploy-journal.json").symlink_to(resident_dir / "missing-target.json")
+            await asyncio.wait_for(svc.start(), timeout=2.0)
+            assert "resident-startup-tick" in svc.tasks
+            await svc.close()
+        else:
+            with resident_admission.file_lock(resident_dir, "admission.lock", exclusive=True):
+                await asyncio.wait_for(svc.start(), timeout=2.0)
+                assert "resident-startup-tick" in svc.tasks
+                await svc.close()
+
+
+def test_service_manager_rejects_unsafe_credentials_dir_and_uses_real_home_keychain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import stat
+
+    from app.research_web.service_manager import ProcessSpec
+
+    home = tmp_path / "sb_mgr"
+    data_root = home / "research-web"
+    for d in (home, data_root, home / "resident", home / "install", home / "logs"):
+        d.mkdir(mode=0o700, parents=True)
+    (home / "resident/service.json").write_text(
+        json.dumps({"schema_version": 1, "alphadesk_qa": False}), encoding="utf-8"
+    )
+    (home / "resident/service.json").chmod(0o600)
+    (home / "install/manifest.json").write_text(
+        json.dumps({"schema_version": 1, "status": "installed", "code_commit": "a" * 40}),
+        encoding="utf-8",
+    )
+    py = tmp_path / "py"
+    node = tmp_path / "node"
+    py.touch()
+    node.touch()
+
+    mgr = WebServiceManager(
+        project_root=tmp_path,
+        data_root=data_root,
+        python=str(py),
+        node=str(node),
+        web_port=48088,
+        runtime_port=43081,
+    )
+    proc = ProcessSpec(
+        role="web",
+        port=48088,
+        command=(str(py), "-m", "uvicorn"),
+        signature=("web",),
+    )
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delenv("RESEARCH_CREDENTIAL_HOME", raising=False)
+    monkeypatch.setattr(mgr, "_real_user_home", lambda: tmp_path / "real_home")
+
+    # 1. Pre-existing 0o755 credentials/ must fail closed without chmodding to 0o700
+    cred_dir = home / "credentials"
+    cred_dir.mkdir(mode=0o755)
+    cred_dir.chmod(0o755)
+    with pytest.raises(ServiceManagerError) as err_755:
+        mgr._spawn_owned_process(proc)
+    assert err_755.value.code == "credential_directory_unsafe"
+    assert stat.S_IMODE(cred_dir.lstat().st_mode) == 0o755
+    cred_dir.rmdir()
+
+    # 2. Pre-existing symlinked credentials/ must fail closed without chmodding target
+    sym_target = tmp_path / "sym_target_755"
+    sym_target.mkdir(mode=0o755)
+    sym_target.chmod(0o755)
+    cred_dir.symlink_to(sym_target)
+    with pytest.raises(ServiceManagerError) as err_sym:
+        mgr._spawn_owned_process(proc)
+    assert err_sym.value.code == "credential_directory_unsafe"
+    assert stat.S_IMODE(sym_target.lstat().st_mode) == 0o755
+    cred_dir.unlink()
+
+    # 3. Live home with real_home/Library/Keychains keeps macOS Keychain even when HOME is overridden
+    real_home = tmp_path / "real_home_live"
+    live_home = real_home / ".research-workbench"
+    live_data = live_home / "research-web"
+    for d in (
+        real_home / "Library/Keychains",
+        live_home,
+        live_data,
+        live_home / "resident",
+        live_home / "install",
+        live_home / "logs",
+    ):
+        d.mkdir(mode=0o700, parents=True)
+    (live_home / "resident/service.json").write_text(
+        json.dumps({"schema_version": 1, "alphadesk_qa": False}), encoding="utf-8"
+    )
+    (live_home / "resident/service.json").chmod(0o600)
+    live_mgr = WebServiceManager(
+        project_root=tmp_path,
+        data_root=live_data,
+        python=str(py),
+        node=str(node),
+        web_port=48088,
+        runtime_port=43081,
+    )
+    monkeypatch.setattr(live_mgr, "_real_user_home", lambda: real_home)
+    monkeypatch.setenv("HOME", str(tmp_path / "override_home_without_keychains"))
+    captured_env: dict[str, str] = {}
+
+    def fake_popen(_cmd, *, env, **_kwargs):
+        captured_env.update(env)
+        raise RuntimeError("stop_before_exec")
+
+    import app.research_web.service_manager as sm_mod
+
+    monkeypatch.setattr(sm_mod.subprocess, "Popen", fake_popen)
+    with pytest.raises(RuntimeError, match="stop_before_exec"):
+        live_mgr._spawn_owned_process(proc)
+    assert "RESEARCH_CREDENTIAL_HOME" not in captured_env
+
+
+@pytest.mark.parametrize("subdir", ["credentials", "runtime", "toolchain"])
+def test_validate_home_tree_rejects_unsafe_subdirs_before_persisting_service_json(
+    tmp_path: Path, subdir: str
+) -> None:
+    repo, sha_a, _sha_b, _ = _init_source_repo(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    unsafe = home / subdir
+    unsafe.mkdir(mode=0o755)
+    unsafe.chmod(0o755)
+
+    with pytest.raises(RuntimeError, match="resident_directory_unsafe"):
+        deploy.deploy(
+            home,
+            source=repo,
+            ref=sha_a,
+            web_port=48088,
+            runtime_port=43081,
+            gateway_port=48089,
+            no_launchd=True,
+            allow_unpushed=True,
+        )
+    assert not (home / "resident" / "service.json").exists()
+
+
+def test_is_resident_busy_detail_fails_closed_on_malformed_index_and_mismatch(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    (home / "research-web").mkdir(parents=True)
+    idx_path = home / "research-web" / "index.json"
+
+    # Symlinked index.json -> busy (fail closed)
+    target = tmp_path / "real_idx.json"
+    target.write_text(json.dumps({"automation_runs": {}, "asset_history_jobs": {}}))
+    idx_path.symlink_to(target)
+    assert deploy._is_resident_busy_detail(home, 48088, 43081) == (True, False)
+    idx_path.unlink()
+
+    # Non-dict JSON, non-dict sections, non-dict rows, and state != status mismatch
+    for payload in (
+        ["not", "a", "dict"],
+        {"automation_runs": ["bad"]},
+        {"automation_runs": None},
+        {"automation_runs": {"r1": "bad-row"}},
+        {"asset_history_jobs": ["bad"]},
+        {"asset_history_jobs": None},
+        {"asset_history_jobs": {"j1": {"state": "completed", "status": "running"}}},
+    ):
+        idx_path.write_text(json.dumps(payload), encoding="utf-8")
+        assert deploy._is_resident_busy_detail(home, 48088, 43081) == (True, False)
+
+
+def test_controller_fresh_home_tilde_and_refused_rollback_state_and_wait_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import stat
+    from contextlib import redirect_stdout
+
+    repo, sha_a, sha_b, _ = _init_source_repo(tmp_path)
+    _mock_staging_toolchain(monkeypatch, tmp_path)
+
+    # 1. Fresh non-existent --home via recover creates 0o700 home cleanly
+    fresh_rec = tmp_path / "fresh_rec_home"
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc_rec = controller.main(["recover", "--home", str(fresh_rec), "--no-launchd", "--json"])
+    assert rc_rec == 0
+    assert json.loads(buf.getvalue())["status"] == "noop"
+    assert stat.S_IMODE(fresh_rec.lstat().st_mode) == 0o700
+
+    # 2. Tilde --home expands to HOME rather than literal ./~ in CWD
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    buf_dep = io.StringIO()
+    with redirect_stdout(buf_dep):
+        rc_dep = controller.main(
+            [
+                "deploy",
+                "--home",
+                "~/tilde_sb",
+                "--source",
+                str(repo),
+                "--ref",
+                sha_a,
+                "--web-port",
+                "48088",
+                "--runtime-port",
+                "43081",
+                "--gateway-port",
+                "48089",
+                "--no-launchd",
+                "--allow-unpushed",
+                "--json",
+            ]
+        )
+    assert rc_dep == 0
+    assert not (tmp_path / "~").exists()
+    tilde_home = tmp_path / "tilde_sb"
+    assert stat.S_IMODE(tilde_home.lstat().st_mode) == 0o700
+    assert json.loads((tilde_home / "resident/state.json").read_text())["status"] == "ready"
+
+    # 3. Cleanly refused slot-mode rollback does NOT overwrite healthy state.json to "blocked"
+    buf_rb_refused = io.StringIO()
+    with redirect_stdout(buf_rb_refused):
+        rc_rb_refused = controller.main(
+            ["rollback", "--home", str(tilde_home), "--no-launchd", "--json"]
+        )
+    assert rc_rb_refused == 1
+    assert json.loads(buf_rb_refused.getvalue())["reason"] == "resident_no_previous_release"
+    assert json.loads((tilde_home / "resident/state.json").read_text())["status"] == "ready"
+
+    # 4. Deploy B, test rollback --wait timeout -> deferred exit 1
+    _, rc_b = deploy.deploy(
+        tilde_home,
+        source=repo,
+        ref=sha_b,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_b == 0
+    idx = tilde_home / "research-web/index.json"
+    idx.parent.mkdir(parents=True, exist_ok=True)
+    idx.write_text(
+        json.dumps({"asset_history_jobs": {"j1": {"state": "running"}}}), encoding="utf-8"
+    )
+    monkeypatch.setenv("RWB_RESIDENT_WAIT_TIMEOUT", "0.1")
+    res_to, rc_to = deploy.rollback(tilde_home, no_launchd=True, wait=True)
+    assert rc_to == 1
+    assert res_to["status"] == "deferred"
+    assert res_to["reason"] == "resident_wait_timeout"
+    monkeypatch.delenv("RWB_RESIDENT_WAIT_TIMEOUT", raising=False)
+
+    # 5. Rollback startup failure inside admission.lock restores old_current cleanly
+    idx.write_text(
+        json.dumps({"asset_history_jobs": {"j1": {"state": "completed"}}}), encoding="utf-8"
+    )
+    orig_start_gw = deploy._start_gateway
+
+    def fail_on_a(home_arg, cur, node_bin, g_port, origin, sha, *, no_launchd):
+        if sha == sha_a:
+            raise UpdateBlocked("resident_gateway_health_failed")
+        return orig_start_gw(home_arg, cur, node_bin, g_port, origin, sha, no_launchd=no_launchd)
+
+    monkeypatch.setattr(deploy, "_start_gateway", fail_on_a)
+    with pytest.raises(UpdateBlocked, match="resident_gateway_health_failed"):
+        deploy.rollback(tilde_home, no_launchd=True)
+    assert (tilde_home / "current").resolve().name.startswith(sha_b[:8])
+    assert (tilde_home / "previous").resolve().name.startswith(sha_a[:8])
+    assert not (tilde_home / "resident/deploy-journal.json").exists()
+
+
+def test_multiuser_resident_cleared_weknora_origin_does_not_fallback_to_resident_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import platform
+
+    from app.research_web.multiuser import __main__ as cli_mod
+
+    home = tmp_path / "home"
+    server_root = home / "server"
+    resident_dir = home / "resident"
+    project_dir = tmp_path / "project"
+    for d in (home, server_root, resident_dir, project_dir):
+        d.mkdir(mode=0o700, parents=True)
+
+    rev = "d" * 40
+    (resident_dir / "service.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "weknora_origin": "",
+                "mcp_readonly_enabled": False,
+                "ports": {"web": 48088, "runtime": 43081, "gateway": 48089},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (resident_dir / "service.json").chmod(0o600)
+    (server_root / "resident.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "revision": rev,
+                "project": str(project_dir),
+                "port": 48089,
+                "origin": "http://127.0.0.1:48089",
+                "source": str(tmp_path / "dsh"),
+                "node": "node",
+                "weknora_origin": "http://127.0.0.1:19999",
+                "mcp_readonly_enabled": False,
+                "service_only": False,
+                "alphadesk_qa": False,
+                "binding": {
+                    "schema": "legacy-v1",
+                    "home": str(home),
+                    "primary_user_id": "00000000-0000-4000-8000-000000000001",
+                    "revision": rev,
+                    "web_port": 48088,
+                    "runtime_port": 43081,
+                    "project": str(project_dir),
+                    "project_identity": [1, 1],
+                    "data_identity": [1, 1],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (server_root / "resident.json").chmod(0o600)
+    (resident_dir / "config.json").write_text(json.dumps({"node": "node"}), encoding="utf-8")
+    (resident_dir / "config.json").chmod(0o600)
+    AccountStore(server_root)
+
+    monkeypatch.delenv("RESEARCH_WEKNORA_ORIGIN", raising=False)
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(cli_mod, "PROJECT", project_dir)
+    monkeypatch.setattr(multiuser_resident, "gateway_relocation_pending", lambda _r: False)
+    monkeypatch.setattr(multiuser_resident, "verify_local_checkout", lambda *a: None)
+
+    import app.research_web.multiuser.resident_binding as rb_mod
+    import app.research_web.multiuser.resident_boot as rboot_mod
+    import app.research_web.multiuser.runtime as rt_mod
+
+    async def _noop_close():
+        return None
+
+    monkeypatch.setattr(
+        rb_mod.LegacyBinding,
+        "from_config",
+        classmethod(lambda cls, c: SimpleNamespace(home=home, primary_user_id="u1")),
+    )
+    monkeypatch.setattr(rt_mod, "RuntimePool", lambda *_a, **_k: SimpleNamespace(close=_noop_close))
+    monkeypatch.setattr(gateway_module, "create_gateway", lambda *_a, **_k: object())
+    monkeypatch.setattr(
+        rb_mod,
+        "AttachedPool",
+        lambda *_a, **_k: SimpleNamespace(
+            close=_noop_close, maintenance_path=None, deployment_path=None, deploy_journal_path=None
+        ),
+    )
+    monkeypatch.setattr(rboot_mod, "boot_identity", lambda: "boot-1")
+    monkeypatch.setattr(rboot_mod, "retire_previous_boot", lambda **_k: None)
+
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *_a, **_k: None)
+
+    class _NoopCtx:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    monkeypatch.setattr(cli_mod, "_server_context", _NoopCtx)
+    monkeypatch.setattr(
+        cli_mod,
+        "_configured_capacity",
+        lambda *_a, **_k: SimpleNamespace(max_additional_instances=2),
+    )
+
+    rc = multiuser_resident.run(server_root)
+    assert rc == 0
+    assert "RESEARCH_WEKNORA_ORIGIN" not in os.environ
+
+
+def test_service_manager_web_research_active_read_only_and_restart_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "mgr_home"
+    data_root = home / "research-web"
+    for d in (home, data_root, home / "resident", home / "install", home / "logs"):
+        d.mkdir(mode=0o700, parents=True)
+    py = tmp_path / "py"
+    node = tmp_path / "node"
+    py.touch()
+    node.touch()
+
+    mgr = WebServiceManager(
+        project_root=tmp_path,
+        data_root=data_root,
+        python=str(py),
+        node=str(node),
+        web_port=48088,
+        runtime_port=43081,
+    )
+    closed_probe = ServiceProbe(
+        role="web",
+        port=48088,
+        state="missing",
+        process="missing",
+        ownership="unknown",
+        port_state="closed",
+        protocol="not_run",
+        ready=False,
+        pid=None,
+        issues=(),
+    )
+    idx_path = data_root / "index.json"
+
+    # 1. Symlinked and dangling symlinked index.json -> True (fail closed)
+    real_idx = tmp_path / "real_index.json"
+    real_idx.write_text(json.dumps({"automation_runs": {}, "asset_history_jobs": {}}))
+    idx_path.symlink_to(real_idx)
+    assert mgr._web_research_active_read_only(closed_probe) is True
+    idx_path.unlink()
+
+    idx_path.symlink_to(tmp_path / "missing_index.json")
+    assert mgr._web_research_active_read_only(closed_probe) is True
+    idx_path.unlink()
+
+    # 2. Non-regular index.json (directory) -> True
+    idx_path.mkdir()
+    assert mgr._web_research_active_read_only(closed_probe) is True
+    idx_path.rmdir()
+
+    # 3. Malformed JSON payloads & state != status mismatch -> True
+    malformed_payloads: list[object] = [
+        ["bad"],
+        {"automation_runs": ["bad"]},
+        {"automation_runs": None},
+        {"automation_runs": {"r1": "bad"}},
+        {"asset_history_jobs": ["bad"]},
+        {"asset_history_jobs": None},
+        {"asset_history_jobs": {"j1": "bad"}},
+        {"asset_history_jobs": {"j1": {"state": "completed", "status": "running"}}},
+    ]
+    for payload in malformed_payloads:
+        idx_path.write_text(json.dumps(payload), encoding="utf-8")
+        assert mgr._web_research_active_read_only(closed_probe) is True
+
+    # 4. Valid idle index.json with closed web probe -> False
+    idx_path.write_text(
+        json.dumps(
+            {
+                "automation_runs": {"r1": {"research_status": "completed"}},
+                "asset_history_jobs": {"j1": {"state": "completed", "status": "completed"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert mgr._web_research_active_read_only(closed_probe) is False
+
+    # 5. restart(force=False) refuses with ServiceManagerError(code="active_research") on malformed index
+    rt_probe = ServiceProbe(
+        role="runtime",
+        port=43081,
+        state="ready",
+        process="running",
+        ownership="owned",
+        port_state="listening",
+        protocol="http_health",
+        ready=True,
+        pid=101,
+        issues=(),
+    )
+    web_probe = ServiceProbe(
+        role="web",
+        port=48088,
+        state="owned_unhealthy",
+        process="running",
+        ownership="owned",
+        port_state="closed",
+        protocol="not_run",
+        ready=False,
+        pid=202,
+        issues=(),
+    )
+    monkeypatch.setattr(mgr, "_require_resident_qa_operator", lambda _m: None)
+    monkeypatch.setattr(mgr, "_require_installation_ready", lambda: {"ok": True, "issues": []})
+    monkeypatch.setattr(mgr, "_prepare_private_directories", lambda: None)
+    monkeypatch.setattr(mgr, "_service_probes", lambda: (rt_probe, web_probe))
+    monkeypatch.setattr(mgr, "_probe_stop_action", lambda _p: "stop")
+    monkeypatch.setattr(mgr, "_is_owned_alive", lambda _p: True)
+    monkeypatch.setattr(mgr, "_active_research_read_only", lambda _p: [])
+    monkeypatch.setattr(mgr, "_stop_locked", lambda: pytest.fail("restart must not stop when busy"))
+
+    for payload in (
+        ["bad"],
+        {"automation_runs": ["bad"]},
+        {"asset_history_jobs": ["bad"]},
+        {"automation_runs": {"r1": "bad"}},
+        {"asset_history_jobs": {"j1": {"state": "completed", "status": "running"}}},
+    ):
+        idx_path.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(ServiceManagerError) as exc_info:
+            mgr.restart(force=False, open_browser=False)
+        assert exc_info.value.code == "active_research"
+        assert exc_info.value.role == "web"
+
+    idx_path.unlink()
+    idx_path.symlink_to(real_idx)
+    with pytest.raises(ServiceManagerError) as sym_exc:
+        mgr.restart(force=False, open_browser=False)
+    assert sym_exc.value.code == "active_research"
+    assert sym_exc.value.role == "web"
+
+
+def test_resident_status_index_lstat_and_automation_runs_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.research_web.datahub import providers_cjpy, providers_wind_api, worker_activity
+
+    monkeypatch.setattr(providers_cjpy, "active_futures", lambda: ())
+    monkeypatch.setattr(providers_wind_api, "activity_witness", lambda: {"active": False})
+    monkeypatch.setattr(worker_activity, "active_futures", lambda: ())
+    monkeypatch.setattr(
+        worker_activity,
+        "activity_witness",
+        lambda: {"tinysoft": {"running": False, "cleanup_unconfirmed": False}},
+    )
+
+    def _make_app(index_path: Path | None, mem_data: dict[str, object]) -> object:
+        app = create_app()
+        app.state.research = SimpleNamespace(
+            running={},
+            approvals={},
+            questions={},
+            source_requests={},
+            event_timeline=SimpleNamespace(active=False),
+            event_collection=SimpleNamespace(active=False),
+            studies=SimpleNamespace(active=False),
+            event_inputs=SimpleNamespace(active=False),
+            store=SimpleNamespace(data=mem_data, index=index_path),
+            market=SimpleNamespace(activity_witness=lambda: {"active": False}),
+            report_workflows=SimpleNamespace(
+                catalog=SimpleNamespace(data={"runs": {}}),
+                runtime=SimpleNamespace(tasks={}),
+            ),
+            asset_workspace=SimpleNamespace(directory=SimpleNamespace(active=False), tasks={}),
+            datahub=SimpleNamespace(tasks={}, storage_runner=None, directory_tasks=set()),
+        )
+        return app
+
+    # 1. Valid symlink to idle index.json -> active is None (unknown disk index)
+    real_idx = tmp_path / "real_index.json"
+    real_idx.write_text(json.dumps({"automation_runs": {}, "asset_history_jobs": {}}))
+    sym_idx = tmp_path / "sym_index.json"
+    sym_idx.symlink_to(real_idx)
+    body = TestClient(_make_app(sym_idx, {})).get("/api/research/resident").json()
+    assert body["active"] is None
+    assert body["activity_witness"]["checks"]["automation_runs"] is None
+    assert body["activity_witness"]["checks"]["history_jobs"] is None
+
+    # 2. Dangling symlink at store.index -> active is None (not False!)
+    dangling_idx = tmp_path / "dangling_index.json"
+    dangling_idx.symlink_to(tmp_path / "missing.json")
+    body = TestClient(_make_app(dangling_idx, {})).get("/api/research/resident").json()
+    assert body["active"] is None
+    assert body["activity_witness"]["checks"]["automation_runs"] is None
+
+    # 3. Directory at store.index -> active is None
+    dir_idx = tmp_path / "dir_index.json"
+    dir_idx.mkdir()
+    body = TestClient(_make_app(dir_idx, {})).get("/api/research/resident").json()
+    assert body["active"] is None
+    assert body["activity_witness"]["checks"]["automation_runs"] is None
+
+    # 4. Non-dict automation_runs row in memory -> active is True
+    body = (
+        TestClient(_make_app(None, {"automation_runs": {"r1": "corrupt-row"}}))
+        .get("/api/research/resident")
+        .json()
+    )
+    assert body["active"] is True
+    assert body["activity_witness"]["checks"]["automation_runs"] is True
+
+    # 5. Non-dict automation_runs row on disk -> active is True
+    bad_disk_idx = tmp_path / "bad_disk_index.json"
+    bad_disk_idx.write_text(json.dumps({"automation_runs": {"r1": "corrupt-row"}}))
+    body = TestClient(_make_app(bad_disk_idx, {})).get("/api/research/resident").json()
+    assert body["active"] is True
+    assert body["activity_witness"]["checks"]["automation_runs"] is True
+
+    # 6. Valid idle memory + valid idle regular index.json -> active is False
+    body = (
+        TestClient(
+            _make_app(
+                real_idx,
+                {
+                    "automation_runs": {"r1": {"research_status": "completed"}},
+                    "asset_history_jobs": {},
+                },
+            )
+        )
+        .get("/api/research/resident")
+        .json()
+    )
+    assert body["active"] is False
+    assert body["activity_witness"]["checks"]["automation_runs"] is False
+
+
+def test_deploy_is_resident_busy_detail_dangling_current_and_restore_dsh_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from research_workbench_entrypoint.web_contract import ListenerFact
+
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    (home / "research-web").mkdir(mode=0o700)
+
+    def _listener(port: int) -> ListenerFact:
+        if port == 43081:
+            return ListenerFact(state="listening", pids=(99999,), issue=None)
+        return ListenerFact(state="closed", pids=(), issue=None)
+
+    monkeypatch.setattr(deploy, "listener_pids", _listener)
+
+    # 1. Dangling `current` symlink with listening runtime -> fail closed (True, False)
+    current = home / "current"
+    current.symlink_to(tmp_path / "missing-slot")
+    assert deploy._is_resident_busy_detail(home, 48088, 43081) == (True, False)
+    current.unlink()
+
+    # 2. Valid `current` slot directory missing `.venv/bin/python` -> fail closed (True, False)
+    slot = home / "releases" / "slot-a"
+    slot.mkdir(parents=True)
+    current.symlink_to(slot)
+    assert deploy._is_resident_busy_detail(home, 48088, 43081) == (True, False)
+
+    # 3. `_restore_snapshot_or_reconstruct()` prefers manifest_snapshot dsh commit over DSH_COMMIT
+    node = tmp_path / "fake-node"
+    node.write_text("#!/bin/sh\necho v24.19.0\n", encoding="utf-8")
+    node.chmod(0o755)
+    monkeypatch.setattr(deploy, "_discover_node24", lambda _h, _cfg=None: node)
+
+    custom_commit = "e" * 40
+    journal_nested = {
+        "manifest_snapshot": {"schema_version": 1, "dsh": {"commit": custom_commit}},
+        "resident_snapshot": {"version": 1},
+    }
+    dsh_source_nested, _ = deploy._restore_snapshot_or_reconstruct(
+        home, slot, "a" * 40, journal_nested, {}, 48088, 43081, 48089
+    )
+    assert dsh_source_nested == home / "runtime" / "dsh" / custom_commit
+
+    custom_commit_flat = "f" * 40
+    journal_flat = {
+        "manifest_snapshot": {"schema_version": 1, "dsh_commit": custom_commit_flat},
+        "resident_snapshot": {"version": 1},
+    }
+    dsh_source_flat, _ = deploy._restore_snapshot_or_reconstruct(
+        home, slot, "a" * 40, journal_flat, {}, 48088, 43081, 48089
+    )
+    assert dsh_source_flat == home / "runtime" / "dsh" / custom_commit_flat
+
+    journal_fallback = {
+        "manifest_snapshot": {"schema_version": 1},
+        "resident_snapshot": {"version": 1},
+    }
+    dsh_source_default, _ = deploy._restore_snapshot_or_reconstruct(
+        home, slot, "a" * 40, journal_fallback, {}, 48088, 43081, 48089
+    )
+    assert dsh_source_default == home / "runtime" / "dsh" / deploy.DSH_COMMIT

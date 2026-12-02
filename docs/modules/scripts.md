@@ -61,46 +61,43 @@ inferred from this test input.
 
 ## Files
 
-### `scripts/run_fingpt_source_ci.sh`
+### `scripts/ci_scope.py`
 
-Runs the fixed FinGPT source-report/Fed tracking CI command list selected by the existing
-Research Web Checks workflow. It has no command-selection parameters and runs from the
-repository checkout with the existing `RUNNER_TEMP` / GitHub run environment. It preserves
-the three historical source objects, 36 complete Web contract modules, Bot admission case,
-three unit modules, plugins and private partition roots. `set -euo pipefail` propagates the
-original fetch or partition failures. Moving this unchanged command list out of the YAML
-keeps each decoded workflow `run` value within GitHub's 21,000-character limit; it adds no
-job, runner, dependency, test exemption or timeout.
-Its exact path is registered for the existing Checks pull-request and master-push events.
+Resolves the tiered `Research Web Checks` execution mode from actual Git base/head diffs (`pull_request` only; `push`/`workflow_dispatch` or unreadable diffs fail closed to `full`):
+- `skip`: desktop-only changes (`src-tauri/`, `desktop/`, `scripts/desktop/`, `services/desktop_platform/`, `docs/desktop_packaging.md`, `.github/workflows/desktop-*`).
+- `docs_only`: documentation/report/generated-index changes only (`docs/`, `.ai/reports/`, `README.md`, `CHANGELOG.md`, etc.).
+- `js_only`: frontend JS/editorial JS/non-governance JS test changes only (`primary` lane running Node contracts + `services/ai_news` tests without Python pytest; `app/research_web/ui/**/*.css` routes to `scoped` with `tests/research_web/test_static_delivery.py`).
+- `scoped`: single `primary` lane running diff-selected Research Web modules (up to `MAX_SCOPED_MODULES = 45`) and unit modules via `scripts/run_ci_pytest_partitions.py`, plus JS/editorial when touched.
+- `full`: shared infrastructure/workflows/install/core runtime/capabilities/multiuser changes or unknown/oversized diffs (`4` weighted LPT lanes across `FULL_CI_SELECTORS` + `FULL_UNIT_TESTS`).
 
-### `scripts/research_web_full_ci_selectors.sh`
+Also exposes `--write-github-output`, `--write-selectors`, and `--write-unit-selectors`. Legacy `*_only` helper scripts (`research_web_full_ci_selectors.sh`, `mcp_datahub_ci.py`, `run_mcp_datahub_ci.sh`, `fingpt_workspace_ci.py`, `run_fingpt_workspace_ci.sh`, `run_fingpt_source_ci.sh`, `model_profile_ci.py`, `run_model_profile_ci.sh`, `skill_catalog_ci.py`, `run_skill_catalog_ci.sh`, `run_gateway_documentation_ci.sh`, `run_api_documentation_ci.sh`) have been retired; `scripts/documentation_ci_scope.py` remains for `test_documentation_center.py`.
 
-Research Web Checks sources this Bash file only after focused scopes have exited.
-It sets the pytest selectors for the requested `primary`, `secondary`, `tertiary`,
-or `quaternary` lane and keeps selectors from each test module together. The workflow
-owns fixture fetching, partition execution, and the primary lane's unit suite. Keeping the list in a
-shell file avoids expanding a quote-heavy, interpolated Actions `run` expression
-past the 21,000-character limit. Changes to this exact path trigger the complete
-Checks scope for pull requests and `master` pushes.
+### `scripts/select_ci_pytest_shard.py` & `scripts/ci_pytest_weights.json`
+
+Maintains `FULL_CI_SELECTORS` (278 Linux-safe `tests/research_web/test_*.py` modules including `tests/research_web/test_resident_deploy.py`, excluding macOS-only native SDK, live Docker, and pre-existing baseline exclusions documented in `EXCLUDED_CI_MODULES`) and performs deterministic weighted Longest Processing Time (LPT) bin-packing across `primary`, `secondary`, `tertiary`, and `quaternary`. Splits heavy modules (`tests/research_web/test_api.py` and `tests/research_web/test_event_studies_scoring.py`) at AST class/function node boundaries so no single module dominates a runner lane.
+
+### `scripts/setup_web.py` (`SetupWebInstaller` 离线/缓存补充)
+
+`SetupWebInstaller.__init__` 除显式 `Path.home()` 与缓存目录查找外，可回退同目录或兄弟目录下的 `corepack`/`npm` 而不增加子进程调用；`_python_subprocess_environment()` 在存在时向轮子与依赖安装子进程传递 `PIP_CACHE_DIR`，以配合 `rwb resident deploy` 的本地缓存加速预准备。
 
 ### `scripts/run_ci_pytest_partitions.py`
 
 Purpose:
-- Schedules the two preselected Python pytest scopes in the existing Research Web Checks job as two independent processes.
-- Collects the scope's actual node IDs, deterministically partitions them with a disjoint complete union, and has both workers verify that their collection matches the parent manifest before execution.
-- Keeps each worker's basetemp, pytest cache, JUnit XML, result record, and stdout/stderr log under an owner-checked private task temp root. The scheduler holds both worker Popen objects and validates their PID, UID, root inode, worker index, schema, plan digest, exact execution IDs, and exact JUnit `rwb_nodeid` mapping before reporting PASS. Collection errors, missing/changed nodes, test failures, worker errors, malformed results, and interruption fail closed; skips remain in JUnit.
+- Schedules the preselected Python pytest scope in `Research Web Checks` across independent local worker processes (defaulting dynamically to CPU count, bounded by `MAX_WORKERS = 16`, or overridden via `RWB_PYTEST_WORKERS` / `--workers`).
+- Collects the scope's actual node IDs, deterministically partitions them with a disjoint complete union, and has every worker verify that its collection matches the parent manifest before execution.
+- Keeps each worker's basetemp, pytest cache, JUnit XML, result record, and stdout/stderr log under an owner-checked private task temp root. The scheduler holds all worker `Popen` objects and validates their PID, UID, root inode, worker index, schema, plan digest, exact execution IDs, and exact JUnit `rwb_nodeid` mapping before reporting PASS. Collection errors, missing/changed nodes, test failures, worker errors, malformed results, and interruption fail closed; skips remain in JUnit.
 - Limits failure `errorClass` to the same fixed built-in/`PartitionError`/`UnknownError` enumeration used by the artifact stager. Unknown identifier-shaped pytest messages become `null`; unknown exception objects become `UnknownError`, so a private failure body or custom class name cannot become public taxonomy.
 - On cancellation or startup failure, signals only the worker process groups created by this invocation, waits for each worker, and closes remaining inherited log writers before evidence staging. The existing 10-second wait, 5-second forced-stop wait and failed interruption outcomes remain; unrelated sessions and the stager's identity checks are unchanged.
-- Does not change selected test paths/configuration, add jobs/runners/dependencies, or infer that the 45-minute GitHub timeout will pass. The exact candidate CI duration is still measured remotely.
+- Does not infer that remote CI timeouts will pass without remote evidence; remote CI runs with a 25-minute `contracts` job cap.
 
-`tests/unit/test_ci_pytest_partitions.py` exercises partition integrity, independent worker evidence, visible skip/failure, collection failure, and interruption behavior.
+`tests/unit/test_ci_pytest_partitions.py`, `tests/unit/test_ci_scope.py`, and `tests/unit/test_select_ci_pytest_shard.py` exercise scope routing, LPT sharding, partition integrity, independent worker evidence, visible skip/failure, collection failure, and interruption behavior.
 
 ### `scripts/stage_ci_pytest_evidence.py`
 
 Purpose:
-- Reads only the fixed Research Web Checks task roots and evidence filenames through owner-checked directory descriptors and `O_NOFOLLOW` file opens.
+- Reads only the fixed Research Web Checks task roots and evidence filenames through owner-checked directory descriptors and `O_NOFOLLOW` file opens (dynamically covering `worker-1..N` artifacts via `source_allowlist_for_workers`).
 - Rejects symlink, hardlink, non-regular, replaced, cross-device, or wrong-owner inputs. It verifies source inode/size/timestamps before staging and checks the parent directory identities again before returning.
-- Produces a fresh `artifacts/research-web-checks/` directory with sanitized JUnit nodeID properties and per-test durations, manifests, PID/status summaries, and redacted summary logs. JUnit `time` is limited to pytest's millisecond-precision decimal seconds between 0 and 2,700. Group cases by the module in `rwb_nodeid` and sum their durations across both workers to compare module load. For failed workers, it may include only the runner's fixed-schema `phase`, fixed-enumeration exception class (or `null`), and stable error code. The stager rejects arbitrary exception class names and excludes raw result errors, JUnit output bodies, environment, and worker stdout.
+- Produces a fresh `artifacts/research-web-checks/` directory with sanitized JUnit nodeID properties and per-test durations, manifests, PID/status summaries, and redacted summary logs. JUnit `time` is limited to pytest's millisecond-precision decimal seconds between 0 and 2,700. Group cases by the module in `rwb_nodeid` and sum their durations across all workers to compare module load. For failed workers, it may include only the runner's fixed-schema `phase`, fixed-enumeration exception class (or `null`), and stable error code. The stager rejects arbitrary exception class names and excludes raw result errors, JUnit output bodies, environment, and worker stdout.
 - Fails if staging paths already exist, if the output tree is replaced, or if sanitized evidence exceeds the configured cap. Four-runner workflows get 25 MiB per lane, and focused workflows get 100 MiB for the primary lane.
 
 `tests/unit/test_ci_pytest_evidence_staging.py` exercises ordinary staging, external symlinks, hardlinks, root symlinks, parent-directory replacement, raw schema-v3 taxonomy rejection, and a real worker failure whose private custom exception name must not reach the artifact.

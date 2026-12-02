@@ -285,16 +285,21 @@ code = runner.run_suite(
     parent,
     Path.cwd(),
     'forged-result-red',
+    workers=2,
 )
 raise SystemExit(code)
 """,
         encoding="utf-8",
     )
     command = [sys.executable, "-P", str(driver), str(result_root), str(allowed_parent), tamper]
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env["PYTHONPATH"] = partitions._pythonpath(
+        Path(__file__).resolve().parents[2], env.get("PYTHONPATH", "")
+    )
     completed = subprocess.run(
         command,
         cwd=fixture_root,
-        env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -354,14 +359,23 @@ def test_internal_worker_rejects_repository_path_outside_its_working_directory(
         partitions._internal_worker(argv)
 
 
-def _run_fixture_suite(tmp_path: Path, source: str) -> tuple[int, Path]:
+def _run_fixture_suite(
+    tmp_path: Path,
+    source: str,
+    *,
+    workers: int = 2,
+    task_id: str = "partition-test-task",
+    root_name: str = "task-results",
+    test_relpath: str = "tests/test_fixture.py",
+    confcutdir: str = "tests",
+) -> tuple[int, Path]:
     fixture_root = tmp_path / "fixture-project"
-    test_root = fixture_root / "tests"
-    test_root.mkdir(parents=True)
-    (test_root / "test_fixture.py").write_text(source, encoding="utf-8")
+    test_file = fixture_root / test_relpath
+    test_file.parent.mkdir(parents=True)
+    test_file.write_text(source, encoding="utf-8")
     allowed_parent = tmp_path / "temp"
     allowed_parent.mkdir()
-    result_root = allowed_parent / "task-results"
+    result_root = allowed_parent / root_name
     command = [
         sys.executable,
         "-P",
@@ -371,10 +385,12 @@ def _run_fixture_suite(tmp_path: Path, source: str) -> tuple[int, Path]:
         "--allowed-parent",
         str(allowed_parent),
         "--task-id",
-        "partition-test-task",
+        task_id,
+        "--workers",
+        str(workers),
         "--",
-        "tests/test_fixture.py",
-        "--confcutdir=tests",
+        test_relpath,
+        f"--confcutdir={confcutdir}",
         "-q",
     ]
     environment = dict(os.environ)
@@ -664,3 +680,107 @@ def test_slow_b(tmp_path): keep_writing(tmp_path)
             except subprocess.TimeoutExpired:
                 unrelated.kill()
                 unrelated.wait(timeout=3)
+
+
+def test_resolve_default_workers_honors_env_and_bounds(monkeypatch) -> None:
+    monkeypatch.setenv("RWB_PYTEST_WORKERS", "3")
+    assert partitions.resolve_default_workers() == 3
+    monkeypatch.setenv("RWB_PYTEST_WORKERS", "99")
+    with pytest.raises(partitions.PartitionError):
+        partitions.resolve_default_workers()
+    monkeypatch.delenv("RWB_PYTEST_WORKERS")
+    monkeypatch.setattr(partitions.os, "cpu_count", lambda: 8)
+    assert partitions.resolve_default_workers() == 4
+    monkeypatch.setattr(partitions.os, "cpu_count", lambda: 1)
+    assert partitions.resolve_default_workers() == 2
+
+
+def test_four_workers_execute_exact_partition_and_stage_evidence(tmp_path: Path) -> None:
+    exit_code, root = _run_fixture_suite(
+        tmp_path,
+        """
+import pytest
+
+@pytest.mark.parametrize('value', [1, 2, 3, 4, 5, 6])
+def test_parameterized(value):
+    assert value > 0
+""",
+        workers=4,
+        task_id="fixture-four-workers-research-web",
+        root_name="rwb-ci-pytest-research-web",
+        test_relpath="tests/research_web/test_fixture.py",
+        confcutdir="tests/research_web",
+    )
+    assert exit_code == 0
+    summary = json.loads((root / "scheduler-result.json").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "partitions.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "passed"
+    assert len(manifest["partitions"]) == 4
+    assert len(summary["workers"]) == 4
+    assert summary["partitionIntersection"] == []
+    results = [
+        json.loads((root / f"worker-{index}" / "result.json").read_text(encoding="utf-8"))
+        for index in range(4)
+    ]
+    assert sum(result["junit"]["tests"] for result in results) == 6
+    staged = staging.stage_evidence(tmp_path / "temp", tmp_path / "fixture-project")
+    assert staged["staged"] is True
+    for index in range(4):
+        assert (
+            Path(staged["outputPath"]) / "research-web" / f"worker-{index}" / "junit.xml"
+        ).is_file()
+
+
+def test_run_suite_clamps_workers_when_nodeids_fewer_than_workers(tmp_path: Path) -> None:
+    exit_code, root = _run_fixture_suite(
+        tmp_path,
+        "def test_only_one():\n    assert True\n",
+        workers=4,
+    )
+    assert exit_code == 0
+    summary = json.loads((root / "scheduler-result.json").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "partitions.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "passed"
+    assert len(manifest["partitions"]) == 1
+    assert len(summary["workers"]) == 1
+    assert not (root / "worker-1").exists()
+
+
+def test_mid_suite_pytest_exit_preserves_failure_taxonomy_and_stages_diagnostics(
+    tmp_path: Path,
+) -> None:
+    exit_code, root = _run_fixture_suite(
+        tmp_path,
+        """
+import pytest
+
+def test_ok():
+    assert True
+
+def test_crash_mid_suite():
+    pytest.exit('boom mid suite', returncode=2)
+""",
+        workers=2,
+        task_id="fixture-exit-research-web",
+        root_name="rwb-ci-pytest-research-web",
+        test_relpath="tests/research_web/test_fixture.py",
+        confcutdir="tests/research_web",
+    )
+
+    assert exit_code != 0
+    summary = json.loads((root / "scheduler-result.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "failed"
+    worker1 = json.loads((root / "worker-1" / "result.json").read_text(encoding="utf-8"))
+    assert worker1["failureTaxonomy"] == {
+        "phase": "pytest",
+        "errorClass": None,
+        "errorCode": "pytest_exit_nonzero",
+    }
+    staged = staging.stage_evidence(tmp_path / "temp", tmp_path / "fixture-project")
+    assert staged["staged"] is True
+    staged_worker1 = json.loads(
+        (Path(staged["outputPath"]) / "research-web" / "worker-1" / "result.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert staged_worker1["failureTaxonomy"] == worker1["failureTaxonomy"]

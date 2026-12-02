@@ -1649,9 +1649,10 @@ test("DataHub routes use inbound MCP policy and unregistered boundaries remain L
       for (const id of ["research-web-inbound-mcp", "research-web-architecture", "project-constraints-local", "research-web-verification-full", "documentation-governance", "python-file-index"]) {
         assert.ok(plan.receiptTemplate.requiredValidationIds.includes(id), id);
       }
-      for (const id of ["project-constraints", "research-web-checks", "research-web-bootstrap", "research-web-docker", "research-web-windows-verify"]) {
+      for (const id of ["project-constraints", "research-web-checks", "research-web-docker", "research-web-windows-verify"]) {
         assert.ok(plan.receiptTemplate.externalGateIds.includes(id), id);
       }
+      assert.equal(plan.receiptTemplate.externalGateIds.includes("research-web-bootstrap"), false, changedFile);
       continue;
     }
     assert.deepEqual(plan.changeSummary.ruleIds, ["fallback"], changedFile);
@@ -2303,26 +2304,28 @@ test("reopened platform scope retains Windows handoff without dropping generic C
   assert.equal(reopened.receiptTemplate.externalGateIds.includes("research-web-windows-verify"), true);
 });
 
-test("inbound MCP and frozen DataHub boundary retain L4 and every platform gate", () => {
+test("inbound MCP and frozen DataHub boundary retain L4 and applicable platform gates", () => {
   for (const file of ["app/research_web/mcp_facade/server.py", "app/research_web/datahub/routes.py", "tests/research_web/test_mcp_facade_lifecycle.py"]) {
     const plan = success(run(repositoryRoot, [file]));
     assert.equal(plan.requiredLevel, "L4");
     assert.ok(plan.receiptTemplate.requiredValidationIds.includes("research-web-inbound-mcp"));
-    for (const id of ["project-constraints", "research-web-checks", "research-web-bootstrap", "research-web-docker", "research-web-windows-verify"]) {
+    for (const id of ["project-constraints", "research-web-checks", "research-web-docker", "research-web-windows-verify"]) {
       assert.ok(plan.receiptTemplate.externalGateIds.includes(id), `${file}: ${id}`);
     }
+    assert.equal(plan.receiptTemplate.externalGateIds.includes("research-web-bootstrap"), false, `${file}: bootstrap`);
   }
 });
 
-test("durable acceptance budgets require ledger, guard and full platform handoffs", () => {
+test("durable acceptance budgets require ledger, guard and runtime platform handoffs", () => {
   const plan = success(run(repositoryRoot, ["app/research_web/live_acceptance_budget.py"]));
   assert.equal(plan.requiredLevel, "L4");
   for (const id of ["research-web-live-acceptance-budget", "research-web-live-acceptance-guard"]) {
     assert.ok(plan.receiptTemplate.requiredValidationIds.includes(id));
   }
-  for (const id of ["research-web-bootstrap", "research-web-docker", "research-web-windows-verify"]) {
+  for (const id of ["research-web-docker", "research-web-windows-verify"]) {
     assert.ok(plan.receiptTemplate.externalGateIds.includes(id));
   }
+  assert.equal(plan.receiptTemplate.externalGateIds.includes("research-web-bootstrap"), false);
 });
 
 test("asset history deadline regressions select their focused suite without unknown impact", () => {
@@ -2354,9 +2357,10 @@ function assertKnowledgeScopeRoute(plan, file, ruleId, focusedGateId) {
   for (const id of [focusedGateId, "research-web-architecture", "project-constraints-local", "research-web-verification-full", "documentation-governance", "python-file-index"]) {
     assert.ok(plan.receiptTemplate.requiredValidationIds.includes(id), `${file}: ${id}`);
   }
-  assert.deepEqual(plan.ci.map(item => item.id), [
-    "project-constraints", "research-web-checks", "research-web-bootstrap", "research-web-windows-verify",
-  ], file);
+  const expectedCi = ruleId === "research-web-knowledge-runtime"
+    ? ["project-constraints", "research-web-checks", "research-web-bootstrap", "research-web-windows-verify"]
+    : ["project-constraints", "research-web-checks", "research-web-windows-verify"];
+  assert.deepEqual(plan.ci.map(item => item.id), expectedCi, file);
   assert.deepEqual(plan.realMachine, [], `${file}: offline routing must not assert real-service acceptance`);
   for (const id of ["native-macos-desktop", "native-windows-desktop", "desktop-packaging", "research-web-docker"]) {
     assert.equal(gateIds(plan).includes(id), false, `${file}: ${id}`);

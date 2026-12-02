@@ -1,5 +1,7 @@
 # Research Web 前端
 
+> **2026-12-02 常驻状态与维护提示兼容**：`/api/research/resident` 与 Automation 围栏同步读取 `<home>/resident/service.json`、`.rwb-release.json` 与 `deploy-journal.json` 返回 `revision`、`maintenance` 与 `alphadesk_qa`，前端页面与交互流程保持不变。
+
 能力中心的技能按发布分类筛选。「状态 → 当前可用」查看通过当前账号预检、可直接加入草稿的技能；快览显示暂不可用原因和场景专用入口。投资大师分国内、国外两类，使用前可核对案例资源所需的模型工具能力。详见[技能指南](manual/pages/guide-skills.md)。
 
 数据源研发进展条目记录 A 股四个具名七域工具的交付状态，调用方式在文档中心维护。

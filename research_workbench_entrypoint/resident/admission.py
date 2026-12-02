@@ -59,13 +59,32 @@ def file_lock(root: Path, name: str, *, exclusive: bool):
 def admission(*, root: Path | None = None):
     setting = os.environ.get("RESEARCH_RESIDENT_HOME")
     if root is None and not setting:
-        yield
-        return
+        data_home = os.environ.get("RESEARCH_DATA_HOME")
+        if data_home:
+            candidate = Path(data_home).expanduser().parent / "resident"
+            if (
+                (candidate / "service.json").exists()
+                or (candidate / "deploy-journal.json").exists()
+                or (candidate / "deploy-journal.json").is_symlink()
+                or (candidate / "transaction.json").exists()
+                or (candidate / "transaction.json").is_symlink()
+                or (candidate / "admission.lock").exists()
+                or (candidate / "admission.lock").is_symlink()
+            ):
+                root = candidate
+        if root is None:
+            yield
+            return
     if root is None:
         assert setting is not None
         root = Path(setting)
     with file_lock(root, "admission.lock", exclusive=False):
-        if (root / "transaction.json").exists():
+        if (
+            (root / "transaction.json").exists()
+            or (root / "transaction.json").is_symlink()
+            or (root / "deploy-journal.json").exists()
+            or (root / "deploy-journal.json").is_symlink()
+        ):
             raise MaintenanceBusy("resident_recovery_pending")
         yield
 

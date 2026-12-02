@@ -1,5 +1,9 @@
 # Research Web Native / Docker 安装与运行
 
+> **不可变 Release-Slot 与解耦运行入口（2026-12-02）**：Mac mini 本地常驻服务支持通过 `rwb resident deploy` 部署到 `<home>/releases/<sha8>-<ts>/` 并在 `<home>/current` 与 `<home>/previous` 间原子切换（支持 `RESEARCH_HOME` 指定独立私有根）。单点运维配置位于 `<home>/resident/service.json` 并同步至 `install/manifest.json` 与 `server/resident.json`。`rwb web start/restart`、`WebServiceManager`、`/api/research/resident` 与 `LegacyBinding` 优先读取 `<home>/current`、`.rwb-release.json` 与 `resident/service.json`，不再要求在 Web 子进程中注入隐藏的 `RESEARCH_RESIDENT_REVISION` 环境变量即可在同槽位下安全启动与自重启。
+
+> **macOS Bootstrap 门禁与缓存策略（2026-12-01）**：`.github/workflows/research-web-bootstrap.yml` 在 PR 阶段仅针对安装入口、CLI、共享运行时、固定 DSH/CJPY、`services/hot`、`services/ai_news` 与 `app/research_web/skills/investor-perspectives/**`（因构建轮校验需核对 32 份投资大师指令与参考文件）触发 `macos-15`，并通过 `steps.cache-policy.outputs`（`use_cache`、`dsh_commit`）为非安装链改动复用 keyed pip/pnpm/DSH 缓存；`master` `push`、`workflow_dispatch` 默认及修改 `setup-web.sh`、`scripts/setup_web.py`、`runtimes/research_web.json`、`requirements/web.lock`、`vendor/cjpy/**` 的 PR 保持 `use_cache=false` 无缓存干净安装。
+
 投资大师 Skill 的 Markdown 指令、案例与来源资料由现有 Web wheel 的 `app` 包随产品分发。三种安装入口沿用已锁定的 Python、Node 与 DSH 环境。选用后由现有模型工具准入和会话沙箱读取版本资源。参见[技能分类](manual/pages/reference-skills.md)。
 
 已审Native联合升级在新旧Host启动后的最终核验，遇活动/未知暂态最多等待30秒，

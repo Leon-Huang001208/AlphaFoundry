@@ -56,7 +56,7 @@ def validate_research_python(python: Path) -> None:
             [str(python), "-I", "-B", "-c", probe],
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=45,
             check=False,
             env={"PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"},
             cwd="/",

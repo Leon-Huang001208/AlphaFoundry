@@ -1,5 +1,9 @@
 # Research Web 接口清单
 
+## 常驻状态与网关健康解耦（2026-12-02）
+
+`/api/research/resident` 与网关 `/api/server/health` 同步支持 `deploy-journal.json` 维护状态与 `<home>/resident/service.json` 配置读取；`revision` 按 `RESEARCH_RESIDENT_REVISION` -> `.rwb-release.json` -> `install/manifest.json` -> 活跃常驻槽位 Git `HEAD` 顺序解析，避免在 Web 子进程环境变量中强行注入 `RESEARCH_RESIDENT_REVISION`。`LegacyBinding` 与 `multiuser/resident.py` 在发现 `<home>/current` 时优先解析当前槽位、读取 `service.json` 并按配置绑定私有网关端口，同时保持现有代理路由集合不变。
+
 ## 响应模型只用于文档（2026-11-24）
 
 `app/research_web/schemas_responses.py` 的模型通过

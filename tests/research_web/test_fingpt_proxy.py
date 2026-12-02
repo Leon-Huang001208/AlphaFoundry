@@ -55,17 +55,22 @@ def test_same_host_mcp_requires_explicit_cookie_boundary():
 
 
 def test_workspace_ci_rejects_unrelated_changes():
-    from scripts.fingpt_workspace_ci import selected
+    from scripts.ci_scope import FULL_LANES, classify_scope
 
     files = ["app/research_web/multiuser/fingpt.py", "integrations/weknora/workspace_proxy.py"]
-    assert selected(files)
-    assert not selected(files + ["app/research_web/datahub/providers.py"])
-    assert not selected(["docs/research-web-fingpt-workspace.md"])
+    scoped = classify_scope(files, "pull_request")
+    assert scoped.mode == "scoped"
+    assert scoped.lanes == ("primary",)
+    assert "tests/research_web/test_fingpt_proxy.py" in scoped.targeted_tests
+
+    mixed = classify_scope([*files, "app/research_web/service.py"], "pull_request")
+    assert mixed.mode == "full"
+    assert mixed.lanes == FULL_LANES
 
     gateway_fix = [
         "research_workbench_entrypoint/resident/model_provider_upgrade.py",
         "tests/research_web/test_fingpt_retirement.py",
     ]
-    assert selected(gateway_fix)
-    assert not selected(gateway_fix[:1])
-    assert not selected(gateway_fix + ["app/research_web/datahub/providers.py"])
+    upgrade = classify_scope(gateway_fix, "pull_request")
+    assert upgrade.mode == "full"
+    assert upgrade.lanes == FULL_LANES

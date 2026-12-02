@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+import stat
+import subprocess
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -316,14 +319,52 @@ def create_gateway(
         log.error("multiuser_request_failed", error_type=type(exc).__name__)
         return error("server_request_failed", 503)
 
+    def _deployment_fenced() -> bool:
+        return any(
+            path is not None and (path.exists() or path.is_symlink())
+            for path in (
+                getattr(pool, "deployment_path", None),
+                getattr(pool, "deploy_journal_path", None),
+            )
+        )
+
+    def _resolve_gateway_revision() -> str | None:
+        pool_rev = getattr(pool, "revision", None)
+        if isinstance(pool_rev, str) and re.fullmatch(r"[a-f0-9]{40}", pool_rev):
+            return pool_rev
+        project_root = Path(__file__).resolve().parents[3]
+        release_meta = project_root / ".rwb-release.json"
+        try:
+            info = release_meta.lstat()
+            if (
+                not stat.S_ISLNK(info.st_mode)
+                and stat.S_ISREG(info.st_mode)
+                and info.st_size <= 64 * 1024
+            ):
+                data = json.loads(release_meta.read_text(encoding="utf-8"))
+                rev = data.get("revision") if isinstance(data, dict) else None
+                if isinstance(rev, str) and re.fullmatch(r"[a-f0-9]{40}", rev):
+                    return rev
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            pass
+        try:
+            out = subprocess.check_output(
+                ["/usr/bin/git", "-C", str(project_root), "rev-parse", "HEAD"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            ).strip()
+            if re.fullmatch(r"[a-f0-9]{40}", out):
+                return out
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return None
+
+    gateway_revision = _resolve_gateway_revision()
+
     @app.middleware("http")
     async def boundary(request: Request, call_next):
-        deployment = getattr(pool, "deployment_path", None)
-        if (
-            deployment is not None
-            and (deployment.exists() or deployment.is_symlink())
-            and request.url.path != "/api/server/health"
-        ):
+        if _deployment_fenced() and request.url.path != "/api/server/health":
             log.info("multiuser_deployment_fenced")
             return error("server_maintenance", 503)
         maintenance = getattr(pool, "maintenance_path", None)
@@ -551,13 +592,15 @@ def create_gateway(
         if hasattr(pool, "health"):
             try:
                 value = await pool.health()
-                deployment = getattr(pool, "deployment_path", None)
-                if deployment is not None:
-                    value["deployment_fenced"] = deployment.exists() or deployment.is_symlink()
+                if (
+                    getattr(pool, "deployment_path", None) is not None
+                    or getattr(pool, "deploy_journal_path", None) is not None
+                ):
+                    value["deployment_fenced"] = _deployment_fenced()
                 return {**value, "mcp_readonly_enabled": facade is not None}
             except RuntimeErrorSafe as exc:
                 return error(exc.code, exc.status)
-        return {
+        payload = {
             "status": "ready",
             "runtime": "not_started_by_health",
             "execution_mode": (
@@ -567,6 +610,9 @@ def create_gateway(
             ),
             "mcp_readonly_enabled": facade is not None,
         }
+        if gateway_revision is not None:
+            payload["revision"] = gateway_revision
+        return payload
 
     @app.get("/api/server/users")
     async def users(request: Request):
