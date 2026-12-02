@@ -137,6 +137,9 @@ export interface SettingsWorkbenchProps {
   appearanceFields: AppearanceChoice[];
   runtime: RuntimeDiagnosticData | null;
   runtimeLabel: string;
+  runtimeError?: string;
+  runtimeErrorCode?: string;
+  runtimeErrorStatus?: number | null;
   tabbit: TabbitStatusData | null;
   tabbitError?: string;
   tabbitErrorCode?: string;
@@ -558,10 +561,16 @@ function GeneralSettingsTab({
 function ModelSettingsTab({
   runtime,
   runtimeLabel,
+  runtimeError,
+  runtimeErrorCode,
+  runtimeErrorStatus,
   busy,
 }: {
   runtime: RuntimeDiagnosticData | null;
   runtimeLabel: string;
+  runtimeError?: string;
+  runtimeErrorCode?: string;
+  runtimeErrorStatus?: number | null;
   busy: boolean;
 }) {
   const credentialStorageMap: Record<string, string> = {
@@ -589,6 +598,11 @@ function ModelSettingsTab({
         : '未知';
   const researchBotText =
     runtime?.research_bot?.configuration || runtime?.research_bot?.status || '默认';
+  const runtimeFailureTitle = runtimeErrorStatus
+    ? `Runtime 诊断读取失败（HTTP ${runtimeErrorStatus}）`
+    : runtimeErrorCode
+      ? `Runtime 诊断读取失败（${runtimeErrorCode}）`
+      : 'Runtime 诊断读取失败';
 
   return (
     <div className="rwb-settings-stack">
@@ -599,19 +613,39 @@ function ModelSettingsTab({
         elevated
         actions={
           <div className="rwb-card-actions">
-            <Badge tone={runtime?.connected ? 'success' : 'warning'} data-runtime-connected-badge="">
-              {runtimeLabel || (runtime?.connected ? '已连接' : '未连接或待确认')}
+            <Badge
+              tone={runtime?.connected ? 'success' : !runtime && runtimeError ? 'danger' : 'warning'}
+              data-runtime-connected-badge=""
+            >
+              {!runtime && runtimeError
+                ? '诊断失败'
+                : runtimeLabel || (runtime?.connected ? '已连接' : '未连接或待确认')}
             </Badge>
             <Button size="sm" variant="secondary" data-refresh="" pending={busy}>
-              刷新状态
+              {!runtime && runtimeError ? '刷新诊断' : '刷新状态'}
             </Button>
           </div>
         }
       >
         {!runtime ? (
-          <StateView variant="loading" title="正在读取 Runtime 状态…" />
+          runtimeError ? (
+            <StatusBanner
+              tone="danger"
+              className="rwb-settings-banner"
+              title={runtimeFailureTitle}
+            >
+              {runtimeError}
+            </StatusBanner>
+          ) : (
+            <StateView variant="loading" title="正在读取 Runtime 状态…" />
+          )
         ) : (
           <>
+            {runtimeError ? (
+              <StatusBanner tone="danger" className="rwb-settings-banner" title={runtimeFailureTitle}>
+                {runtimeError}
+              </StatusBanner>
+            ) : null}
             {runtime.configuration_uncertain ? (
               <StatusBanner tone="warning" className="rwb-settings-banner">
                 凭据提交结果未知，请重新录入或明确清除后再继续。
@@ -1757,6 +1791,9 @@ export function SettingsWorkbench({
   appearanceFields,
   runtime,
   runtimeLabel,
+  runtimeError,
+  runtimeErrorCode,
+  runtimeErrorStatus,
   tabbit,
   tabbitError,
   tabbitErrorCode,
@@ -1825,7 +1862,14 @@ export function SettingsWorkbench({
         ) : null}
 
         {activeId === 'model' ? (
-          <ModelSettingsTab runtime={runtime} runtimeLabel={runtimeLabel} busy={busy} />
+          <ModelSettingsTab
+            runtime={runtime}
+            runtimeLabel={runtimeLabel}
+            runtimeError={runtimeError}
+            runtimeErrorCode={runtimeErrorCode}
+            runtimeErrorStatus={runtimeErrorStatus}
+            busy={busy}
+          />
         ) : null}
 
         {activeId === 'data' ? (

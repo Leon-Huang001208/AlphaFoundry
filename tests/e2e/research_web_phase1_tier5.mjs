@@ -1,5 +1,5 @@
 /**
- * Tier 5 E2E Suite: Adversarial Hardening Regression Checks (5 cases, T5-01..T5-05).
+ * Tier 5 E2E Suite: Adversarial Hardening Regression Checks (8 cases, T5-01..T5-08).
  * Runnable standalone (`node tests/e2e/research_web_phase1_tier5.mjs`) or via runner (`--tier 5`).
  */
 
@@ -461,6 +461,387 @@ export async function runTier5({ keepArtifacts = false, sharedBrowser = null } =
           });
           assert.equal(res.code, 0, `watchlist_import_host.py --help failed without PYTHONPATH:\n${res.stderr}`);
           assert.match(res.stdout, /usage: watchlist_import_host\.py/);
+        },
+      ),
+    );
+
+    // T5-06 (R2-GAP-01): .nav-project-dialog resets .mobile-backdrop.inert and .app-shell.inert on close
+    results.push(
+      await runCase(
+        'T5-06',
+        { feature: 'F3/F4', tier: 'T5', name: '.nav-project-dialog Resets .mobile-backdrop.inert on Escape & Close Button (390x844)' },
+        async () => {
+          const { context } = await openGuardedContext(browser, modeAOrigin, {
+            viewport: { width: 390, height: 844 },
+          });
+          const page = await context.newPage();
+          const guards = attachPageGuards(page);
+          try {
+            await page.goto(`${modeAOrigin}/#/claw`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(page);
+            await page.waitForSelector('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)');
+
+            const readMobileState = () =>
+              page.evaluate(() => ({
+                backdropExists: Boolean(document.querySelector('.mobile-backdrop')),
+                backdropInert: Boolean(document.querySelector('.mobile-backdrop')?.inert),
+                shellInert: Boolean(document.querySelector('.app-shell')?.inert),
+                navOpen: Boolean(document.querySelector('.app-shell')?.classList.contains('navigation-open')),
+                dialogOpen: Boolean(document.querySelector('.nav-project-dialog')),
+              }));
+
+            // 1. Open mobile drawer -> open project dialog -> close via Escape -> click .mobile-backdrop
+            await page.click('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)');
+            await page.waitForSelector('.app-shell.navigation-open .mobile-backdrop, .mobile-backdrop');
+            await page.waitForSelector('[data-nav-project-create]');
+            assert.deepEqual(await readMobileState(), {
+              backdropExists: true,
+              backdropInert: false,
+              shellInert: false,
+              navOpen: true,
+              dialogOpen: false,
+            });
+
+            await page.click('[data-nav-project-create]');
+            await page.waitForSelector('.nav-project-dialog');
+            assert.deepEqual(await readMobileState(), {
+              backdropExists: true,
+              backdropInert: true,
+              shellInert: true,
+              navOpen: true,
+              dialogOpen: true,
+            });
+
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(() => !document.querySelector('.nav-project-dialog'));
+            assert.deepEqual(await readMobileState(), {
+              backdropExists: true,
+              backdropInert: false,
+              shellInert: false,
+              navOpen: true,
+              dialogOpen: false,
+            });
+
+            const clickExposedBackdrop = async () => {
+              const clickPos = await page.evaluate(() => {
+                const drawer = document.querySelector('.secondary-sidebar.mobile-open')?.getBoundingClientRect();
+                const backdrop = document.querySelector('.mobile-backdrop')?.getBoundingClientRect();
+                if (!backdrop) return null;
+                const leftEdge = drawer ? Math.min(backdrop.width - 4, Math.max(0, drawer.right + 12)) : backdrop.width - 16;
+                return {
+                  x: Math.floor((leftEdge + backdrop.width) / 2),
+                  y: Math.floor(backdrop.height / 2),
+                };
+              });
+              assert.ok(clickPos && clickPos.x > 0, 'Expected exposed .mobile-backdrop area on right side of mobile drawer');
+              await page.click('.mobile-backdrop', { position: clickPos, timeout: 3000 });
+            };
+
+            await clickExposedBackdrop();
+            await page.waitForFunction(() => !document.querySelector('.app-shell.navigation-open'));
+            assert.deepEqual(await readMobileState(), {
+              backdropExists: false,
+              backdropInert: false,
+              shellInert: false,
+              navOpen: false,
+              dialogOpen: false,
+            });
+
+            // 2. Re-open mobile drawer -> open project dialog -> close via close button -> click .mobile-backdrop
+            await page.click('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)');
+            await page.waitForSelector('.mobile-backdrop');
+            await page.click('[data-nav-project-create]');
+            await page.waitForSelector('.nav-project-dialog header [data-nav-editor-close]');
+            await page.click('.nav-project-dialog header [data-nav-editor-close]');
+            await page.waitForFunction(() => !document.querySelector('.nav-project-dialog'));
+            assert.deepEqual(await readMobileState(), {
+              backdropExists: true,
+              backdropInert: false,
+              shellInert: false,
+              navOpen: true,
+              dialogOpen: false,
+            });
+
+            await clickExposedBackdrop();
+            await page.waitForFunction(() => !document.querySelector('.app-shell.navigation-open'));
+            guards.assertClean('T5-06');
+          } finally {
+            await context.close();
+          }
+        },
+      ),
+    );
+
+    // T5-07 (R2-GAP-02): ModelSettingsTab surfaces explicit error & recovers on /api/research/runtime 500 (initial & refresh)
+    results.push(
+      await runCase(
+        'T5-07',
+        { feature: 'F3/F5', tier: 'T5', name: 'ModelSettingsTab Renders Error + Retry on Runtime 500 (Initial & Refresh) & Recovers on 200' },
+        async () => {
+          const { context } = await openGuardedContext(browser, modeAOrigin);
+          const page = await context.newPage();
+          const guards = attachPageGuards(page, {
+            allowHttpError: (status, url) => status === 500 && url.includes('/api/research/runtime'),
+          });
+          let runtimeMode = 'initial_500';
+          try {
+            await page.route('**/api/research/runtime', async (route) => {
+              if (runtimeMode === 'initial_500' || runtimeMode === 'refresh_500') {
+                const msg = runtimeMode === 'initial_500' ? 'runtime_probe_backend_500' : 'runtime_refresh_backend_500';
+                await route.fulfill({
+                  status: 500,
+                  contentType: 'application/json',
+                  body: JSON.stringify({ error: { code: 'runtime_probe_failed', message: msg } }),
+                });
+                return;
+              }
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  connected: true,
+                  version: '0.9.88-t5',
+                  execution_engine: 'dsh',
+                  execution_mode: 'local',
+                  owned_runtime: true,
+                  provider: 'deepseek-official',
+                  model: 'deepseek-chat',
+                  credential_configured: true,
+                  credential_storage: 'system_keychain',
+                  configuration_saved: true,
+                  runtime_applied: true,
+                }),
+              });
+            });
+
+            // (a) Initial GET /api/research/runtime returns 500
+            await page.goto(`${modeAOrigin}/#/settings/model`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(page);
+            await page.waitForSelector('.rwb-runtime-diagnostics .rwb-status[data-tone="danger"]');
+
+            const initial500 = await page.evaluate(() => ({
+              loadingCount: document.querySelectorAll('.rwb-runtime-diagnostics .rwb-state[data-variant="loading"], .rwb-runtime-diagnostics [aria-busy="true"]').length,
+              bannerText: document.querySelector('.rwb-runtime-diagnostics .rwb-status[data-tone="danger"]')?.textContent || '',
+              badgeText: document.querySelector('.rwb-runtime-diagnostics [data-runtime-connected-badge]')?.textContent || '',
+              refreshText: document.querySelector('.rwb-runtime-diagnostics [data-refresh]')?.textContent || '',
+              refreshDisabled: Boolean(document.querySelector('.rwb-runtime-diagnostics [data-refresh]')?.disabled),
+            }));
+            assert.equal(initial500.loadingCount, 0, 'Must not trap ModelSettingsTab in infinite loading state on initial 500');
+            assert.ok(initial500.bannerText.includes('runtime_probe_backend_500'), `Expected runtimeError in banner, got: ${initial500.bannerText}`);
+            assert.equal(initial500.badgeText, '诊断失败');
+            assert.equal(initial500.refreshText, '刷新诊断');
+            assert.equal(initial500.refreshDisabled, false);
+
+            assert.deepEqual(guards.pageErrors, []);
+            assert.ok(
+              guards.consoleErrors.every((msg) => msg.includes('500')),
+              `Unexpected non-500 console error: ${guards.consoleErrors.join('; ')}`,
+            );
+            guards.reset();
+
+            // Recover to 200 via [data-refresh]
+            runtimeMode = 'ok_200';
+            await page.click('.rwb-runtime-diagnostics [data-refresh]');
+            await page.waitForSelector('.rwb-runtime-diagnostics .rwb-runtime-grid');
+            const afterFirstRecover = await page.evaluate(() => ({
+              dangerCount: document.querySelectorAll('.rwb-runtime-diagnostics .rwb-status[data-tone="danger"]').length,
+              gridText: document.querySelector('.rwb-runtime-diagnostics .rwb-runtime-grid')?.textContent || '',
+              badgeText: document.querySelector('.rwb-runtime-diagnostics [data-runtime-connected-badge]')?.textContent || '',
+            }));
+            assert.equal(afterFirstRecover.dangerCount, 0);
+            assert.ok(afterFirstRecover.gridText.includes('0.9.88-t5'));
+            assert.equal(afterFirstRecover.badgeText, 'DSH 已连接');
+            guards.assertClean('T5-07-initial-recover');
+
+            // (b) 200 -> click [data-refresh] returning 500 -> must show error banner, not loading StateView
+            runtimeMode = 'refresh_500';
+            await page.click('.rwb-runtime-diagnostics [data-refresh]');
+            await page.waitForSelector('.rwb-runtime-diagnostics .rwb-status[data-tone="danger"]');
+            const refresh500 = await page.evaluate(() => ({
+              loadingCount: document.querySelectorAll('.rwb-runtime-diagnostics .rwb-state[data-variant="loading"], .rwb-runtime-diagnostics [aria-busy="true"]').length,
+              gridCount: document.querySelectorAll('.rwb-runtime-diagnostics .rwb-runtime-grid').length,
+              bannerText: document.querySelector('.rwb-runtime-diagnostics .rwb-status[data-tone="danger"]')?.textContent || '',
+            }));
+            assert.equal(refresh500.loadingCount, 0, 'Must not trap ModelSettingsTab in loading StateView after refresh 500');
+            assert.equal(refresh500.gridCount, 0);
+            assert.ok(refresh500.bannerText.includes('runtime_refresh_backend_500'));
+            assert.deepEqual(guards.pageErrors, []);
+            assert.ok(
+              guards.consoleErrors.every((msg) => msg.includes('500')),
+              `Unexpected non-500 console error on refresh 500: ${guards.consoleErrors.join('; ')}`,
+            );
+            guards.reset();
+
+            // Recover back to 200 via [data-refresh]
+            runtimeMode = 'ok_200';
+            await page.click('.rwb-runtime-diagnostics [data-refresh]');
+            await page.waitForSelector('.rwb-runtime-diagnostics .rwb-runtime-grid');
+            assert.equal(
+              await page.locator('.rwb-runtime-diagnostics .rwb-status[data-tone="danger"]').count(),
+              0,
+            );
+            guards.assertClean('T5-07-refresh-recover');
+          } finally {
+            await context.close();
+          }
+        },
+      ),
+    );
+
+    // T5-08 (R2-GAP-03): Request-generation guards prevent stale delayed 500s from overwriting newer state
+    results.push(
+      await runCase(
+        'T5-08',
+        { feature: 'F5', tier: 'T5', name: 'Settings Loaders Guard Against Stale Delayed 500 Responses Across Route Switches' },
+        async () => {
+          // 1. delivery-channels & chart-preferences on #/settings/channels
+          const { context } = await openGuardedContext(browser, modeAOrigin);
+          const page = await context.newPage();
+          const guards = attachPageGuards(page, {
+            allowHttpError: (status, url) =>
+              status === 500 &&
+              (url.includes('/api/research/delivery-channels') || url.includes('/api/research/assets/chart-preferences')),
+          });
+          let dcCalls = 0;
+          let cpCalls = 0;
+          try {
+            await page.route('**/api/research/delivery-channels', async (route) => {
+              dcCalls += 1;
+              const callNo = dcCalls;
+              if (callNo === 1) {
+                await new Promise((r) => setTimeout(r, 500));
+                await route.fulfill({
+                  status: 500,
+                  contentType: 'application/json',
+                  body: JSON.stringify({ error: { code: 'stale_dc_500', message: 'stale 500 from dc call 1' } }),
+                });
+                return;
+              }
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  items: [{ id: 'ch-fresh', name: 'Fresh Channel', kind: 'webhook', enabled: true, configured: true }],
+                }),
+              });
+            });
+
+            await page.route('**/api/research/assets/chart-preferences', async (route) => {
+              cpCalls += 1;
+              const callNo = cpCalls;
+              if (callNo === 1) {
+                await new Promise((r) => setTimeout(r, 500));
+                await route.fulfill({
+                  status: 500,
+                  contentType: 'application/json',
+                  body: JSON.stringify({ error: { code: 'stale_cp_500', message: 'stale 500 from cp call 1' } }),
+                });
+                return;
+              }
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  panels: ['volume'],
+                  favorites: ['volume', 'macd'],
+                  indicator_settings: {},
+                  chip_settings: {},
+                  revision: 7,
+                }),
+              });
+            });
+
+            await page.goto(`${modeAOrigin}/#/settings/channels`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(page);
+            await page.waitForFunction(() => document.querySelector('[data-settings-section="channels"]') !== null);
+            // Switch away and rapidly return to trigger Call 2 before Call 1 settles
+            await page.evaluate(() => {
+              window.location.hash = '#/settings/general';
+            });
+            await page.waitForSelector('[data-settings-section="general"]');
+            await page.evaluate(() => {
+              window.location.hash = '#/settings/channels';
+            });
+            await page.waitForFunction(
+              () =>
+                document.body.innerText.includes('Fresh Channel') &&
+                document.body.innerText.includes('版本 r7'),
+            );
+
+            // Wait past Call 1's 500ms rejection
+            await page.waitForTimeout(700);
+
+            const channelsAfterStale = await page.evaluate(() => ({
+              text: document.querySelector('[data-settings-section="channels"]')?.textContent || '',
+              dangerCount: document.querySelectorAll('[data-settings-section="channels"] .rwb-status[data-tone="danger"]').length,
+            }));
+            assert.ok(channelsAfterStale.text.includes('Fresh Channel'), 'Fresh delivery channel must remain after stale call 1 rejects');
+            assert.ok(channelsAfterStale.text.includes('版本 r7'), 'Fresh chart preferences revision r7 must remain after stale call 1 rejects');
+            assert.equal(channelsAfterStale.dangerCount, 0, 'Stale call 1 500 must not overwrite fresh channels/chart-preferences state');
+            assert.deepEqual(guards.pageErrors, []);
+            assert.ok(guards.consoleErrors.every((msg) => msg.includes('500')));
+          } finally {
+            await context.close();
+          }
+
+          // 2. discovery-tracking-status on #/settings/general in multiuser mode
+          modeAServer.setState({
+            multiuserGateway: true,
+            account: { id: 'user-race', username: 'alice', role: 'admin', primary: true },
+          });
+          const dtCtx = await openGuardedContext(browser, modeAOrigin);
+          const dtPage = await dtCtx.context.newPage();
+          const dtGuards = attachPageGuards(dtPage, {
+            allowHttpError: (status, url) => status === 500 && url.includes('/api/server/discovery-tracking-status'),
+          });
+          let dtCalls = 0;
+          try {
+            await dtPage.route('**/api/server/discovery-tracking-status', async (route) => {
+              dtCalls += 1;
+              const callNo = dtCalls;
+              if (callNo === 1) {
+                await new Promise((r) => setTimeout(r, 500));
+                await route.fulfill({
+                  status: 500,
+                  contentType: 'application/json',
+                  body: JSON.stringify({ error: { code: 'stale_dt_500', message: 'stale dt 500' } }),
+                });
+                return;
+              }
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ status: 'running', running: true, enabled: true, detail: 'fresh multiuser gateway ok' }),
+              });
+            });
+
+            await dtPage.goto(`${modeAOrigin}/#/settings/general`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(dtPage);
+            await dtPage.waitForSelector('.rwb-discovery-diagnostics');
+            await dtPage.evaluate(() => {
+              window.location.hash = '#/settings/model';
+            });
+            await dtPage.waitForSelector('[data-settings-section="model"]');
+            await dtPage.evaluate(() => {
+              window.location.hash = '#/settings/general';
+            });
+            await dtPage.waitForFunction(() =>
+              document.querySelector('.rwb-discovery-diagnostics')?.textContent?.includes('fresh multiuser gateway ok'),
+            );
+
+            await dtPage.waitForTimeout(700);
+            const dtAfterStale = await dtPage.evaluate(() => ({
+              text: document.querySelector('.rwb-discovery-diagnostics')?.textContent || '',
+              badgeTone: document.querySelector('[data-discovery-status-badge]')?.getAttribute('data-tone') || '',
+            }));
+            assert.ok(dtAfterStale.text.includes('fresh multiuser gateway ok'), 'Fresh discovery tracking status must remain after stale call 1 rejects');
+            assert.equal(dtAfterStale.badgeTone, 'success');
+            assert.deepEqual(dtGuards.pageErrors, []);
+            assert.ok(dtGuards.consoleErrors.every((msg) => msg.includes('500')));
+          } finally {
+            modeAServer.setState({ multiuserGateway: false, account: null });
+            await dtCtx.context.close();
+          }
         },
       ),
     );

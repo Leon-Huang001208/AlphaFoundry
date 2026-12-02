@@ -192,8 +192,11 @@ let automationFormOpen = false; let automationBusy = false;
 let selectedConnectionConfiguration = null; let migrationOpen = false; let connectionDetailOpen = true; let connectionProbeBusy = false; let localIntegrationProbeBusy = false; let localVerificationTarget = ''; let localCategory = 'all'; let officeConsentConfirmation = ''; let localStatusExpiryTimer = null;
 let lastContextTrigger = null;
 let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '' };
+let discoveryTrackingRequestGeneration = 0;
 let deliveryChannelsSettingsState = { items: [], loading: false, saving: false, error: '', errorStatus: null, errorCode: '' };
+let deliveryChannelsRequestGeneration = 0;
 let chartPreferencesState = { data: null, loading: false, saving: false, error: '' };
+let chartPreferencesRequestGeneration = 0;
 const executionEvidenceExpiry = createExecutionEvidenceExpiry({ getSources: () => catalog.connections.sources, isActive: () => Boolean(root.querySelector('[data-connection-workbench]')), onExpire: () => render() });
 let frameworkState = { status: 'idle', catalog: null, data: null, slug: '', error: '' };
 let frameworkBot = { open: false, mode: 'explain', sessionId: '', detail: null, draft: '', busy: false, error: '', errorCode: '' };
@@ -528,6 +531,7 @@ function researchPage() {
 }
 
 async function loadDiscoveryTrackingStatus() {
+  const generation = ++discoveryTrackingRequestGeneration;
   if (!(globalThis.__RWB_ACCOUNT__ || globalThis.__RWB_USER_ID__)) {
     discoveryTrackingState = {
       status: 'standalone',
@@ -542,6 +546,7 @@ async function loadDiscoveryTrackingStatus() {
   if (state.route.page === 'settings') render();
   try {
     const response = await fetch('/api/server/discovery-tracking-status', { credentials: 'same-origin', cache: 'no-store' });
+    if (generation !== discoveryTrackingRequestGeneration) return;
     if (response.status === 404) {
       discoveryTrackingState = {
         status: 'standalone',
@@ -558,6 +563,7 @@ async function loadDiscoveryTrackingStatus() {
       };
     } else if (response.ok) {
       const data = await response.json().catch(() => ({}));
+      if (generation !== discoveryTrackingRequestGeneration) return;
       discoveryTrackingState = {
         status: String(data?.status || (data?.running ? 'running' : data?.enabled === false ? 'disabled' : 'ready')),
         mode: 'multiuser',
@@ -573,6 +579,7 @@ async function loadDiscoveryTrackingStatus() {
       };
     }
   } catch (error) {
+    if (generation !== discoveryTrackingRequestGeneration) return;
     discoveryTrackingState = {
       status: 'error',
       mode: 'error',
@@ -580,18 +587,22 @@ async function loadDiscoveryTrackingStatus() {
       detail: error?.message || '发现追踪状态读取失败。',
     };
   }
+  if (generation !== discoveryTrackingRequestGeneration) return;
   if (state.route.page === 'settings') render();
 }
 
 async function loadSettingsDeliveryChannels() {
+  const generation = ++deliveryChannelsRequestGeneration;
   deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, loading: true, error: '', errorStatus: null, errorCode: '' };
   if (state.route.page === 'settings') render();
   try {
     const res = await api.deliveryChannels();
+    if (generation !== deliveryChannelsRequestGeneration) return;
     const items = Array.isArray(res?.items) ? res.items : [];
     catalog.deliveryChannels = items;
     deliveryChannelsSettingsState = { items, loading: false, saving: false, error: '', errorStatus: null, errorCode: '' };
   } catch (error) {
+    if (generation !== deliveryChannelsRequestGeneration) return;
     deliveryChannelsSettingsState = {
       items: [],
       loading: false,
@@ -601,33 +612,41 @@ async function loadSettingsDeliveryChannels() {
       errorCode: error?.code || '',
     };
   }
+  if (generation !== deliveryChannelsRequestGeneration) return;
   if (state.route.page === 'settings') render();
 }
 
 async function saveSettingsDeliveryChannel(payload) {
+  const generation = ++deliveryChannelsRequestGeneration;
   deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: true };
   if (state.route.page === 'settings') render();
   try {
     await api.saveDeliveryChannel(payload);
+    if (generation !== deliveryChannelsRequestGeneration) return { ok: true };
     await loadSettingsDeliveryChannels();
     return { ok: true };
   } catch (error) {
-    deliveryChannelsSettingsState = {
-      ...deliveryChannelsSettingsState,
-      saving: false,
-    };
-    if (state.route.page === 'settings') render();
+    if (generation === deliveryChannelsRequestGeneration) {
+      deliveryChannelsSettingsState = {
+        ...deliveryChannelsSettingsState,
+        saving: false,
+      };
+      if (state.route.page === 'settings') render();
+    }
     return { ok: false, error: error?.message || '保存交付渠道失败。' };
   }
 }
 
 async function loadSettingsChartPreferences() {
+  const generation = ++chartPreferencesRequestGeneration;
   chartPreferencesState = { ...chartPreferencesState, loading: true, error: '' };
   if (state.route.page === 'settings') render();
   try {
     const data = await api.assetChartPreferences();
+    if (generation !== chartPreferencesRequestGeneration) return;
     chartPreferencesState = { data, loading: false, saving: false, error: '' };
   } catch (error) {
+    if (generation !== chartPreferencesRequestGeneration) return;
     chartPreferencesState = {
       data: chartPreferencesState.data,
       loading: false,
@@ -635,10 +654,12 @@ async function loadSettingsChartPreferences() {
       error: error?.message || '读取资产图表默认偏好失败。',
     };
   }
+  if (generation !== chartPreferencesRequestGeneration) return;
   if (state.route.page === 'settings') render();
 }
 
 async function saveSettingsChartPreferences(payload) {
+  const generation = ++chartPreferencesRequestGeneration;
   chartPreferencesState = { ...chartPreferencesState, saving: true, error: '' };
   if (state.route.page === 'settings') render();
   try {
@@ -649,16 +670,20 @@ async function saveSettingsChartPreferences(payload) {
       chip_settings: payload?.chip_settings || {},
     };
     const data = await api.saveAssetChartPreferences(cleanBody);
-    chartPreferencesState = { data, loading: false, saving: false, error: '' };
-    if (state.route.page === 'settings') render();
+    if (generation === chartPreferencesRequestGeneration) {
+      chartPreferencesState = { data, loading: false, saving: false, error: '' };
+      if (state.route.page === 'settings') render();
+    }
     return { ok: true };
   } catch (error) {
-    chartPreferencesState = {
-      ...chartPreferencesState,
-      saving: false,
-      error: error?.message || '保存资产图表默认偏好失败。',
-    };
-    if (state.route.page === 'settings') render();
+    if (generation === chartPreferencesRequestGeneration) {
+      chartPreferencesState = {
+        ...chartPreferencesState,
+        saving: false,
+        error: error?.message || '保存资产图表默认偏好失败。',
+      };
+      if (state.route.page === 'settings') render();
+    }
     return { ok: false, error: error?.message || '保存资产图表默认偏好失败。' };
   }
 }
@@ -675,6 +700,9 @@ function buildSettingsModel() {
     appearanceFields,
     runtime: catalog.runtime,
     runtimeLabel: runtimeLabel(catalog),
+    runtimeError: catalog.errors?.runtime || '',
+    runtimeErrorCode: catalog.errorDetails?.runtime?.code || '',
+    runtimeErrorStatus: catalog.errorDetails?.runtime?.status ?? null,
     tabbit: catalog.tabbit,
     tabbitError: catalog.errors?.tabbit || '',
     tabbitErrorCode: catalog.errorDetails?.tabbit?.code || '',
@@ -712,6 +740,7 @@ function settingsPage() {
     account: globalThis.__RWB_ACCOUNT__,
     route: state.route,
     runtime: catalog.runtime,
+    runtimeError: catalog.errors?.runtime || '',
     tabbit: catalog.tabbit,
     tabbitError: catalog.errors?.tabbit || '',
     models: catalog.models,
@@ -1074,9 +1103,14 @@ function render() {
   if (sameScenarioView) freshScenarioBody.scrollTop = scenarioScroll.top;
   if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { button.disabled = true; });
   const projectDialog = root.querySelector('.nav-project-dialog');
+  const scenarioPanel = scenarioController.state.open ? root.querySelector('.scenario-panel') : null;
   if (projectDialog) {
-    for (const sibling of root.children) if (!sibling.contains(projectDialog)) sibling.inert = true;
+    for (const sibling of root.children || []) sibling.inert = !sibling.contains(projectDialog);
     if (!projectDialog.contains(document.activeElement) || document.activeElement?.disabled) (projectDialog.querySelector('input:not(:disabled)') || projectDialog).focus({ preventScroll: true });
+  } else if (scenarioController.state.open) {
+    for (const sibling of root.children || []) sibling.inert = scenarioPanel ? !sibling.contains(scenarioPanel) : Boolean(sibling.matches?.('.app-shell, .mobile-backdrop'));
+  } else {
+    for (const sibling of root.children || []) sibling.inert = false;
   }
   const discoveryDialog = root.querySelector('.discovery-page .d-drawer');
   if (discoveryDialog) {
@@ -1451,7 +1485,13 @@ async function showRoute() {
   intelController.cancel();
   eventResearch.deactivate();
   discoveryController.deactivate();
+  for (const sibling of root.children || []) sibling.inert = false;
   for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
+  if (requestedRoute.page !== 'settings' || requestedRoute.settingsSection !== 'general') discoveryTrackingRequestGeneration += 1;
+  if (requestedRoute.page !== 'settings' || requestedRoute.settingsSection !== 'channels') {
+    deliveryChannelsRequestGeneration += 1;
+    chartPreferencesRequestGeneration += 1;
+  }
   dossierController.cancel();
 
   marketController.cancel();

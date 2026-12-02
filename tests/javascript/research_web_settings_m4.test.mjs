@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 
 import { renderComposer } from '../../app/research_web/ui/composer.mjs';
@@ -215,6 +216,10 @@ test('M4 frontend sources keep required markers, touch targets, and controlled w
   assert.ok(appMjs.includes('selectedWorkspace = value;'));
   assert.ok(appMjs.includes('catalog.errorDetails'));
   assert.ok(appMjs.includes('omitDraftValue: Boolean(workbench)'));
+  assert.ok(appMjs.includes("runtimeError: catalog.errors?.runtime || ''"));
+  assert.ok(appMjs.includes('discoveryTrackingRequestGeneration'));
+  assert.ok(appMjs.includes('deliveryChannelsRequestGeneration'));
+  assert.ok(appMjs.includes('chartPreferencesRequestGeneration'));
 });
 
 test('renderComposer omitDraftValue keeps #prompt HTML invariant when requested while preserving default behavior', () => {
@@ -369,4 +374,299 @@ test('T5-GAP-03: renderSettingsPage on non-403 tabbit error surfaces error witho
   assert.doesNotMatch(html, /dsh-tabbit 0\.3\.4/);
   assert.doesNotMatch(html, /浏览器自动化：开启/);
   assert.doesNotMatch(html, /id="tabbit-settings-form"/);
+});
+
+test('R2-GAP-02: ModelSettingsTab renders danger StatusBanner + retry button on runtimeError instead of infinite loading', async (t) => {
+  const shellDistEntry = path.join(rootDir, 'app/research_web/ui/shell-dist/shell.js');
+  if (!fs.existsSync(shellDistEntry)) {
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
+    return;
+  }
+
+  const REACT_ELEMENT_TYPE = Symbol.for('react.transitional.element');
+  const h = (type, props, ...children) => {
+    const normalizedProps = props ? { ...props } : {};
+    if (children.length === 1) normalizedProps.children = children[0];
+    else if (children.length > 1) normalizedProps.children = children;
+    return { $$typeof: REACT_ELEMENT_TYPE, type, key: normalizedProps.key ?? null, props: normalizedProps };
+  };
+
+  function createDomShim() {
+    const listeners = Symbol('listeners');
+    const parseSel = (sel) => {
+      const tokens = sel.trim().split(/\s+/).filter(Boolean);
+      const matchSimple = (el, partSel) => {
+        if (!el || el.nodeType !== 1) return false;
+        const parts = partSel.match(/(\[[^\]]+\]|#[a-zA-Z0-9_-]+|\.[a-zA-Z0-9_-]+|[a-zA-Z0-9_-]+)/g);
+        if (!parts) return false;
+        return parts.every((p) => {
+          if (p.startsWith('#')) return el.getAttribute('id') === p.slice(1);
+          if (p.startsWith('.')) return (el.getAttribute('class') || '').split(/\s+/).includes(p.slice(1));
+          if (p.startsWith('[')) {
+            const inner = p.slice(1, -1);
+            const eq = inner.indexOf('=');
+            if (eq === -1) return el.hasAttribute(inner);
+            return el.getAttribute(inner.slice(0, eq).trim()) === inner.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+          }
+          return el.tagName.toLowerCase() === p.toLowerCase();
+        });
+      };
+      return (el) => {
+        if (!matchSimple(el, tokens[tokens.length - 1])) return false;
+        let curr = el;
+        for (let i = tokens.length - 2; i >= 0; i -= 1) {
+          let anc = curr.parentNode;
+          while (anc && !matchSimple(anc, tokens[i])) anc = anc.parentNode;
+          if (!anc) return false;
+          curr = anc;
+        }
+        return true;
+      };
+    };
+    class DomNode {
+      constructor(nodeType, nodeName, ownerDocument) {
+        this.nodeType = nodeType;
+        this.nodeName = nodeName;
+        this.ownerDocument = ownerDocument;
+        this.parentNode = null;
+        this.childNodes = [];
+        this[listeners] = new Map();
+      }
+      get firstChild() { return this.childNodes[0] ?? null; }
+      get nextSibling() {
+        const i = this.parentNode?.childNodes.indexOf(this) ?? -1;
+        return i >= 0 ? this.parentNode.childNodes[i + 1] ?? null : null;
+      }
+      get isConnected() {
+        let c = this;
+        while (c) { if (c === this.ownerDocument || c === this.ownerDocument?.documentElement) return true; c = c.parentNode; }
+        return false;
+      }
+      appendChild(child) { return this.insertBefore(child, null); }
+      insertBefore(child, ref) {
+        if (child.nodeType === 11) {
+          for (const item of [...child.childNodes]) this.insertBefore(item, ref);
+          return child;
+        }
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        if (!ref) this.childNodes.push(child);
+        else {
+          const i = this.childNodes.indexOf(ref);
+          if (i === -1) this.childNodes.push(child);
+          else this.childNodes.splice(i, 0, child);
+        }
+        return child;
+      }
+      removeChild(child) {
+        const i = this.childNodes.indexOf(child);
+        if (i !== -1) { this.childNodes.splice(i, 1); child.parentNode = null; }
+        return child;
+      }
+      addEventListener(type, fn) {
+        if (!this[listeners].has(type)) this[listeners].set(type, []);
+        this[listeners].get(type).push(fn);
+      }
+      removeEventListener(type, fn) {
+        const list = this[listeners].get(type);
+        if (!list) return;
+        const i = list.indexOf(fn);
+        if (i !== -1) list.splice(i, 1);
+      }
+      get textContent() {
+        if (this.nodeType === 3 || this.nodeType === 8) return this._data;
+        return this.childNodes.map((c) => c.textContent).join('');
+      }
+      set textContent(v) {
+        if (this.nodeType === 3 || this.nodeType === 8) { this._data = String(v ?? ''); return; }
+        for (const c of [...this.childNodes]) this.removeChild(c);
+        if (v !== undefined && v !== null && v !== '') this.appendChild(new DomText(String(v), this.ownerDocument));
+      }
+    }
+    class DomText extends DomNode {
+      constructor(data, doc) { super(3, '#text', doc); this._data = String(data ?? ''); }
+      get nodeValue() { return this._data; }
+      set nodeValue(v) { this._data = String(v ?? ''); }
+      get data() { return this._data; }
+      set data(v) { this._data = String(v ?? ''); }
+    }
+    class DomComment extends DomNode {
+      constructor(data, doc) { super(8, '#comment', doc); this._data = String(data ?? ''); }
+    }
+    class DomElement extends DomNode {
+      constructor(tag, doc) {
+        super(1, tag.toUpperCase(), doc);
+        this.tagName = tag.toUpperCase();
+        this.attributes = new Map();
+        this.style = {};
+        this.dataset = {};
+        this.children = [];
+        this.disabled = false;
+      }
+      setAttribute(name, val) {
+        const str = val === undefined ? '' : String(val);
+        this.attributes.set(name, str);
+        if (name === 'disabled') this.disabled = true;
+      }
+      getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; }
+      removeAttribute(name) { this.attributes.delete(name); if (name === 'disabled') this.disabled = false; }
+      hasAttribute(name) { return this.attributes.has(name); }
+      querySelectorAll(sel) {
+        const pred = parseSel(sel);
+        const out = [];
+        const walk = (n) => {
+          for (const c of n.childNodes) {
+            if (c.nodeType === 1) { if (pred(c)) out.push(c); walk(c); }
+          }
+        };
+        walk(this);
+        return out;
+      }
+      querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+    }
+    class DomDocument extends DomNode {
+      constructor() {
+        super(9, '#document', null);
+        this.ownerDocument = this;
+        this.documentElement = new DomElement('html', this);
+        this.head = new DomElement('head', this);
+        this.body = new DomElement('body', this);
+        this.documentElement.appendChild(this.head);
+        this.documentElement.appendChild(this.body);
+        this.appendChild(this.documentElement);
+      }
+      createElement(tag) { return new DomElement(tag, this); }
+      createElementNS(_ns, tag) { return new DomElement(tag, this); }
+      createTextNode(d) { return new DomText(d, this); }
+      createComment(d) { return new DomComment(d, this); }
+      createDocumentFragment() { return new DomNode(11, '#document-fragment', this); }
+    }
+    const document = new DomDocument();
+    const windowObj = {
+      document,
+      navigator: { userAgent: 'node-dom-shim' },
+      Node: DomNode,
+      Element: DomElement,
+      HTMLElement: DomElement,
+      HTMLDialogElement: DomElement,
+      HTMLInputElement: DomElement,
+      HTMLSelectElement: DomElement,
+      HTMLButtonElement: DomElement,
+      HTMLIFrameElement: class HTMLIFrameElement extends DomElement {},
+      Text: DomText,
+      Comment: DomComment,
+      Event: class { constructor(t) { this.type = t; } preventDefault() {} },
+      requestAnimationFrame: (fn) => setTimeout(() => fn(Date.now()), 0),
+      cancelAnimationFrame: (id) => clearTimeout(id),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    windowObj.window = windowObj;
+    document.defaultView = windowObj;
+    return { document, window: windowObj };
+  }
+
+  const dom = createDomShim();
+  const keys = [
+    'window', 'document', 'Node', 'Element', 'HTMLElement', 'HTMLDialogElement',
+    'HTMLInputElement', 'HTMLSelectElement', 'HTMLButtonElement', 'HTMLIFrameElement',
+    'Text', 'Comment', 'Event', 'requestAnimationFrame', 'cancelAnimationFrame',
+  ];
+  const prev = new Map(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  for (const k of keys) {
+    Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: dom.window[k] });
+  }
+
+  const flush = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+  };
+
+  let handle = null;
+  try {
+    const shell = await import(pathToFileURL(shellDistEntry).href);
+    const container = dom.document.createElement('div');
+    dom.document.body.appendChild(container);
+    handle = shell.mountResearchShell(container, { marker: 'm4-unit-model-error' });
+    await flush();
+
+    const baseProps = {
+      section: 'model',
+      sections: settingsSections,
+      account: null,
+      busy: false,
+      appearanceFields: [],
+      runtime: null,
+      runtimeLabel: 'DSH 未连接',
+      runtimeError: '',
+      runtimeErrorCode: '',
+      runtimeErrorStatus: null,
+      tabbit: null,
+      localCategory: 'all',
+      connectionsHtml: '',
+      localIntegrationsHtml: '',
+      hotHtml: '',
+      discoveryTracking: { status: 'standalone', mode: 'standalone' },
+      deliveryChannels: { items: [], loading: false, saving: false, error: '' },
+      chartPreferences: { data: null, loading: false, saving: false, error: '' },
+    };
+
+    // 1. Initial pending state (no runtime, no runtimeError) -> loading StateView
+    handle.render({ children: h(shell.SettingsWorkbench, baseProps) });
+    await flush();
+    const loadingCard = container.querySelector('.rwb-runtime-diagnostics');
+    assert.ok(loadingCard, 'Runtime diagnostics card should render');
+    assert.ok(loadingCard.querySelector('.rwb-state[data-variant="loading"][aria-busy="true"]'));
+    assert.equal(loadingCard.querySelectorAll('.rwb-status[data-tone="danger"]').length, 0);
+
+    // 2. Runtime 500 error -> danger StatusBanner, no infinite loading StateView, usable refresh button
+    handle.render({
+      children: h(shell.SettingsWorkbench, {
+        ...baseProps,
+        runtimeError: 'runtime_probe_failed_500',
+        runtimeErrorCode: 'runtime_probe_failed',
+        runtimeErrorStatus: 500,
+      }),
+    });
+    await flush();
+    assert.equal(loadingCard.querySelectorAll('.rwb-state[data-variant="loading"]').length, 0);
+    assert.equal(loadingCard.querySelectorAll('[aria-busy="true"]').length, 0);
+    const banner = loadingCard.querySelector('.rwb-status[data-tone="danger"][role="alert"]');
+    assert.ok(banner, 'Danger StatusBanner must render on runtimeError');
+    assert.match(banner.textContent, /runtime_probe_failed_500/);
+    assert.match(banner.textContent, /HTTP 500/);
+    const badge = loadingCard.querySelector('[data-runtime-connected-badge]');
+    assert.equal(badge?.getAttribute('data-tone'), 'danger');
+    assert.equal(badge?.textContent, '诊断失败');
+    const refreshBtn = loadingCard.querySelector('[data-refresh]');
+    assert.ok(refreshBtn && !refreshBtn.disabled, 'Refresh button must remain enabled for retry');
+    assert.equal(refreshBtn.textContent, '刷新诊断');
+
+    // 3. Recovered runtime -> diagnostics grid rendered, no danger banner
+    handle.render({
+      children: h(shell.SettingsWorkbench, {
+        ...baseProps,
+        runtime: { connected: true, version: '0.9.99', execution_engine: 'dsh', execution_mode: 'local', owned_runtime: true, provider: 'deepseek-official', model: 'deepseek-chat', credential_configured: true },
+        runtimeLabel: 'DSH 已连接',
+        runtimeError: '',
+        runtimeErrorCode: '',
+        runtimeErrorStatus: null,
+      }),
+    });
+    await flush();
+    assert.equal(loadingCard.querySelectorAll('.rwb-status[data-tone="danger"]').length, 0);
+    assert.ok(loadingCard.querySelector('.rwb-runtime-grid'));
+    assert.equal(loadingCard.querySelector('[data-runtime-connected-badge]')?.getAttribute('data-tone'), 'success');
+    assert.equal(loadingCard.querySelector('[data-runtime-connected-badge]')?.textContent, 'DSH 已连接');
+  } finally {
+    handle?.dispose?.();
+    await flush();
+    for (const [k, desc] of prev) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  }
 });
