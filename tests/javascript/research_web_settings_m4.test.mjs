@@ -11,7 +11,7 @@ import {
 } from '../../app/research_web/ui/connections.mjs';
 import { parseRoute } from '../../app/research_web/ui/core.mjs';
 import { settingsSections } from '../../app/research_web/ui/navigation-catalog.mjs';
-import { resolveSettingsSection, settingsRefreshCatalogs } from '../../app/research_web/ui/settings.mjs';
+import { resolveSettingsSection, settingsRefreshCatalogs, renderSettingsPage } from '../../app/research_web/ui/settings.mjs';
 import { topbarModel, renderLegacyShell } from '../../app/research_web/ui/shell-bridge.mjs';
 import { focusContextControl, renderPrimaryRail } from '../../app/research_web/ui/shell.mjs';
 
@@ -352,4 +352,21 @@ test('app.mjs discovery-tracking avoids 404 fetch in standalone mode and handles
       else delete globalThis[key];
     }
   }
+});
+
+test('T5-GAP-03: renderSettingsPage on non-403 tabbit error surfaces error without fabricated 0.3.4 or enabled state', () => {
+  const html = renderSettingsPage({
+    route: parseRoute('#/settings/local'),
+    hash: '#/settings/local',
+    tabbit: null,
+    tabbitError: 'tabbit_probe_backend_500',
+    localIntegrations: { categories: [], items: [], summary: {}, service: {} },
+    busy: false,
+  });
+  assert.match(html, /tabbit_probe_backend_500/);
+  assert.match(html, /class="notice danger"/);
+  assert.match(html, /data-tabbit-refresh/);
+  assert.doesNotMatch(html, /dsh-tabbit 0\.3\.4/);
+  assert.doesNotMatch(html, /浏览器自动化：开启/);
+  assert.doesNotMatch(html, /id="tabbit-settings-form"/);
 });

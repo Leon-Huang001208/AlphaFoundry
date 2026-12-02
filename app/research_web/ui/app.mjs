@@ -713,6 +713,7 @@ function settingsPage() {
     route: state.route,
     runtime: catalog.runtime,
     tabbit: catalog.tabbit,
+    tabbitError: catalog.errors?.tabbit || '',
     models: catalog.models,
     runtimeLabel: runtimeLabel(catalog),
     busy: state.busy || connectionProbeBusy || localIntegrationProbeBusy || Boolean(localVerificationTarget),
@@ -1081,6 +1082,8 @@ function render() {
   if (discoveryDialog) {
     for (const background of root.querySelectorAll('.discovery-page > :not(.d-drawer-backdrop), .navigation-column, .topbar')) background.inert = true;
     if (!discoveryDialog.contains(document.activeElement) || document.activeElement?.disabled) root.querySelector('#discovery-drawer-title')?.focus({ preventScroll: true });
+  } else {
+    for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
   }
   assetBridge.mountIndicators(Boolean(persistentAssetTerminal));
   assetBridge.mountSearchSlot();
@@ -1139,7 +1142,7 @@ async function loadCatalog(names = defaultCatalogNames) {
       if (!isLatestCatalogRequest(name, generation)) return;
       catalog.errors[name] = error.message;
       catalog.errorDetails[name] = { message: error.message || '', code: error.code || '', status: error.status ?? null };
-      if (name === 'runtime') catalog.runtime = null;
+      if (name === 'runtime' || name === 'tabbit') catalog[name] = null;
       if (name === 'localIntegrations') { catalog.localIntegrations = invalidateLocalIntegrationSnapshot(catalog.localIntegrations); scheduleLocalStatusRefresh(); }
     }
     finally {
@@ -1448,6 +1451,7 @@ async function showRoute() {
   intelController.cancel();
   eventResearch.deactivate();
   discoveryController.deactivate();
+  for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
   dossierController.cancel();
 
   marketController.cancel();

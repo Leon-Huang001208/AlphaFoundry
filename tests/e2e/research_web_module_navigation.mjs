@@ -7,6 +7,49 @@ import { pathToFileURL } from 'node:url';
 import { PRIMARY_NAVIGATION, secondaryEntries } from '../../app/research_web/ui/module-navigation.mjs';
 import { parseRoute } from '../../app/research_web/ui/core.mjs';
 
+const isTruthyRefreshFlag = (value) => {
+ if (value === undefined || value === null || value === false || value === 0) return false;
+ if (typeof value === 'string') {
+  const normalized = value.trim().toLowerCase();
+  return normalized !== '' && normalized !== 'false' && normalized !== '0';
+ }
+ return true;
+};
+
+export function evaluateReadOnlyDataToolExecute(raw) {
+ if (typeof raw !== 'string' || !raw.trim()) {
+  return { status: 400, error: 'empty_json_body', body: { detail: 'invalid_json' } };
+ }
+ let body;
+ try {
+  body = JSON.parse(raw);
+ } catch {
+  return { status: 400, error: 'invalid_json', body: { detail: 'invalid_json' } };
+ }
+ if (!body || typeof body !== 'object' || Array.isArray(body)) {
+  return { status: 400, error: 'invalid_json_object', body: { detail: 'invalid_json_object' } };
+ }
+ const hasSessionId =
+  body.session_id !== undefined &&
+  body.session_id !== null &&
+  String(body.session_id).trim() !== '';
+ if (hasSessionId || isTruthyRefreshFlag(body.refresh) || isTruthyRefreshFlag(body.arguments?.refresh)) {
+  return { status: 405, write: true, body: { detail: 'fixture_read_only' } };
+ }
+ return {
+  status: 200,
+  body: {
+   data_success: true,
+   status: 'complete',
+   payload: { items: [], sources: [], summary: {}, reading: [], stories: [], logics: [], trading: [], potential: [], challenges: [] },
+   rows: [],
+  },
+ };
+}
+
+const isMain = Boolean(process.argv[1]) && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isMain) {
 const output=path.resolve(process.env.RWB_NAV_OUTPUT || 'logs/module-navigation-browser');
 const checkFilter=process.env.RWB_NAV_CHECK_FILTER || '';
 const ui=path.resolve('app/research_web/ui');
@@ -33,12 +76,12 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==='POST'&&url.pathname==='/api/research/market/refresh'){refreshRequests.push(url.pathname);res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify(payload('/market')));return;}
    if(req.method==='POST'&&/^\/api\/research\/data\/tools\/[^/]+\/execute$/.test(url.pathname)){
     let raw='';for await(const chunk of req)raw+=chunk;
-    let body={};try{body=raw?JSON.parse(raw):{};}catch{}
-    if(body?.refresh!==true&&body?.arguments?.refresh!==true){
-     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
-     res.end(JSON.stringify({data_success:true,status:'complete',payload:{items:[],sources:[],summary:{},reading:[],stories:[],logics:[],trading:[],potential:[],challenges:[]},rows:[]}));
-     return;
-    }
+    const outcome=evaluateReadOnlyDataToolExecute(raw);
+    if(outcome.error)errors.push(`${outcome.error}:${url.pathname}`);
+    if(outcome.write)writes.push({method:req.method,path:url.pathname});
+    res.writeHead(outcome.status,{'content-type':'application/json','cache-control':'no-store'});
+    res.end(JSON.stringify(outcome.body));
+    return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD'){writes.push({method:req.method,path:url.pathname});res.writeHead(405,{'content-type':'application/json'});res.end(JSON.stringify({detail:'fixture_read_only'}));return;}
    res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(payload(url.pathname.replace(/^\/api\/research/,''))));return;
@@ -143,3 +186,4 @@ try{
  await writeFile(path.join(output,'result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
 }catch(error){await writeFile(path.join(output,'failure.json'),JSON.stringify({status:'FAIL',message:error.message,stack:error.stack,errors,checks,external,writes},null,2));throw error;}
 finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+}

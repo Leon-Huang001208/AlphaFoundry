@@ -12,6 +12,7 @@ globalThis.__RWB_FINGPT_WORKSPACE__ = identityData.fingpt_workspace === true;
 globalThis.__RWB_USER_ROLE__ = user.role;
 globalThis.__RWB_ACCOUNT__ = Object.freeze({ username: user.username, role: user.role, primary: user.primary === true, ...(user.mcp_readonly_enabled === true ? { mcp_readonly_enabled: true } : {}) });
 document.documentElement.dataset.rwbPrimary = String(user.primary);
+document.documentElement.dataset.rwbModelPolicy = 'official-only';
 const profileStyle = document.createElement('link');
 profileStyle.rel = 'stylesheet'; profileStyle.href = '/server-static/profile.css'; document.head.append(profileStyle);
 const accountStyle = document.createElement('link');

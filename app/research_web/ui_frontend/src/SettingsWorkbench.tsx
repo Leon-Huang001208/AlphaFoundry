@@ -729,12 +729,18 @@ function TabbitCliCard({
   };
   const status = tabbit?.status || 'error';
   const instances = Array.isArray(tabbit?.instances) ? tabbit.instances : [];
-  const saved = tabbit?.saved_config || {
-    browser_enabled: tabbit?.browser_enabled !== false,
-    web_fetch_enabled: tabbit?.web_fetch_enabled === true,
-    instance_id: tabbit?.selected_instance || tabbit?.instance_id || '',
-  };
-  const applied = tabbit?.applied_config || saved;
+  const saved = tabbit
+    ? tabbit.saved_config || {
+        browser_enabled: tabbit.browser_enabled !== false,
+        web_fetch_enabled: tabbit.web_fetch_enabled === true,
+        instance_id: tabbit.selected_instance || tabbit.instance_id || '',
+      }
+    : {
+        browser_enabled: false,
+        web_fetch_enabled: false,
+        instance_id: '',
+      };
+  const applied = tabbit ? tabbit.applied_config || saved : saved;
 
   const [browserEnabled, setBrowserEnabled] = useState(Boolean(saved.browser_enabled));
   const [webFetchEnabled, setWebFetchEnabled] = useState(Boolean(saved.web_fetch_enabled));
@@ -752,10 +758,18 @@ function TabbitCliCard({
       (error && /403|租户|tenant|服务器模式|server_capability_disabled/i.test(error)),
   );
 
+  const subtitle = tabbit
+    ? `dsh-tabbit ${tabbit.plugin_version || '0.3.4'} · 浏览器 ${tabbit.browser_version || '未检测到'} · 在线实例 ${tabbit.online_instances ?? 0}`
+    : isTenantForbidden
+      ? '多用户租户模式已禁用本机浏览器自动化'
+      : error
+        ? '诊断状态不可用'
+        : '正在读取 Tabbit CLI 诊断…';
+
   return (
     <GlassCard
       title="Tabbit CLI"
-      subtitle={`dsh-tabbit ${tabbit?.plugin_version || '0.3.4'} · 浏览器 ${tabbit?.browser_version || '未检测到'} · 在线实例 ${tabbit?.online_instances ?? 0}`}
+      subtitle={subtitle}
       className="settings-card tabbit-settings"
       elevated
       actions={
@@ -768,8 +782,30 @@ function TabbitCliCard({
         <StatusBanner tone="warning" className="rwb-settings-banner">
           多用户租户模式下已禁用本机 Tabbit CLI 浏览器配置（403）。
         </StatusBanner>
+      ) : !tabbit ? (
+        <>
+          {error ? (
+            <StatusBanner tone="danger" className="rwb-settings-banner">
+              {error}
+            </StatusBanner>
+          ) : (
+            <p className="muted" role="status">
+              正在读取 Tabbit CLI 诊断状态…
+            </p>
+          )}
+          <div className="button-row">
+            <Button variant="secondary" data-tabbit-refresh="" disabled={busy}>
+              刷新诊断
+            </Button>
+          </div>
+        </>
       ) : (
         <>
+          {error ? (
+            <StatusBanner tone="danger" className="rwb-settings-banner">
+              {error}
+            </StatusBanner>
+          ) : null}
           <div className="rwb-tabbit-badges">
             <Badge tone={saved.browser_enabled ? 'success' : 'neutral'}>
               已保存 · 浏览器自动化：{saved.browser_enabled ? '开启' : '关闭'}

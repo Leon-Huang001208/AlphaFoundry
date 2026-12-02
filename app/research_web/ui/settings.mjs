@@ -94,32 +94,38 @@ function renderDocumentationSettings() {
   return '<section class="settings-card"><h2>文档中心</h2><p class="muted">快速开始、任务指南、接口参考和架构说明。</p><a class="button" href="/api/research/documentation/index.html" target="_blank" rel="noopener noreferrer">打开 RWB 文档 ↗</a></section>';
 }
 
-function renderTabbitSettings(tabbit, busy) {
+function renderTabbitSettings(tabbit, busy, tabbitError = '') {
   const labels = {
     ready: '已就绪', disabled: '已关闭', launcher_missing: '缺少 CLI', browser_offline: '浏览器离线',
     unsupported_version: '版本过低', instance_selection_required: '请选择实例', error: '诊断失败',
   };
   const state = tabbit?.status || 'error';
-  const instances = Array.isArray(tabbit?.instances) ? tabbit.instances : [];
-  const selected = tabbit?.selected_instance || tabbit?.instance_id || '';
-  const saved = tabbit?.saved_config || { browser_enabled: tabbit?.browser_enabled !== false, web_fetch_enabled: tabbit?.web_fetch_enabled === true };
-  const applied = tabbit?.applied_config || saved;
+  if (!tabbit) {
+    const statusLine = tabbitError
+      ? `<div class="notice danger" role="alert">${e(tabbitError)}</div>`
+      : '<p class="muted" role="status">正在读取 Tabbit CLI 诊断状态…</p>';
+    return `<section class="settings-card tabbit-settings"><div class="section-heading"><div><p class="eyebrow">浏览器自动化</p><h2>Tabbit CLI</h2></div><span class="badge danger">${e(labels.error)}</span></div><p class="muted">${tabbitError ? '诊断状态不可用' : '正在读取 Tabbit CLI 诊断…'}</p>${statusLine}<div class="button-row"><button class="button" type="button" data-tabbit-refresh ${busy ? 'disabled' : ''}>刷新诊断</button></div></section>`;
+  }
+  const instances = Array.isArray(tabbit.instances) ? tabbit.instances : [];
+  const selected = tabbit.selected_instance || tabbit.instance_id || '';
+  const saved = tabbit.saved_config || { browser_enabled: tabbit.browser_enabled !== false, web_fetch_enabled: tabbit.web_fetch_enabled === true };
+  const applied = tabbit.applied_config || saved;
   const switchLabel = (value) => value ? '开启' : '关闭';
   const configTruth = `<div class="tabbit-config-truth"><p><strong>已保存配置</strong> · 浏览器自动化：${switchLabel(saved.browser_enabled)} · web_fetch：${switchLabel(saved.web_fetch_enabled)}</p><p><strong>Runtime 已应用</strong> · 浏览器自动化：${switchLabel(applied.browser_enabled)} · web_fetch：${switchLabel(applied.web_fetch_enabled)}</p></div>`;
   const instanceSelect = instances.length > 1 ? `<label>运行实例<select name="instance_id" required><option value="">请选择实例</option>${instances.map((item) => `<option value="${e(item.id)}" ${selected === item.id ? 'selected' : ''}>${e(item.name || item.id)} · ${item.online ? '在线' : '离线'} · ${e(item.id)}</option>`).join('')}</select></label>` : `<input type="hidden" name="instance_id" value="${e(selected)}">`;
-  return `<section class="settings-card tabbit-settings"><div class="section-heading"><div><p class="eyebrow">浏览器自动化</p><h2>Tabbit CLI</h2></div><span class="badge ${state === 'ready' ? 'live' : 'danger'}">${e(labels[state] || labels.error)}</span></div><p class="muted">dsh-tabbit ${e(tabbit?.plugin_version || '0.3.4')} · 浏览器 ${e(tabbit?.browser_version || '未检测到')} · 在线实例 ${e(tabbit?.online_instances ?? 0)}</p>${configTruth}${tabbit?.restart_required ? '<div class="notice warning" role="status">配置已保存，需在研究任务空闲后重启 Runtime 才会应用。</div>' : ''}<form id="tabbit-settings-form"><label class="switch-row"><span><strong>浏览器自动化</strong><small>允许 Agent 按任务使用 tabbit_browser；默认开启。</small></span><input type="checkbox" name="browser_enabled" ${saved.browser_enabled ? 'checked' : ''}></label><label class="switch-row"><span><strong>Tabbit 接管 web_fetch</strong><small>使用真实浏览器登录态获取网页；默认关闭，开启时浏览器自动化必须同时开启。</small></span><input type="checkbox" name="web_fetch_enabled" ${saved.web_fetch_enabled ? 'checked' : ''}></label>${instanceSelect}<div class="button-row"><button class="button primary" type="submit" ${busy ? 'disabled' : ''}>保存 Tabbit 配置</button><button class="button" type="button" data-tabbit-refresh ${busy ? 'disabled' : ''}>刷新诊断</button></div></form><p class="small muted">Research Workbench 不会下载或升级 Tabbit。缺少 CLI、浏览器离线或版本低于 1.9.0 时，请按 <a href="https://github.com/Tabbit-Browser/dsh-tabbit#readme" target="_blank" rel="noopener noreferrer">官方安装说明 ↗</a> 手动处理并重启 Tabbit。</p><p class="small muted">只读调用依赖调用方的 <code>read_only: true</code> 声明，并非对 Playwright 代码的静态证明；写操作会逐次请求原生审批。</p></section>`;
+  return `<section class="settings-card tabbit-settings"><div class="section-heading"><div><p class="eyebrow">浏览器自动化</p><h2>Tabbit CLI</h2></div><span class="badge ${state === 'ready' ? 'live' : 'danger'}">${e(labels[state] || labels.error)}</span></div><p class="muted">dsh-tabbit ${e(tabbit.plugin_version || '0.3.4')} · 浏览器 ${e(tabbit.browser_version || '未检测到')} · 在线实例 ${e(tabbit.online_instances ?? 0)}</p>${tabbitError ? `<div class="notice danger" role="alert">${e(tabbitError)}</div>` : ''}${configTruth}${tabbit.restart_required ? '<div class="notice warning" role="status">配置已保存，需在研究任务空闲后重启 Runtime 才会应用。</div>' : ''}<form id="tabbit-settings-form"><label class="switch-row"><span><strong>浏览器自动化</strong><small>允许 Agent 按任务使用 tabbit_browser；默认开启。</small></span><input type="checkbox" name="browser_enabled" ${saved.browser_enabled ? 'checked' : ''}></label><label class="switch-row"><span><strong>Tabbit 接管 web_fetch</strong><small>使用真实浏览器登录态获取网页；默认关闭，开启时浏览器自动化必须同时开启。</small></span><input type="checkbox" name="web_fetch_enabled" ${saved.web_fetch_enabled ? 'checked' : ''}></label>${instanceSelect}<div class="button-row"><button class="button primary" type="submit" ${busy ? 'disabled' : ''}>保存 Tabbit 配置</button><button class="button" type="button" data-tabbit-refresh ${busy ? 'disabled' : ''}>刷新诊断</button></div></form><p class="small muted">Research Workbench 不会下载或升级 Tabbit。缺少 CLI、浏览器离线或版本低于 1.9.0 时，请按 <a href="https://github.com/Tabbit-Browser/dsh-tabbit#readme" target="_blank" rel="noopener noreferrer">官方安装说明 ↗</a> 手动处理并重启 Tabbit。</p><p class="small muted">只读调用依赖调用方的 <code>read_only: true</code> 声明，并非对 Playwright 代码的静态证明；写操作会逐次请求原生审批。</p></section>`;
 }
 
 function renderSettingsBody(options) {
   if(options.section==='users')return '<div data-account-management-slot></div>';
   if(options.section==='hot')return options.hotHTML || '<p class="muted">热点设置读取中…</p>';
-  const { section, runtime, tabbit, models, runtimeLabel, busy, modelFailures, connections, integrations, localIntegrations, localVerificationTarget, localCategory, officeConsentConfirmation, selectedConfiguration, migrationOpen, connectionDetailOpen, hash } = options;
+  const { section, runtime, tabbit, tabbitError = '', models, runtimeLabel, busy, modelFailures, connections, integrations, localIntegrations, localVerificationTarget, localCategory, officeConsentConfirmation, selectedConfiguration, migrationOpen, connectionDetailOpen, hash } = options;
   if (section === 'model') return '<section data-model-profiles-root><p class="muted" role="status">正在读取模型连接…</p></section>';
   if (section === 'local') {
     const tabbitVisible = !localCategory || ['all', 'browsers'].includes(localCategory);
     const tabbitItem = localIntegrations?.integration_status?.items?.find((item) => item.id === 'local:tabbit');
     const tabbitLabel = tabbitItem?.runtime_callable ? '可用' : tabbitItem?.bucket === 'system_fault' ? '已观察异常' : '待确认接入条件';
-    const tabbitDetails = tabbitVisible ? `<details class="local-tabbit-details"><summary>Tabbit 浏览器 · ${tabbitLabel} · 设置与诊断</summary>${renderTabbitSettings(tabbit, busy)}</details>` : '';
+    const tabbitDetails = tabbitVisible ? `<details class="local-tabbit-details"><summary>Tabbit 浏览器 · ${tabbitLabel} · 设置与诊断</summary>${renderTabbitSettings(tabbit, busy, tabbitError)}</details>` : '';
     return `${renderLocalIntegrationConsole(localIntegrations, { busy, verificationTarget: localVerificationTarget, category: localCategory, officeConsentConfirmation, integrationSummary: localIntegrations?.integration_status?.summary })}${tabbitDetails}`;
   }
   if (section === 'data') {

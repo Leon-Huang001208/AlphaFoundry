@@ -2,7 +2,7 @@
  * Unified CLI Runner for Research Workbench (RWB) UI Phase 1 E2E Suite (87 cases across F1-F7, Tiers 1-4).
  *
  * Usage:
- *   node tests/e2e/research_web_phase1_runner.mjs [--tier 1|2|3|4|all] [--mode isolated|live|all] [--keep-artifacts]
+ *   node tests/e2e/research_web_phase1_runner.mjs [--tier 1|2|3|4|5|all] [--mode isolated|live|all] [--keep-artifacts]
  */
 
 import fs from 'node:fs/promises';
@@ -13,6 +13,7 @@ import { runTier1 } from './research_web_phase1_tier1.mjs';
 import { runTier2 } from './research_web_phase1_tier2.mjs';
 import { runTier3 } from './research_web_phase1_tier3.mjs';
 import { runTier4 } from './research_web_phase1_tier4.mjs';
+import { runTier5 } from './research_web_phase1_tier5.mjs';
 
 function parseArgs(argv) {
   let tier = 'all';
@@ -33,7 +34,7 @@ function parseArgs(argv) {
       keepArtifacts = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: node tests/e2e/research_web_phase1_runner.mjs [--tier 1|2|3|4|all] [--mode isolated|live|all] [--keep-artifacts]',
+        'Usage: node tests/e2e/research_web_phase1_runner.mjs [--tier 1|2|3|4|5|all] [--mode isolated|live|all] [--keep-artifacts]',
       );
       process.exit(0);
     } else {
@@ -42,8 +43,8 @@ function parseArgs(argv) {
     }
   }
 
-  if (!['1', '2', '3', '4', 'all'].includes(tier)) {
-    console.error(`Invalid --tier "${tier}". Expected 1|2|3|4|all.`);
+  if (!['1', '2', '3', '4', '5', 'all'].includes(tier)) {
+    console.error(`Invalid --tier "${tier}". Expected 1|2|3|4|5|all.`);
     process.exit(2);
   }
   if (!['isolated', 'live', 'all'].includes(mode)) {
@@ -66,6 +67,7 @@ try {
     2: runTier2,
     3: runTier3,
     4: runTier4,
+    5: runTier5,
   };
   const selectedTiers = tier === 'all' ? ['1', '2', '3', '4'] : [tier];
 

@@ -31,6 +31,10 @@ def offline_socket_policy(event, args):
 sys.addaudithook(offline_socket_policy)
 os.environ["RESEARCH_FRAMEWORK_COLLECTORS_ENABLED"] = "0"
 
+PROJECT = Path(__file__).resolve().parents[2]
+if str(PROJECT) not in sys.path:
+    sys.path.insert(0, str(PROJECT))
+
 import pytest
 import uvicorn
 
