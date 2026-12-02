@@ -70,6 +70,30 @@ test('removing a source clears the selection and reloads dependent catalogs', as
   assert.deepEqual(h.s.loads[0], ['connections', 'dataCatalog', 'tools']);
 });
 
+test('removing a source forwards its sourceId to clearSelectedConfiguration', async () => {
+  const clearedIds = [];
+  const sc = createSourceConnections({
+    getCatalog: () => CATALOG,
+    api: { deleteSourceConfiguration: async () => true },
+    controller: { action: async (fn) => fn() },
+    loadCatalog: async () => {},
+    loadConnectionConfiguration: async () => {},
+    setSuccess: () => {},
+    setError: () => {},
+    clearError: () => {},
+    clearSuccess: () => {},
+    setProbeBusy: () => {},
+    clearSelectedConfiguration: (id) => { clearedIds.push(id); },
+    render: () => {},
+    waitForProbe: async () => ({}),
+    waitForBatch: async () => ({}),
+    newId: () => 'fixed-uuid',
+  });
+  const outcome = await withConfirm(true, () => sc.remove('wind'));
+  assert.equal(outcome, 'removed');
+  assert.deepEqual(clearedIds, ['wind']);
+});
+
 test('a cancelled confirmation never reaches the API', async () => {
   const h = harness();
   const outcome = await withConfirm(false, () => h.sc.remove('wind'));

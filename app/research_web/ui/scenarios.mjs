@@ -88,7 +88,7 @@ export function createScenarioController({ api, changed = () => {}, onOpen, make
     catch (error) { if (current(ticket)) state.error = error.message || '场景目录不可读取'; logger('scenario_catalog_failed', { code: error.code || 'request_failed' }); }
     finally { if (current(ticket)) { state.loading = false; changed(); } }
   }
-  function close() { state.open = false; generation++; changed(); }
+  function close({ silent = false } = {}) { state.open = false; generation++; if (!silent) changed(); }
   function edit(name, value) {
     if (state.busy || state.request || state.result || account() !== owner) return;
     inputRevision++; state.stale = !!state.preview || state.stale; state.preview = null;

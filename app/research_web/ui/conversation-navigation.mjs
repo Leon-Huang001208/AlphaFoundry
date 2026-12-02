@@ -113,7 +113,13 @@ export function createConversationNavigation({ api, notify = () => {}, changed =
     catch (error) { s.error = error.message; safeLog('navigation_session_move_failed', { status: error.code || 'request_failed' }); return false; }
     finally { s.busy = false; notify(); }
   }
-  return { state, load, view, markSeen, pin, reorder, projectSave, moveSession, revealSession, async archive(mode, id) {
+  function closeEditors() {
+    for (const s of Object.values(states)) {
+      s.editor = null;
+      s.menu = null;
+    }
+  }
+  return { state, load, view, markSeen, pin, reorder, projectSave, moveSession, revealSession, closeEditors, async archive(mode, id) {
     const s = state(mode); if (s.busy) return; s.busy = true; notify();
     try { await api.updateProject(mode, id, { archived: true }); s.menu = null; await load(mode, true); }
     catch (error) { s.error = error.message; safeLog('navigation_project_archive_failed', { status: error.code || 'request_failed' }); }

@@ -82,7 +82,7 @@ export function createSourceConnections({
       if (!result) return 'failed';
 
       setSuccess('本机配置和系统凭据已移除；历史快照保持可读。');
-      clearSelectedConfiguration();
+      clearSelectedConfiguration(sourceId);
       await loadCatalog(['connections', 'dataCatalog', 'tools']);
       // Clearing the selection means the detail panel reloads against a gone source;
       // this refresh keeps the panel from showing the removed configuration.

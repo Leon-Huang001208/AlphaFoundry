@@ -1,5 +1,5 @@
 /**
- * Tier 5 E2E Suite: Adversarial Hardening Regression Checks (8 cases, T5-01..T5-08).
+ * Tier 5 E2E Suite: Adversarial Hardening Regression Checks (10 cases, T5-01..T5-10).
  * Runnable standalone (`node tests/e2e/research_web_phase1_tier5.mjs`) or via runner (`--tier 5`).
  */
 
@@ -841,6 +841,293 @@ export async function runTier5({ keepArtifacts = false, sharedBrowser = null } =
           } finally {
             modeAServer.setState({ multiuserGateway: false, account: null });
             await dtCtx.context.close();
+          }
+        },
+      ),
+    );
+
+    // T5-09 (R3-GAP-01): loadConnectionConfiguration guards against stale delayed 200 and 500 across source switches
+    results.push(
+      await runCase(
+        'T5-09',
+        { feature: 'F5', tier: 'T5', name: 'Data Connection Configuration Guards Against Stale Delayed 200 & 500 Responses' },
+        async () => {
+          const { context } = await openGuardedContext(browser, modeAOrigin);
+          const page = await context.newPage();
+          const guards = attachPageGuards(page, {
+            allowHttpError: (status, url) => status === 500 && url.includes('/api/research/data/sources/ifind/configuration'),
+          });
+          let ifindMode = 'delayed_200';
+          try {
+            await page.route('**/api/research/data/connections', async (route) => {
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  groups: [{ id: 'professional', label: '专业终端', title: '专业终端' }],
+                  sources: [
+                    {
+                      id: 'akshare',
+                      name: 'AKShare',
+                      label: 'AKShare',
+                      group: 'professional',
+                      category: 'market',
+                      configured: true,
+                      available: true,
+                      integration_completed: true,
+                      configuration_supported: false,
+                      actions: ['probe'],
+                      summary: '公开行情源就绪',
+                    },
+                    {
+                      id: 'ifind',
+                      name: 'iFinD',
+                      label: 'iFinD',
+                      group: 'professional',
+                      category: 'terminal',
+                      configured: true,
+                      available: true,
+                      integration_completed: true,
+                      configuration_supported: true,
+                      actions: ['probe', 'delete'],
+                      summary: '同花顺 iFinD',
+                    },
+                    {
+                      id: 'zhiqiu_reports',
+                      name: '知丘研报',
+                      label: '知丘研报',
+                      group: 'professional',
+                      category: 'reports',
+                      configured: true,
+                      available: true,
+                      integration_completed: true,
+                      configuration_supported: true,
+                      actions: ['probe', 'delete'],
+                      summary: '知丘研报账号池',
+                    },
+                  ],
+                  platform: { os: 'darwin' },
+                  migration: { available: false, targets: [] },
+                }),
+              });
+            });
+            await page.route('**/api/research/data/sources/ifind/configuration', async (route) => {
+              await new Promise((r) => setTimeout(r, 500));
+              if (ifindMode === 'delayed_500') {
+                await route.fulfill({
+                  status: 500,
+                  contentType: 'application/json',
+                  body: JSON.stringify({ error: { code: 'ifind_config_failed', message: 'ifind_delayed_500' } }),
+                });
+                return;
+              }
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  source_id: 'ifind',
+                  configured: true,
+                  backend: 'auto',
+                  accounts: [{ id: 'ifind_stale_id', username: 'IFIND_STALE_USER', secret_configured: true }],
+                }),
+              });
+            });
+            await page.route('**/api/research/data/sources/zhiqiu_reports/configuration', async (route) => {
+              await new Promise((r) => setTimeout(r, 30));
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  source_id: 'zhiqiu_reports',
+                  configured: true,
+                  accounts: [{ id: 'zq_real_id', username: 'ZQ_REAL_USER', secret_configured: true }],
+                }),
+              });
+            });
+
+            await page.goto(`${modeAOrigin}/#/settings/data`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(page);
+            await page.waitForSelector('[data-connection-select="ifind"]');
+            await page.waitForSelector('[data-connection-select="zhiqiu_reports"]');
+
+            const readZhiqiuState = () =>
+              page.evaluate(() => ({
+                hash: window.location.hash,
+                selectedAttr: document.querySelector('[data-selected-connection]')?.getAttribute('data-selected-connection') || '',
+                formConfigAttr: document.querySelector('form[data-connection-config]')?.getAttribute('data-connection-config') || '',
+                accountIdValue: document.querySelector('[data-connection-config="zhiqiu_reports"] input[name="accounts.0.id"]')?.value || '',
+                usernameValue: document.querySelector('[data-connection-config="zhiqiu_reports"] input[name="accounts.0.username"]')?.value || '',
+                noticeTexts: [...document.querySelectorAll('.notice.error, .rwb-status[data-tone="danger"]')].map((n) => n.textContent || ''),
+              }));
+
+            // 1. Delayed 200 from ifind must not overwrite fast zhiqiu_reports response
+            await page.click('[data-connection-select="ifind"]');
+            await page.waitForTimeout(40);
+            await page.click('[data-connection-select="zhiqiu_reports"]');
+            await page.waitForFunction(
+              () =>
+                document.querySelector('[data-connection-config="zhiqiu_reports"] input[name="accounts.0.username"]')?.value ===
+                'ZQ_REAL_USER',
+            );
+            await page.waitForTimeout(650);
+
+            const afterStale200 = await readZhiqiuState();
+            assert.equal(afterStale200.selectedAttr, 'zhiqiu_reports');
+            assert.equal(afterStale200.formConfigAttr, 'zhiqiu_reports');
+            assert.equal(afterStale200.accountIdValue, 'zq_real_id');
+            assert.equal(afterStale200.usernameValue, 'ZQ_REAL_USER');
+            guards.assertClean('T5-09-stale-200');
+
+            // 2. Delayed 500 error from ifind must not wipe zhiqiu_reports or surface stale error notice
+            ifindMode = 'delayed_500';
+            await page.click('[data-connection-select="ifind"]');
+            await page.waitForTimeout(40);
+            await page.click('[data-connection-select="zhiqiu_reports"]');
+            await page.waitForFunction(
+              () =>
+                document.querySelector('[data-connection-config="zhiqiu_reports"] input[name="accounts.0.username"]')?.value ===
+                'ZQ_REAL_USER',
+            );
+            await page.waitForTimeout(650);
+
+            const afterStale500 = await readZhiqiuState();
+            assert.equal(afterStale500.selectedAttr, 'zhiqiu_reports');
+            assert.equal(afterStale500.formConfigAttr, 'zhiqiu_reports');
+            assert.equal(afterStale500.accountIdValue, 'zq_real_id');
+            assert.equal(afterStale500.usernameValue, 'ZQ_REAL_USER');
+            assert.equal(
+              afterStale500.noticeTexts.some((t) => t.includes('ifind_delayed_500')),
+              false,
+              'Stale delayed 500 from ifind must not surface error notice while zhiqiu_reports is active',
+            );
+            assert.deepEqual(guards.pageErrors, []);
+            assert.ok(guards.consoleErrors.every((msg) => msg.includes('500')));
+          } finally {
+            await context.close();
+          }
+        },
+      ),
+    );
+
+    // T5-10 (R3-GAP-02): .nav-project-dialog & .scenario-panel clear on route navigation and do not resurrect/lock .app-shell
+    results.push(
+      await runCase(
+        'T5-10',
+        { feature: 'F3/F4', tier: 'T5', name: '.nav-project-dialog & .scenario-panel Do Not Resurrect or Lock .app-shell Across Route Switches (390x844)' },
+        async () => {
+          const { context } = await openGuardedContext(browser, modeAOrigin, {
+            viewport: { width: 390, height: 844 },
+          });
+          const page = await context.newPage();
+          const guards = attachPageGuards(page);
+          try {
+            await page.route('**/api/research/scenarios', async (route) => {
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  items: [
+                    {
+                      id: 't5-scene',
+                      name: 'T5 场景',
+                      description: 'Route switch cleanup test scenario',
+                      coverage: ['A股'],
+                      steps: ['核验参数'],
+                      capabilities: [{ id: 'cap-1', available: true, version: '1', execution_status: 'ready' }],
+                      examples: [{ question: '测试问题' }],
+                      expected_artifacts: ['source-linked-research-draft'],
+                      required_inputs: [],
+                    },
+                  ],
+                }),
+              });
+            });
+
+            await page.goto(`${modeAOrigin}/#/claw`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(page);
+            await page.waitForSelector('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)');
+
+            const readOverlayState = () =>
+              page.evaluate(() => ({
+                dialogExists: Boolean(document.querySelector('.nav-project-dialog')),
+                navBackdropExists: Boolean(document.querySelector('.nav-project-backdrop')),
+                scenarioExists: Boolean(document.querySelector('.scenario-panel')),
+                shellInert: Boolean(document.querySelector('.app-shell')?.inert),
+                backdropInert: Boolean(document.querySelector('.mobile-backdrop')?.inert),
+              }));
+
+            // 1. Open .nav-project-dialog on 390x844 #/claw, switch to #/settings/general, return to #/claw
+            await page.click('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)');
+            await page.waitForSelector('[data-nav-project-create]');
+            await page.click('[data-nav-project-create]');
+            await page.waitForSelector('.nav-project-dialog');
+            assert.equal((await readOverlayState()).shellInert, true);
+
+            await page.evaluate(() => {
+              window.location.hash = '#/settings/general';
+            });
+            await page.waitForSelector('[data-settings-section="general"]');
+            assert.deepEqual(await readOverlayState(), {
+              dialogExists: false,
+              navBackdropExists: false,
+              scenarioExists: false,
+              shellInert: false,
+              backdropInert: false,
+            });
+
+            await page.evaluate(() => {
+              window.location.hash = '#/claw';
+            });
+            await page.waitForSelector('[data-nav-mode="claw"]', { state: 'attached' });
+            await page.waitForSelector('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)');
+            assert.deepEqual(await readOverlayState(), {
+              dialogExists: false,
+              navBackdropExists: false,
+              scenarioExists: false,
+              shellInert: false,
+              backdropInert: false,
+            });
+
+            // Verify .topbar [data-toggle-sidebar] is actually clickable (not intercepted by resurrected backdrop)
+            await page.click('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)', { timeout: 3000 });
+            await page.waitForSelector('.app-shell.navigation-open');
+            await page.click('.secondary-sidebar [data-collapse-sidebar]', { timeout: 3000 });
+            await page.waitForFunction(() => !document.querySelector('.app-shell.navigation-open'));
+
+            // 2. Open .scenario-panel on #/claw, switch to #/settings/general, return to #/claw
+            await page.click('[data-scenario-open]');
+            await page.waitForSelector('.scenario-panel');
+            assert.equal((await readOverlayState()).shellInert, true);
+
+            await page.evaluate(() => {
+              window.location.hash = '#/settings/general';
+            });
+            await page.waitForSelector('[data-settings-section="general"]');
+            assert.deepEqual(await readOverlayState(), {
+              dialogExists: false,
+              navBackdropExists: false,
+              scenarioExists: false,
+              shellInert: false,
+              backdropInert: false,
+            });
+
+            await page.evaluate(() => {
+              window.location.hash = '#/claw';
+            });
+            await page.waitForSelector('[data-nav-mode="claw"]', { state: 'attached' });
+            assert.deepEqual(await readOverlayState(), {
+              dialogExists: false,
+              navBackdropExists: false,
+              scenarioExists: false,
+              shellInert: false,
+              backdropInert: false,
+            });
+            await page.click('.topbar [data-toggle-sidebar]:not(.sidebar-reopen)', { timeout: 3000 });
+            await page.waitForSelector('.app-shell.navigation-open');
+
+            guards.assertClean('T5-10');
+          } finally {
+            await context.close();
           }
         },
       ),

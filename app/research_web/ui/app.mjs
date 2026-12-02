@@ -189,7 +189,7 @@ let operationsData = { usage: null, tools: null, datahub: null, services: null, 
 let reportWorkflowDetail = null; let reportWorkflowBusy = false;
 let reportPageLoading = false; let reportPageError = ''; let reportReadGeneration = 0;
 let automationFormOpen = false; let automationBusy = false;
-let selectedConnectionConfiguration = null; let migrationOpen = false; let connectionDetailOpen = true; let connectionProbeBusy = false; let localIntegrationProbeBusy = false; let localVerificationTarget = ''; let localCategory = 'all'; let officeConsentConfirmation = ''; let localStatusExpiryTimer = null;
+let selectedConnectionConfiguration = null; let connectionConfigRequestGeneration = 0; let migrationOpen = false; let connectionDetailOpen = true; let connectionProbeBusy = false; let localIntegrationProbeBusy = false; let localVerificationTarget = ''; let localCategory = 'all'; let officeConsentConfirmation = ''; let localStatusExpiryTimer = null;
 let lastContextTrigger = null;
 let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '' };
 let discoveryTrackingRequestGeneration = 0;
@@ -432,7 +432,12 @@ const sourceConnections = createSourceConnections({
   clearError: () => { state.error = ''; },
   clearSuccess: () => { success = ''; },
   setProbeBusy: value => { connectionProbeBusy = value; },
-  clearSelectedConfiguration: () => { selectedConnectionConfiguration = null; },
+  clearSelectedConfiguration: (sourceId) => {
+    if (!sourceId || isActiveDataConnection(sourceId)) {
+      selectedConnectionConfiguration = null;
+      delete catalog.errors.connectionConfiguration;
+    }
+  },
   render: () => render(),
   waitForProbe: (getProbe, id) => waitForDataProbe(getProbe, id),
   waitForBatch: (getBatch, id) => waitForIntegrationBatch(getBatch, id),
@@ -767,6 +772,14 @@ function currentSettingsSection() {
 
 function currentSettingsConnectionId() {
   return settingsConnectionId(location.hash, catalog.connections.sources, currentSettingsSection());
+}
+
+function isActiveDataConnection(sourceId) {
+  return Boolean(sourceId) && state.route.page === 'settings' && currentSettingsSection() === 'data' && currentSettingsConnectionId() === sourceId;
+}
+
+function invalidateConnectionConfigurationRequests() {
+  connectionConfigRequestGeneration += 1;
 }
 
 function mainPage() {
@@ -1492,6 +1505,11 @@ async function showRoute() {
     deliveryChannelsRequestGeneration += 1;
     chartPreferencesRequestGeneration += 1;
   }
+  invalidateConnectionConfigurationRequests();
+  if (requestedRoute.page !== 'settings' || requestedRoute.settingsSection !== 'data') {
+    selectedConnectionConfiguration = null;
+    delete catalog.errors.connectionConfiguration;
+  }
   dossierController.cancel();
 
   marketController.cancel();
@@ -1510,9 +1528,8 @@ async function showRoute() {
   if (!requestedMarket) mcpController.invalidateRequests();
   composerMenu = closedComposerMenu();
   clearTimeout(reportRefreshTimer);
-  const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); answerFeedback.clear(); copiedTransient = '';
+  const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); conversationNavigation.closeEditors(); if (scenarioController.state.open) scenarioController.close({ silent: true }); answerFeedback.clear(); copiedTransient = '';
   sidebarCollapsed = isNativeFinGPTEntry(requestedRoute) ? true : ['claw','fingpt'].includes(requestedRoute.page) ? conversationNavigation.state(requestedRoute.page).view.collapsed : modulePreferences.get(moduleKey(requestedRoute));
-  if (conversationNavigation.state(requestedRoute.page)) conversationNavigation.state(requestedRoute.page).menu = null;
   sessionActions.cancelProjectMenuTimers();
   await controller.open(requestedRoute);
   if (ticket !== pageGeneration) return;
@@ -1534,14 +1551,17 @@ async function showRoute() {
     migrationOpen = false;
     connectionDetailOpen = true;
     selectedConnectionConfiguration = null;
+    delete catalog.errors.connectionConfiguration;
     let section = currentSettingsSection();
     const catalogs = section === 'channels' ? [] : settingsRefreshCatalogs(section);
     if (catalogs.length) await loadCatalog(catalogs);
+    if (ticket !== pageGeneration) return;
     const resolvedSection = currentSettingsSection();
     if (resolvedSection !== section) {
       section = resolvedSection;
       const resolvedCatalogs = section === 'channels' ? [] : settingsRefreshCatalogs(section);
       if (resolvedCatalogs.length) await loadCatalog(resolvedCatalogs);
+      if (ticket !== pageGeneration) return;
     }
     if (section === 'general') void loadDiscoveryTrackingStatus();
     if (section === 'channels') void Promise.all([loadSettingsDeliveryChannels(), loadSettingsChartPreferences()]);
@@ -1607,14 +1627,30 @@ async function showRoute() {
 }
 
 async function loadConnectionConfiguration(sourceId) {
+  if (!isActiveDataConnection(sourceId)) return;
+  const generation = ++connectionConfigRequestGeneration;
   const source = catalog.connections.sources.find((item) => item.id === sourceId);
-  if (!source || source.configuration_supported === false) { selectedConnectionConfiguration = null; render(); return; }
+  if (!source || source.configuration_supported === false) {
+    if (generation === connectionConfigRequestGeneration && isActiveDataConnection(sourceId)) {
+      selectedConnectionConfiguration = null;
+      delete catalog.errors.connectionConfiguration;
+      render();
+    }
+    return;
+  }
   try {
-    selectedConnectionConfiguration = await api.sourceConfiguration(sourceId);
+    const configuration = await api.sourceConfiguration(sourceId);
+    if (generation !== connectionConfigRequestGeneration || !isActiveDataConnection(sourceId)) return;
+    selectedConnectionConfiguration = configuration;
     delete catalog.errors.connectionConfiguration;
   } catch (error) {
+    if (generation !== connectionConfigRequestGeneration || !isActiveDataConnection(sourceId)) return;
     selectedConnectionConfiguration = null;
-    if (error.code !== 'configuration_not_supported' && error.code !== 'not_found') catalog.errors.connectionConfiguration = error.message;
+    if (error.code !== 'configuration_not_supported' && error.code !== 'not_found') {
+      catalog.errors.connectionConfiguration = error.message;
+    } else {
+      delete catalog.errors.connectionConfiguration;
+    }
   }
   render();
 }
@@ -2637,9 +2673,14 @@ root.addEventListener('click', async (event) => {
     state.route.connectionId = sourceId;
     delete state.route.legacySettingsConnection;
     history.pushState(null, '', `#/settings/${section}?connection=${encodeURIComponent(sourceId)}`);
-    selectedConnectionConfiguration = null; connectionDetailOpen = true; state.error = ''; render();
-    await loadConnectionConfiguration(sourceId);
-    document.querySelector('#connection-title')?.focus?.({ preventScroll: true });
+    invalidateConnectionConfigurationRequests();
+    selectedConnectionConfiguration = null; delete catalog.errors.connectionConfiguration; connectionDetailOpen = true; state.error = ''; render();
+    if (section === 'data') {
+      await loadConnectionConfiguration(sourceId);
+      if (isActiveDataConnection(sourceId)) document.querySelector('#connection-title')?.focus?.({ preventScroll: true });
+    } else {
+      document.querySelector('#connection-title')?.focus?.({ preventScroll: true });
+    }
     return;
   }
   if ('connectionCancel' in data) { await loadConnectionConfiguration(data.connectionCancel); return; }
@@ -2718,6 +2759,7 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if ('accountAdd' in data) {
+    if (data.accountAdd && !isActiveDataConnection(data.accountAdd)) return;
     const accounts = Array.isArray(selectedConnectionConfiguration?.accounts) ? selectedConnectionConfiguration.accounts : [];
     selectedConnectionConfiguration = { ...(selectedConnectionConfiguration || {}), accounts: [...accounts, { id: `account-${accounts.length + 1}`, username: '' }] };
     render(); return;
@@ -2752,7 +2794,11 @@ root.addEventListener('click', async (event) => {
         localIntegrationPollingGuard.invalidate(); officeAutoPollingGuard.invalidate(); officeConsentConfirmation = '';
         localVerificationTarget = '';
       }
-      if (section === 'data') selectedConnectionConfiguration = null;
+      if (section === 'data') {
+        invalidateConnectionConfigurationRequests();
+        selectedConnectionConfiguration = null;
+        delete catalog.errors.connectionConfiguration;
+      }
       if (['data', 'local'].includes(section)) {
         const scope = section;
         if (scope === 'data') connectionProbeBusy = true;
@@ -2785,7 +2831,7 @@ root.addEventListener('click', async (event) => {
         if (catalogs.length) await loadCatalog(catalogs);
         if (section === 'general') await loadDiscoveryTrackingStatus();
       }
-      if (section === 'data') {
+      if (section === 'data' && state.route.page === 'settings' && currentSettingsSection() === 'data') {
         const selectedId = currentSettingsConnectionId();
         if (selectedId) await loadConnectionConfiguration(selectedId);
       }
