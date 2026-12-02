@@ -270,7 +270,8 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
           assert.equal(await muPage.locator('#settings-form').count(), 0);
           await muPage.fill('[data-mp-search]', '');
           await muPage.click('[data-mp-provider="deepseek-official"]');
-          await muPage.waitForSelector('#settings-form input#provider[value="deepseek-official"]');
+          await muPage.waitForSelector('#settings-form #connection-name');
+          await muPage.waitForSelector('#settings-form input#provider[value="deepseek-official"]', { state: 'attached' });
           const apiReqs = modeAServer.requests().filter((r) => r.path.startsWith('/api/research/'));
           assert.ok(apiReqs.length > 0 && apiReqs.every((r) => r.headers['x-rwb-page-user'] === 'user-2'));
           muGuards.assertClean('T3-06-mu');
