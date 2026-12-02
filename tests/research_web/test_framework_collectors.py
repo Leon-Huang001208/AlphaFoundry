@@ -1,20 +1,21 @@
-"""Deterministic public-source conversion and framework scoring regressions."""
+"""Deterministic DataHub public-source conversion and framework scoring regressions."""
 
-import io
-import zipfile
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
 
+from app.research_web.datahub import DataHub
 from app.research_web.frameworks.dollar.collector import DollarCollector
 from app.research_web.frameworks.dollar.store import DollarSnapshotStore
 from app.research_web.frameworks.goldar.collector import GoldCollector
 from app.research_web.frameworks.goldar.store import GoldSnapshotStore
 from app.research_web.frameworks.sources import fred_series
+from app.research_web.store import Store, StoreError
 
 
 @pytest.mark.asyncio
-async def test_fred_converter_drops_missing_values_and_keeps_observation_dates():
+async def test_fred_converter_drops_missing_values_and_keeps_observation_dates(tmp_path):
     rows = ["observation_date,SERIES"]
     rows.extend(f"2026-01-{day:02d},{'.' if day == 4 else day}" for day in range(1, 11))
 
@@ -22,46 +23,38 @@ async def test_fred_converter_drops_missing_values_and_keeps_observation_dates()
         assert request.url.host == "fred.stlouisfed.org"
         return httpx.Response(200, text="\n".join(rows), request=request)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        points = await fred_series(client, "SERIES")
+    hub = DataHub(Store(tmp_path / "store"), transport=httpx.MockTransport(handler))
+    points = await fred_series(hub, "SERIES")
 
     assert len(points) == 9
     assert points[0] == {"date": "2026-01-01", "value": 1.0}
     assert points[-1] == {"date": "2026-01-10", "value": 10.0}
 
 
-def _cftc_archive(year: int) -> bytes:
-    header = (
-        "CFTC_Contract_Market_Code,Report_Date_as_YYYY-MM-DD,"
-        "M_Money_Positions_Long_All,M_Money_Positions_Short_All\n"
-    )
-    body = "".join(
-        f"088691,{year}-01-{day:02d},{120000 + day * 1000},{50000 + day * 100}\n"
-        for day in range(1, 8)
-    )
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w") as archive:
-        archive.writestr(f"cftc-{year}.txt", header + body)
-    return output.getvalue()
-
-
-class CftcClient:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_):
-        return None
-
-    async def get(self, url, **_):
-        year = int(url.rsplit("_", 1)[-1].split(".", 1)[0])
-        request = httpx.Request("GET", url)
-        return httpx.Response(200, content=_cftc_archive(year), request=request)
+def _cftc_rows() -> list[dict]:
+    rows = []
+    for year in range(2022, 2027):
+        for day in range(1, 8):
+            rows.append(
+                {
+                    "cftc_contract_market_code": "088691",
+                    "report_date_as_yyyy_mm_dd": f"{year}-01-{day:02d}",
+                    "m_money_positions_long_all": str(120000 + day * 1000),
+                    "m_money_positions_short_all": str(50000 + day * 100),
+                }
+            )
+    return rows
 
 
 @pytest.mark.asyncio
 async def test_cftc_refresh_is_idempotent_and_deduplicates_its_source(tmp_path):
+    def handler(request):
+        assert request.url.host == "publicreporting.cftc.gov"
+        return httpx.Response(200, json=_cftc_rows(), request=request)
+
+    hub = DataHub(Store(tmp_path / "store"), transport=httpx.MockTransport(handler))
     store = GoldSnapshotStore(tmp_path / "gold")
-    collector = GoldCollector(store, client_factory=CftcClient)
+    collector = GoldCollector(store, datahub=hub)
 
     await collector.collect_cftc()
     first = store.read()
@@ -111,26 +104,19 @@ def test_dollar_thresholds_and_high_gap_gate(tmp_path):
     assert gated.research_state.score is None
 
 
-class FailingClient:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_):
-        return None
-
-    async def get(self, url, **_):
-        raise httpx.ConnectError("offline", request=httpx.Request("GET", url))
-
-
 @pytest.mark.asyncio
 async def test_optional_cftc_failure_preserves_last_good_options_block(tmp_path):
+    def handler(request):
+        raise httpx.ConnectError("offline", request=request)
+
+    hub = DataHub(Store(tmp_path / "store"), transport=httpx.MockTransport(handler))
     store = GoldSnapshotStore(tmp_path / "gold")
     value = store.read().model_dump(mode="json")
     value["options"]["status"] = "proxy"
     value["options"]["strikes"][0]["value"] = 987
     store.write(store.model.model_validate(value))
 
-    await GoldCollector(store, client_factory=FailingClient).collect_cftc()
+    await GoldCollector(store, datahub=hub).collect_cftc()
 
     snapshot = store.read()
     assert snapshot.options.status == "proxy"
@@ -141,12 +127,12 @@ async def test_optional_cftc_failure_preserves_last_good_options_block(tmp_path)
 
 @pytest.mark.asyncio
 async def test_dollar_custody_uses_h41_weekly_treasuries_with_exact_source_date(tmp_path):
-    from datetime import date, timedelta
-    from urllib.parse import parse_qs
+    from datetime import UTC, datetime, timedelta
 
     ids = []
-    custody_dates = [(date(2026, 7, 1) + timedelta(days=7 * i)).isoformat() for i in range(10)]
-    daily_dates = [(date(2026, 8, 1) + timedelta(days=i)).isoformat() for i in range(45)]
+    anchor = datetime.now(UTC).date() - timedelta(days=80)
+    custody_dates = [(anchor + timedelta(days=7 * i)).isoformat() for i in range(10)]
+    daily_dates = [(anchor + timedelta(days=i)).isoformat() for i in range(45)]
     bases = {
         "WALCL": 6_500_000,
         "WRESBAL": 3_000_000,
@@ -186,17 +172,21 @@ async def test_dollar_custody_uses_h41_weekly_treasuries_with_exact_source_date(
             200,
             json={
                 "refRates": [
-                    {"type": "SOFR", "effectiveDate": d, "percentRate": 4.0} for d in daily_dates
+                    {
+                        "type": "SOFR",
+                        "effectiveDate": d,
+                        "percentRate": 4.0,
+                        "volumeInBillions": 1000.0,
+                    }
+                    for d in daily_dates
                 ]
             },
             request=request,
         )
 
-    def factory():
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
-
+    hub = DataHub(Store(tmp_path / "store"), transport=httpx.MockTransport(handler))
     store = DollarSnapshotStore(tmp_path / "dollar")
-    await DollarCollector(store, factory).collect_core()
+    await DollarCollector(store, datahub=hub).collect_core()
     snapshot = store.read()
     assert "WMTSECL1" in ids
     assert "TRESEGUSM052N" not in ids
@@ -225,15 +215,9 @@ async def test_unavailable_custody_source_never_republishes_wrong_legacy_value(
 ):
     from app.research_web.frameworks.dollar import collector as module
 
-    async def unavailable(_client, ids):
+    async def unavailable(_hub, ids):
         assert "WMTSECL1" in ids and "TRESEGUSM052N" not in ids
-        request = httpx.Request(
-            "GET", "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WMTSECL1"
-        )
-        response = httpx.Response(503, request=request)
-        raise httpx.HTTPStatusError(
-            "custody source unavailable", request=request, response=response
-        )
+        raise StoreError("custody source unavailable", "source_unavailable", 503)
 
     monkeypatch.setattr(module, "fred_series_map", unavailable)
     store = DollarSnapshotStore(tmp_path / "dollar")

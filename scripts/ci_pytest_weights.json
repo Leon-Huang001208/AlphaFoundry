@@ -144,6 +144,7 @@
     "tests/research_web/test_datahub_reliability.py": 0.729,
     "tests/research_web/test_datahub_spdr.py": 0.177,
     "tests/research_web/test_datahub_storage_activity.py": 0.013,
+    "tests/research_web/test_datahub_unification.py": 1.0,
     "tests/research_web/test_datahub_warehouse.py": 0.09,
     "tests/research_web/test_datahub_wgc.py": 0.159,
     "tests/research_web/test_datahub_wind.py": 0.168,

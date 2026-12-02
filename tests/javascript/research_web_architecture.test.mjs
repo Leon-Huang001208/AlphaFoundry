@@ -983,3 +983,31 @@ test('private relative routers require exact gateway include and verified CLI', 
   f.write(gateway, 'from .plugin_routes import router as plugin_router\n');
   assert.equal((await check(f)).violations.some(v=>v.code==='api_unmounted' && v.path===plugin),true);
 });
+
+test('deleting a mapped top-level research source passes once unmapped from map and reviewed', async t => {
+  const f = fixture(t);
+  const retired = 'app/research_web/intel_routes.py';
+  f.write(retired, 'router = APIRouter(prefix="/api/research/intel")\n@router.get("/news")\nasync def news(): pass\n');
+  const map = f.read(mapPath);
+  map.groups[0].sources.push(retired);
+  map.apis.push({method:'GET', path:'/api/research/intel/news', source:retired, declaredPath:'/news', prefix:'/api/research/intel'});
+  f.write(mapPath, map);
+  const base = commitDocumentationBaseline(f);
+
+  fs.unlinkSync(path.join(f.root, retired));
+  const updated = f.read(mapPath);
+  updated.groups[0].sources = updated.groups[0].sources.filter(item => item !== retired);
+  updated.apis = updated.apis.filter(item => item.source !== retired);
+  f.write(mapPath, updated);
+  const rebuilt = spawnSync(process.execPath, [atlasURL.pathname, f.root], {encoding: 'utf8'});
+  assert.equal(rebuilt.status, 0, rebuilt.stderr);
+
+  const unreviewed = await check(f, [], base);
+  assert.equal(unreviewed.violations.some(v => v.code === 'source_unmapped'), false, JSON.stringify(unreviewed));
+  assert.equal(unreviewed.violations.some(v => v.code === 'module_document_not_changed'), true, JSON.stringify(unreviewed));
+
+  f.write(document, '# Module\n\nRetired legacy intel routes.\n');
+  f.write(updated.reviewRecord, '<!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"Retired legacy intel routes without changing active diagram topology.","diagrams":[]} -->\n');
+  const reviewed = await check(f, [], base);
+  assert.deepEqual(reviewed.violations, []);
+});

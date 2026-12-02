@@ -1375,10 +1375,10 @@ async def test_history_deadline_keeps_owned_call_draining_until_real_executor_ex
     monkeypatch.setattr(datahub_module, "time", DeadlineTime())
     monkeypatch.setattr(datahub_module, "execute", checked_execute)
 
-    async def delayed_query(*args):
+    async def delayed_query(*args, **kwargs):
         # Reproduce admission/scheduling latency exceeding the old 30ms fixture budget.
         await asyncio.sleep(0.1)
-        return await original_query(*args)
+        return await original_query(*args, **kwargs)
 
     monkeypatch.setattr(hub, "_query", delayed_query)
 

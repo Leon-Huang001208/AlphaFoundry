@@ -33,4 +33,12 @@
 
 <a id="保留的设计资料"></a>
 
-[DataHub 工具与技能层设计](../../../outputs/research-web-architecture/design-weknora-datahub.html)收录七个业务域、候选工具、输入契约、字段来源和实施记录。阅读时先看各项的实施状态，查当前账号的可用性时以工具发现结果为准。
+[DataHub 工具与技能层设计](../../../outputs/research-web-architecture/design-weknora-datahub.html)按目录、选源、股票行情、执行链和日常核验指向相应文档，也提供原 17 节设计记录入口。
+
+## DataHub 查询、资产观察与 MCP
+
+来源绑定声明已实现的能力、数据集和口径。DataHub 根据请求和来源约束构造查询，由任务执行并返回结果及覆盖信息。冻结快照关联来源、实际范围、数据时点和原件证据，供研究下游复用。
+
+资产观察的历史序列、前端 `app/research_web/ui/datahub-client.mjs` 调用与 MCP 七域工具复用统一 DataHub 查询与工具执行链（`/api/research/data/tools*`、`/api/research/data/system/*` 与 `/api/research/data/queries`）。原 `/api/research/intel/*` 与旧 `/api/research/market/*` 取数接口已下线，`GET /api/research/market` 仅作为只读采集器静默证人保留。Web 入口按工作台登录与资源范围授权，MCP 入口按 OAuth 令牌与工具授权校验。客户端分别通过各自入口追踪任务并读取允许的结果。
+
+[数据与证据流](../../../outputs/research-web-architecture/04-data-file-flow.html)与[入站 MCP 数据流](../../../outputs/research-web-architecture/15-inbound-mcp.html)展示各入口经过的组件。具体参数见[资产观察 HTTP API](../../../outputs/research-web-architecture/reference-api-assets.html)和[MCP 股票 K 线](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html)。

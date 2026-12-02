@@ -1,17 +1,36 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-11-30",
+  "asOf": "2026-12-02",
   "features": [
+    {
+      "id": "datahub-seven-domain-unification",
+      "module": "数据与工具",
+      "title": "DataHub 七域 52 工具统一与 PyTorch 文档中心",
+      "summary": "全七个 Wind 业务域（52 业务工具 + 7 公共工具）、统一 /api/research/data/tools* 与系统只读入口、前端 datahub-client.mjs 统一调用及 PyTorch 风格文档中心收口。",
+      "scope": "stock_data(19)、fund_data(11)、index_data(7)、bond_data(4)、financial_docs(7)、economic_data(3)、analytics_data(1) 共 52 工具与 59 项文档三级子页；下线旧 /api/research/intel/*、旧市场取数入口及 rwb_datahub_query / rwb_datahub_business_query。",
+      "next": "完成同候选 macOS CI、安装检查及真实供应商按账号验权。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md",
+      "updated": "2026-12-02",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "disabled",
+      "limitations": "bond_data（4 项债券工具）与 get_financial_data 需外部商业/Wind 凭据，未配置时按 fail-closed 报错；get_risk_metrics 需明确标的或本地输入上下文；Windows/Linux 及常驻部署未在本轮验证。",
+      "evidence": []
+    },
     {
       "id": "asset-observation-by-class",
       "module": "资产观察",
       "title": "个股、指数、基金与债券分类",
       "summary": "按资产类型进入观察，沪深个股概览复用统一快照合同。",
       "scope": "指数查询报价和历史日线，基金保留净值和披露数据。债券显示待接入。",
-      "next": "完成本地和 GitHub 验收，再接财务与公告对应的工具合同。",
+      "next": "对个股日线、指数日线与基金查询修复执行候选和常驻验收。",
       "owner": "RWB 项目维护者",
       "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
-      "updated": "2026-11-30",
+      "updated": "2026-12-01",
       "status": "validating",
       "platforms": [
         "macos"

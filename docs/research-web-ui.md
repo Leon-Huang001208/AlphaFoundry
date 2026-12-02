@@ -2,6 +2,8 @@
 
 > **2026-12-02 常驻状态与维护提示兼容**：`/api/research/resident` 与 Automation 围栏同步读取 `<home>/resident/service.json`、`.rwb-release.json` 与 `deploy-journal.json` 返回 `revision`、`maintenance` 与 `alphadesk_qa`，前端页面与交互流程保持不变。
 
+基金、指数与其他研究台查询若引用了已失效的旧会话，首次请求会在受理前返回专用错误。页面重新创建当前账号的查询会话并重试一次，历史快照继续由原会话权限控制。
+
 能力中心的技能按发布分类筛选。「状态 → 当前可用」查看通过当前账号预检、可直接加入草稿的技能；快览显示暂不可用原因和场景专用入口。投资大师分国内、国外两类，使用前可核对案例资源所需的模型工具能力。详见[技能指南](manual/pages/guide-skills.md)。
 
 数据源研发进展条目记录 A 股四个具名七域工具的交付状态，调用方式在文档中心维护。
@@ -956,3 +958,5 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 2026-11-26 列表键盘导航收尾：`asset-search.mjs` 的垂直导航改用 `nextListIndex({axis:'vertical'})`；发现抽屉的 Tab 陷阱改用 `trapTabFocus`，与能力预览、MCP 对话框统一。project 编辑器对话框因使用更窄的可聚焦选择器（仅 input/button），保持原样以免改变可聚焦集合。
 
 2026-11-26 紧急修复：`focus-trap.mjs` 与导入曾在合并顺序下缺失，导致 master 上 `trapTabFocus` 未定义。已补回模块、导入与测试；发现抽屉的 Tab 焦点陷阱恢复为与能力预览、MCP 对话框同一实现。
+
+2026-12-02 统一 DataHub 前端客户端：`app/research_web/ui/datahub-client.mjs` 将市场总览、资讯雷达、财经日历与基金页面取数统一迁移至 `/api/research/data/tools`、`/api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/{scope_key}/*`；移除对已下线 `/api/research/intel/*` 及旧 `/api/research/market/*` 取数接口的调用，其余页面路由、草稿恢复与 CSP 不变。

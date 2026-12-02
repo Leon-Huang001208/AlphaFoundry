@@ -1,21 +1,18 @@
-"""Bounded public-source helpers used by framework-owned collectors."""
+"""Bounded DataHub-backed public-source helpers used by framework-owned collectors."""
 
 from __future__ import annotations
 
 import asyncio
 import csv
 import io
+import json
 import math
 import zipfile
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-
-import httpx
+from typing import Any
 
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
-DEFAULT_HEADERS = {
-    "Accept": "application/json,text/csv,*/*",
-}
 
 
 def utc_now() -> str:
@@ -49,54 +46,68 @@ def zscore(values: Iterable[float]) -> float:
     return (cleaned[-1] - mean) / math.sqrt(variance)
 
 
-async def get_bytes(client: httpx.AsyncClient, url: str) -> bytes:
-    for attempt in range(3):
-        try:
-            response = await client.get(url, headers=DEFAULT_HEADERS)
-            response.raise_for_status()
-            payload = response.content
+async def datahub_bytes(
+    datahub,
+    source: str,
+    dataset: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    scope_key: str = "frameworks",
+) -> bytes:
+    if datahub is None:
+        raise ValueError("framework_datahub_unavailable")
+    req: dict[str, Any] = {"source": source, "dataset": dataset}
+    if arguments:
+        req["arguments_json"] = arguments
+    result = await datahub.query_system(scope_key, "get_economic_data", req, refresh=True)
+    if not result.get("data_success"):
+        codes = result.get("limitations") or []
+        raise ValueError(str(codes[0]) if codes else "source_unavailable")
+    dataset_id = result.get("dataset_id")
+    if isinstance(dataset_id, str) and dataset_id:
+        detail = datahub.snapshots.detail(scope_key, dataset_id)
+        if any(item.get("name") == "raw-0001.bin" for item in detail.get("raw_files", [])):
+            payload = datahub.snapshots.read_system_raw(scope_key, dataset_id, "raw-0001.bin")
             if not payload or len(payload) > MAX_SOURCE_BYTES:
                 raise ValueError("source response is empty or exceeds size limit")
             return payload
-        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
-            retryable = isinstance(exc, httpx.TransportError) or exc.response.status_code in {
-                429,
-                500,
-                502,
-                503,
-                504,
-            }
-            if not retryable or attempt == 2:
-                raise
-            await asyncio.sleep(0.25 * (attempt + 1))
-    raise RuntimeError("unreachable source retry state")
+        rows_raw = datahub.snapshots.read(scope_key, dataset_id, "rows.json")
+        if rows_raw:
+            return rows_raw
+    raise ValueError("source response is empty")
 
 
-async def get_json(client: httpx.AsyncClient, url: str) -> dict:
-    payload = await get_bytes(client, url)
-    value = httpx.Response(200, content=payload).json()
+async def datahub_json(
+    datahub,
+    source: str,
+    dataset: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    scope_key: str = "frameworks",
+) -> dict:
+    payload = await datahub_bytes(datahub, source, dataset, arguments, scope_key=scope_key)
+    value = json.loads(payload.decode("utf-8-sig"))
     if not isinstance(value, dict):
         raise TypeError("source response is not an object")
     return value
 
 
-async def get_list(client: httpx.AsyncClient, url: str) -> list[dict]:
-    payload = await get_bytes(client, url)
-    value = httpx.Response(200, content=payload).json()
+async def datahub_list(
+    datahub,
+    source: str,
+    dataset: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    scope_key: str = "frameworks",
+) -> list[dict]:
+    payload = await datahub_bytes(datahub, source, dataset, arguments, scope_key=scope_key)
+    value = json.loads(payload.decode("utf-8-sig"))
     if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
         raise TypeError("source response is not an object list")
     return value
 
 
-async def fred_series(
-    client: httpx.AsyncClient,
-    series_id: str,
-    *,
-    years: int = 6,
-) -> list[dict]:
-    start = (datetime.now(UTC).date() - timedelta(days=366 * years)).isoformat()
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start}"
-    payload = await get_bytes(client, url)
+def parse_fred_csv(payload: bytes, series_id: str) -> list[dict]:
     files: list[bytes]
     if payload.startswith(b"PK"):
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
@@ -121,21 +132,37 @@ async def fred_series(
     return result
 
 
+async def fred_series(
+    datahub,
+    series_id: str,
+    *,
+    years: int = 6,
+) -> list[dict]:
+    start = (datetime.now(UTC).date() - timedelta(days=366 * years)).isoformat()
+    payload = await datahub_bytes(
+        datahub,
+        "ext_fred",
+        "series",
+        {"params": {"series": series_id}, "query": {"cosd": start}},
+    )
+    return parse_fred_csv(payload, series_id)
+
+
 async def fred_series_map(
-    client: httpx.AsyncClient,
+    datahub,
     series_ids: Iterable[str],
     *,
     years: int = 6,
     concurrency: int = 3,
 ) -> dict[str, list[dict]]:
-    """Fetch FRED series with bounded concurrency to avoid remote resets."""
+    """Fetch FRED series through DataHub with bounded concurrency."""
 
     identifiers = tuple(series_ids)
     limiter = asyncio.Semaphore(concurrency)
 
     async def fetch(series_id: str) -> tuple[str, list[dict]]:
         async with limiter:
-            return series_id, await fred_series(client, series_id, years=years)
+            return series_id, await fred_series(datahub, series_id, years=years)
 
     return dict(await asyncio.gather(*(fetch(series_id) for series_id in identifiers)))
 

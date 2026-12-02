@@ -776,10 +776,11 @@ test("every focused Research Web Python catalog isolates the repository root con
     && item.value.startsWith("python -m pytest tests/research_web/")
   ));
 
-  assert.equal(catalogs.length, 24);
+  assert.equal(catalogs.length, 25);
   assert.ok(catalogs.some(([id]) => id === "research-web-inbound-mcp"));
   assert.ok(catalogs.some(([id]) => id === "research-web-asset-history-python"));
   assert.ok(catalogs.some(([id]) => id === "research-web-native-upgrade"));
+  assert.ok(catalogs.some(([id]) => id === "research-web-resident-evidence"));
   for (const [id, item] of catalogs) {
     assert.match(
       item.value,
@@ -2498,9 +2499,26 @@ test("known internal CI paths select targeted preflight and general CI", () => {
     assert.equal(plan.requiredLevel, "L4", file);
     assert.ok(plan.changeSummary.ruleIds.includes(rule.id), file);
     assert.ok(plan.local.some(item => item.id === "research-web-ci-preflight"), file);
+    assert.ok(plan.local.some(item => item.id === "research-web-ci-python-contracts"), file);
     assert.ok(plan.local.some(item => item.id === "project-constraints-local"), file);
     assert.ok(!plan.local.some(item => item.id === "research-web-architecture" || item.id === "research-web-verification-full"), file);
     assert.deepEqual(plan.ci.map(item => item.id).sort(), ["project-constraints", "research-web-checks"], file);
+  }
+});
+
+test("resident eligibility evidence selects the full Web checks and macOS installation", () => {
+  for (const file of [
+    "research_workbench_entrypoint/resident/maintenance_evidence.py",
+    "tests/research_web/test_resident.py",
+  ]) {
+    const plan = success(run(repositoryRoot, [file]));
+    assert.equal(plan.requiredLevel, "L4", file);
+    assert.deepEqual(plan.changeSummary.ruleIds, ["research-web-resident-evidence"], file);
+    assert.deepEqual(plan.uncoveredRisks, [], file);
+    assert.ok(plan.local.some(item => item.id === "research-web-resident-evidence"), file);
+    assert.deepEqual(plan.ci.map(item => item.id).sort(), [
+      "project-constraints", "research-web-bootstrap", "research-web-checks",
+    ], file);
   }
 });
 

@@ -8,7 +8,7 @@
 Research Workbench 查数据时先看本页。**2026-11-22** 在 `92ae4ae` 基线上增补了 FRED／BLS 的本次观测；其他条目保留 2026-11-15 按 `0ca0f4c0` 实现与已有记录核对的范围。表中状态描述具体入口的接入和验证范围；当前账号是否能取、能取到哪天，以请求当时的权限、响应和覆盖为准。
 
 公开维护主表是本页。机器可执行入口见 [DataHub 外部来源登记](../app/research_web/datahub/external_sources.json)，
-七域现有工具及缺口见[业务工具合同](research-web-business-tools.md#七域工具缺口)。
+七域现有工具及覆盖状态见[业务工具合同](research-web-business-tools.md#七域工具缺口)。
 AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/source-catalog/AlphaDesk.md` 中维护。
 
 ## 怎么选源
@@ -29,11 +29,11 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 | Wind Excel / Client API · 华安 ETF 周报 Workflow | 周报合同所列 ETF 指标、境内外市场指数与资产价格、汇率、利率和交易日历 | 专用取数路径。按周报数据就绪表逐项核对，当前流程以 Excel 为主，Client API 按已验证字段使用。见 [周报数据合同](research-web-etf-weekly-data.md)。 |
 | Wind MCP · 项目 Skill | A 股、港股、美股的筛选、行情快照、K 线、分钟行情及基本面；基金与 ETF 净值、规模、持仓及业绩；指数、板块、债券、宏观和行业 EDB | 已有独立工具入口。需要 Wind MCP 的有效接入及工具权限，实际范围以工具合同与请求结果为准。见 [Wind MCP 工具](../.agents/skills/wind-mcp-skill/references/tool-contracts.md)。 |
 | 天软 CJPY · DataHub `tinysoft` | A 股及基金证券目录、交易日历；股票近期报价、日线、限定股票的分时／分钟 K、换手、复权因子、估值、财务摘要、股东、行业分类及两融等封闭字段 | 已适配。需受支持的 CJPY SDK 和账户配置，分时、复权与单位以逐接口已核范围为准。见 [DataHub 合同](research-web-datahub.md)。 |
-| AKShare · DataHub `akshare` | A 股证券目录、A 股及 ETF 历史、指数不复权日线、交易日历、最近日线报价；财务摘要、限定新浪利润表、东方财富个股资金流和 CPI / GDP / PMI / 货币供应等宏观数据 | 已适配，部分有取数样例，需 SDK 就绪。AKShare 是接入库，保留新浪、东方财富、同花顺等实际出处。最近一条日线的报价属于日频。见 [来源账本](research-web-source-repair-ledger.md)与 [原生快照合同](research-web-vendor-snapshots.md)。 |
+| AKShare · DataHub `akshare` | A 股证券目录、A 股及 ETF 历史、指数不复权日线、交易日历、最近日线报价；财务摘要、限定新浪利润表、东方财富个股资金流和 CPI / GDP / PMI / 货币供应等宏观数据 | 已适配，部分有取数样例，需 SDK 就绪。AKShare 是接入库，保留新浪、东方财富、同花顺等实际出处。沪深指数日线的 SDK 主接口不可用时，可用新浪公开日线回退核验最近区间（最多 400 条，保留实际端点，成交量单位未知）。最近一条日线的报价属于日频。见 [来源账本](research-web-source-repair-ledger.md)与 [原生快照合同](research-web-vendor-snapshots.md)。 |
 | BaoStock · DataHub `baostock` | 沪深股票不复权日线、证券目录、交易日历、单只股票、指定一个季末报告期的盈利能力及现金流比率 | 已适配，历史日线与部分财务指标有样例。财务累计／单季及集团／归母口径按字段核验，历史披露时点仍缺证据。见 [来源账本](research-web-source-repair-ledger.md)与 [DataHub 合同](research-web-datahub.md)。 |
 | 东方财富基金 · DataHub `eastmoney_fund` | 基金净值及历史净值、当前档案、分红、披露持仓 | 已适配，部分历史净值有样例。按请求日期、实际分页和持仓披露范围使用。报告期和披露日分开记录，使用总回报时需另核复权口径。见 [DataHub 基金查询](research-web-datahub.md#查询与来源)。 |
-| 东方财富访客行情 · 市场页 | 沪深北股票池及行情、涨跌宽度及成交额、指数报价和分时、行业和概念排行、沪深大盘资金 | 市场专用入口。根据现场响应核对覆盖；沪深大盘资金排除北交所。新浪有限指数历史可用于专项对账。见 [市场数据合同](research-web-datahub.md#无会话全市场数据)和 [缺口实测](../.ai/reports/2026-10-22-market-gaps.md)。 |
-| 腾讯行情 · 全球市场页 | 固定九个境内外指数的报价和近期开收高低日线 | 已有九指数报价和每指数 100 条日线样例。成交量单位保留未知，扩展指数或日期须单独核验。见 [九指数验收](../.ai/reports/2026-11-06-global-market-indices-backend.md)。 |
+| 东方财富访客行情 · `eastmoney_market` | 沪深北股票池及行情、涨跌宽度及成交额、指数报价和分时、行业和概念排行、沪深大盘资金 | 已并入 DataHub `market_snapshot`、`market_intraday`、`index_data` 与 `market_activity` 能力（对应七域工具 `get_stock_market_snapshot`、`get_stock_fund_flow`、`get_index_quote`、`get_industry_classification_snapshot` 与 `DataHub.query_system`）。沪深大盘资金排除北交所；新浪有限指数历史可用于专项对账。见 [市场数据合同](research-web-datahub.md#无会话全市场数据)和 [缺口实测](../.ai/reports/2026-10-22-market-gaps.md)。 |
+| 腾讯行情 · `global_indices` | 固定九个境内外指数的报价和近期开收高低日线 | 已并入 DataHub `index_data`（`get_index_quote` / `get_index_kline` 与 `DataHub.query_system`）。已有九指数报价和每指数 100 条日线样例。成交量单位保留未知，扩展指数或日期须单独核验。见 [九指数验收](../.ai/reports/2026-11-06-global-market-indices-backend.md)。 |
 | 中证指数／国证指数 · 指数结构采集 | 各自官网公布的指数成分及权重 | 独立指数数据库采集；用成分文件所属日期和覆盖。中证指数估值属另一个外部端点。见 [指数结构存储](DATA_STORAGE.md)与[外部入口目录](../app/research_web/datahub/external_sources.json)。 |
 | 同花顺 iFinD QuantAPI · DataHub `ext_ths` | 已登记历史行情、实时报价、基础数据、智能选股等 HTTP 端点 | 需配置并核实字段、市场和额度。历史行情及个别资金流字段有受限真实样例。旧 iFinD SDK 为其他入口，按设备与账户独立核验。见 [外部数据合同](research-web-datahub.md#已整理外部数据源2026-10-13)、[历史样例](../.ai/reports/2026-10-23-datahub-source-verification.json)和[资金流样例](../.ai/reports/2026-10-23-remaining57-actual-validation.md)。 |
 | 纽约联储 · `ext_nyfed/rates` | SOFR 等参考利率，SOFRAI 的 30／90／180 日复合均值与指数 | 有原生快照合同与有限样例。利率、无量纲指数及发布时间分别记录。见 [SOFRAI 合同](research-web-datahub.md#2026-10-25nyfed-sofrai-专用v3)。 |
@@ -60,7 +60,7 @@ AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/sour
 | 股票 | 新浪 `CN_MarketDataService.getKLineData` → `ext_sina/cn-stock-daily-sample`（`symbol,count`） | `sz002242` 5 条日线。成交量为股，复权锚点未认证。标准不复权历史仍用 `get_stock_kline`。 |
 | 股票 | 新浪 `hq.sinajs.cn/list` → `ext_sina/cn-stock-quote`（`symbol`） | 九阳股份 1 条原生 JS，GBK/GB18030，需新浪 Referer。 |
 | 指数与板块 | 新浪 `newSinaHy.php` → `ext_sina/cn-stock-industry-raw`（无参数） | 1 条 GBK 原生行业分组文本。新浪行业分类独立于东方财富行业及概念。 |
-| 股票 | 东财 `push2delay/api/qt/clist/get` → 已有市场页股票池 | 原扫描记录有样本，当前重取 HTTP 502。市场页已有独立分页Provider，七域尚无条件选股或全市场批量快照工具。原生 `f20/f21` 都是元。 |
+| 股票 | 东财 `push2delay/api/qt/clist/get` → `eastmoney_market` | 已通过 `providers_market.py` 接入 `search_stocks` / `get_stock_market_snapshot` / `get_industry_classification_snapshot` 等能力，按市场页分页快照取数，不保证盘中历史任意截面；原生 `f20/f21` 都是元。 |
 | 股票、指数与板块 | 东财 `push2delay/api/qt/stock/get` → 已有 `ext_eastmoney/legacy-6`（`secid`） | 九阳原扫描样本：`f43` 价格为元 ×100。当前调用失败。 |
 | 股票 | 东财 `push2his/api/qt/stock/kline/get` | 原扫描用 `klt=101,fqt=1` 前复权。当前连接中断，仍作为参考。 |
 | 股票 | 东财 `push2ex/getTopicZTPool` → `ext_eastmoney/stock-limit-up-pool`（`date`，`YYYYMMDD`） | 2026-11-30 观测 226 条、源总数 226。保留 `p`（元 ×1000）、连板数、封板时间和开板次数。单页上限 400；历史实际覆盖以响应为准。 |
@@ -131,7 +131,9 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 | 岗底斯 · DataHub `ext_finance_mcp/gangtise_documents` | 沪深 A 股公告及内资研报列表，按发布时间和证券查询 | 2026-11-30 用 `600519.SH` 从七域工具实取。公告保留发布方及两个日期，研报保留机构与上游摘要；一页最多 50 条，账号权限决定覆盖，文件另取。见 [业务工具合同](research-web-business-tools.md#phase-6-文档与财经日历)。 |
 | Golddata · DataHub `ext_golddata/stock-news` | 按沪深 A 股代码返回关联资讯、来源及原文链接 | 2026-11-30 用 `600519.SH` 从七域工具取得 10 条。固定 HTTP 入口无需凭据，上游快照可能含仅提及该证券的报道。 |
 | Forex Factory / Fair Economy · DataHub `ext_forexfactory/economic-calendar` | 本周跨市场经济日历，保留时区、币种、预期与前值 | 2026-11-30 从七域工具取得 106 条，涵盖 9 个币种及跨市场事件。上游为聚合排期，未提供实际公布值或历史周。 |
-| Golddata / Vibe-Research · 研究情报、今日发现、资产资讯 | 财经资讯流、事件归档、第三方研判、市场及早餐焦点、按证券新闻与公告、上游研究报告记录及详情；情报页另有华尔街见闻及社交聚合入口 | 已接只读上游。关注缓存和覆盖，把聚合命中返回的原文链接、第三方研判和发布方报道分别引用。见 [今日发现](research-web-discovery.md)和 [Intel 路由](../app/research_web/intel_routes.py)。 |
+| Golddata / Vibe-Research · `ext_golddata_intel` · 研究情报、今日发现、资产资讯 | 财经资讯流、事件归档、第三方研判、市场及早餐焦点、按证券新闻与公告、上游研究报告记录及详情；另有 `ext_wallstreetcn` 华尔街见闻入口 | 已并入 DataHub `providers_intel.py`（`get_intel_feed` / `get_financial_news` / `search_announcements`），经 `DataHub.query_system` 与统一工具执行链对外服务（原 `/api/research/intel/*` 路由已下线）。把聚合命中返回的原文链接、第三方研判和发布方报道分别引用。见 [今日发现](research-web-discovery.md)和 [DataHub Intel 提供器](../app/research_web/datahub/providers_intel.py)。 |
+| 官方财经日历 · `ext_official_schedule` | 宏观与官方日程发布时间表 | 已通过 `providers_event_sources.py` 接入 `get_economic_calendar` 与事件工作流，旧 `/api/research/market/financial-calendar` 路由已下线。 |
+| 债券与组合分析适配器 · `bond_data` / `analytics_data` | 债券档案/发行人/行情/财务与通用结构化取数 | 适配器接口已通过 `providers_bond.py` 与 `providers_analytics.py` 接入七域 MCP 目录（`get_bond_basicinfo`、`get_bond_issuer_info`、`get_bond_market_data`、`get_bond_financial_data`、`get_financial_data`、`get_risk_metrics`）；未配置 Wind/外部商业数据源或无本地组合持仓上下文时严格 fail-closed 报错，不伪造实盘结果。 |
 | Federal Reserve Board · DataHub `ext_fed/news` | 官方 RSS 公告标题、摘要、原始 `pubDate`、GUID 和文章链接 | 固定读取 `https://www.federalreserve.gov/feeds/press_all.xml`，保存原始 XML 与内容摘要。RSS 摘要与公告全文分别标识，未知发布时间不推算；既有 Discovery 跟踪按条目身份及内容差分，不使用 Golddata 计费端点。见 [来源实现](../app/research_web/discovery/fed.py)。 |
 | 东方财富、同花顺门户 · DataHub 外部端点 | 东财 `ext_eastmoney` 提供研报、新闻；同花顺门户 `ext_ths` 提供资讯、研报、期货研报 | 经 `datahub_get_external_data` 的 `ext_registry` 查各自 `reports`、`news`、`futures-reports` 等已登记端点。逐项核实响应和访问条件。见 [外部入口目录](../app/research_web/datahub/external_sources.json)。 |
 | 新浪、财联社、华尔街见闻、金十 · DataHub 外部端点 | 新浪财经新闻；财联社首页、联储专题和热榜；华尔街见闻全球快讯、文章及热文；金十热门和重点快讯 | 固定入口已登记。财联社热榜另有签名参数要求。2026-11-26 实测华尔街见闻旧域 `api-one.wallstcn.com` 已无法解析，四条端点统一改走 `api-one-wscn.awtmt.com`，同一批参数取回快讯 100 条与 AI 文章 30 条。逐端点核实字段、原链接和发布时间。见 [外部入口目录](../app/research_web/datahub/external_sources.json)。 |

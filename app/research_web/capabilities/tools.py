@@ -233,6 +233,16 @@ DATA_PROPERTIES = {
         {"assets": "array", "asset_type": "string", "fields": "array"},
         ["assets"],
     ),
+    "market_intraday": (
+        {
+            "asset": "string",
+            "asset_type": "string",
+            "begin": "string",
+            "end": "string",
+            "fields": "array",
+        },
+        ["asset"],
+    ),
     "index_data": (
         {"index": "string", "dataset": "string", "date": "string"},
         ["index", "dataset"],
@@ -249,6 +259,32 @@ DATA_PROPERTIES = {
             "end_date": "string",
         },
         ["asset", "dataset"],
+    ),
+    "company_profile": (
+        {"asset": "string", "dataset": "string", "question": "string", "lang": "string"},
+        [],
+    ),
+    "risk_metrics": (
+        {
+            "asset": "string",
+            "question": "string",
+            "lang": "string",
+            "start_date": "string",
+            "end_date": "string",
+        },
+        [],
+    ),
+    "bond_data": (
+        {
+            "asset": "string",
+            "code": "string",
+            "dataset": "string",
+            "question": "string",
+            "lang": "string",
+            "start_date": "string",
+            "end_date": "string",
+        },
+        [],
     ),
     "factor_macro": (
         {

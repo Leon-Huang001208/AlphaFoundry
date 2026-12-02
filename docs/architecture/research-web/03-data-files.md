@@ -1091,3 +1091,6 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- 2026-12-02 七域全量统一与文件读取边界复核 -->
+2026-12-02 DataHub 扩展 `providers_intel.py`、`providers_event_sources.py`、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，新增系统只读文件与导出入口 `/api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `/api/research/data/system/{scope_key}/{did}/export`，并将全市场与情报读取统一到账号与系统级 DataHub 快照链；未改变既有存储结构、凭据隔离与运行拓扑，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。

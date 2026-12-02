@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -85,7 +86,7 @@ def evidence(folder: Path, *, failed: bool = False) -> tuple[Path, Path, Path]:
     junit = folder / "batch.xml"
     junit.write_text(
         f'<testsuites><testsuite tests="1" failures="{int(failed)}" errors="0">'
-        '<testcase classname="test_fixture" name="test_safe"/></testsuite></testsuites>',
+        '<testcase classname="tests.test_fixture" name="test_safe"/></testsuite></testsuites>',
         encoding="utf-8",
     )
     stdout = folder / "stdout.log"
@@ -106,7 +107,7 @@ def retire_root(receipt, junit, stdout, stderr, *, open_files, exit_code=0):
                 "candidate": owner["candidate"],
                 "rootNonce": owner["nonce"],
                 "batchId": "batch-01",
-                "nodeIds": ["tests/test_fixture.py::test_safe"],
+                "nodeIds": owner["nodeIds"],
                 "exitCode": exit_code,
                 "junitSha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
                 "stdoutSha256": hashlib.sha256(stdout.read_bytes()).hexdigest(),
@@ -156,6 +157,177 @@ def test_external_hardlink_keeps_root_and_sealed_evidence(tmp_path):
     assert root.exists()
     assert outside.read_text() == "shared"
     assert json.loads(receipt.read_text())["status"] == "sealed"
+
+
+@pytest.mark.parametrize(
+    ("second_case", "suite_tests", "summary", "error"),
+    [
+        ("test_safe[b]", 3, "2 passed, 1 subtests passed in 0.02s", None),
+        ("test_safe[b]", 2, "2 passed in 0.02s", None),
+        ("test_safe[b]", 4, "2 passed, 1 skipped, 1 subtests passed in 0.02s", None),
+        ("test_safe[b]", 4, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+        ("test_safe[b]", 3, "1 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+        ("test_other[b]", 3, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+        ("test_safe[a]", 3, "2 passed, 1 subtests passed in 0.02s", "junit_not_passed"),
+    ],
+)
+def test_parameterized_junit_reconciles_subtest_totals(
+    tmp_path, second_case, suite_tests, summary, error
+):
+    receipt = tmp_path / "proof" / "lease.json"
+    root = create_root(
+        tmp_path / "test-temp", receipt, task_id="retention-test", candidate=CANDIDATE
+    )
+    junit, stdout, stderr = evidence(receipt.parent)
+    skipped = int(" skipped" in summary)
+    skip_detail = '<skipped type="pytest.skip"/>' if skipped else ""
+    junit.write_text(
+        f'<testsuites><testsuite tests="{suite_tests}" failures="0" errors="0" skipped="{skipped}">'
+        f'<testcase classname="tests.test_fixture" name="test_safe[a]">{skip_detail}</testcase>'
+        f'<testcase classname="tests.test_fixture" name="{second_case}"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+    collection = ""
+    if skipped:
+        nodes = ["tests/test_fixture.py::test_safe[a]", "tests/test_fixture.py::test_safe[b]"]
+        collection = retention.COLLECTION_PREFIX.decode("ascii") + json.dumps(nodes) + "\n"
+    stdout.write_text(f"{collection}.. [100%]\n{summary}\n", encoding="utf-8")
+
+    if error:
+        with pytest.raises(RetentionError, match=error):
+            retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+        assert root.exists()
+    else:
+        result = retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+        assert result["status"] == "retired"
+        assert json.loads(receipt.read_text())["junitCounts"]["tests"] == suite_tests
+        assert not root.exists()
+
+
+def test_same_number_of_junit_cases_cannot_hide_a_missing_selection(tmp_path):
+    receipt = tmp_path / "proof" / "lease.json"
+    root = product_create_root(
+        tmp_path / "test-temp",
+        receipt,
+        task_id="retention-test",
+        candidate=CANDIDATE,
+        batch_id="batch-01",
+        node_ids=["tests/test_fixture.py::test_safe", "tests/test_fixture.py::test_other"],
+    )
+    junit, stdout, stderr = evidence(receipt.parent)
+    junit.write_text(
+        '<testsuites><testsuite tests="2" failures="0" errors="0">'
+        '<testcase classname="tests.test_fixture" name="test_safe[a]"/>'
+        '<testcase classname="tests.test_fixture" name="test_safe[b]"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RetentionError, match="junit_not_passed"):
+        retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+    assert root.exists()
+
+
+def test_ordinary_pass_totals_cannot_hide_a_missing_junit_case(tmp_path):
+    receipt = tmp_path / "proof" / "lease.json"
+    root = create_root(
+        tmp_path / "test-temp", receipt, task_id="retention-test", candidate=CANDIDATE
+    )
+    junit, stdout, stderr = evidence(receipt.parent)
+    junit.write_text(
+        '<testsuites><testsuite tests="2" failures="0" errors="0" skipped="0">'
+        '<testcase classname="tests.test_fixture" name="test_safe[a]"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+    stdout.write_text(".. [100%]\n2 passed in 0.02s\n", encoding="utf-8")
+
+    with pytest.raises(RetentionError, match="junit_not_passed"):
+        retire_root(receipt, junit, stdout, stderr, open_files=lambda _path: False)
+    assert root.exists()
+
+
+def test_recorded_collection_catches_missing_case_even_with_subtest_skips(tmp_path):
+    junit, stdout, _ = evidence(tmp_path)
+    junit.write_text(
+        '<testsuites><testsuite tests="4" failures="0" errors="0" skipped="1">'
+        '<testcase classname="tests.test_fixture" name="test_safe[a]"><skipped/></testcase>'
+        '<testcase classname="tests.test_fixture" name="test_safe[b]"/>'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+    nodes = [f"tests/test_fixture.py::test_safe[{value}]" for value in "abc"]
+    stdout.write_bytes(
+        retention.COLLECTION_PREFIX
+        + json.dumps(nodes).encode()
+        + b"\n2 passed, 1 skipped, 1 subtests passed in 0.02s\n"
+    )
+
+    with pytest.raises(RetentionError, match="junit_not_passed"):
+        retention._junit_passed(junit, stdout, ["tests/test_fixture.py::test_safe"])
+
+
+def test_class_selector_and_normalized_pytest_path_reconcile(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_fixture.py").write_text(
+        "print('collecting fixture', end='')\n"
+        "class TestSafe:\n    def test_one(self):\n        pass\n    def test_two(self):\n        pass\n",
+        encoding="utf-8",
+    )
+    node_id = "tests/./test_fixture.py::TestSafe"
+    junit = tmp_path / "class.xml"
+    stdout = tmp_path / "class.stdout"
+    with stdout.open("wb") as stream:
+        subprocess.run(
+            [
+                sys.executable,
+                retention.__file__,
+                "--pytest-worker",
+                "-q",
+                "-s",
+                f"--junitxml={junit}",
+                node_id,
+            ],
+            cwd=tmp_path,
+            stdout=stream,
+            check=True,
+        )
+    assert retention._collected_node_ids(stdout) == [
+        "tests/test_fixture.py::TestSafe::test_one",
+        "tests/test_fixture.py::TestSafe::test_two",
+    ]
+    assert retention._junit_passed(junit, stdout, [node_id])["tests"] == 2
+
+
+def test_managed_pytest_rejects_oversized_collection_before_running(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_fixture.py").write_text(
+        "import pytest\n\n"
+        '@pytest.mark.parametrize("value", range(21))\n'
+        "def test_safe(value):\n"
+        '    raise AssertionError("test was executed")\n',
+        encoding="utf-8",
+    )
+    process = subprocess.run(
+        [
+            sys.executable,
+            retention.__file__,
+            "--pytest-worker",
+            "-q",
+            "tests/test_fixture.py::test_safe",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert process.returncode == 4
+    assert "Managed batch collected more than 20 tests" in process.stdout + process.stderr
+    assert "test was executed" not in process.stdout + process.stderr
 
 
 def test_failed_junit_cannot_retire_root(tmp_path):
@@ -584,7 +756,9 @@ def test_exact_source_drift_cleans_temp_root_without_certifying_the_test(tmp_pat
             '<testsuites><testsuite tests="1" failures="0" errors="0">'
             '<testcase name="test_safe"/></testsuite></testsuites>'
         )
-        kwargs["stdout"].write(b"1 passed\n")
+        kwargs["stdout"].write(
+            retention.COLLECTION_PREFIX + b'["tests/test_fixture.py::test_safe"]\n1 passed\n'
+        )
         return CompletedProcess()
 
     monkeypatch.setattr(retention, "_checkout_identity", checkout)

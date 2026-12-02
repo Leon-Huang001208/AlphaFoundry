@@ -2,6 +2,8 @@
 
 Mac mini 本地常驻服务的发布交付统一优先走 `rwb resident {deploy,rollback,recover,status}`（`research_workbench_entrypoint/resident/deploy.py`）：在独立工作区完成验证并准备干净源仓库后，Phase 1 在不影响线上服务的情况下预构建 `<home>/releases/<sha8>-<ts>/`（`venv`、`qa-dist`、DSH 与依赖锁校验），Phase 2 持有 `supervisor.lock` 与 `admission.lock`、写入 `deploy-journal.json` 并按 `service.json` 原子切换 `<home>/current`；沙箱/回归演练使用 `--no-launchd` 与 `RESEARCH_HOME` 隔离端口，绝不触碰生产 `~/.research-workbench` 或 `8088/3081/8089`。
 
+留存工具改动与资源迭代测试夹具的配套修正可进入 Research Web Checks 的精确范围。Project Constraints 仍执行资源留存与再生成测试。
+
 技能目录的 Research Web Checks 根据 GitHub 的真实 base/head 差异选择范围。精确命中时复用原分片调度运行为能力目录、沙箱和文档登记的测试，固定 DSH 与实际 macOS 安装继续由 Bootstrap 验收。
 
 投资大师 Skill 沿既有 Web wheel 安装合同验证。Mac Bootstrap 核对已安装包中的指令、案例和引语资源，固定 DSH 的原生发现测试与模型推理验收分别记录。
@@ -372,7 +374,7 @@ node scripts/git_safety.mjs delivery --project /absolute/RWB --task-id TASK --st
 | --- | --- |
 | 本机预检 | Router 的 `local` 门及本宿主的适用运行时检查 |
 | PR 合并 | 独立 CODE REVIEW 绑定最终候选，Project Constraints 与 Router 选中的 CI，满足分支保护 |
-| Native 部署 | 合并树的 Project Constraints、Research Web Checks、macOS Bootstrap，及受管操作员的目标身份、健康和回滚证据 |
+| Native 常驻部署 | 受管交付回执、独立 PR 评审、合入树的 Project Constraints、合入 SHA 的 `master` push 四路全量 Research Web Checks、同树 macOS Bootstrap，以及操作员的目标身份、健康和回滚证据 |
 | Docker、Windows、Linux 发布 | 各平台实际选中的 CI、对应宿主真机证据和交接；通过相应正式入口操作 |
 
 部署须独立授权。PR 合并回执记录 `mergeReady`，各平台发布证据记录 `releaseReady` 和实际交接状态。按以下入口交付：
@@ -673,7 +675,9 @@ fixture 和旧平台依赖不会污染 Research Web 验收；根 conftest 与非
 
 worker 核对本组完整收集、自己的分配和 JUnit `rwb_nodeid`。父进程按 PID、UID、根 inode、worker index、完整 schema 与计划摘要验证本组执行并集。各 worker 的临时目录、pytest cache、JUnit、结果和日志独立保存。收集、执行、报告和中断错误使该作业失败，跳过保留在 JUnit。首个 hosted 分片曾因 `frozenset` 产生 23 个参数的跨进程顺序差异而失败，对应模块已显式排序并保留所有参数。
 
-各作业独立暂存安全产物。成功的完整范围 `primary` 必须暂存通过的 `research-web` 和 `unit`，其余作业必须暂存通过的 `research-web`。产物总上限为 100 MiB，完整范围每作业 25 MiB。stager 用 owner、device、inode、大小和目录 FD 核对原件，拒绝软硬链接及替换。失败分类仅保留固定 `phase/errorClass/errorCode`，原始日志、错误正文和 JUnit 输出正文不进入产物。清洗后的 JUnit 只在 `time` 为 0 至 2,700 秒的毫秒级十进制值时保留该字段，可结合同一 testcase 的 `rwb_nodeid` 聚合模块耗时。同名 `checks` 门依赖范围解析和所选 matrix 作业成功。失败、取消或跳过所需作业均不可通过。实际关键路径、runner 占用和产物状态用候选 GitHub 运行记录核对。
+各作业独立暂存安全产物。成功的完整范围 `primary` 必须暂存通过的 `research-web` 和 `unit`，其余作业必须暂存通过的 `research-web`。产物总上限为 100 MiB，完整范围每作业 25 MiB。stager 用 owner、device、inode、大小和目录 FD 核对原件，拒绝软硬链接及替换。失败分类仅保留固定 `phase/errorClass/errorCode`，原始日志、错误正文和 JUnit 输出正文不进入产物。清洗后的 JUnit 只在 `time` 为 0 至 2,700 秒的毫秒级十进制值时保留该字段，可结合同一 testcase 的 `rwb_nodeid` 聚合模块耗时。同名 `checks` 门依赖范围解析和所选 matrix 作业成功，并核对非 PR 事件使用全量范围。失败、取消或跳过所需作业均不可通过。实际关键路径、runner 占用和产物状态用候选 GitHub 运行记录核对。
+
+常驻上线在合并之后单独核对合入 SHA 的 Research Web Checks `master` push 四路全量成功，以及与合入树一致的 `macos-15` Bootstrap。已有 PR Bootstrap 可以复用，前提是可信 job 的实际 checkout 树一致。需要补做时，使用现有 Bootstrap 的 `master` 手动入口绑定 exact SHA，详见[常驻联合升级](research-web-gateway-upgrade.md#候选交付与-ci-证据)。这是上线资格，PR 合并仍执行 Router 所选的候选门、受管交付和独立评审。
 
 每个worker另在startup、collection、首次执行阶段及其后最多每5秒原子更新私有同目录
 `progress.json`。hook只更新内存中唯一assigned node的最坏outcome和单次teardown完成；持久快照是

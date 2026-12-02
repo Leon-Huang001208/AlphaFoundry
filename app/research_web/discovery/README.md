@@ -1,6 +1,6 @@
 # 今日发现读取与手动研究
 
-本模块属于现有 Research Web Host；默认使用 `intel_routes.read_upstream` 的 Golddata 端点，
+本模块属于现有 Research Web Host；通过 DataHub（`get_intel_feed` / `ext_golddata_intel` / `providers_intel.py`）获取 Golddata 端点（原 `intel_routes.py` 已下线），
 Fed RSS 使用 DataHub 已登记的 `ext_fed/news`。会话、模型执行和历史仍由 Host 已选的研究执行链负责。
 模块不启动 Hot、PostgreSQL、采集器或第二调度器。
 

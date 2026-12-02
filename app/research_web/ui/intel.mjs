@@ -1,5 +1,6 @@
 import { escapeHTML as e, safeURL, renderMarkdown } from './markdown.mjs';
 import { safeLog } from './core.mjs';
+import { executeDataTool } from './datahub-client.mjs';
 import { icon } from './icons.mjs';
 
 export { intelTabs } from './navigation-catalog.mjs';
@@ -61,25 +62,36 @@ export function createIntelController({ fetcher = (...args) => fetch(...args), o
     state.detailLoading = false;
     detailGeneration += 1;
   }
-  async function request(path, key) {
+  async function requestFeed(args, key, { refresh = false } = {}) {
     requests.get(key)?.abort();
     const abort = new AbortController(); requests.set(key, abort);
     try {
-      const response = await fetcher(`/api/research/intel/${path}`, { signal: abort.signal, headers: { Accept: 'application/json' } });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.detail?.message || `资讯读取失败（${response.status}）`);
-      return result;
+      const response = await executeDataTool(fetcher, 'get_intel_feed', args, {
+        scope: 'intel',
+        refresh,
+        signal: abort.signal,
+        requireSuccess: true,
+      });
+      let unwrapped = response;
+      if (response && typeof response === 'object' && !Array.isArray(response) && (Object.hasOwn(response, 'tool_name') || Object.hasOwn(response, 'data_success') || Object.hasOwn(response, 'payload'))) {
+        if (response.payload !== undefined && response.payload !== null) unwrapped = response.payload;
+        else if (Array.isArray(response.rows)) unwrapped = ['news', 'announcements'].includes(args.feed) ? response.rows : (response.rows[0] ?? {});
+      }
+      if (unwrapped && typeof unwrapped === 'object' && !Array.isArray(unwrapped) && response?.provider_metadata?.cache_stale !== undefined && !Object.hasOwn(unwrapped, 'cache_stale')) {
+        unwrapped = { ...unwrapped, cache_stale: response.provider_metadata.cache_stale };
+      }
+      return unwrapped;
     } finally { if (requests.get(key) === abort) requests.delete(key); }
   }
-  function pathFor(tab, current, more) {
-    if (tab === 'overview') return `overview?impact=${encodeURIComponent(state.impact)}`;
-    if (tab === 'research-reports') return `reports?limit=20&offset=${current.offset}`;
-    if (tab === 'investment-news') return 'radar';
-    if (tab === 'wsc') return more && current.data?.next_cursor ? `wsc?cursor=${encodeURIComponent(current.data.next_cursor)}` : 'wsc';
-    if (tab === 'social') return 'social';
-    return `${tab === 'filings' ? 'announcements' : 'news'}?code=${encodeURIComponent(state.code)}`;
+  function argsFor(tab, current, more) {
+    if (tab === 'overview') return { feed: 'overview', impact: state.impact };
+    if (tab === 'research-reports') return { feed: 'reports', limit: 20, offset: current.offset };
+    if (tab === 'investment-news') return { feed: 'radar' };
+    if (tab === 'wsc') return more && current.data?.next_cursor ? { feed: 'wsc', cursor: current.data.next_cursor } : { feed: 'wsc' };
+    if (tab === 'social') return { feed: 'social' };
+    return { feed: tab === 'filings' ? 'announcements' : 'news', code: state.code };
   }
-  async function load({ more = false } = {}) {
+  async function load({ more = false, refresh = false } = {}) {
     if (!state.tab || state.tab === 'events') return;
     const tab = state.tab; const current = entry();
     if (current.loading) return;
@@ -88,9 +100,9 @@ export function createIntelController({ fetcher = (...args) => fetch(...args), o
     const requestedCode = state.code;
     current.loading = true; current.error = ''; onChange();
     try {
-      const main = request(pathFor(tab, current, more), 'main');
+      const main = requestFeed(argsFor(tab, current, more), 'main', { refresh });
       // Optional panels never turn a successful event list into a whole-page error.
-      const optional = tab === 'overview' ? Promise.allSettled([request('story-focus', 'stories'), request('breakfast-focus', 'breakfast')]) : null;
+      const optional = tab === 'overview' ? Promise.allSettled([requestFeed({ feed: 'story_focus' }, 'stories', { refresh }), requestFeed({ feed: 'breakfast_focus' }, 'breakfast', { refresh })]) : null;
       const result = await main;
       const extra = optional ? await optional : null;
       if (ticket !== generation || state.tab !== tab) return;
@@ -112,7 +124,7 @@ export function createIntelController({ fetcher = (...args) => fetch(...args), o
     } catch (error) {
       if (ticket !== generation || error.name === 'AbortError') return;
       current.error = error.message || '资讯读取失败，请重试。';
-      safeLog('intel_read_failed', { status: tab, method: 'GET' });
+      safeLog('intel_read_failed', { status: tab, method: 'POST' });
     } finally {
       if (ticket === generation) { current.loading = false; onChange(); }
     }
@@ -131,12 +143,12 @@ export function createIntelController({ fetcher = (...args) => fetch(...args), o
     const detailTicket = ++detailGeneration;
     state.detailKind = kind; state.detailId = id; state.detail = null; state.detailError = ''; state.detailLoading = true; onChange();
     try {
-      const result = await request(`${kind === 'report' ? 'reports' : 'events'}/${encodeURIComponent(id)}`, 'detail');
+      const result = await requestFeed(kind === 'report' ? { feed: 'report_detail', report_id: id } : { feed: 'event_detail', event_id: id }, 'detail');
       if (ticket !== generation || detailTicket !== detailGeneration || state.detailId !== id) return;
       state.detail = result;
     } catch (error) {
       if (ticket !== generation || detailTicket !== detailGeneration || state.detailId !== id || error.name === 'AbortError') return;
-      state.detailError = error.message || '详情读取失败，请重试。'; safeLog('intel_detail_failed', { status: kind, method: 'GET' });
+      state.detailError = error.message || '详情读取失败，请重试。'; safeLog('intel_detail_failed', { status: kind, method: 'POST' });
     } finally { if (ticket === generation && detailTicket === detailGeneration && state.detailId === id) { state.detailLoading = false; onChange(); } }
   }
   function closeDetail() {
@@ -164,7 +176,7 @@ export function createIntelController({ fetcher = (...args) => fetch(...args), o
     if (!action) return false;
     event.preventDefault();
     const name = action.dataset.intelAction;
-    if (name === 'refresh') { cancel(); await load(); }
+    if (name === 'refresh') { cancel(); await load({ refresh: true }); }
     else if (name === 'more') { state.limit += 20; onChange(); }
     else if (name === 'wsc-more') await load({ more: true });
     else if (name === 'event' || name === 'report') await openDetail(name, action.dataset.id);

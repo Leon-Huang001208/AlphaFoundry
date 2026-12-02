@@ -15,12 +15,12 @@ from core.observability import get_logger
 
 from ..client import RuntimeFailure
 from ..datahub.security import json_bytes
-from ..intel_routes import read_upstream
 from ..projection import content_text
 from ..store import StoreError
 from . import fed, news
 from .handoff import ensure_session, trusted_context, write_context
 from .models import DiscoveryError, Prepare
+from .reading import make_datahub_reader
 from .sources import (
     SOURCE,
     SOURCE_LABEL,
@@ -50,7 +50,7 @@ class DiscoveryService:
     def __init__(self, research, reader=None):
         self.research = research
         self.store = research.store
-        self.reader = reader or read_upstream
+        self.reader = reader or make_datahub_reader(research.datahub)
         self.lock = asyncio.Lock()
         self._feed_lock = asyncio.Lock()
         self._feeds = OrderedDict()

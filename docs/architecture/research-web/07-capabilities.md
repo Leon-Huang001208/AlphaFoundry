@@ -359,3 +359,6 @@ WeKnora 只读客户端发现既有四项工具，当前授权所选材料决定
 
 <!-- 2026-12-01 测试夹具模板克隆优化 -->
 2026-12-01 `CapabilityCatalog._from_template_clone` 仅在 `tests/research_web/conftest.py` 受控夹具条件下（全新 `capabilities/` 目录且无 `seed_packages` / `pack_packages` / `runtime_identity` / `importlib.metadata` / `ast.walk` / `CapabilityCatalog` 方法 monkeypatch）将已完整构建的 session 模板深拷贝至测试临时目录，跳过重复的 88 项内置包（其中 74 项默认启用）哈希、AST 与迁移重建；生产构造路径 `CapabilityCatalog.__init__` 及全部安全校验保持 100% 不变。
+
+<!-- 2026-12-02 七域全量能力与 MCP 授权收敛 -->
+2026-12-02 DataHub 能力目录扩展至 20 项能力与 72 个数据源；入站 MCP 移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`，`rwb.read + rwb.data.query` 暴露 6 个只读/控制工具，`rwb.data.configured` 暴露 7 个公共工具及七域全量 52 个业务工具（共 59 个工具），`bond_data` 与 `analytics_data` 凭据受限工具保持 fail-closed 授权语义，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。

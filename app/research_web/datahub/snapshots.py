@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import threading
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -29,6 +30,18 @@ from .security import (
 
 log = get_logger(__name__)
 UUID = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
+SYSTEM_SCOPES = frozenset(
+    {
+        "market",
+        "intel",
+        "calendar",
+        "discovery",
+        "frameworks",
+        "event_timeline",
+        "market_scoring",
+    }
+)
+MAX_SYSTEM_SNAPSHOTS = 64
 
 
 def sha(data):
@@ -62,18 +75,29 @@ def csv_bytes(rows):
 class Snapshots:
     def __init__(self, store: Store):
         self.store = store
+        self._system_lock = threading.RLock()
+
+    def _is_system(self, sid: str) -> bool:
+        return sid in SYSTEM_SCOPES
 
     def _private(self, sid):
+        if self._is_system(sid):
+            return (".control", "datahub_system", sid)
         self.store.session(sid)
         return (".control", "snapshots", sid)
 
     def _public(self, sid):
+        if self._is_system(sid):
+            return ("datahub_system", sid)
         self.store.session(sid)
         return ("sessions", sid, "inputs", "datasets")
 
     def receipt(self, sid, call_id, value=None):
-        parts = (".control", "calls", sid)
-        self.store.session(sid)
+        if self._is_system(sid):
+            parts = (".control", "datahub_system_calls", sid)
+        else:
+            parts = (".control", "calls", sid)
+            self.store.session(sid)
         name = sha(call_id.encode()) + ".json"
         with directory(self.store.root, parts, create=True, private=True) as fd:
             if value is not None:
@@ -86,6 +110,15 @@ class Snapshots:
                 raise StoreError("资料调用记录不可读取") from exc
 
     def ids(self, sid):
+        if self._is_system(sid):
+            with directory(self.store.root, (".control",), private=True) as fd:
+                if "datahub_system" not in os.listdir(fd):
+                    return []
+            with directory(self.store.root, (".control", "datahub_system"), private=True) as fd:
+                if sid not in os.listdir(fd):
+                    return []
+            with directory(self.store.root, self._private(sid), private=True) as fd:
+                return [name for name in os.listdir(fd) if UUID.fullmatch(name)]
         self.store.session(sid)
         with directory(self.store.root, (".control",), private=True) as fd:
             if "snapshots" not in os.listdir(fd):
@@ -127,16 +160,23 @@ class Snapshots:
                 ) != json_bytes(manifest.get("asset_history")):
                     raise StoreError("历史资料独立 manifest 与快照不一致")
             manifest["manifest_sha256"] = sha(raw)
+            public_prefix = (
+                f"datahub_system/{sid}/{did}" if self._is_system(sid) else f"inputs/datasets/{did}"
+            )
             manifest["files"].append(
                 {
                     "name": "manifest.json",
-                    "path": f"inputs/datasets/{did}/manifest.json",
+                    "path": f"{public_prefix}/manifest.json",
                     "sha256": sha(raw),
                     "size": len(raw),
                 }
             )
             for item in manifest["files"]:
-                item["url"] = f"/api/research/sessions/{sid}/datasets/{did}/files/{item['name']}"
+                item["url"] = (
+                    f"/api/research/data/system/{sid}/datasets/{did}/files/{item['name']}"
+                    if self._is_system(sid)
+                    else f"/api/research/sessions/{sid}/datasets/{did}/files/{item['name']}"
+                )
                 item["kind"] = "dataset"
             return manifest
         except (ValueError, KeyError, TypeError) as exc:
@@ -151,6 +191,31 @@ class Snapshots:
             raw = read_file(fd, name)
         if sha(raw) != item["sha256"]:
             raise StoreError("资料文件hash校验失败")
+        return raw
+
+    def read_system_raw(
+        self, scope_key: str, dataset_id: str, filename: str = "raw-0001.bin"
+    ) -> bytes:
+        """Read and SHA-256 verify one raw payload from .control/datahub_system/{scope_key}."""
+        if scope_key not in SYSTEM_SCOPES:
+            raise StoreError("系统数据域未登记", "invalid_system_scope", 400)
+        if not UUID.fullmatch(dataset_id):
+            raise StoreError("数据集不存在")
+        if not isinstance(filename, str) or not re.fullmatch(r"raw-[0-9]{4}\.bin", filename):
+            raise StoreError("原始资料文件名非法")
+        manifest = self.detail(scope_key, dataset_id)
+        entry = next(
+            (item for item in manifest.get("raw_files", []) if item.get("name") == filename),
+            None,
+        )
+        if entry is None:
+            raise StoreError("原始资料文件不存在")
+        with directory(
+            self.store.root, (*self._private(scope_key), dataset_id), private=True
+        ) as fd:
+            raw = read_file(fd, filename, private=True)
+        if sha(raw) != entry.get("sha256"):
+            raise StoreError("原始资料文件hash校验失败")
         return raw
 
     def publish(
@@ -216,7 +281,11 @@ class Snapshots:
             "files": [
                 {
                     "name": name,
-                    "path": f"inputs/datasets/{did}/{name}",
+                    "path": (
+                        f"datahub_system/{sid}/{did}/{name}"
+                        if self._is_system(sid)
+                        else f"inputs/datasets/{did}/{name}"
+                    ),
                     "sha256": sha(raw),
                     "size": len(raw),
                 }
@@ -225,7 +294,11 @@ class Snapshots:
             "raw_files": [
                 {
                     "name": f"raw-{index:04d}.bin",
-                    "path": f".control/snapshots/{sid}/{did}/raw-{index:04d}.bin",
+                    "path": (
+                        f".control/datahub_system/{sid}/{did}/raw-{index:04d}.bin"
+                        if self._is_system(sid)
+                        else f".control/snapshots/{sid}/{did}/raw-{index:04d}.bin"
+                    ),
                     "sha256": sha(raw),
                     "size": len(raw),
                 }
@@ -252,7 +325,61 @@ class Snapshots:
         public_files = {**parsed, "manifest.json": json_bytes(manifest)}
         private_files = {f"raw-{index:04d}.bin": raw for index, raw in enumerate(result.raw, 1)}
         private_files["manifest.json"] = public_files["manifest.json"]
+        if self._is_system(sid):
+            with self._system_lock:
+                published = self._publish_files(sid, did, manifest, public_files, private_files)
+                self._prune_system_scope(sid)
+                return published
         return self._publish_files(sid, did, manifest, public_files, private_files)
+
+    def _prune_system_scope(self, scope_key: str) -> None:
+        """Retain at most MAX_SYSTEM_SNAPSHOTS newest entries per system scope under lock."""
+        if not self._is_system(scope_key):
+            return
+        with self._system_lock:
+            existing = self.ids(scope_key)
+            if len(existing) <= MAX_SYSTEM_SNAPSHOTS:
+                return
+            stamped: list[tuple[str, str]] = []
+            for did in existing:
+                retrieved_at = ""
+                try:
+                    with directory(
+                        self.store.root, (*self._private(scope_key), did), private=True
+                    ) as fd:
+                        manifest = json.loads(read_file(fd, "manifest.json", private=True))
+                        if isinstance(manifest, dict) and isinstance(
+                            manifest.get("retrieved_at"), str
+                        ):
+                            retrieved_at = manifest["retrieved_at"]
+                except (OSError, ValueError, StoreError):
+                    retrieved_at = ""
+                stamped.append((retrieved_at, did))
+            stamped.sort(key=lambda item: (item[0], item[1]))
+            evict = [did for _, did in stamped[: len(existing) - MAX_SYSTEM_SNAPSHOTS]]
+            for old_did in evict:
+                for parts, private in (
+                    (self._private(scope_key), True),
+                    (self._public(scope_key), False),
+                ):
+                    try:
+                        with directory(self.store.root, parts, private=private) as parent:
+                            if old_did not in os.listdir(parent):
+                                continue
+                            with directory(
+                                self.store.root, (*parts, old_did), private=private
+                            ) as fd:
+                                for filename in list(os.listdir(fd)):
+                                    unlink_file(fd, filename)
+                            remove_directory(parent, old_did)
+                            sync_directory(parent)
+                    except (OSError, StoreError) as exc:
+                        log.warning(
+                            "datahub_system_snapshot_prune_failed",
+                            scope=scope_key,
+                            dataset_id=old_did,
+                            error_type=type(exc).__name__,
+                        )
 
     def _publish_files(self, sid, did, manifest, public_files, private_files, *, recover=False):
         temporary = ".pending-" + did
@@ -535,7 +662,7 @@ class Snapshots:
 
     def copy_selected(self, old_sid, new_sid, dataset_ids):
         """Copy an explicit, validated subset into another owned session."""
-        from .contracts import BusinessQuery, Query
+        from .contracts import BusinessQuery
         from .providers import Result
 
         self.store.session(new_sid)
@@ -650,7 +777,7 @@ class Snapshots:
                     from .providers_wind_api import WindAPIQuery
 
                     return WindAPIQuery.model_validate(value)
-                return (BusinessQuery if "capability" in value else Query).model_validate(value)
+                return BusinessQuery.model_validate(value)
 
             request_query = (
                 parse_query(original["query"])

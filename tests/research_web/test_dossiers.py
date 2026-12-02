@@ -597,7 +597,7 @@ def test_forged_provenance_and_company_name_identity_rejected(tmp_path):
 
 
 def test_dataset_retains_original_manifest_after_soft_delete_without_file_alias(tmp_path):
-    from app.research_web.datahub.contracts import Query
+    from app.research_web.datahub.contracts import BusinessQuery
     from app.research_web.datahub.providers import Result
     from app.research_web.datahub.snapshots import Snapshots
 
@@ -605,10 +605,16 @@ def test_dataset_retains_original_manifest_after_soft_delete_without_file_alias(
     dossier = create(research)
     row = research.store.create("fingpt", "历史数据来源")
     snapshots = Snapshots(research.store)
-    research.datahub = SimpleNamespace(snapshots=snapshots)
+    research.datahub = SimpleNamespace(
+        snapshots=snapshots, _authorize_query=lambda *_args, **_kwargs: None
+    )
     manifest = snapshots.publish(
         row["id"],
-        Query(source="fund_nav", code="000001"),
+        BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "nav", "code": "000001"},
+        ),
         Result(
             rows=[{"date": "2026-01-01", "nav": 1.2}],
             status="complete",
@@ -648,7 +654,7 @@ def test_dataset_retains_original_manifest_after_soft_delete_without_file_alias(
 
 @pytest.mark.parametrize("failure", ["missing", "changed"])
 def test_raw_dataset_originals_are_verified_for_archive_read_backup_and_restore(tmp_path, failure):
-    from app.research_web.datahub.contracts import Query
+    from app.research_web.datahub.contracts import BusinessQuery
     from app.research_web.datahub.providers import Result
     from app.research_web.datahub.snapshots import Snapshots
 
@@ -656,10 +662,16 @@ def test_raw_dataset_originals_are_verified_for_archive_read_backup_and_restore(
     dossier = create(research)
     sid = research.store.create("fingpt", "含原始响应")["id"]
     snapshots = Snapshots(research.store)
-    research.datahub = SimpleNamespace(snapshots=snapshots)
+    research.datahub = SimpleNamespace(
+        snapshots=snapshots, _authorize_query=lambda *_args, **_kwargs: None
+    )
     manifest = snapshots.publish(
         sid,
-        Query(source="fund_nav", code="000001"),
+        BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "nav", "code": "000001"},
+        ),
         Result(rows=[{"nav": 1.2}], raw=[b"provider original"], status="complete"),
     )
     request = {

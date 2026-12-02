@@ -176,7 +176,6 @@ _FREQUENCIES = {
     "1w": "weekly",
     "monthly": "monthly",
     "month": "monthly",
-    "1m": "monthly",
 }
 
 
@@ -210,6 +209,8 @@ def _activity_bounds(query: BusinessQuery) -> tuple[date | None, date | None]:
 def validate_supported_query(query: BusinessQuery) -> None:
     """Pure semantics check shared by selection/cache admission and execution."""
     parameters = query.parameters
+    if parameters.get("question") is not None:
+        raise ProviderError("data_not_equivalent")
     if query.capability == "factor_macro":
         if (
             set(parameters) != {"series", "start_date", "end_date"}
@@ -1229,6 +1230,73 @@ def _fund_flow_failure_code(error: Exception) -> str:
     return "sdk_error"
 
 
+SINA_INDEX_DAILY_URL = (
+    "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData"
+)
+SINA_INDEX_DAILY_LIMIT = 400
+
+
+def _sina_index_daily(symbol, start_date, end_date):
+    """Keep the recent public feed separate from full-history SDK responses."""
+    from pandas import DataFrame
+
+    start, end = _iso_date(start_date), _iso_date(end_date)
+    if (
+        not start
+        or not end
+        or end >= datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+        or not re.fullmatch(r"sh(?:000[0-9]{3}|93[0-9]{4})|sz399[0-9]{3}", symbol)
+    ):
+        return None
+    try:
+        with httpx.stream(
+            "GET",
+            SINA_INDEX_DAILY_URL,
+            params={"symbol": symbol, "scale": 240, "ma": "no", "datalen": SINA_INDEX_DAILY_LIMIT},
+            timeout=3,
+            trust_env=False,
+            follow_redirects=False,
+        ) as response:
+            response.raise_for_status()
+            raw = bytearray()
+            for chunk in response.iter_bytes():
+                raw.extend(chunk)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise ProviderError("vendor_schema_invalid")
+        payload = json.loads(raw)
+        if not isinstance(payload, list) or not 0 < len(payload) <= SINA_INDEX_DAILY_LIMIT:
+            raise ProviderError("vendor_schema_invalid")
+        rows = []
+        for item in payload:
+            day = _date(item.get("day"))
+            if day is None or (rows and day <= rows[-1]["date"]):
+                raise ProviderError("vendor_schema_invalid")
+            prices = {key: _number(item.get(key)) for key in ("open", "close", "high", "low")}
+            if any(value is None or value <= 0 for value in prices.values()):
+                raise ProviderError("vendor_schema_invalid")
+            if (
+                not prices["low"]
+                <= min(prices["open"], prices["close"])
+                <= max(prices["open"], prices["close"])
+                <= prices["high"]
+            ):
+                raise ProviderError("vendor_schema_invalid")
+            rows.append({"date": day, **prices, "volume": _number(item.get("volume"))})
+        if rows[0]["date"] > start or rows[-1]["date"] < end:
+            log.info("datahub_sina_index_range_not_covered")
+            return None
+        return DataFrame([row for row in rows if start <= row["date"] <= end]), _FeedNormalizer(
+            _normalize_bars,
+            "sina",
+            ({"upstream": "sina", "endpoint": "direct_daily", "status": "complete"},),
+            raw=bytes(raw),
+            source_url=SINA_INDEX_DAILY_URL,
+        )
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError, ProviderError) as exc:
+        log.warning("datahub_sina_index_daily_failed", error_type=type(exc).__name__)
+        return None
+
+
 def _invoke_sdk(query: BusinessQuery):
     validate_supported_query(query)
     import akshare as ak
@@ -1278,19 +1346,18 @@ def _invoke_sdk(query: BusinessQuery):
         if asset_type == "index":
             symbol = _exchange_symbol(str(parameters["asset"]))
             frame = None
-            # Public index feeds throttle bursts; one bounded retry plus an
-            # alternate feed keeps the query inside the provider deadline.
-            for attempt in range(2):
-                if attempt:
-                    time.sleep(1.5)
-                try:
-                    candidate = ak.stock_zh_index_daily(symbol=symbol)
-                except Exception:  # noqa: BLE001 - upstream HTML or shape drift
-                    log.warning("datahub_akshare_index_feed_failed", attempt=attempt + 1)
-                    continue
-                if candidate is not None and not candidate.empty and "date" in candidate.columns:
-                    frame = candidate
-                    break
+            # Leave time for both alternates within the owned public worker deadline.
+            try:
+                candidate = ak.stock_zh_index_daily(symbol=symbol)
+            except Exception:  # noqa: BLE001 - upstream HTML or shape drift
+                log.warning("datahub_akshare_index_feed_failed")
+                candidate = None
+            if candidate is not None and not candidate.empty and "date" in candidate.columns:
+                frame = candidate
+            else:
+                backup = _sina_index_daily(symbol, start_date, end_date)
+                if backup is not None:
+                    return backup
             if frame is None:
                 try:
                     candidate = ak.stock_zh_index_daily_em(symbol=symbol)
@@ -1681,6 +1748,18 @@ def _materialize(query, frame, normalizer):
         if any(value is not None for value in _activity_bounds(query)):
             result.status = "partial"
             result.missing.append("fund_flow_history_coverage_unverified")
+    if (
+        query.capability == "market_bars"
+        and query.parameters.get("asset_type") == "index"
+        and isinstance(normalizer, _FeedNormalizer)
+        and normalizer.raw is not None
+    ):
+        result.raw = [normalizer.raw]
+        result.raw_bytes = len(normalizer.raw)
+        result.source_url = normalizer.source_url
+        result.metadata.update(
+            upstream_id=normalizer.upstream_id, upstream_attempts=list(normalizer.attempts)
+        )
     if query.capability == "market_bars" and query.parameters.get("asset_type", "stock") == "stock":
         result.metadata["upstream_id"] = getattr(normalizer, "upstream_id", None) or (
             "sina" if _frequency(query.parameters) == "daily" else "eastmoney"

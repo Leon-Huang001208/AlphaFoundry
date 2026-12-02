@@ -20,11 +20,12 @@ Skill 参考按能力 ID 将逐项参考可定位、可搜索地生成到原有�
 首页只列任务指南和各模块入口，并说明各页可以解决的问题。参考页通过侧栏和索引组织子页，右栏显示本页目录。
 页首提供搜索、阅读主题及「返回 Research Web」。从页首版本号或页脚可进入「文档版本与覆盖范围」。
 窄屏用「栏目」打开全局导航，用「目录」打开当前分区的侧栏。下拉可用键盘打开，按 Escape 关闭后焦点返回触发器。
-从「系统架构」中的「研究请求如何执行」可进入 DataHub 设计页。
-设计页 `design-weknora-datahub.html` 读取固定发布快照 `docs/manual/design-weknora-datahub.md`，
-来自用户提供的8765实时讨论稿，完整保留17节、早期七域/12工具契约及后续扩展，逐节历史状态以原文为准。
-接口窗口外部工作树和主线13节设计源保持；发布快照与已部署工具参考分开。
-来源Markdown中的相对工程文档链接转为明确源提交的GitHub链接，其他未知源不允许接入。
+「系统架构 → DataHub 工具与技能层设计」直达旧 URL `design-weknora-datahub.html`。
+导览将工具、选源、数据口径、查询架构与核验分别指向现役专题。发布快照的 104 个标题锚点保留，
+分别定位到最接近的导览主题。完整 17 节候选与实施历史保存在 `docs/manual/design-weknora-datahub.md`，
+从导览可打开原件。接口窗口的 13 节设计源继续独立维护。
+每个固定发布页都至少有一条首页栏目和侧栏路径。图页由架构清单列入「研究请求如何执行」子目录，
+HTTP 分域、单页兼容版及 API Atlas 从「HTTP API」子目录进入。
 接口写法样本为MCP参考中的rwb_dataset_read：签名、作用、参数/默认值、返回、示例及限制。
 写作依据见[PyTorch参考写法](manual/writing-guide.md)。
 主题选择由文档 URL 的 `theme=auto|light|dark` 保留，站内文档链接和搜索结果继续携带该值，
@@ -34,12 +35,15 @@ Skill 参考按能力 ID 将逐项参考可定位、可搜索地生成到原有�
 数据接口由并行窗口维护。文档只接收已确认版本的 schema、字段口径与验证样例，候选能力不能
 作为上线能力；交接边界和迁移映射见 [迁移清单](manual/migration.md)。
 
-API Manual 通过固定白名单 `api-manual.html` 发布，架构首页和文档底部导航均提供入口。
-该静态手册包含 460 个操作、457 个业务参数说明与 7 个响应结构，来源绑定上一轮已审源码。
+API Manual 通过固定白名单 `api-manual.html` 发布，架构阅读页和 HTTP API 侧栏提供入口。
+该静态手册包含 446 个操作、426 个业务参数说明与 7 个响应结构（其余 439 个操作的响应 schema 尚未登记），来源绑定最新已审源码。
 沿用登录鉴权、文档导航 Cookie 与隔离 CSP；搜索在本页运行，不读取业务数据。
 
-使用指南「确认当前账号能用哪些数据」与参考手册「数据字段与口径」均链接到
-[数据源清单](DATA_SOURCES.md)；参考手册还显示 A 股逐来源调用表，直接链接到七域工具详情。清单正文继续在仓库内集中维护。
+「参考手册 → 数据源清单」从 [数据源清单](DATA_SOURCES.md) 生成 `reference-data-sources.html`。
+该 Markdown 统一维护选源、行情数据、文本数据和维护规则。页内锚点保留，仓库相对链接转成
+GitHub 对应文件链接；使用指南和数据字段参考均直接链接到文档中心的清单页。
+修改 `docs/DATA_SOURCES.md` 后，运行 `node scripts/build_research_web_api_atlas.mjs .` 刷新静态页面，再运行
+`node scripts/build_research_web_api_atlas.mjs . --check` 核对。源文件和刷新后的页面应在同一提交中交付。
 
 API Atlas 为[策略验证](research-web-strategy-validation.md)单独归类上传、运行、历史和逐笔分页接口。
 
@@ -254,4 +258,7 @@ API Atlas 采用领域目录与单列表查阅，领域、Method 和关键词联
 <!-- 2026-11-30 PyTorch 单行折叠侧栏与编写维护规范 -->
 2026-11-30 将 `API 参考手册` 与 `MCP 工具参考` 侧栏折叠收拢为 PyTorch 单行固定宽度（`scrollbar-gutter: stable`）+ 内联 SVG 箭头，将 MCP 工具参考拆分为总览→业务域→单工具三级子页并在 `DOCUMENT_NAMES` 同步登记 16 个只读子页，同时在 `docs/manual/writing-guide.md` 固化编写与维护规范；目录隔离与 CSP 不变。
 
-MCP 手册按用途列出 A 股工具。八个新增单工具页登记在构建清单、文档提供器及验证范围，四个旧参考 URL 已退役。
+MCP 手册按用途列出七个 Wind 业务域（52 个业务工具）及 7 个 `rwb_*` 公共工具。59 个三级子页（7 域 + 52 单工具）均已在构建清单、文档提供器及验证范围同步登记，已下线工具与路由不再保留说明。
+
+<!-- 2026-12-02 PyTorch 风格七域全量文档收口 -->
+2026-12-02 将文档中心扩展至全部 7 个 Wind 业务域共 52 个单工具三级子页（`MCP_SUBPAGES` 共 59 项），为 `reference-mcp.html` 及单工具页补充 PyTorch 风格域卡片与诚实能力/凭据状态徽章（纯 CSS、零内联脚本/外链），同步更新 `api-reference.json` 至 446 个操作，并清除已退出的 `/api/research/intel/*`、旧 `/api/research/market/*` 取数入口及 `rwb_datahub_query` / `rwb_datahub_business_query`。

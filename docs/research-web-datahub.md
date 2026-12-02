@@ -1,5 +1,7 @@
 # Research Web DataHub
 
+股票、指数与 ETF 的日线请求分别记运行时来源健康。指数日线 SDK 主接口失败时，可从已登记的新浪公开端点读取最近 400 条日线，只有请求的两个日期都在该窗口内，且截止日早于今天时才使用，快照保留上游端点和响应原件。未找到健康出口时，查询返回明确失败并结束轮询。
+
 沪深个股的共享概览请求在天软保留原生日线默认字段，收盘价、成交量与成交额继续沿已核验的字段字典。天软指数报价的截止日期取返回行中的行情日期，缺失时留空。
 
 A 股行情样本、公司研究资料、行业分组和公告在七域中各有工具入口。东财 F10 经营分析经固定公开端点
@@ -793,3 +795,7 @@ Provider、Broker 选源、仓库与快照拓扑未变；快照仍不参与 `pla
 Forex Factory `economic-calendar`。DataHub 留存上游响应、规范行及来源元数据。
 单页公告与研报用供应商总数和下一页偏移量表示分页。日历记录源内首末事件日期，较宽日期窗的
 快照标记为 `partial`。接口约束见[七域工具](research-web-business-tools.md#phase-6-文档与财经日历)。
+
+## 2026-12-02 七域工具与统一路由收口
+
+DataHub 业务目录已扩展至全 7 个 Wind 业务域共 52 个工具（20 项能力、72 个数据源），新增 `providers_intel.py`（`ext_golddata_intel` / `ext_wallstreetcn`）、`providers_event_sources.py`（`ext_official_schedule`）、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，并将 `eastmoney_market` 与 `global_indices` 并入统一工具执行链。HTTP 接口新增 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute` 及系统只读文件/导出入口 `GET /api/research/data/system/{scope_key}/*`；原 `app/research_web/intel_routes.py`（`/api/research/intel/*`）及旧 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}` 取数路由已全部下线，仅保留 `GET /api/research/market` 作为只读采集器静默证人。前端统一经 `app/research_web/ui/datahub-client.mjs` 调用上述 `/api/research/data/*` 接口；无凭据或适配器未配置能力保持 fail-closed，不改变既有会话隔离、快照摘要校验与运行拓扑。

@@ -2,7 +2,7 @@
 
 ## 数据源清单与七域工具
 
-[数据源清单（docs/DATA_SOURCES.md）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
+[数据源清单](../../../outputs/research-web-architecture/reference-data-sources.html)
 是持续维护的选源入口，按行情数据和文本数据列出来源、覆盖、单位、访问条件和核验样例。
 [七域工具对照表](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md#七域工具缺口)
 列出当前工具、可复用的原生取数和缺口。
@@ -18,7 +18,7 @@
 | 新浪日 K 线 | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html) | `view=sina_recent`，传 `asset`、`count` |
 | 腾讯前复权日 K 线 | [`get_stock_kline`](../../../outputs/research-web-architecture/reference-mcp-get-stock-kline.html) | `view=tencent_qfq_recent`，传 `asset` |
 | 东财 push2his 前复权日 K 线 | 尚未开放 | 连接中断，暂无工具绑定。 |
-| 东财 push2delay clist | 尚未开放 | 已有市场页内部股票池，尚无此供应商的七域绑定。当前可用新浪 `get_stock_market_snapshot`。 |
+| 东财 push2delay / `eastmoney_market` | 已并入市场与指数工具 | 已通过 `providers_market.py` 并入 `market_snapshot`、`market_intraday`、`index_data`、`market_activity` 能力与对应七域工具；个股实时快照仍可用新浪 `get_stock_market_snapshot`。 |
 | 东财 push2delay 单股快照 | 尚未开放 | 样本返回 HTTP 502，暂无工具绑定。当前可用新浪 `get_stock_quote(view=sina_source)`。 |
 | 东财涨停池及连板 | [`get_stock_limit_up_pool`](../../../outputs/research-web-architecture/reference-mcp-get-stock-limit-up-pool.html) | 传交易日 `date` |
 | 东财公告列表 | [`get_stock_disclosure`](../../../outputs/research-web-architecture/reference-mcp-get-stock-disclosure.html) | `list`，传 `asset` 与 `page` |
@@ -89,8 +89,10 @@ DataHub 路由层（`app/research_web/datahub/broker.py`）通过声明式规则
 
 - **金融数据 MCP（`ext_finance_mcp`）**：除原始外部信封外，已提供 `market_bars / gangtise_raw_daily` 正式绑定（单只沪深 A 股、单次最多 367 自然日、日频不复权、拒绝 PIT/backtest）。
 - **OpenBB 可选适配器（`openbb`）**：通过 `RWB_OPENBB_PYTHON` 指向独立解释器执行，默认未配置；当前在 `external_data` 下提供 `equity_daily`、`equity_income`、`equity_balance`、`equity_cash`、`equity_ratios` 五个美股封闭数据集（`provider` 限 `nasdaq`/`cboe`/`tmx`），币种、金额尺度与历史 PIT 保持未认证。
-- **财联社电报（`cls`）**：作为 `financial_docs` 域 `get_financial_news` 的默认公开源，输出标准文档字段字典（`id`、`content`、`published_at`、`source_url`、`doc_type="news_flash"`、`source="cls"`）。
+- **财联社电报（`cls`）与聚合情报源（`ext_golddata_intel`、`ext_wallstreetcn`、`ext_official_schedule`）**：`cls` 与 `ext_wallstreetcn` 为 `get_financial_news` 提供快讯标准字段字典（`id`、`content`、`published_at`、`source_url`、`doc_type="news_flash"`）；`ext_golddata_intel` 经 `providers_intel.py` 接入 `get_intel_feed`、`get_financial_news`、`search_announcements`；`ext_official_schedule` 经 `providers_event_sources.py` 接入 `get_economic_calendar`。前端与内部模块统一经 `POST /api/research/data/tools/{tool_name}/execute` 或 `/api/research/data/system/{scope_key}/*` 访问，不再使用已下线的 `/api/research/intel/*` 或旧 `/api/research/market/*` 取数接口。
+- **腾讯全球指数（`global_indices`）**：经 `providers_global_indices.py` 并入 `index_data`（`get_index_quote` / `get_index_kline` 与 `DataHub.query_system`，固定九个境内外指数与近期日线，成交量单位保留未知）。
 - **圣路易斯联储 FRED（`ext_fred`）**：已接入 `economic_data` 域 `get_economic_series`，提供 `us_dff`（`DFF`）、`us_dgs10`（`DGS10`）、`us_cpi`（`CPIAUCSL`）、`us_unrate`（`UNRATE`）四项美国官方宏观序列（单次最多 366 天，复用原件冻结快照，不声明历史 PIT）。
+- **扩展七域工具与适配器状态（`company_profile`、`market_intraday`、`risk_metrics`、`bond_data`、`analytics_data`）**：`get_stock_basicinfo`、`get_stock_company_profile`、`get_fund_*` 与 `get_risk_metrics` 等 52 项七域工具已全部登记；其中 `bond_data`（4 项债券工具）及需商业凭据的 `get_financial_data` 在缺少 Wind/外部商业连接或本地组合持仓时按 fail-closed 返回显式缺失原因。
 
 ## 数据字段字典的范围
 

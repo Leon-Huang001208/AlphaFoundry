@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.research_web.datahub.contracts import Query
+from app.research_web.datahub.contracts import BusinessQuery
 from app.research_web.datahub.providers import Result
 from app.research_web.datahub.snapshots import Snapshots
 from app.research_web.specialists import SpecialistError, SpecialistLedger
@@ -67,7 +67,11 @@ def state(attempt_result, frozen):
 def dataset(service, sid):
     return service.datahub.snapshots.publish(
         sid,
-        Query(source="fund_nav", code="000001"),
+        BusinessQuery(
+            capability="fund_data",
+            source="eastmoney_fund",
+            parameters={"dataset": "nav", "code": "000001"},
+        ),
         Result(
             status="complete",
             as_of="2026-10-27",

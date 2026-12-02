@@ -1,4 +1,5 @@
 import { safeLog } from './core.mjs';
+import { executeDataTool } from './datahub-client.mjs';
 import { createMarketController, renderMarketPage } from './market.mjs';
 import { createFinancialCalendarController, renderFinancialCalendar } from './market-calendar.mjs';
 import { GLOBAL_MARKETS, calendarToday, offsetDay, offsetMonth, payload, timelineRange, validDate, validTimelineRange } from './market-dashboard-model.mjs';
@@ -69,7 +70,23 @@ export function createMarketDashboard({ api, onChange = () => {}, getIdentity = 
       replay: '', replayCalendar: [], today };
   };
   const state = initial();
-  let generation = 0, eventGeneration = 0, dayGeneration = 0, detailGeneration = 0, refreshIntentKey = '', owner = getIdentity(), active = false, abort = new AbortController(), reader = '', poll;
+  let generation = 0, eventGeneration = 0, dayGeneration = 0, detailGeneration = 0, refreshIntentKey = '', owner = getIdentity(), active = false, abort = new AbortController(), poll;
+  const projectGlobalSnapshot = data => {
+    if (data?.sections) return data;
+    return {
+      sections: {
+        'indices:global-v1': {
+          rows: Array.isArray(data?.rows) ? data.rows : [],
+          stale: data?.data_success === false || Boolean(data?.provider_metadata?.stale),
+          as_of: data?.as_of || null,
+          retrieved_at: data?.retrieved_at || null,
+          provider: data?.provider || 'global_indices',
+          complete: data?.provider_metadata?.complete ?? (data?.status === 'complete'),
+          dataset_id: data?.dataset_id || null,
+        },
+      },
+    };
+  };
   let scrollLeft = 0, centerRequested = true, focusRequested = '', presentation = null;
   const scrollRegion = () => documentRef?.querySelector?.('.md-time-scroll');
   function rememberScroll() {
@@ -124,20 +141,14 @@ export function createMarketDashboard({ api, onChange = () => {}, getIdentity = 
     restorePresentation();
   }
   const valid = ticket => active && ticket === generation && owner === getIdentity();
-  async function releaseReader(id, intentKey) {
-    const account = owner;
-    if (account !== getIdentity()) return;
-    try { const result = await api.request(`/market/refresh/${encodeURIComponent(id)}`, { method: 'DELETE' }); if (result.status === 'cancelled' && account === owner && refreshIntentKey === intentKey) refreshIntentKey = ''; }
-    catch { safeLog('market_dashboard_reader_release_failed', { status: 'failed' }); }
-  }
   function cancel() {
     rememberScroll();
     presentation = null;
     documentRef?.removeEventListener?.('keydown', dashboardKeyboard);
     documentRef?.removeEventListener?.('pointerover', chartPreview);
     documentRef?.removeEventListener?.('focusin', chartPreview);
+    if (state.refreshing) refreshIntentKey = '';
     active = false; generation++; eventGeneration++; dayGeneration++; detailGeneration++; abort.abort(); abort = new AbortController(); clearTimer(poll);
-    if (reader) { const id = reader; reader = ''; void releaseReader(id, refreshIntentKey); }
     state.loading = false; state.refreshing = false; state.eventsLoading = false; state.dayLoading = false;
   }
   function dashboardKeyboard(event) {
@@ -273,7 +284,14 @@ export function createMarketDashboard({ api, onChange = () => {}, getIdentity = 
     documentRef?.addEventListener?.('focusin', chartPreview);
     const ticket = generation; state.loading = true; state.error = ''; emit();
     await Promise.all([
-      read('/market', 'quotes', ticket, data => { state.snapshot = data; }),
+      (async () => {
+        try {
+          const data = await executeDataTool(api, 'get_index_price_indicators', { index_set: 'global-v1', refresh: false }, { scope: 'market', refresh: false, signal: abort.signal });
+          if (valid(ticket)) { state.snapshot = projectGlobalSnapshot(data); delete state.errors.quotes; emit(); }
+        } catch (error) {
+          if (valid(ticket) && error.name !== 'AbortError') { state.errors.quotes = error.message || '读取失败'; safeLog('market_dashboard_read_failed', { section: 'quotes', status: error.code || 'failed' }); emit(); }
+        }
+      })(),
       read('/market-scores/profiles', 'profiles', ticket, data => { state.profiles = data.profiles || data.items || []; }),
       read('/market-scores/initial-evidence', 'initialEvidence', ticket, data => { state.observations = Object.fromEntries((Array.isArray(data.items) ? data.items : []).filter(item => GLOBAL_MARKETS.some(market => market.indices.some(([id]) => id === item?.index_id))).map(item => [item.index_id, item])); }),
       read('/events/coverage', 'coverage', ticket, data => { state.coverage = data; }),
@@ -284,29 +302,24 @@ export function createMarketDashboard({ api, onChange = () => {}, getIdentity = 
   async function refresh() {
     if (!active || owner !== getIdentity() || state.refreshing || state.replay) return;
     const ticket = generation; state.refreshing = true; state.error = ''; emit();
-    let terminal = false;
     try {
       if (!refreshIntentKey) refreshIntentKey = makeKey();
       const intentKey = refreshIntentKey;
-      let result = await api.request('/market/refresh', { method: 'POST', body: { sections: ['indices'], index_set: 'global-v1' }, key: intentKey, userAction: true, signal: abort.signal });
-      const id = result.request_id;
-      if (!id) throw new Error('刷新任务缺少编号');
-      if (!valid(ticket)) { await releaseReader(id, intentKey); return; }
-      reader = id;
-      for (let attempt = 0; !['completed', 'failed', 'cancelled'].includes(result.status); attempt++) {
-        if (attempt >= 160) throw new Error('刷新尚未完成，已停止等待；原缓存保留');
-        await new Promise((resolve, reject) => { const signal = abort.signal; const cancelled = () => { clearTimer(poll); reject(new DOMException('已取消', 'AbortError')); }; signal.addEventListener('abort', cancelled, { once: true }); poll = setTimer(() => { signal.removeEventListener('abort', cancelled); resolve(); }, 750); });
-        if (!valid(ticket)) return;
-        result = await api.request(`/market/refresh/${encodeURIComponent(id)}`, { signal: abort.signal });
-      }
-      terminal = true;
+      const result = await executeDataTool(api, 'get_index_price_indicators', { index_set: 'global-v1', refresh: true }, {
+        scope: 'market', refresh: true, key: intentKey, userAction: true, signal: abort.signal,
+      });
       if (!valid(ticket)) return;
       refreshIntentKey = '';
-      if (result.status !== 'completed') state.error = '本次刷新未完整完成，请核对来源与缺口。';
-      await read('/market', 'quotes', ticket, data => { state.snapshot = data; });
-      safeLog('market_dashboard_refresh_finished', { status: result.status });
+      if (result?.data_success === false || (result?.status && !['complete', 'snapshot'].includes(result.status))) {
+        state.error = '本次刷新未完整完成，请核对来源与缺口。';
+      }
+      if (result && (Array.isArray(result.rows) || result.sections)) {
+        state.snapshot = projectGlobalSnapshot(result);
+        delete state.errors.quotes;
+      }
+      safeLog('market_dashboard_refresh_finished', { status: result?.status || 'completed' });
     } catch (error) { if (valid(ticket) && error.name !== 'AbortError') { state.error = error.message || '刷新失败，保留原快照'; safeLog('market_dashboard_refresh_failed', { status: error.code || 'failed' }); } }
-    finally { if (valid(ticket)) { if (!terminal && reader) { const id = reader; void releaseReader(id, refreshIntentKey); } reader = ''; state.refreshing = false; emit(); } }
+    finally { if (valid(ticket)) { state.refreshing = false; emit(); } }
   }
   function handleInput(event) {
     if (!active || owner !== getIdentity()) return false;
