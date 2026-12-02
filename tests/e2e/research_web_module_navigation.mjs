@@ -31,6 +31,15 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');requests.push({method:req.method,path:url.pathname});
   if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/server/api/')){
    if(req.method==='POST'&&url.pathname==='/api/research/market/refresh'){refreshRequests.push(url.pathname);res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify(payload('/market')));return;}
+   if(req.method==='POST'&&/^\/api\/research\/data\/tools\/[^/]+\/execute$/.test(url.pathname)){
+    let raw='';for await(const chunk of req)raw+=chunk;
+    let body={};try{body=raw?JSON.parse(raw):{};}catch{}
+    if(body?.refresh!==true&&body?.arguments?.refresh!==true){
+     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+     res.end(JSON.stringify({data_success:true,status:'complete',payload:{items:[],sources:[],summary:{},reading:[],stories:[],logics:[],trading:[],potential:[],challenges:[]},rows:[]}));
+     return;
+    }
+   }
    if(req.method!=='GET'&&req.method!=='HEAD'){writes.push({method:req.method,path:url.pathname});res.writeHead(405,{'content-type':'application/json'});res.end(JSON.stringify({detail:'fixture_read_only'}));return;}
    res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(payload(url.pathname.replace(/^\/api\/research/,''))));return;
   }
