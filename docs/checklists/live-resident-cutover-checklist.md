@@ -39,7 +39,7 @@
 
 1. **必须先停用旧版 `com.research-workbench.resident`（60 秒轮询 `controller.pyz tick`）**：否则旧定时器会持续竞争 `supervisor.lock` 并按旧 `quarantine.json` / `state.json` 覆写状态。
 2. **必须预先写入 `~/.research-workbench/resident/service.json`（权限 `0600`）**：`rwb resident deploy` 在 `service.json` 缺失时不会从旧 `server/resident.json` 自动回填 `origin`、`weknora_origin`、`weknora_oauth_origin`、`weknora_cookie_isolated` 和 `max_additional_instances`。若不预填，首次切换会把 `origin` 重置为 `http://127.0.0.1:8089` 并清空 Tailscale/WeKnora 配置，导致 `Host: mac-mini-1.tail947973.ts.net` 健康检查失败。
-3. **首次从旧布局迁移时的回滚策略**：因为迁移前不存在 `~/.research-workbench/current`，直接部署新目标 SHA 不会自动生成 `previous` 符号链接。建议先用当前线上同源提交 `1b37a7a759836dcfa5a90d4ad60a5f1d3b4794cf` 执行一次基线 `rwb resident deploy` 建立首个 `current` slot，再部署目标 `master` SHA（从而立即拥有 `previous` 支持一键 `rwb resident rollback`）；或者在出现异常时按第 7 节执行旧版 `d744029a5` 完整恢复流程。
+3. **首次从旧布局迁移时的回滚策略**：因为迁移前不存在 `~/.research-workbench/current`，首次切换必须直接部署包含 F9 解耦改造的目标 `master` 提交 `TARGET_SHA` 作为首个不可变 `current` slot（旧提交 `1b37a7a7` 不含 F9 解耦，`deploy.py` 不传递 `RESEARCH_RESIDENT_REVISION`，故不能通过 `rwb resident deploy` 部署 `1b37a7a7`）。首次切换完成时仅存在 `current` 而尚无 `previous`；若首次切换出现异常，请按第 7.2 节（场景 B）执行旧版 `d744029a5` 完整恢复流程。待后续部署第二个 F9 之后的新版本时，系统会自动生成 `~/.research-workbench/previous`，届时即可使用第 7.1 节（场景 A）的一键 `rwb resident rollback`。
 
 ---
 
@@ -175,7 +175,14 @@ launchctl bootout "gui/${UID_NUM}/com.research-workbench.multiuser-server" 2>/de
 
 # 2) 使用旧版 release 自带 venv 停止 8088 Web 与 3081 DSH
 if [ -x "${LEGACY_RELEASE}/.venv/bin/python" ]; then
-  "${LEGACY_RELEASE}/.venv/bin/python" -m research_workbench_entrypoint web stop || true
+  (
+    cd "${LEGACY_RELEASE}"
+    RESEARCH_HOME="$HOME/.research-workbench" \
+    RESEARCH_DATA_HOME="$HOME/.research-workbench/research-web" \
+    RESEARCH_RESIDENT_HOME="$HOME/.research-workbench/resident" \
+    RESEARCH_RESIDENT_REVISION="1b37a7a759836dcfa5a90d4ad60a5f1d3b4794cf" \
+      "${LEGACY_RELEASE}/.venv/bin/python" -m research_workbench_entrypoint web stop || true
+  )
 fi
 
 # 3) 确认旧端口已释放
@@ -187,28 +194,19 @@ lsof -nP -iTCP:8088,3081,8089 -sTCP:LISTEN || echo "Ports 8088/3081/8089 are cle
 ## 6. 步骤四：执行不可变 Release-Slot 切换与切换后验收
 
 > 先准备一份干净的目标仓库检出（如 `SOURCE_REPO` 指向干净的 `origin/master` clone；切勿使用含未提交 WIP 的目录）。
-> 如需切换后立即具备一键 `rwb resident rollback` 能力，建议先对 `1b37a7a759836dcfa5a90d4ad60a5f1d3b4794cf` 部署一次基线 slot，再部署目标 `TARGET_SHA`。
+> 首次从旧布局迁入 F9 不可变槽位时，直接将已合入 F9 改造的 `TARGET_SHA` 部署为首个 `current` slot（如需从该首个新槽位退回旧版 `1b37a7a7`，执行第 7.2 节场景 B；当后续部署第二个新版本生成 `previous` 后，即可使用第 7.1 节场景 A 一键 `rwb resident rollback`）。
 
 ```bash
 set -euo pipefail
 
+# 清除可能与 service.json / resident/config.json 冲突的 Node 环境变量覆盖
+unset RESEARCH_NODE_BINARY
+
 # 示例：使用独立干净 clone（请替换为实际已合并后的 master 目标 SHA）
 SOURCE_REPO="${SOURCE_REPO:-$HOME/Developer/ResearchWorkbench-release-source}"
-BASELINE_SHA="1b37a7a759836dcfa5a90d4ad60a5f1d3b4794cf"
 TARGET_SHA="${TARGET_SHA:?Set TARGET_SHA to the merged master commit SHA}"
 
-# 1) （推荐）建立基线 slot，使后续切换自动生成 ~/.research-workbench/previous
-"${SOURCE_REPO}/rwb" resident deploy \
-  --home ~/.research-workbench \
-  --source "${SOURCE_REPO}" \
-  --ref "${BASELINE_SHA}" \
-  --web-port 8088 \
-  --runtime-port 3081 \
-  --gateway-port 8089 \
-  --wait \
-  --json
-
-# 2) 部署目标版本到新 slot 并原子切换 current/previous
+# 部署首个包含 F9 解耦的目标版本到不可变 slot 并原子切换 current
 "${SOURCE_REPO}/rwb" resident deploy \
   --home ~/.research-workbench \
   --source "${SOURCE_REPO}" \
@@ -227,9 +225,14 @@ set -euo pipefail
 
 SOURCE_REPO="${SOURCE_REPO:-$HOME/Developer/ResearchWorkbench-release-source}"
 
-# 1) 查看统一状态与 current/previous 符号链接
+# 1) 查看统一状态与 current（及后续版本的 previous）符号链接
 "${SOURCE_REPO}/rwb" resident status --home ~/.research-workbench --web-port 8088 --runtime-port 3081 --gateway-port 8089 --json
-ls -la ~/.research-workbench/current ~/.research-workbench/previous
+ls -la ~/.research-workbench/current
+if [ -L ~/.research-workbench/previous ]; then
+  ls -la ~/.research-workbench/previous
+else
+  echo "No previous symlink yet (initial F9 migration slot; use Section 7.2 for rollback)"
+fi
 
 # 2) 验证 8088 / 3081 / 8089 均指向同一 TARGET_SHA 且配置完整
 curl -fsS http://127.0.0.1:8088/api/research/resident | python3 -m json.tool
@@ -243,7 +246,7 @@ lsof -nP -iTCP:8088,3081,8089 -sTCP:LISTEN
 
 ### 7.1 场景 A：已有 `previous` 符号链接时的标准一键回滚
 
-当按第 6 节先建立了基线 slot 后再切换新版本时，可直接使用 `rwb resident rollback` 原子切回上一版本：
+当完成第二次及以上 post-F9 版本部署、存在 `~/.research-workbench/previous` 符号链接时，可直接使用 `rwb resident rollback` 原子切回上一版本：
 
 ```bash
 set -euo pipefail
@@ -263,9 +266,9 @@ curl -fsS http://127.0.0.1:8088/api/research/resident | python3 -m json.tool
 curl -fsS -H "Host: mac-mini-1.tail947973.ts.net" http://127.0.0.1:8089/api/server/health | python3 -m json.tool
 ```
 
-### 7.2 场景 B：未建立 `previous` 且需要退回旧版 `d744029a5` 布局的应急回滚
+### 7.2 场景 B：首次 F9 迁移回滚或退回旧版 `d744029a5` 布局的应急恢复
 
-若首次迁移未经过基线 slot（`~/.research-workbench/previous` 不存在）或需彻底还原到迁移前的旧目录布局：
+首次从旧布局迁移后（`~/.research-workbench/previous` 尚不存在）如需回滚，或任何时候需彻底还原到迁移前的旧目录布局：
 
 ```bash
 set -euo pipefail
@@ -289,7 +292,14 @@ cp -p "${BACKUP_DIR}/launchagents/com.research-workbench.multiuser-server.plist"
 cp -p "${BACKUP_DIR}/launchagents/com.research-workbench.resident.plist" ~/Library/LaunchAgents/
 
 # 3) 重启旧版 8088/3081 与 8089，并恢复旧版 resident 定时器
-"${LEGACY_RELEASE}/.venv/bin/python" -m research_workbench_entrypoint web start --no-open
+(
+  cd "${LEGACY_RELEASE}"
+  RESEARCH_HOME="$HOME/.research-workbench" \
+  RESEARCH_DATA_HOME="$HOME/.research-workbench/research-web" \
+  RESEARCH_RESIDENT_HOME="$HOME/.research-workbench/resident" \
+  RESEARCH_RESIDENT_REVISION="1b37a7a759836dcfa5a90d4ad60a5f1d3b4794cf" \
+    "${LEGACY_RELEASE}/.venv/bin/python" -m research_workbench_entrypoint web start --no-open
+)
 launchctl enable "gui/${UID_NUM}/com.research-workbench.multiuser-server"
 launchctl bootstrap "gui/${UID_NUM}" ~/Library/LaunchAgents/com.research-workbench.multiuser-server.plist
 launchctl enable "gui/${UID_NUM}/com.research-workbench.resident"

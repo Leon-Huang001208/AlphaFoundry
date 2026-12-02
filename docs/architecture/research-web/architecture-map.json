@@ -162,7 +162,9 @@
     {
       "id": "ui",
       "sources": [
-        "app/research_web/ui/"
+        "app/research_web/shell_assets.py",
+        "app/research_web/ui/",
+        "app/research_web/ui_frontend/"
       ],
       "documents": [
         "docs/research-web-ui.md",
@@ -222,7 +224,17 @@
         "tests/javascript/research_web_asset_search.test.mjs",
         "tests/javascript/research_web_asset_tabs.test.mjs",
         "tests/javascript/research_web_asset_loading.test.mjs",
-        "tests/e2e/research_web_asset_interactions.mjs"
+        "tests/e2e/research_web_asset_interactions.mjs",
+        "tests/research_web/test_shell_assets.py",
+        "tests/javascript/research_web_shell_frontend.test.mjs",
+        "tests/javascript/research_web_tokens.test.mjs",
+        "tests/javascript/research_web_shell_components.test.mjs",
+        "tests/javascript/research_web_shell_layout.test.mjs",
+        "tests/javascript/research_web_settings_m4.test.mjs",
+        "tests/e2e/research_web_shell_components.mjs",
+        "tests/e2e/research_web_module_navigation.mjs",
+        "tests/e2e/research_web_shell_m3.mjs",
+        "tests/e2e/research_web_settings_m4.mjs"
       ]
     },
     {
@@ -6510,6 +6522,20 @@
       "prefix": ""
     },
     {
+      "method": "GET",
+      "path": "/static/shell-dist/{name:path}",
+      "source": "app/research_web/main.py",
+      "declaredPath": "/static/shell-dist/{name:path}",
+      "prefix": ""
+    },
+    {
+      "method": "GET",
+      "path": "/static/shell-dist/{name:path}",
+      "source": "app/research_web/multiuser/gateway.py",
+      "declaredPath": "/static/shell-dist/{name:path}",
+      "prefix": ""
+    },
+    {
       "method": "POST",
       "path": "/api/research/discovery/registered-feeds/fed",
       "source": "app/research_web/discovery/routes.py",
@@ -6626,7 +6652,7 @@
   "reading": {
     "repository": {
       "url": "https://github.com/Leon-Huang001208/ResearchWorkbench",
-      "revision": "5faef0d924cf0b7f5d03cc0a0ceffeeefa9a6a2c"
+      "revision": "8faf87cc2a19f656faced8dfacca40974daaab85"
     },
     "levels": [
       {
@@ -6676,7 +6702,7 @@
         "id": "ui",
         "group": "ui",
         "title": "产品页面",
-        "summary": "研究台、资产观察、框架、能力和设置的页面投影。",
+        "summary": "React 磨砂通透工作台壳层（ui_frontend/）、8 页签设置中心与研究台、资产观察、框架、能力等原生业务页面插槽投影。",
         "category": "研究会话与 Runtime"
       },
       {

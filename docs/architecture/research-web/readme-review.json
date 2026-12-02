@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受本次 CI 门禁分层与 Mac mini 常驻服务不可变 release-slot 交付重构影响，用户入口与功能说明保持准确。",
-  "reason": "本次改动仅涉及 CI workflows/分片配置、Mac mini 常驻部署命令 (`rwb resident deploy/rollback/recover/status`)、release-slot 目录布局、内部服务管理解耦及工程架构/运维文档，不改变根 README 中的产品定位与常规用户入口。"
+  "summary": "根 README 未受本次 CI 门禁分层、Mac mini 常驻服务不可变 release-slot 交付重构及 shell_assets 构建接线影响，用户入口与功能说明保持准确。",
+  "reason": "本次改动仅涉及 CI workflows/分片配置、Mac mini 常驻部署命令 (`rwb resident deploy/rollback/recover/status`)、release-slot 壳层静态资源构建、内部服务管理解耦及工程架构/运维文档，不改变根 README 中的产品定位与常规用户入口。"
 }

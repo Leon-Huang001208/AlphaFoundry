@@ -450,6 +450,8 @@ test('installation changes trigger the GitHub macOS bootstrap gate', () => {
     'requirements/desktop.in',
     'services/hot/package-lock.json',
     'app/research_web/qa_frontend/package-lock.json',
+    'app/research_web/ui_frontend/package-lock.json',
+    'app/research_web/shell_assets.py',
     'vendor/cjpy/0.5.2/manifest.json',
   ]) {
     assert.equal(triggersForPath(workflows.bootstrap, 'push', file), true, file);
@@ -536,6 +538,8 @@ test('macOS bootstrap proves product readiness and browser assets', () => {
     assert.match(workflows.bootstrap, new RegExp(`for asset_file in [^\n]*${file.replace('.', '\\.')}\\b`));
     assert.ok(workflows.bootstrap.includes(`"${file}"`));
   }
+  assert.match(workflows.bootstrap, /shell-static-smoke\.json/);
+  assert.match(workflows.bootstrap, /doctor\.json.*shell_frontend/);
 });
 
 test('macOS bootstrap keeps master/install uncached and allows PR layer caches otherwise', () => {
@@ -894,6 +898,8 @@ test('full CI shards cover the entire Linux Research Web selector set once witho
   for (const nativeFile of ['test_execution_cancel_native.py', 'test_owned_news_native_sdk.py']) {
     assert.ok(workflows.bootstrap.includes(`tests/research_web/${nativeFile}`), `${nativeFile} must execute on macOS`);
   }
+  assert.equal(moduleOwner.size, 280);
+  assert.ok(moduleOwner.has('tests/research_web/test_shell_assets.py'));
   assert.ok(moduleOwner.get('tests/research_web/test_api.py').size >= 2);
   const unknown = spawnSync(process.env.RWB_TEST_PYTHON || 'python3', ['scripts/select_ci_pytest_shard.py', '--lane', 'unknown'], {cwd: root, encoding: 'utf8'});
   assert.equal(unknown.status, 2);

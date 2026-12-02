@@ -4032,9 +4032,14 @@ def trial_successor_retry_preflight(home, path):
 
 
 def build_release_wheel(project: Path, source: Path, output: Path) -> dict:
-    """Build QA release assets without writing to either live or candidate Git checkout."""
-    frontend = source / "app/research_web/qa_frontend"
-    if not frontend.exists() and not frontend.is_symlink():
+    """Build release assets without writing to either live or candidate Git checkout."""
+    component = source / "app/research_web"
+    frontends = {
+        "qa": component / "qa_frontend",
+        "shell": component / "ui_frontend",
+    }
+    bundles = [name for name, path in frontends.items() if path.exists() or path.is_symlink()]
+    if not bundles:
         return c.build_wheel(project, source, output)
 
     c.private_root(output)
@@ -4071,12 +4076,13 @@ def build_release_wheel(project: Path, source: Path, output: Path) -> dict:
                         "import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd())); "
                         "from scripts.setup_web import SetupWebInstaller; "
                         "installer = SetupWebInstaller(project_root=Path.cwd(), "
-                        "data_home=Path(sys.argv[1])); installer.build_qa_assets()"
+                        "data_home=Path(sys.argv[1])); "
+                        + "; ".join(f"installer.build_{name}_assets()" for name in bundles)
                     ),
                     str(staging / "build-cache"),
                 ],
                 cwd=tree,
-                timeout=450,
+                timeout=450 * len(bundles),
             )
             c.run(
                 [
@@ -4101,20 +4107,32 @@ def build_release_wheel(project: Path, source: Path, output: Path) -> dict:
         try:
             with zipfile.ZipFile(wheel) as archive:
                 files = archive.namelist()
-                needed = {
-                    "app/research_web/main.py",
-                    "app/research_web/qa_worker/worker.mjs",
-                    *(
-                        f"app/research_web/ui/qa-dist/{name}"
-                        for name in ("qa.js", "qa.css", "THIRD_PARTY_LICENSES.md", "build.json")
-                    ),
-                }
+                needed = {"app/research_web/main.py"}
+                if "qa" in bundles:
+                    needed.add("app/research_web/qa_worker/worker.mjs")
+                for name in bundles:
+                    needed.update(
+                        f"app/research_web/ui/{name}-dist/{asset}"
+                        for asset in (
+                            f"{name}.js",
+                            f"{name}.css",
+                            "THIRD_PARTY_LICENSES.md",
+                            "build.json",
+                        )
+                    )
                 if any(files.count(name) != 1 for name in needed) or archive.testzip() is not None:
-                    raise ValueError("incomplete QA wheel")
-                if any(name.startswith("app/research_web/qa_frontend/") for name in files):
-                    raise ValueError("QA source leaked into runtime wheel")
+                    raise ValueError("incomplete frontend wheel")
+                excluded = tuple(f"app/research_web/{frontends[name].name}/" for name in bundles)
+                if any(name.startswith(excluded) for name in files):
+                    raise ValueError("frontend source leaked into runtime wheel")
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
-            raise UpdateBlocked("resident_qa_wheel_invalid") from exc
+            code = (
+                "resident_frontend_wheel_invalid"
+                if "shell" in bundles
+                else "resident_qa_wheel_invalid"
+            )
+            log.error("%s error_type=%s", code, type(exc).__name__)
+            raise UpdateBlocked(code) from exc
         c.clean(source, sha)
         digest = c.digest(wheel)
         if wheel.parent == staging:

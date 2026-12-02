@@ -254,3 +254,16 @@ test('completed rings are unread per mode and disappear after viewing the exact 
   const storage = { getItem: () => JSON.stringify(nav.state('claw').view) };
   assert.equal(readNavigationView('claw', storage).seenCompletions.same, 'v1');
 });
+
+test('closeEditors clears open project editors and menus across both claw and fingpt modes', () => {
+  const nav = createConversationNavigation({ api: {} });
+  nav.state('claw').editor = { name: '未提交项目' };
+  nav.state('claw').menu = 'p1';
+  nav.state('fingpt').editor = { id: 'p2', name: '重命名' };
+  nav.state('fingpt').menu = 'p2';
+  nav.closeEditors();
+  assert.equal(nav.state('claw').editor, null);
+  assert.equal(nav.state('claw').menu, null);
+  assert.equal(nav.state('fingpt').editor, null);
+  assert.equal(nav.state('fingpt').menu, null);
+});

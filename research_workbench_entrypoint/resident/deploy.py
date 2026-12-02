@@ -1642,6 +1642,8 @@ def deploy(
 
             def _prepare_node_assets() -> None:
                 installer.build_qa_assets()
+                if hasattr(installer, "build_shell_assets"):
+                    installer.build_shell_assets()
                 installer.install_hot_dependencies()
                 installer.install_ai_news_dependencies()
 

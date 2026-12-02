@@ -3,6 +3,25 @@
   "asOf": "2026-12-02",
   "features": [
     {
+      "id": "ui-phase1-frosted-workbench",
+      "module": "产品体验",
+      "title": "磨砂通透工作台与设置中心（第一阶段）",
+      "summary": "基于 React 壳层重构主导航、顶栏、侧栏与 8 页签设置中心，提供磨砂玻璃、动效、密度、对比度、字号与导航模式偏好，并补齐多项既有后端配置交互。",
+      "scope": "工作台壳层、设置工作台、浏览器本地外观偏好、渠道与图表默认偏好、Tabbit CLI 与 Runtime 诊断；其余业务页面保持插槽兼容，并完成历史 app/web/ 死文件清理。",
+      "next": "完成候选 PR 必需检查、macOS 干净安装验证，并在确认后推进第二阶段业务页面迁移与 app/web/ 后续退场。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
+      "updated": "2026-12-02",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "本机单元与 Chromium 夹具浏览器验证通过；尚待同候选 CI、Mac 干净安装及常驻环境验证，Windows/Linux 原生未验证。",
+      "evidence": []
+    },
+    {
       "id": "datahub-seven-domain-unification",
       "module": "数据与工具",
       "title": "DataHub 七域 52 工具统一与 PyTorch 文档中心",

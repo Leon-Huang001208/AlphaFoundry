@@ -1,5 +1,7 @@
 """API 端点测试"""
 
+import re
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 from fastapi.testclient import TestClient
@@ -14,6 +16,7 @@ from cognitive_agents import AgentWorkflowResult, CommitteeSynthesis
 from core.contracts import AlphaSignal, AssetAnalysisSnapshot, ScenarioHypothesis, ScenarioSet
 
 client = TestClient(app)
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 # ─── 健康检查 ───────────────────────────────────────────
@@ -34,6 +37,80 @@ class TestHealthCheck:
         resp = client.get("/")
         assert resp.status_code == 200
         assert "Research Workbench" in resp.text
+        assert resp.headers.get("cache-control") == "no-store, max-age=0"
+
+
+class TestLegacyWebStaticAssets:
+    def test_all_local_template_and_module_assets_exist_and_serve_200(self):
+        web_dir = REPO_ROOT / "app" / "web"
+        static_dir = (web_dir / "static").resolve()
+        index_html = (web_dir / "templates" / "index.html").read_text(encoding="utf-8")
+
+        html_refs = re.findall(
+            r'<(?:link|script|img)\b[^>]*?\b(?:href|src)="(/static/[^"?#]+)(?:\?[^"]*)?"',
+            index_html,
+        )
+        assert html_refs, "Expected local /static/ references in app/web/templates/index.html"
+
+        es_import_re = re.compile(
+            r"""^\s*(?:import|export)\b[^;\n]*?\bfrom\s+['"](\./[^'"?#]+)(?:\?[^'"]*)?['"]""",
+            re.MULTILINE,
+        )
+        js_files = sorted((static_dir / "js").glob("*.js"))
+        assert js_files, "Expected legacy JS modules under app/web/static/js"
+
+        static_paths: set[str] = set(html_refs)
+        for js_file in js_files:
+            content = js_file.read_text(encoding="utf-8")
+            for rel_import in es_import_re.findall(content):
+                resolved = (js_file.parent / rel_import).resolve()
+                assert resolved.is_file(), f"Missing ES import {rel_import} in {js_file.name}"
+                rel_to_static = resolved.relative_to(static_dir).as_posix()
+                static_paths.add(f"/static/{rel_to_static}")
+
+        for url_path in sorted(static_paths):
+            rel_path = url_path.removeprefix("/static/")
+            disk_path = (static_dir / rel_path).resolve()
+            assert disk_path.is_file() and disk_path.is_relative_to(
+                static_dir
+            ), f"Missing static asset on disk: {url_path}"
+            resp = client.get(url_path)
+            assert resp.status_code == 200, f"GET {url_path} returned {resp.status_code}"
+            if url_path.endswith((".js", ".css")):
+                assert resp.headers.get("cache-control") == "no-store, max-age=0"
+                assert resp.headers.get("pragma") == "no-cache"
+                assert resp.headers.get("expires") == "0"
+
+    def test_deleted_class_a_assets_return_404_and_have_no_dangling_references(self):
+        static_dir = REPO_ROOT / "app" / "web" / "static"
+        deleted_assets = ("script.js", "js/closed-loop.js")
+        for rel_asset in deleted_assets:
+            assert not (static_dir / rel_asset).exists()
+            resp = client.get(f"/static/{rel_asset}")
+            assert resp.status_code == 404, f"Deleted asset /static/{rel_asset} must return 404"
+
+        retired_names = ("closed-loop" + ".js", "script" + ".js")
+        scan_roots = ("app/web", "app/api", "app/research_web", "tests", "scripts")
+        skip_parts = {"__pycache__", "node_modules", "shell-dist", "qa-dist"}
+        allowed_suffixes = {".py", ".js", ".mjs", ".ts", ".tsx", ".html", ".css", ".sh"}
+        this_file = Path(__file__).resolve()
+
+        dangling: list[str] = []
+        for root_rel in scan_roots:
+            root_path = REPO_ROOT / root_rel
+            for file_path in root_path.rglob("*"):
+                if (
+                    not file_path.is_file()
+                    or file_path.resolve() == this_file
+                    or any(part in skip_parts for part in file_path.parts)
+                    or file_path.suffix not in allowed_suffixes
+                ):
+                    continue
+                text = file_path.read_text(encoding="utf-8", errors="ignore")
+                for needle in retired_names:
+                    if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(needle)}(?![A-Za-z0-9_-])", text):
+                        dangling.append(f"{file_path.relative_to(REPO_ROOT)}:{needle}")
+        assert dangling == [], f"Dangling Class A references found: {dangling}"
 
 
 # ─── 资产分析 ───────────────────────────────────────────

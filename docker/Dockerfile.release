@@ -20,6 +20,13 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY app/research_web/qa_frontend ./
 RUN npm --ignore-scripts run build -- --outDir /opt/rwb/qa-dist
 
+FROM node-runtime AS shell-builder
+WORKDIR /opt/rwb/app/research_web/ui_frontend
+COPY app/research_web/ui_frontend/package.json app/research_web/ui_frontend/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY app/research_web/ui_frontend ./
+RUN npm --ignore-scripts run build -- --outDir /opt/rwb/shell-dist
+
 FROM ${PYTHON_IMAGE} AS python-builder
 WORKDIR /opt/rwb
 ENV VIRTUAL_ENV=/opt/rwb/venv \
@@ -34,6 +41,7 @@ COPY pyproject.toml ./
 COPY app/__init__.py app/__init__.py
 COPY app/research_web app/research_web
 COPY --from=qa-builder /opt/rwb/qa-dist app/research_web/ui/qa-dist
+COPY --from=shell-builder /opt/rwb/shell-dist app/research_web/ui/shell-dist
 COPY app/cli app/cli
 COPY core/__init__.py core/__init__.py
 COPY core/settings core/settings
@@ -51,15 +59,23 @@ RUN python - <<'PY'
 import json
 from pathlib import Path
 from app.research_web.qa_assets import QA_ASSET_PATH, QA_FRONTEND, QA_MANIFEST, qa_build_manifest
+from app.research_web.shell_assets import (
+    SHELL_ASSET_PATH,
+    SHELL_FRONTEND,
+    SHELL_MANIFEST,
+    shell_build_manifest,
+)
 
 component = Path('app/research_web')
 assets = component / QA_ASSET_PATH
 (assets / QA_MANIFEST).write_text(json.dumps(qa_build_manifest(component / QA_FRONTEND, assets)), encoding='utf-8')
+shell_assets = component / SHELL_ASSET_PATH
+(shell_assets / SHELL_MANIFEST).write_text(json.dumps(shell_build_manifest(component / SHELL_FRONTEND, shell_assets)), encoding='utf-8')
 PY
 RUN python -c 'from pathlib import Path; from scripts.setup_web import SetupWebInstaller; SetupWebInstaller(project_root=Path.cwd(), data_home=Path("/tmp/rwb-build")).verify_cjpy_bundle()' \
     && python -m pip install --no-build-isolation --no-deps . \
     && python -m pip install --no-index --no-deps vendor/cjpy/0.5.2/cjpy-0.5.2-py3-none-any.whl \
-    && rm -r app/research_web/qa_frontend
+    && rm -r app/research_web/qa_frontend app/research_web/ui_frontend
 
 # Fixed staged payload verified against the already-built DSH manifest.
 FROM scratch AS dsh-builder
@@ -142,7 +158,9 @@ with tempfile.TemporaryDirectory() as temporary:
     from app.research_web.staged_runtime import verify_staged_runtime
     from app.research_web.launch_runtime import prepare_runtime_module_fallback
     from app.research_web.qa_assets import qa_assets_root
+    from app.research_web.shell_assets import shell_assets_root
     assert qa_assets_root(root / 'app/research_web') is not None
+    assert shell_assets_root(root / 'app/research_web') is not None
     assert (root / 'app/research_web/qa_worker/worker.mjs').is_file()
     verify_staged_runtime(Path('/opt/dsh'), required=True)
     prepare_runtime_module_fallback(Path('/opt/dsh'), Path(temporary) / 'dsh-home', '/usr/local/bin/node')

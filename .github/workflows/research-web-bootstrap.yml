@@ -47,6 +47,8 @@ on:
       - "app/research_web/service_manager.py"
       - "app/research_web/qa_assets.py"
       - "app/research_web/qa_frontend/**"
+      - "app/research_web/shell_assets.py"
+      - "app/research_web/ui_frontend/**"
       - "app/research_web/qa_worker/**"
       - "app/research_web/multiuser/__main__.py"
       - "app/research_web/runtime/**"
@@ -177,7 +179,7 @@ jobs:
             ~/.research-workbench/runtime/npm-cache
             ~/.research-workbench/runtime/corepack
             ~/Library/pnpm/store
-          key: bootstrap-node-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-policy.outputs.dsh_commit }}-${{ hashFiles('services/hot/package-lock.json', 'app/research_web/qa_frontend/package-lock.json', 'services/ai_news/upstream.json') }}
+          key: bootstrap-node-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-policy.outputs.dsh_commit }}-${{ hashFiles('services/hot/package-lock.json', 'app/research_web/qa_frontend/package-lock.json', 'app/research_web/ui_frontend/package-lock.json', 'services/ai_news/upstream.json') }}
           restore-keys: |
             bootstrap-node-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-policy.outputs.dsh_commit }}-
 
@@ -281,6 +283,7 @@ jobs:
           .venv/bin/python -c "import json,os; from pathlib import Path; r=Path(os.environ['RUNNER_TEMP']); d=json.loads((r/'mcp-doctor.json').read_text())['mcp_readonly']; assert d['enabled'] is True and d['sdk']['matches_lock'] is True and d['status']=='configuration_pending' and d['connection']=='not_checked' and all(v=='NOT_RUN' for v in d['actual_verification'].values()) and not (r/'rwb-mcp-doctor-unused').exists()"
           .venv/bin/python -c "import json,os; from pathlib import Path; r=Path(os.environ['RUNNER_TEMP']); d=json.loads((r/'mcp-doctor.json').read_text())['knowledge_backend']; assert d['enabled'] is True and d['status']=='configuration_pending' and d['authorization']=='not_checked' and d['connection']=='not_checked' and d['runtime_verification']=='NOT_RUN' and not (r/'rwb-mcp-doctor-unused').exists()"
           .venv/bin/python -c "import json,os; from pathlib import Path; r=Path(os.environ['RUNNER_TEMP']); d=json.loads((r/'mcp-doctor.json').read_text())['ai_qa']; assert d['assets_ready'] is True and d['model_acceptance']=='NOT_RUN' and not (r/'rwb-mcp-doctor-unused').exists()"
+          .venv/bin/python -c "import json,os; from pathlib import Path; r=Path(os.environ['RUNNER_TEMP']); d=json.loads((r/'mcp-doctor.json').read_text())['shell_frontend']; assert d['assets_ready'] is True and d['status']=='assets_ready' and not (r/'rwb-mcp-doctor-unused').exists()"
           ./rwb web start --no-open
           ./rwb web doctor --json > doctor.json
           .venv/bin/python -c "import json; report=json.load(open('doctor.json', encoding='utf-8')); assert report['schema_version'] == 2 and report['installation_ok'] is True and report['product_ready'] is True and all(report['services'][role]['ready'] is True for role in ('runtime', 'web')), report"
@@ -311,6 +314,28 @@ jobs:
               'status': 'assets_ready', 'assets_ready': True, 'model_acceptance': 'NOT_RUN',
           }
           Path('qa-static-smoke.json').write_text(json.dumps({'status': 'PASS', 'assets': checks}))
+          PY
+          .venv/bin/python -I - <<'PY'
+          import hashlib, json, urllib.request
+          from importlib.metadata import distribution
+          from pathlib import Path
+          from app.research_web.shell_assets import SHELL_ASSET_PATH, SHELL_BUNDLE_FILES, SHELL_MANIFEST, shell_assets_root
+
+          wheel = distribution('research-workbench')
+          package = Path(wheel.locate_file('app/research_web'))
+          assert shell_assets_root(package) == package / SHELL_ASSET_PATH
+          assert not (package / 'ui_frontend').exists()
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          checks = []
+          for name in (*SHELL_BUNDLE_FILES, SHELL_MANIFEST):
+              with opener.open(f'http://127.0.0.1:8088/static/shell-dist/{name}', timeout=15) as response:
+                  body = response.read()
+              assert body == (package / SHELL_ASSET_PATH / name).read_bytes(), name
+              checks.append({'path': name, 'sha256': hashlib.sha256(body).hexdigest()})
+          assert json.loads(Path('doctor.json').read_text())['shell_frontend'] == {
+              'status': 'assets_ready', 'assets_ready': True,
+          }
+          Path('shell-static-smoke.json').write_text(json.dumps({'status': 'PASS', 'assets': checks}))
           PY
           .venv/bin/python -c "import json; report=json.load(open('doctor.json', encoding='utf-8')); assert report['research_bot'] == {'configuration': 'available', 'runtime_verification': 'NOT_RUN'}, report['research_bot']"
           curl --noproxy '*' --fail --silent --show-error http://127.0.0.1:8088/ > root.html
@@ -368,6 +393,7 @@ jobs:
             knowledge-status-smoke.json
             asset-static-smoke.json
             qa-static-smoke.json
+            shell-static-smoke.json
           if-no-files-found: ignore
           retention-days: 3
 

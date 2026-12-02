@@ -110,9 +110,11 @@ test('composer provides non-submitting real Skill shortcuts and file drop/paste 
 
 test('app wires shell-only interactions without changing controller routes or API selectors', async () => {
   const app = await readFile(new URL('app.mjs', root), 'utf8');
+  const shell = await readFile(new URL('shell.mjs', root), 'utf8');
+  const clawActions = await readFile(new URL('claw-actions.mjs', root), 'utf8');
   for (const expected of ['renderSidebar', 'renderContextPanel', 'renderComposer', 'skillShortcut', 'globalSearch', 'clipboardData', 'dataTransfer']) assert.match(app, new RegExp(expected));
   assert.match(app, /#\/fingpt/);
-  assert.match(app, /#\/claw/);
+  assert.match(shell + clawActions + app, /#\/claw/);
   assert.match(app, /has-secondary/);
   assert.match(app, /<div class="navigation-column">/);
   assert.doesNotMatch(app, /fetch\(['"`]https?:\/\//);

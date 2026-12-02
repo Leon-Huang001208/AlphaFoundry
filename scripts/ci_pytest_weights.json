@@ -280,6 +280,7 @@
     "tests/research_web/test_service_manager.py": 3.341,
     "tests/research_web/test_service_manager_graceful.py": 0.077,
     "tests/research_web/test_session_search.py": 1.153,
+    "tests/research_web/test_shell_assets.py": 2.0,
     "tests/research_web/test_source_inventory.py": 0.01,
     "tests/research_web/test_spdr_warehouse_integration.py": 0.092,
     "tests/research_web/test_specialist_evidence.py": 0.223,

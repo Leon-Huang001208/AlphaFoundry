@@ -1,5 +1,11 @@
 # Research Web 外观与主题
 
+## 工作台玻璃质感与个性化
+
+顶部、导航、侧栏与抽屉采用语义 `--glass-*` Token 控制磨砂（`frosted`）、通透（`clear`）与不透明（`solid`）三种质感，并叠加极细高光描边（`--glass-highlight`）与层级投影（`--glass-shadow`）。研报、会话正文与行情工作区使用高对比度不透明画布（`#main`）。桌面两级导航与窄屏独立抽屉共享同一套边距和层级。
+
+设置 → 通用（`#/settings/general`）支持实时切换主题（`system` / `light` / `dark`）与 6 项 `APPEARANCE_OPTIONS` 偏好：玻璃质感（`glass`: `frosted`/`clear`/`solid`）、界面动效（`motion`: `system`/`reduced`）、界面密度（`density`: `comfortable`/`compact`）、高对比度（`contrast`: `standard`/`high`）、字号缩放（`fontScale`: `default`/`compact`/`large`）与主导航栏模式（`railMode`: `standard`/`compact`），并提供一键恢复默认外观（`resetDefaults`）；偏好保存在当前浏览器，跨同源标签页与 `rwb-appearance-change` 自定义事件即时同步。
+
 “美联储官方公告跟踪”的候选状态复用研发进展页现有卡片、状态文字和主题样式。公告摘要、发布时间、来源链接及未核对全文的范围说明由报告原样呈现；冻结资料分页不增加界面布局或主题配置。
 
 既有研发进展快照将“指定资料范围的单轮研究”记录为待验收、版本内已包含且启用关闭；此状态文案沿原进展页样式展示，不改变外观布局或研究执行拓扑，真实资料／模型验收仍分别留证。
@@ -209,7 +215,7 @@ DSH 0.2.1 升级只更新空实例模型默认值 `deepseek-flash`，保留旧�
 
 Gold 与 Dollar 沿用本页 token，并将高数据墨水原则落实为连续研究画布：Gold 使用 F2/F9/F6/F5/L4，Dollar 使用 F3/F9/F12/F6/F2/F8，其余信息使用紧凑表格和证据卡；颜色只表达数据语义。每个图显示结论、完整值、单位、日期、来源和无障碍说明，不加载外部字体、CDN、图片或品牌素材。框架锚点、图表局部滚动和 Bot 在 390–1440 像素视口保持页面无横向溢出，reduced-motion 下取消非必要过渡。900px 及以下将标题与快照摘要收为上下两段，日期保持单行；关闭的 Bot 入口收为带可访问名称的 44px 圆形按钮，避免宽文字按钮遮挡图表。页面只保留产品壳的一个 `main` 地标，Gold／Dollar 画布分别使用带名称的 `section` 区域。跨框架切换期间复用同一紧凑加载态，不让上一框架画布或数据短暂进入新路由；Dollar F2 只画最近 30 期，避免 60 个标记破坏图表密度。
 
-本页记录 2026-09-03 经用户确认的 Codex 风格正式 Web 外观，取代旧深蓝顶栏和双侧栏视觉方案。属于 **Redesign · Preserve**：改变布局和视觉，保留研究控制器、原生 DSH、路由、审批与下载契约。不引入原型脚本、演示目录或新的后端。
+本页原记录 2026-09-03 经用户确认的 Codex 风格外观；现已于 2026-12 第一阶段（M1–M5）正式演进为受 T3 Code 移动端 App 启发的**磨砂通透工作台（T3-Code Frosted-Glass Workbench）**（冷色板 `cool slate` + 半透明磨砂层级 + 13 个 React 基础原语 + 组件化壳层与 8 页签设置工作台），保留研究控制器、原生 DSH、路由、审批、业务插槽与下载契约（**Redesign · Preserve**）。不引入原型脚本、演示目录或新的后端。
 
 ## 当前实现
 
@@ -219,29 +225,31 @@ Hot 页面复用同一中性token、按钮、设置分类与单main地标。宽�
 
 | 模块 | 职责 |
 | --- | --- |
-| `app/research_web/ui/index.html` | 在样式加载前初始化主题；随后加载原组件样式和外观覆盖层 |
-| `theme.js` | Light / Dark / System 偏好、本机系统变化、跨标签同步、存储失败降级 |
-| `appearance.css` | 中性色语义变量、一级产品轨道、模式二级侧栏、设置分类栏、研究画布、抽屉、数据目录网格/来源矩阵、本机诊断列表、可选研究面板与品牌符号呈现 |
-| `shell.mjs` | 在 68px 一级导航中保留产品入口，并把新研究、运行任务、最近研究及 Claw 工作空间放入 248px 模式二级侧栏；保留设置入口与符号 Logo |
-| `app.mjs` | 使用真实研究数据组合页面；按路由加载资产观察、主题检索、策略模拟和只读监控；仅打开时显示活动/资料/文件面板；重渲染同步主题控件 |
-| `settings.mjs` | 在产品壳内组合五个互斥的设置子页，并为桌面分类栏和窄屏横向标签提供稳定 DOM/ARIA 契约 |
+| `app/research_web/ui/index.html` | 在样式加载前同步执行 `theme.js` 初始化主题与 6 维外观属性；随后加载 `tokens.css`、组件样式、`appearance.css` 与 `/static/shell-dist/shell.css` |
+| `tokens.css` | 唯一间距/字号/圆角/动效/颜色角色尺度来源，并定义 `--glass-*` 磨砂、动效、密度、高对比度（`data-contrast='high'`）、字号缩放（`data-font-scale`）、导航模式（`data-rail-mode`）与 `prefers-reduced-motion` 令牌 |
+| `theme.js` | `light` / `dark` / `system` 偏好与 `APPEARANCE_OPTIONS`（`glass`、`motion`、`density`、`contrast`、`fontScale`、`railMode`）、本机系统变化、一键恢复默认、跨标签同步、`rwb-appearance-change` 事件与存储失败降级 |
+| `appearance.css` | T3 Code 冷色板语义变量（浅色 `#f6f8fc`/`#ffffff`/`#edf2f9`、深色 `#0d121b`/`#151c28`/`#0a0e16`）、磨砂 `backdrop-filter: var(--glass-filter)` 与 `@supports not` 降级、桌面 `256px`/`72px` 导航列 + `64px` 顶栏 + `330px` 右侧面板、设置分类栏、研究画布、移动触控区（`2.75rem`/`2.9375rem`）与品牌符号呈现 |
+| `ui_frontend/src/`（输出至 `/static/shell-dist/`） | React 19 + TypeScript 5.9 + Vite 7 壳层源码：`components.tsx`（13 个共享原语）、`icons.tsx`、`PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx`、`SettingsWorkbench.tsx`（8 页签）、`workbench.tsx` 与 `styles/shell.css` |
+| `shell-bridge.mjs` / `shell.mjs` | 壳层与原生模块间的桥接与状态投影：渲染全局搜索、最近/置顶会话、项目分组、模块二级导航、账户入口与右侧标签面板 |
+| `app.mjs` | 页面组合和事件协调器（通过 M3 抽离的 `session-actions.mjs`、`capability-actions.mjs`、`claw-actions.mjs`、`asset-page-bridge.mjs`、`mcp-controller.mjs` 维持 `<= 256 KiB` 静态体积）；挂载 `createWorkbench()` 并通过插槽宿主兼容各既有 `.mjs` 与 `qa-dist` 模块 |
+| `settings.mjs` | 维护设置分类路由元数据（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs` 八个页签）及非 React 兼容回退/单元测试契约 |
 | `workbench.mjs` / `asset-workspace.mjs` / `report-workflows.mjs` / `operations.mjs` | 资产观察双视图、研究情报主题检索、策略模拟、Claw 具体报告 Workflow，以及内容脱敏的用量、任务、DataHub、服务和存储投影 |
 | `composer.mjs` / `capabilities.mjs` / `capability-workspace.mjs` | 采用样品的紧凑入口、输入工具栏、能力工作区卡片与居中快览；保留全部版本、输入与格式契约 |
 | `icons.mjs` | 复用 v2 静态线性控件图标，未知名称安全回退；不解析外部 SVG |
 | `core.mjs` / `views.mjs` | 继续维护原研究契约，不迁入设计原型的控制器或模拟数据 |
 
-研究 API、存储和执行拓扑未变，架构图不需要虚构新的服务节点。主题是浏览器独立表现模块，不进入会话、Skill、DSH 或数据集。当前架构核对记录须识别本页和新增 `theme.js`、`appearance.css`。
+研究 API、存储和执行拓扑未变，架构图不需要虚构新的服务节点。主题与外观偏好是浏览器独立表现模块，不进入会话、Skill、DSH 或数据集。当前架构核对记录须识别本页、`tokens.css`、`theme.js`、`appearance.css`、`ui_frontend/src/` 与 `shell_assets.py`。
 
 ## 布局和设计系统
 
-- 桌面使用 68px 一级产品导航与 248px FinGPT/Claw 模式二级侧栏：一级只承担跨产品切换，二级承载当前模式的新研究、运行任务和最近研究；Claw 二级侧栏在“会话 / 工作空间”间切换。非 FinGPT/Claw 页面不渲染二级侧栏，底部保留设置与外观入口。
+- 桌面壳层采用 `256px` 导航列（收起时 `72px`）、`64px` 顶栏与按需打开的 `330px` 右侧上下文面板（`.context-panel`）：`PrimaryRail` 承担一级产品切换（支持 `railMode` 标准/紧凑），`SecondarySidebar` 承载 FinGPT/Claw 会话、项目分组或当前业务模块二级导航；`≤1050px` 时侧栏与上下文面板分别收为独立磨砂抽屉并支持 `trapTabFocus` 键盘焦点陷阱，移动及粗指针设备保留 `44px+` 触控目标。
 - 能力工作区以 Skill、Tool、Workflow、数据为四个主标签，类型内再显示适用的二级入口；不提供“全部类型”混合流。主标签采用 roving-tab 键盘导航，切换类型会清除不适用的筛选。
 - 能力工作区及数据目录在超宽屏为四列、常规桌面三列、中屏两列、手机单列；数据详情仍使用五项汇总与来源矩阵。就绪状态颜色只表示对应维度，不把“代码存在”装饰成“可调用”。
 - ≤1050px 导航变为抽屉；活动/资料/文件是另一独立抽屉。桌面研究面板按需展开，默认不占用聊天宽度。基金与主题检索筛选和监控时间范围在窄屏按内容换行，不隐藏查询、交接或未知值状态。
 - FinGPT 和 Claw 首页使用最大 800px、左对齐的标题与编辑器（会话正文最大 820px）。附件、能力、输出格式与真实模型放在同一桌面工具栏，窄屏自然换行；首页四列入口、Claw 两列模板，能力中心三列紧凑卡片。能力入口继续来自 DSH 已保存目录。能力卡只带入草稿，不自动发起研究。
-- 字体采用系统字体、PingFang；正文 16px、主标题 32px，4/8px 间距、8/10/16px 圆角。微交互 150ms，遵循减少动态效果偏好。
+- 字体采用系统字体、PingFang；正文基线随 `--glass-font-scale` 缩放（`0.9375` / `1` / `1.0625`），主标题 32px，4/8px 间距、8/10/16px 圆角。微交互由 `--glass-motion-fast`（`140ms`）、`--glass-motion`（`200ms`）、`--glass-motion-slow`（`280ms`）及 `--glass-ease` / `--glass-spring` 控制，并遵循 `data-motion="reduced"` 与 `@media (prefers-reduced-motion: reduce)` 归零动效偏好。
 - 能力快览使用约 760px 居中 dialog，包含遮罩、Escape、焦点锁定和关闭后焦点恢复；≤760px 使用全屏弹层。主操作“立即使用”只带入研究草稿，禁用状态同时提供具体原因。
-- Light：白色画布、暖灰侧栏、深色操作按钮；Dark：暖炭黑画布、浅色文字与操作按钮。错误、审批警告、成功分别保留语义颜色。
+- **Light（冷色浅色）**：`#f6f8fc` 画布、`#ffffff` 表面、`#edf2f9` 侧栏、半透明 `--glass-panel`/`--glass-rail`/`--glass-card` 磨砂层与 `#182235` 主操作按钮；**Dark（冷色深色）**：`#0d121b` 画布、`#151c28` 表面、`#0a0e16` 侧栏与 `#e6edf9` 主操作按钮；`data-contrast="high"` 进一步增强边线与辅助文本对比度；错误、审批警告、成功及涨跌颜色各自保留独立语义令牌。
 
 ## 品牌资产（brand-spec）
 
@@ -263,7 +271,7 @@ Hot 页面复用同一中性token、按钮、设置分类与单main地标。宽�
 | 浏览器存储失败 | 当次仍能切换；记录固定事件名，不因 localStorage 抛错阻断初始化 |
 | 刷新 / 重渲染 | 刷新恢复外观偏好；SSE 页面重绘后控件同步当前偏好；切换不重启研究 |
 
-唯一新持久浏览器值为 `research-web.appearance.v1`，只允许 `light/dark/system`。不保存凭据、正文、用户文件或研究结果。前端日志仅固定事件名；验证程序将检查结果写入 `logs/research-web-appearance-*.json`。
+浏览器持久存储键包括：主题偏好 `research-web.appearance.v1`（`light`/`dark`/`system`），以及 6 项外观控制键 `rwb.appearance.glass.v1`、`rwb.appearance.motion.v1`、`rwb.appearance.density.v1`、`rwb.appearance.contrast.v1`、`rwb.appearance.fontScale.v1` 和 `rwb.appearance.railMode.v1`。均不保存凭据、正文、用户文件或研究结果。前端日志仅固定事件名；验证程序将检查结果写入 `logs/research-web-appearance-*.json`。
 
 ## 2026-09-10 Tabbit 本机集成与实时标签
 
@@ -274,11 +282,16 @@ Hot 页面复用同一中性token、按钮、设置分类与单main地标。宽�
 ## 验证入口
 
 ```bash
-DSH_SOURCE_ROOT=/path/to/deepseek-harness node --test tests/javascript/research_web*.test.mjs
+node scripts/check_ui_tokens.mjs
+RWB_REQUIRE_SHELL_DIST=1 DSH_SOURCE_ROOT=/path/to/deepseek-harness node --test tests/javascript/research_web*.test.mjs
 node --check app/research_web/ui/theme.js
 node --check app/research_web/ui/app.mjs
 node tests/e2e/research_web_appearance.mjs
 node tests/e2e/research_web_appearance.mjs --live
+node tests/e2e/research_web_shell_components.mjs
+node tests/e2e/research_web_module_navigation.mjs
+node tests/e2e/research_web_shell_m3.mjs
+node tests/e2e/research_web_settings_m4.mjs
 ```
 
 浏览器检查需要本机已有 Playwright Core 和 Chrome，可通过 `PLAYWRIGHT_CORE_PATH`、`CHROME_PATH` 指定位置；不会安装依赖。默认模式仅将独立工作区静态文件覆盖到新建的测试浏览器，API 仍只读真实本地服务；`--live` 不覆盖静态文件，用于合入后验证正式 Web。所有非 GET/HEAD 及非本地请求被拒绝。不会触碰用户浏览器、提交模型请求、审批、停止任务或重启运行时。

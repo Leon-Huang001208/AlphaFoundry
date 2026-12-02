@@ -268,6 +268,7 @@ FULL_CI_SELECTORS: tuple[str, ...] = (
     "tests/research_web/test_service_manager.py",
     "tests/research_web/test_service_manager_graceful.py",
     "tests/research_web/test_session_search.py",
+    "tests/research_web/test_shell_assets.py",
     "tests/research_web/test_source_capture_proof.py",
     "tests/research_web/test_source_capture_store_interaction.py",
     "tests/research_web/test_source_inventory.py",

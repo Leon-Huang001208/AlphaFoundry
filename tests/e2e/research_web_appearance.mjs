@@ -9,8 +9,8 @@ const started = performance.now();
 const ui = resolve(project, 'app/research_web/ui');
 const base = process.env.RESEARCH_WEB_URL || 'http://127.0.0.1:8088';
 const live = process.argv.includes('--live');
-const output = resolve(project, 'outputs/research-web-appearance', live ? 'live' : 'isolated');
-const logDir = resolve(project, 'logs');
+const output = process.env.RESEARCH_WEB_APPEARANCE_OUTPUT || resolve(project, 'outputs/research-web-appearance', live ? 'live' : 'isolated');
+const logDir = process.env.RESEARCH_WEB_APPEARANCE_OUTPUT || resolve(project, 'logs');
 await mkdir(output, { recursive: true }); await mkdir(logDir, { recursive: true });
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_CORE_PATH || '/Users/leon/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright-core/index.mjs'));
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
@@ -28,7 +28,7 @@ await context.route('**/*', async route => {
     const file = resolve(ui, url.pathname === '/' ? 'index.html' : url.pathname.slice('/static/'.length));
     if (!file.startsWith(ui + sep)) return route.abort();
     try {
-      const types = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', png: 'image/png' };
+      const types = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', html: 'text/html', png: 'image/png', json: 'application/json', svg: 'image/svg+xml' };
       return route.fulfill({ body: await readFile(file), contentType: types[file.split('.').at(-1)] || 'application/octet-stream' });
     } catch { return route.fulfill({ status: 404 }); }
   }
@@ -61,9 +61,94 @@ try {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   check('system appearance changes applied');
+  if (process.env.RESEARCH_WEB_REQUIRE_REACT_SHELL === '1') {
+    await page.locator('.app-shell[data-shell-marker="rwb-shell-ready"]').waitFor();
+    await page.locator('.rwb-card.appearance-settings').waitFor();
+  }
+  const preferences = { glass: 'solid', motion: 'reduced', density: 'compact' };
+  const secondTab = await context.newPage();
+  try {
+    await secondTab.goto(base + '/#/settings/general');
+    for (const [key, value] of Object.entries(preferences)) {
+      const selector = `select[data-appearance-option="${key}"]`;
+      await secondTab.locator(selector).waitFor();
+      await page.locator(selector).selectOption(value);
+      assert.equal(await page.locator('html').getAttribute(`data-${key}`), value);
+      await secondTab.waitForFunction(({ key, value }) => document.documentElement.dataset[key] === value, { key, value });
+      assert.equal(await secondTab.locator(selector).inputValue(), value);
+    }
+    await page.reload();
+    for (const [key, value] of Object.entries(preferences)) {
+      assert.equal(await page.locator(`select[data-appearance-option="${key}"]`).inputValue(), value);
+    }
+    assert.equal(await page.locator('.rail-link').first().evaluate(node => getComputedStyle(node).transitionDuration), '0s');
+    assert.equal(await page.locator('.primary-rail').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.menu-toggle').click();
+    const sidebar = page.locator('.secondary-sidebar');
+    assert.equal(await sidebar.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+    await page.locator('.secondary-sidebar .sidebar-collapse').click();
+    await page.locator('[data-appearance-option="glass"]').selectOption('clear');
+    await page.locator('.menu-toggle').click();
+    assert.match(await sidebar.evaluate(node => getComputedStyle(node).backdropFilter), /blur/);
+    await page.locator('.secondary-sidebar .sidebar-collapse').click();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.match(await page.locator('.primary-rail').evaluate(node => getComputedStyle(node).backdropFilter), /blur/);
+
+    for (const [key, value] of Object.entries({ contrast: 'high', fontScale: 'large', railMode: 'compact' })) {
+      await page.evaluate(({ key, value }) => window.__RWB_APPEARANCE__.appearance.set(key, value), { key, value });
+      const attr = `data-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`;
+      assert.equal(await page.locator('html').getAttribute(attr), value);
+      await secondTab.waitForFunction(({ key, value }) => document.documentElement.dataset[key] === value, { key, value });
+    }
+    await page.reload();
+    for (const [key, value] of Object.entries({ contrast: 'high', fontScale: 'large', railMode: 'compact' })) {
+      const attr = `data-${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`;
+      assert.equal(await page.locator('html').getAttribute(attr), value);
+    }
+    for (const [key, value] of Object.entries({ glass: 'frosted', motion: 'system', density: 'comfortable', contrast: 'standard', fontScale: 'default', railMode: 'standard' })) {
+      await page.evaluate(({ key, value }) => window.__RWB_APPEARANCE__.appearance.set(key, value), { key, value });
+    }
+    await page.reload();
+    check('glass, motion, density, contrast, fontScale and railMode apply immediately, sync across tabs and survive reload');
+  } finally { await secondTab.close(); }
   for (const theme of ['light', 'dark']) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await setTheme(theme);
+    const contrastCheck = await page.evaluate(() => {
+      const parseRgb = value => {
+        const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : [0, 0, 0];
+      };
+      const lum = ([r, g, b]) => {
+        const toLin = c => {
+          const s = c / 255;
+          return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+      };
+      const ratio = (a, b) => {
+        const la = lum(parseRgb(a)), lb = lum(parseRgb(b));
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+      };
+      const mainBg = getComputedStyle(document.querySelector('#main')).backgroundColor;
+      const bodyStyle = getComputedStyle(document.body);
+      const fixture = document.createElement('button');
+      fixture.className = 'button primary';
+      fixture.textContent = '对比度';
+      document.body.append(fixture);
+      const btnStyle = getComputedStyle(fixture);
+      const btnRatio = ratio(btnStyle.color, btnStyle.backgroundColor);
+      fixture.remove();
+      return {
+        bodyRatio: ratio(bodyStyle.color, bodyStyle.backgroundColor),
+        btnRatio,
+        mainOpaque: mainBg === bodyStyle.backgroundColor,
+      };
+    });
+    assert.ok(contrastCheck.bodyRatio >= 4.5, `${theme} body contrast ${contrastCheck.bodyRatio}`);
+    assert.ok(contrastCheck.btnRatio >= 4.5, `${theme} primary button contrast ${contrastCheck.btnRatio}`);
+    assert.equal(contrastCheck.mainOpaque, true);
     const buttonStates = await page.evaluate(() => {
       const fixture = document.createElement('section');
       fixture.setAttribute('aria-label', '仅测试：按钮状态');
@@ -106,8 +191,9 @@ try {
         await page.locator('.menu-toggle').click();
         assert.equal(await page.locator('.primary-rail').isVisible(), true);
         assert.equal(await page.locator('.secondary-sidebar').isVisible(), true);
-        await page.locator('.rail-mobile-close').click();
-        assert.equal(await page.locator('.primary-rail').isVisible(), false);
+        await page.locator('.secondary-sidebar .sidebar-collapse').click();
+        assert.equal(await page.locator('.secondary-sidebar').isVisible(), false);
+        assert.equal(await page.locator('.primary-rail').isVisible(), true);
       }
       check(`${theme} ${width}: layout, symbol, navigation`);
     }
@@ -143,18 +229,16 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(base + `/?capability-keyboard=${theme}#/skills?kind=skill`);
     await page.locator('.capability-workspace-card').first().waitFor();
-    await page.locator('[data-cap-kind-nav="skill"]').focus();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForURL(/kind=method/);
-    await page.locator('[data-cap-kind-nav="method"][aria-selected="true"]').waitFor();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForURL(/kind=tool/);
-    await page.locator('[data-cap-kind-nav="tool"][aria-selected="true"]').waitFor();
-    for (const kind of ['skill', 'method', 'tool', 'workflow', 'data']) {
-      await page.goto(base + `/?capability-preview=${theme}-${kind}#/skills?kind=${kind}`);
-      await page.locator(`[data-cap-kind-nav="${kind}"][aria-selected="true"]`).waitFor();
+    await page.waitForLoadState('networkidle');
+    for (const kind of ['connector', 'plugin', 'skill']) {
+      const link = page.locator(`#module-secondary-navigation a[href="#/skills?kind=${kind}"]`);
+      await link.waitFor({ state: 'visible' });
+      await link.press('Enter');
+      await page.waitForURL(new RegExp(`kind=${kind}$`));
+      await page.locator(`#module-secondary-navigation a[href="#/skills?kind=${kind}"][aria-current="page"]`).waitFor();
       await page.evaluate(() => document.activeElement?.blur());
       await shot(`${theme}-capability-${kind}-1440`);
+      if (kind !== 'skill') continue;
       const trigger = page.locator('[data-cap-preview-trigger]').first();
       await trigger.focus(); await trigger.click();
       await page.locator('.capability-preview-dialog').waitFor();
@@ -174,55 +258,59 @@ try {
       assert.equal(await page.locator('.capability-preview-dialog').count(), 0);
       assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
     }
-    await page.goto(base + '/#/skills?view=mine&kind=workflow');
+    await page.goto(base + '/#/skills?view=mine&kind=skill');
     await page.locator('[data-cap-create="manual"]').click();
     await page.locator('#cap-editor-form').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.querySelector('#main').scrollWidth > document.querySelector('#main').clientWidth), false);
-    await shot(`${theme}-workflow-editor-mobile`);
+    await shot(`${theme}-skill-editor-mobile`);
     await page.locator('[data-cap-cancel-edit]').click();
     await page.setViewportSize({ width: 1440, height: 1000 });
-    check(`${theme}: Skill/method/Tool/Workflow/data details and unsaved mobile editor preserve original behaviors`);
+    check(`${theme}: canonical tabs, Skill detail focus and unsaved mobile editor`);
   }
   await page.goto(base + '/#/fingpt'); await page.locator('#prompt').waitFor();
   await page.locator('[data-collapse-sidebar]').click();
   assert.equal(await page.locator('.primary-nav').isVisible(), true);
-  await page.locator('[data-toggle-sidebar].rail-toggle').click();
+  await page.locator('.topbar .sidebar-reopen').click();
   assert.equal(await page.locator('.secondary-sidebar').isVisible(), true);
   await page.goto(base + '/#/claw'); await page.locator('#prompt').waitFor();
-  await page.locator('[data-claw-sidebar-view="workspace"]').click();
-  assert.equal(await page.locator('#workspace-select').isVisible(), true); check('primary navigation and Claw workspace remain available after secondary-sidebar collapse');
-  await page.locator('.search-trigger').click();
+  const clawSidebar = page.locator('[data-nav-mode="claw"]');
+  await clawSidebar.locator('a[href="#/claw?view=projects&project=default"]').waitFor({ state: 'visible' });
+  check('primary navigation and Claw project entry remain available after secondary-sidebar collapse');
+  await clawSidebar.locator('[data-toggle-search]').click();
   await page.locator('#global-search').fill('company');
   await page.locator('.global-results').waitFor(); check('existing global search opens');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.search-popover').isVisible(), false);
-  await page.locator('.format-picker summary').click();
-  await page.locator('[data-format="md"]').check();
-  assert.equal(await page.locator('[data-format="md"]').isChecked(), true);
-  if (!await page.locator('[data-no-formats]').isVisible()) await page.locator('.format-picker summary').click();
-  await page.locator('[data-no-formats]').click();
-  await page.locator('details.capability-picker:not(.method-picker) summary').click();
-  assert.equal(await page.locator('#skill-select').isVisible(), true);
-  assert.equal(await page.locator('#model-select').isVisible(), true);
-  await page.locator('details.capability-picker:not(.method-picker) summary').click();
-  await page.locator('.method-picker summary').click();
-  const methodInputs = page.locator('[data-method-id]');
-  assert.equal(await methodInputs.count(), 10);
-  for (let index = 0; index < 3; index += 1) await methodInputs.nth(index).check();
-  assert.equal(await methodInputs.nth(3).isDisabled(), true);
+  const composerMenu = page.locator('#claw-composer-menu');
+  await page.locator('#composer-add').click();
+  await composerMenu.getByRole('menuitem', { name: /^输出格式/ }).click();
+  const markdown = composerMenu.getByRole('menuitemcheckbox', { name: 'MD', exact: true });
+  await markdown.click();
+  assert.equal(await markdown.getAttribute('aria-checked'), 'true');
+  const chatOnly = composerMenu.getByRole('menuitemcheckbox', { name: '仅聊天，无需文件' });
+  await chatOnly.click();
+  assert.equal(await chatOnly.getAttribute('aria-checked'), 'true');
+  await composerMenu.getByRole('button', { name: '返回上一级' }).click();
+  await composerMenu.getByRole('menuitem', { name: /^技能/ }).click();
+  const methods = composerMenu.getByRole('menuitemcheckbox');
+  await methods.nth(3).waitFor();
+  for (let index = 0; index < 3; index += 1) await methods.nth(index).click();
+  assert.equal(await methods.nth(3).isDisabled(), true);
   assert.equal(await page.locator('[data-remove-method]').count(), 3);
   await shot('dark-method-picker');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await page.locator('[data-remove-method]').first().click();
   assert.equal(await page.locator('[data-remove-method]').count(), 2);
-  check('search Escape, output format, capability picker and max-three Method selection remain usable without writes');
+  check('search Escape, output format and max-three Method selection remain usable without writes');
   const sessions = await page.evaluate(async () => (await (await fetch('/api/research/sessions')).json()).items || []);
   const session = sessions.find(item => item.mode === 'claw') || sessions[0];
   if (session) {
     await page.goto(`${base}/#/${session.mode === 'claw' ? 'claw' : 'fingpt'}?session=${encodeURIComponent(session.id)}`);
-    await page.locator('[data-toggle-context]').waitFor();
+    await page.locator('.context-toggle[data-toggle-context]').waitFor();
     assert.equal(await page.locator('.context-panel').count(), 0);
-    await page.locator('[data-toggle-context]').click();
+    await page.locator('.context-toggle[data-toggle-context]').click();
     for (const tab of ['activity', 'datasets', 'files']) {
       await page.locator(`[data-context-tab="${tab}"]`).click();
       assert.equal(await page.locator(`[data-context-tab="${tab}"]`).getAttribute('aria-selected'), 'true');
@@ -230,6 +318,24 @@ try {
     await shot('dark-session-files');
     await page.locator('.context-close').click();
     assert.equal(await page.locator('.context-panel').count(), 0); check('real session readback; activity/data/files panel opens and closes');
+  }
+  if (process.env.RESEARCH_WEB_REQUIRE_REACT_SHELL === '1') {
+    const shellModule = '**/static/shell-dist/shell.js';
+    await page.route(shellModule, route => route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export function createWorkbench() { throw new Error("fixture init error"); }',
+    }));
+    try {
+      await page.goto(`${base}/?shell-init-fixture=1#/settings/general`);
+      const light = page.locator('.appearance-option').filter({ hasText: '浅色' });
+      await light.click();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+      assert.equal(await page.locator('[data-shell-marker="rwb-shell-ready"]').count(), 0);
+      assert.equal(await page.locator('link[href="/static/shell-dist/shell.css"]').count(), 0);
+      check('a loaded Shell module with a failed initializer leaves legacy settings usable');
+    } finally {
+      await page.unroute(shellModule);
+    }
   }
   assert.deepEqual(report.errors, []);
   assert.equal(report.blockedWrites, 0); check('zero model/mutation requests; zero browser runtime errors');

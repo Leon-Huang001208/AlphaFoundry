@@ -49,6 +49,22 @@ test('semantic colour roles are defined for status and direction', () => {
   }
   // Direction must be independent of status: a red "up" market stays expressible.
   assert.notEqual(tokens.includes('--color-up: var(--color-danger)'), true);
+
+  for (const glassToken of [
+    '--glass-card:',
+    '--glass-overlay:',
+    '--glass-shadow:',
+    '--glass-backdrop-wash:',
+    '--glass-ease:',
+    '--glass-spring:',
+    '--glass-font-scale:',
+    ":root[data-contrast='high']",
+    ":root[data-font-scale='compact']",
+    ":root[data-font-scale='large']",
+    ":root[data-rail-mode='compact']",
+  ]) {
+    assert.ok(tokens.includes(glassToken), `tokens.css is missing ${glassToken}`);
+  }
 });
 
 test('bare colour stays inside the recorded budget', async () => {

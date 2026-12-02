@@ -1168,6 +1168,7 @@ def test_fix5_public_native_install_retains_real_creation_scope(tmp_path, monkey
     monkeypatch.setattr(installer, "check", lambda: {"ok": True, "issues": []})
     monkeypatch.setattr(installer, "prepare_environment", lambda **kwargs: Path(sys.executable))
     monkeypatch.setattr(installer, "build_qa_assets", lambda: None)
+    monkeypatch.setattr(installer, "build_shell_assets", lambda: None)
     monkeypatch.setattr(
         installer,
         "install_python_dependencies",
@@ -2035,6 +2036,7 @@ def test_install_invalidates_a_stale_manifest_before_web_import_failure(
     monkeypatch.setattr(installer, "_code_commit", lambda: "a" * 40)
     monkeypatch.setattr(installer, "prepare_environment", lambda repair=False: environment_python)
     monkeypatch.setattr(installer, "build_qa_assets", lambda: None)
+    monkeypatch.setattr(installer, "build_shell_assets", lambda: None)
     monkeypatch.setattr(
         installer,
         "install_python_dependencies",
@@ -2093,6 +2095,7 @@ def test_install_refreshes_runtime_build_lock_from_verified_dsh_state(
     monkeypatch.setattr(installer, "check", lambda: {"ok": True, "issues": []})
     monkeypatch.setattr(installer, "prepare_environment", lambda repair=False: environment_python)
     monkeypatch.setattr(installer, "build_qa_assets", lambda: None)
+    monkeypatch.setattr(installer, "build_shell_assets", lambda: None)
     monkeypatch.setattr(
         installer,
         "install_python_dependencies",
@@ -2440,6 +2443,57 @@ def test_qa_wheel_fallback_requires_matching_source_and_untampered_assets(tmp_pa
         "assets_ready": False,
         "model_acceptance": "NOT_RUN",
     }
+
+
+def test_shell_build_uses_locked_node_and_keeps_previous_assets_after_failure(
+    tmp_path, monkeypatch
+):
+    from app.research_web.shell_assets import shell_assets_root
+
+    component = tmp_path / "app/research_web"
+    source = component / "ui_frontend"
+    source.mkdir(parents=True)
+    (component / "ui").mkdir()
+    for name in ("package.json", "package-lock.json"):
+        (source / name).write_text("{}", encoding="utf-8")
+    (source / ".npmrc").write_text("private npm configuration", encoding="utf-8")
+    node = tmp_path / "node"
+    npm = tmp_path / "npm-cli.js"
+    node.touch()
+    npm.touch()
+    installer = SetupWebInstaller(
+        project_root=tmp_path, data_home=tmp_path / "data", node_executable=node, npm_executable=npm
+    )
+    monkeypatch.setenv("SECRET_CANARY", "must-not-be-inherited")
+    calls = []
+
+    def build(command, *, cwd, environment, **kwargs):
+        calls.append(command)
+        assert "SECRET_CANARY" not in environment
+        assert cwd != source
+        assert not (cwd / ".npmrc").exists()
+        assert (cwd / "package-lock.json").is_file()
+        if "--outDir" in command:
+            output = Path(command[-1])
+            output.mkdir()
+            (output / "shell.js").write_text("export default 1", encoding="utf-8")
+            (output / "shell.css").write_text(
+                ".rwb-shell-root { display: block }", encoding="utf-8"
+            )
+            (output / "THIRD_PARTY_LICENSES.md").write_text("Notices", encoding="utf-8")
+
+    monkeypatch.setattr(installer, "_run_checked", build)
+    installer.build_shell_assets()
+    assets = component / "ui/shell-dist"
+    assert shell_assets_root(component) == assets
+    assert calls[0] == [str(node), str(npm), "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
+    assert calls[1][2:-1] == ["--ignore-scripts", "run", "build", "--", "--outDir"]
+
+    monkeypatch.setattr(installer, "_run_checked", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="^shell_frontend_build_invalid$"):
+        installer.build_shell_assets()
+    assert shell_assets_root(component) == assets
+    assert not list(component.glob(".shell-build-*"))
 
 
 def test_ai_news_install_verifies_pin_and_disables_scripts_without_initializing_db(

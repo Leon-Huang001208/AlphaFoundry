@@ -748,3 +748,30 @@ def test_doctor_reads_production_oauth_without_opening_accounts(tmp_path, output
         "runtime_verification": "NOT_RUN",
     }
     assert config.read_bytes() == old and list(root.iterdir()) == [config]
+
+
+def test_server_doctor_reports_shell_frontend_readiness(tmp_path, monkeypatch, output):
+    from app.research_web import shell_assets
+
+    root = tmp_path / "missing"
+    monkeypatch.setattr(
+        shell_assets,
+        "shell_assets_diagnostic",
+        lambda _root: {"status": "assets_ready", "assets_ready": True},
+    )
+    assert cli.main(["doctor", "--root", str(root), "--json"]) == 0
+    ready_report = json.loads(output.readouterr().out)
+    assert ready_report["shell_frontend"] == {"status": "assets_ready", "assets_ready": True}
+
+    monkeypatch.setattr(
+        shell_assets,
+        "shell_assets_diagnostic",
+        lambda _root: {"status": "assets_missing_or_invalid", "assets_ready": False},
+    )
+    assert cli.main(["doctor", "--root", str(root), "--json"]) == 0
+    missing_report = json.loads(output.readouterr().out)
+    assert missing_report["shell_frontend"] == {
+        "status": "assets_missing_or_invalid",
+        "assets_ready": False,
+    }
+    assert not root.exists()

@@ -87,7 +87,12 @@ def _mock_staging_toolchain(
         },
     )
 
-    events: dict[str, list[str]] = {"full_installs": [], "started": [], "stopped": []}
+    events: dict[str, list[str]] = {
+        "full_installs": [],
+        "shell_builds": [],
+        "started": [],
+        "stopped": [],
+    }
 
     class FakeInstaller:
         def __init__(self, *, project_root: Path, data_home: Path, **_kwargs: object) -> None:
@@ -98,6 +103,23 @@ def _mock_staging_toolchain(
 
         def build_qa_assets(self) -> None:
             return None
+
+        def build_shell_assets(self) -> None:
+            events["shell_builds"].append(self.project_root.name)
+            from app.research_web import shell_assets
+
+            component = self.project_root / "app/research_web"
+            source = component / shell_assets.SHELL_FRONTEND
+            if not source.is_dir():
+                return
+            assets = component / shell_assets.SHELL_ASSET_PATH
+            assets.mkdir(parents=True, exist_ok=True)
+            for name in shell_assets.SHELL_BUNDLE_FILES:
+                (assets / name).write_text(f"/* {name} */\n", encoding="utf-8")
+            manifest = shell_assets.shell_build_manifest(source, assets)
+            (assets / shell_assets.SHELL_MANIFEST).write_text(
+                json.dumps(manifest, sort_keys=True), encoding="utf-8"
+            )
 
         def install_hot_dependencies(self) -> dict[str, str]:
             return {"state": "not_included"}
@@ -1444,3 +1466,85 @@ def test_transient_datahub_startup_probe_classification_and_web_restart_wait(
     # Non-transient busy fails closed immediately
     monkeypatch.setattr(mgr, "_json_request", lambda *_a, **_kw: research_busy)
     assert mgr._web_research_active_read_only(listening_probe) is True
+
+
+def test_deploy_builds_shell_assets_and_reports_shell_frontend_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.research_web import shell_assets
+
+    repo, sha_a, sha_b, _ = _init_source_repo(tmp_path)
+    source_ui = repo / "app/research_web" / shell_assets.SHELL_FRONTEND
+    (source_ui / "src").mkdir(parents=True)
+    (source_ui / "package.json").write_text('{"name":"rwb-ui-shell"}', encoding="utf-8")
+    (source_ui / "package-lock.json").write_text('{"lockfileVersion":3}', encoding="utf-8")
+    (source_ui / "src/entry.tsx").write_text("export const v = 1;\n", encoding="utf-8")
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["/usr/bin/git", "-C", str(repo), "commit", "-q", "-m", "shell-ui"], check=True)
+    sha_shell = subprocess.check_output(
+        ["/usr/bin/git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+    events = _mock_staging_toolchain(monkeypatch, tmp_path)
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    deploy.load_or_init_service_config(
+        home, web_port=48088, runtime_port=43081, gateway_port=48089, persist=True
+    )
+
+    res, rc = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_shell,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc == 0
+    assert res["revision"] == sha_shell
+    assert len(events["shell_builds"]) == 1
+    current_component = (home / "current/app/research_web").resolve()
+    assert (
+        current_component / shell_assets.SHELL_ASSET_PATH / shell_assets.SHELL_MANIFEST
+    ).is_file()
+    assert shell_assets.shell_assets_diagnostic(current_component) == {
+        "status": "assets_ready",
+        "assets_ready": True,
+    }
+    monkeypatch.setattr(
+        shell_assets,
+        "distribution",
+        lambda _name: SimpleNamespace(locate_file=lambda _: tmp_path / "missing-wheel-assets"),
+    )
+    mgr = WebServiceManager(
+        project_root=(home / "current").resolve(),
+        data_root=home / "research-web",
+        python=sys.executable,
+        node=str(tmp_path / "fake-node"),
+        web_port=48088,
+        runtime_port=43081,
+    )
+    assert mgr.doctor()["shell_frontend"] == {
+        "status": "assets_ready",
+        "assets_ready": True,
+    }
+
+    # Legacy installer lacking build_shell_assets remains compatible
+    import scripts.setup_web as setup_web_mod
+
+    monkeypatch.delattr(setup_web_mod.SetupWebInstaller, "build_shell_assets", raising=False)
+    res_legacy, rc_legacy = deploy.deploy(
+        home,
+        source=repo,
+        ref=sha_b,
+        web_port=48088,
+        runtime_port=43081,
+        gateway_port=48089,
+        no_launchd=True,
+        allow_unpushed=True,
+    )
+    assert rc_legacy == 0 and res_legacy["revision"] == sha_b
+    assert len(events["shell_builds"]) == 1
+    assert sha_a != sha_shell
