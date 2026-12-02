@@ -226,6 +226,14 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
           await waitForShellReady(soloPage);
           await soloPage.waitForSelector('.primary-rail a[href="#/settings/general"]');
           assert.equal(await soloPage.locator('#account-menu-trigger').count(), 0);
+          await soloPage.click('[data-mp-action="add"]');
+          await soloPage.waitForSelector('[data-mp-provider="openai-compatible"]');
+          const soloCompat = await soloPage.evaluate(() => {
+            const btn = document.querySelector('[data-mp-provider="openai-compatible"]');
+            return btn ? { display: getComputedStyle(btn).display, disabled: btn.disabled } : null;
+          });
+          assert.ok(soloCompat && soloCompat.display !== 'none', 'Standalone mode must keep openai-compatible visible');
+          assert.equal(soloCompat.disabled, false, 'Standalone mode must keep openai-compatible enabled');
           soloGuards.assertClean('T3-06-solo');
         } finally {
           await soloCtx.context.close();
@@ -247,6 +255,22 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
           await muPage.waitForSelector('#account-menu:not([hidden])');
           await muPage.keyboard.press('Escape');
           assert.equal(await muPage.locator('a[href="#/settings/users"]').count(), 0);
+          await muPage.click('[data-mp-action="add"]');
+          await muPage.waitForSelector('[data-mp-provider="deepseek-official"]');
+          const muCompat = await muPage.evaluate(() => {
+            const btn = document.querySelector('[data-mp-provider="openai-compatible"]');
+            return btn ? { display: getComputedStyle(btn).display, disabled: btn.disabled, ariaHidden: btn.getAttribute('aria-hidden') } : null;
+          });
+          assert.ok(muCompat);
+          assert.equal(muCompat.display, 'none', 'Multiuser mode must hide openai-compatible');
+          assert.equal(muCompat.disabled, true, 'Multiuser mode must disable openai-compatible');
+          assert.equal(muCompat.ariaHidden, 'true');
+          await muPage.fill('[data-mp-search]', 'openai');
+          await muPage.press('[data-mp-search]', 'Enter');
+          assert.equal(await muPage.locator('#settings-form').count(), 0);
+          await muPage.fill('[data-mp-search]', '');
+          await muPage.click('[data-mp-provider="deepseek-official"]');
+          await muPage.waitForSelector('#settings-form input#provider[value="deepseek-official"]');
           const apiReqs = modeAServer.requests().filter((r) => r.path.startsWith('/api/research/'));
           assert.ok(apiReqs.length > 0 && apiReqs.every((r) => r.headers['x-rwb-page-user'] === 'user-2'));
           muGuards.assertClean('T3-06-mu');

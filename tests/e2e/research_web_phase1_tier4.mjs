@@ -308,6 +308,27 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
             await page.evaluate(() => getComputedStyle(document.querySelector('.secondary-sidebar a[href="#/settings/data"]')).display),
             'none',
           );
+          await page.goto(`${modeAOrigin}/#/settings/model`, { waitUntil: 'domcontentloaded' });
+          await waitForShellReady(page);
+          await page.click('[data-mp-action="add"]');
+          await page.waitForSelector('[data-mp-provider="deepseek-official"]');
+          const modelState = await page.evaluate(() => {
+            const compat = document.querySelector('[data-mp-provider="openai-compatible"]');
+            const official = document.querySelector('[data-mp-provider="deepseek-official"]');
+            return {
+              compatDisplay: compat ? getComputedStyle(compat).display : null,
+              compatDisabled: compat ? compat.disabled : null,
+              compatAriaHidden: compat?.getAttribute('aria-hidden') ?? null,
+              officialDisabled: official ? official.disabled : null,
+            };
+          });
+          assert.equal(modelState.compatDisplay, 'none');
+          assert.equal(modelState.compatDisabled, true);
+          assert.equal(modelState.compatAriaHidden, 'true');
+          assert.equal(modelState.officialDisabled, false);
+          await page.fill('[data-mp-search]', 'openai');
+          await page.press('[data-mp-search]', 'Enter');
+          assert.equal(await page.locator('#settings-form').count(), 0);
           const apiReqs = modeAServer.requests().filter((r) => r.path.startsWith('/api/research/'));
           assert.ok(apiReqs.length > 0 && apiReqs.every((r) => r.headers['x-rwb-page-user'] === 'user-2'));
           guards.assertClean('T4-05');

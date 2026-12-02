@@ -55,3 +55,66 @@ for (const { name, role, primary, expected } of [
     assert.equal(primaryAtProfileLoad, expected);
   });
 }
+
+test('server session restricts both modern and legacy openai-compatible selectors and re-enforces on disabled reset', async () => {
+  const source = fs.readFileSync(new URL('../../app/research_web/ui/server/session.mjs', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '').replace("await import('/static/app.mjs');", '');
+  const attrs = new Map();
+  let disabledSetterCalls = 0;
+  let modernDisabled = false;
+  const modernDenied = {
+    tabIndex: 0,
+    dataset: { mpProvider: 'openai-compatible' },
+    get disabled() { return modernDisabled; },
+    set disabled(val) { disabledSetterCalls += 1; modernDisabled = Boolean(val); },
+    getAttribute: k => attrs.get(k) ?? null,
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+  };
+  const modernAllowed = { disabled: false, tabIndex: 0, dataset: { mpProvider: 'deepseek-official' } };
+  const legacyDenied = { disabled: false };
+  let observerCallback = null;
+  let observedOptions = null;
+  const selectorMap = {
+    '#settings-form [name="provider"] option[value="openai-compatible"], [data-mp-provider="openai-compatible"]': [legacyDenied, modernDenied],
+  };
+  const context = {
+    window: {
+      fetch: async () => ({ ok: true, json: async () => ({ user: { id: 'u1', username: 'bob', role: 'user' }, primary: false }) }),
+      EventSource: class {},
+    },
+    document: {
+      documentElement: { dataset: {} },
+      createElement: () => ({}),
+      body: {},
+      head: { append() {} },
+      querySelector: () => null,
+      querySelectorAll: selector => selectorMap[selector] || [],
+    },
+    Request, URL, mountLegacyAccountMenu, mountLegacyAccountWorkspace, safeLog() {},
+    MutationObserver: class {
+      constructor(cb) { observerCallback = cb; }
+      observe(_target, options) { observedOptions = options; }
+    },
+    location: {},
+  };
+  await runInNewContext(`(async () => {${source}\n})()`, context);
+  assert.equal(legacyDenied.disabled, true);
+  assert.equal(modernDenied.disabled, true);
+  assert.equal(attrs.get('aria-hidden'), 'true');
+  assert.equal(modernDenied.tabIndex, -1);
+  assert.equal(modernAllowed.disabled, false);
+  assert.equal(observedOptions.childList, true);
+  assert.equal(observedOptions.subtree, true);
+  assert.equal(observedOptions.attributes, true);
+  assert.deepEqual(Array.from(observedOptions.attributeFilter), ['disabled']);
+
+  // Loop guard: calling observer again while disabled is true does not mutate disabled
+  const callsAfterBoot = disabledSetterCalls;
+  observerCallback();
+  assert.equal(disabledSetterCalls, callsAfterBoot);
+
+  // Simulate model-settings.mjs sync() clearing disabled while picker is open
+  modernDisabled = false;
+  observerCallback();
+  assert.equal(modernDenied.disabled, true);
+  assert.equal(disabledSetterCalls, callsAfterBoot + 1);
+});

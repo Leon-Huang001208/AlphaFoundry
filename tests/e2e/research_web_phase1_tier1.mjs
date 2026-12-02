@@ -813,12 +813,38 @@ with tempfile.TemporaryDirectory() as d:
             'Every /api/research/* request must carry X-RWB-Page-User header',
           );
 
-          // Check profile.css hides gated links & openai-compatible option
+          // Check profile.css hides gated links & openai-compatible provider button
           const dataDisplay = await page.evaluate(() => {
             const link = document.querySelector('.secondary-sidebar a[href="#/settings/data"]');
             return link ? getComputedStyle(link).display : null;
           });
           assert.equal(dataDisplay, 'none', 'Non-primary user must hide #/settings/data via profile.css');
+
+          await page.click('[data-mp-action="add"]');
+          await page.waitForSelector('[data-mp-provider="deepseek-official"]');
+          const providerState = await page.evaluate(() => {
+            const compat = document.querySelector('[data-mp-provider="openai-compatible"]');
+            const official = document.querySelector('[data-mp-provider="deepseek-official"]');
+            return {
+              compatPresent: Boolean(compat),
+              compatDisplay: compat ? getComputedStyle(compat).display : null,
+              compatDisabled: compat ? compat.disabled : null,
+              compatAriaHidden: compat?.getAttribute('aria-hidden') ?? null,
+              compatTabIndex: compat ? compat.tabIndex : null,
+              officialDisplay: official ? getComputedStyle(official).display : null,
+              officialDisabled: official ? official.disabled : null,
+            };
+          });
+          assert.equal(providerState.compatPresent, true);
+          assert.equal(providerState.compatDisplay, 'none', 'Multiuser profile.css must hide openai-compatible button');
+          assert.equal(providerState.compatDisabled, true, 'Multiuser session.mjs must disable openai-compatible button');
+          assert.equal(providerState.compatAriaHidden, 'true');
+          assert.equal(providerState.compatTabIndex, -1);
+          assert.notEqual(providerState.officialDisplay, 'none');
+          assert.equal(providerState.officialDisabled, false);
+          await page.fill('[data-mp-search]', 'openai');
+          await page.press('[data-mp-search]', 'Enter');
+          assert.equal(await page.locator('#settings-form').count(), 0, 'Enter search for openai must not open #settings-form');
           guards.assertClean('T1-F4-06');
         } finally {
           modeAServer.setState({ multiuserGateway: false, account: null });
