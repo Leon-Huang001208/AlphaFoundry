@@ -5,7 +5,7 @@
 - Feature F6 (Legacy `app/web/` Dead-Code Cleanup):
   - Audited all 34 original `app/web/` files into Class A (2), Class B (21), and Class C (11).
   - Deleted verified zero-reference Class A dead file `app/web/static/js/closed-loop.js` (alongside M1 removal of `app/web/static/script.js`), retaining all 32 Class B/C files required by `app/api/main.py`, desktop sidecar (`scripts/desktop/build_sidecar.py`), and regression tests.
-  - Added regression tests in `tests/unit/test_api.py` (`TestLegacyWebStaticAssets`) verifying `GET /` `no-store`, HTTP `200` + `no-store` for every template `<link>`/`<script>`/`<img>` and JS ES `import './...'` asset, and HTTP `404` + zero dangling references for deleted Class A assets.
+  - Added regression tests in `tests/unit/test_api.py` (`TestLegacyWebStaticAssets`) verifying `GET /` `no-store`, HTTP `200` + `no-store` for every template `<link>`/`<script>`/`<img>` and JS ES `import './...'` asset, and HTTP `404` + zero dangling references for deleted Class A assets; updated `CONFIGURATION_LOCK_SPEC` in `tests/unit/test_configuration_frontend_static.py` to point to the governed archived path `docs/archive/implementation/superpowers/specs/2026-07-26-contextual-configuration-locks-design.md`.
 - Feature F7 (Full RWB Documentation, Architecture Map, Product Progress & Governance Sync):
   - Updated `app/research_web/ui_frontend/README.md` to cover all M1–M4 shell/settings TSX components and rebuilt `app/research_web/ui/shell-dist/` via `SetupWebInstaller.build_shell_assets()` so `build.json` (`source_sha256`) stays valid.
   - Updated `docs/modules/app_web.md` (preserving `"原子集合锁定"`, fixing `### app/api/main.py`, adding 34-file Class A/B/C inventory, consumer summary, and 3-phase retirement roadmap).
