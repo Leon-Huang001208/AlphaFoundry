@@ -49,15 +49,68 @@ const SHELL_DIST_ALLOWLIST = new Set([
   'build.json',
 ]);
 
+export const MODE_B_ONLY_CASES = new Set(['T3-07', 'T4-02']);
+export const LIVE_MODE_CASES = new Set([
+  'T1-F1-01',
+  'T1-F1-02',
+  'T1-F1-03',
+  'T1-F1-05',
+  'T1-F5-02',
+  'T2-F1-02',
+  'T2-F1-04',
+  'T2-F5-01',
+  'T2-F5-02',
+  'T2-F5-03',
+  'T2-F5-04',
+  'T2-F5-05',
+  'T3-07',
+  'T3-08',
+  'T4-02',
+  'T4-06',
+]);
+
+export function shouldRunTestCase(id, mode = 'all') {
+  if (mode === 'isolated') return !MODE_B_ONLY_CASES.has(id);
+  if (mode === 'live') return LIVE_MODE_CASES.has(id);
+  return true;
+}
+
+export function rawHttpGet(origin, rawPath) {
+  const u = new URL(origin);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: u.hostname,
+        port: u.port,
+        method: 'GET',
+        path: rawPath,
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 export function resolvePlaywrightPath() {
-  const candidates = [
-    process.env.RESEARCH_PLAYWRIGHT_MODULE,
-    process.env.PLAYWRIGHT_CORE_PATH,
-    '/Users/leon/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright-core/index.mjs',
-  ].filter(Boolean);
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+  const explicitEntries = [
+    ['RESEARCH_PLAYWRIGHT_MODULE', process.env.RESEARCH_PLAYWRIGHT_MODULE],
+    ['PLAYWRIGHT_CORE_PATH', process.env.PLAYWRIGHT_CORE_PATH],
+  ];
+  for (const [envName, explicit] of explicitEntries) {
+    if (explicit) {
+      if (!fs.existsSync(explicit)) {
+        throw new Error(`${envName} not found at ${explicit}`);
+      }
+      return explicit;
+    }
   }
+  const fallback =
+    '/Users/leon/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright-core/index.mjs';
+  if (fs.existsSync(fallback)) return fallback;
   return 'playwright-core';
 }
 
@@ -479,7 +532,12 @@ export function startModeAServer(initial = {}) {
       return;
     }
     const cleanRel = relPath.replace(/^\/+/, '');
-    if (cleanRel.split('/').some((seg) => seg === '..')) {
+    if (
+      cleanRel.includes('\0') ||
+      cleanRel.includes('\\') ||
+      /%2e|%2f|%5c|%00/i.test(cleanRel) ||
+      cleanRel.split('/').some((seg) => seg === '..' || seg === '.')
+    ) {
       sendJson(res, { error: { code: 'not_found', message: 'Forbidden path' } }, 403);
       return;
     }
@@ -505,6 +563,17 @@ export function startModeAServer(initial = {}) {
   };
 
   const server = http.createServer(async (req, res) => {
+    const rawPath = String(req.url || '/').split('?')[0].split('#')[0];
+    if (
+      rawPath.includes('\0') ||
+      rawPath.includes('\\') ||
+      /%5c|%00/i.test(rawPath) ||
+      (!rawPath.startsWith('/api/') &&
+        (rawPath.split('/').some((seg) => seg === '..' || seg === '.') || /%2e|%2f/i.test(rawPath)))
+    ) {
+      sendJson(res, { error: { code: 'not_found', message: 'Forbidden path' } }, 403);
+      return;
+    }
     const url = new URL(req.url, 'http://127.0.0.1');
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -1349,6 +1418,11 @@ export function startModeAServer(initial = {}) {
     }
     if (url.pathname === '/api/research/hot/status' || url.pathname === '/api/research/hot/configuration') {
       sendJson(res, { enabled: false, sources: [], channels: [] });
+      return;
+    }
+
+    if (!url.pathname.startsWith('/api/')) {
+      sendJson(res, { error: { code: 'not_found', message: 'Not Found' } }, 404);
       return;
     }
 

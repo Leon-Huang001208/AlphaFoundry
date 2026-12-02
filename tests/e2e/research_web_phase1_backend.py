@@ -255,7 +255,9 @@ class Phase1NativeRuntime:
                     "event": {
                         "seq": 1,
                         "type": "turn/end",
-                        "data": {"reason": {"kind": "error", "message": "401 invalid api key"}},
+                        "data": {
+                            "reason": {"kind": "error", "error": {"message": "401 invalid api key"}}
+                        },
                     }
                 }
             ]
@@ -265,7 +267,9 @@ class Phase1NativeRuntime:
                     "event": {
                         "seq": 1,
                         "type": "turn/end",
-                        "data": {"reason": {"kind": "error", "message": "request timed out"}},
+                        "data": {
+                            "reason": {"kind": "error", "error": {"message": "request timed out"}}
+                        },
                     }
                 }
             ]

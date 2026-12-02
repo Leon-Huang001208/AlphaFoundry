@@ -19,6 +19,7 @@ import {
   resolvePythonRuntime,
   runSubprocess,
   runTestCase,
+  shouldRunTestCase,
   startModeAServer,
   startModeBBackend,
   waitForShellReady,
@@ -31,17 +32,19 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
   const modeAServer = startModeAServer();
   const modeAOrigin = await modeAServer.listen();
   let modeB = null;
-  if (mode === 'all' || mode === 'live' || mode === 'isolated') {
+  if (mode === 'all' || mode === 'live') {
     modeB = await startModeBBackend({ outputDir: out.dir });
   }
   const results = [];
+  const runCase = (id, meta, fn) =>
+    shouldRunTestCase(id, mode) ? runTestCase(id, meta, fn) : Promise.resolve(null);
 
   try {
     const pyExe = await resolvePythonRuntime();
 
     // T3-01: Theme x Glass Intensity x Density x Viewport
     results.push(
-      await runTestCase('T3-01', { feature: 'F2/F3/F4', tier: 'T3', name: 'Theme x Glass Intensity x Density x Viewport Matrix' }, async () => {
+      await runCase('T3-01', { feature: 'F2/F3/F4', tier: 'T3', name: 'Theme x Glass Intensity x Density x Viewport Matrix' }, async () => {
         const matrix = [
           { theme: 'light', glass: 'frosted', density: 'comfortable', viewport: { width: 1440, height: 900 } },
           { theme: 'dark', glass: 'clear', density: 'compact', viewport: { width: 390, height: 844 } },
@@ -77,7 +80,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-02: Primary Nav Collapse x Secondary Sidebar Persistence x Deep-Link Route Switching
     results.push(
-      await runTestCase('T3-02', { feature: 'F4', tier: 'T3', name: 'Secondary Sidebar Per-Module Persistence Across Deep-Link Switching' }, async () => {
+      await runCase('T3-02', { feature: 'F4', tier: 'T3', name: 'Secondary Sidebar Per-Module Persistence Across Deep-Link Switching' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -106,7 +109,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-03: Settings Persistence (General + Model + Data) x Legacy Business Route Navigation
     results.push(
-      await runTestCase('T3-03', { feature: 'F2/F4/F5', tier: 'T3', name: 'Settings Persistence x Legacy Business Route Traversal' }, async () => {
+      await runCase('T3-03', { feature: 'F2/F4/F5', tier: 'T3', name: 'Settings Persistence x Legacy Business Route Traversal' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -147,7 +150,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-04: Motion Preference x Mobile Drawer (390x844) x Keyboard Focus Trap
     results.push(
-      await runTestCase('T3-04', { feature: 'F2/F3/F4', tier: 'T3', name: 'Motion Preference x Mobile Drawer x Keyboard Focus Trap' }, async () => {
+      await runCase('T3-04', { feature: 'F2/F3/F4', tier: 'T3', name: 'Motion Preference x Mobile Drawer x Keyboard Focus Trap' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, {
           viewport: { width: 390, height: 844 },
           reducedMotion: 'reduce',
@@ -176,7 +179,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-05: Execution Engine (dsh vs alphadesk) x Primary Nav x Legacy Mount Slots
     results.push(
-      await runTestCase('T3-05', { feature: 'F4', tier: 'T3', name: 'Execution Engine (dsh vs alphadesk) x Nav x Legacy Mounts' }, async () => {
+      await runCase('T3-05', { feature: 'F4', tier: 'T3', name: 'Execution Engine (dsh vs alphadesk) x Nav x Legacy Mounts' }, async () => {
         // DSH mode
         modeAServer.setState({ qaEnabled: false });
         const dshCtx = await openGuardedContext(browser, modeAOrigin);
@@ -213,7 +216,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-06: Standalone vs Multiuser Gateway Mode x Settings Model & Account Menu
     results.push(
-      await runTestCase('T3-06', { feature: 'F4/F5', tier: 'T3', name: 'Standalone vs Multiuser Gateway x Model Settings & Account Menu' }, async () => {
+      await runCase('T3-06', { feature: 'F4/F5', tier: 'T3', name: 'Standalone vs Multiuser Gateway x Model Settings & Account Menu' }, async () => {
         // Standalone has #/settings/general footer link, no #account-menu-trigger
         const soloCtx = await openGuardedContext(browser, modeAOrigin);
         const soloPage = await soloCtx.context.newPage();
@@ -256,7 +259,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-07: Real FastAPI Backend (Mode B) x Settings Read/Write Roundtrip
     results.push(
-      await runTestCase('T3-07', { feature: 'F1/F5', tier: 'T3', name: 'Real FastAPI Backend (Mode B) x Full Settings Roundtrip' }, async () => {
+      await runCase('T3-07', { feature: 'F1/F5', tier: 'T3', name: 'Real FastAPI Backend (Mode B) x Full Settings Roundtrip' }, async () => {
         assert.ok(modeB, 'Mode B backend is required for T3-07');
         const { context } = await openGuardedContext(browser, modeB.origin);
         const page = await context.newPage();
@@ -317,7 +320,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T3-08: Clean Build Artifacts x Strict CSP x Static/Token/Doc Gates
     results.push(
-      await runTestCase('T3-08', { feature: 'F1/F2/F7', tier: 'T3', name: 'Clean Build Artifacts x Strict CSP x Static/Token/Doc Gates' }, async () => {
+      await runCase('T3-08', { feature: 'F1/F2/F7', tier: 'T3', name: 'Clean Build Artifacts x Strict CSP x Static/Token/Doc Gates' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const { context, externalAttempts } = await openGuardedContext(browser, targetOrigin);
         const page = await context.newPage();
@@ -347,7 +350,7 @@ export async function runTier3({ mode = 'all', keepArtifacts = false, sharedBrow
     await out.cleanup();
   }
 
-  return results;
+  return results.filter(Boolean);
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

@@ -20,10 +20,12 @@ import {
   measureElementContrast,
   openGuardedContext,
   printSuiteSummary,
+  rawHttpGet,
   resolveMergeBase,
   resolvePythonRuntime,
   runSubprocess,
   runTestCase,
+  shouldRunTestCase,
   startModeAServer,
   startModeBBackend,
   waitForShellReady,
@@ -39,10 +41,12 @@ export async function runTier2({ mode = 'all', keepArtifacts = false, sharedBrow
   const modeAServer = startModeAServer();
   const modeAOrigin = await modeAServer.listen();
   let modeB = null;
-  if (mode === 'all' || mode === 'live' || mode === 'isolated') {
+  if (mode === 'all' || mode === 'live') {
     modeB = await startModeBBackend({ outputDir: out.dir });
   }
   const results = [];
+  const runCase = (id, meta, fn) =>
+    shouldRunTestCase(id, mode) ? runTestCase(id, meta, fn) : Promise.resolve(null);
 
   try {
     const pyExe = await resolvePythonRuntime();
@@ -51,7 +55,7 @@ export async function runTier2({ mode = 'all', keepArtifacts = false, sharedBrow
     // F1 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F1-01', { feature: 'F1', tier: 'T2', name: 'Missing/Corrupted shell-dist build.json Caught Cleanly' }, async () => {
+      await runCase('T2-F1-01', { feature: 'F1', tier: 'T2', name: 'Missing/Corrupted shell-dist build.json Caught Cleanly' }, async () => {
         const res = await runSubprocess(pyExe, [
           '-c',
           `import json, shutil, tempfile
@@ -78,21 +82,35 @@ with tempfile.TemporaryDirectory() as td:
     );
 
     results.push(
-      await runTestCase('T2-F1-02', { feature: 'F1', tier: 'T2', name: '404 Non-Existent Asset, Case-Bypass & Path Traversal Blocked' }, async () => {
-        const targetOrigin = modeB ? modeB.origin : modeAOrigin;
-        const missing = await fetch(`${targetOrigin}/static/shell-dist/nonexistent.js`);
-        assert.equal(missing.status, 404);
+      await runCase('T2-F1-02', { feature: 'F1', tier: 'T2', name: '404 Non-Existent Asset, Case-Bypass & Path Traversal Blocked' }, async () => {
+        const origins = modeB ? [modeAOrigin, modeB.origin] : [modeAOrigin];
+        const traversalPaths = [
+          '/static/../main.py',
+          '/static/%2e%2e/main.py',
+          '/static/%2e%2E/main.py',
+          '/static/ui/../main.py',
+          '/server-static/../app.mjs',
+        ];
+        for (const targetOrigin of origins) {
+          const missing = await fetch(`${targetOrigin}/static/shell-dist/nonexistent.js`);
+          assert.equal(missing.status, 404, `${targetOrigin} nonexistent.js -> ${missing.status}`);
 
-        const caseBypass = await fetch(`${targetOrigin}/static/SHELL-DIST/shell.js`);
-        assert.equal(caseBypass.status, 404);
+          const caseBypass = await fetch(`${targetOrigin}/static/SHELL-DIST/shell.js`);
+          assert.equal(caseBypass.status, 404, `${targetOrigin} SHELL-DIST -> ${caseBypass.status}`);
 
-        const traversal = await fetch(`${targetOrigin}/static/../main.py`);
-        assert.ok([403, 404].includes(traversal.status), `Traversal returned ${traversal.status}`);
+          for (const rawPath of traversalPaths) {
+            const status = await rawHttpGet(targetOrigin, rawPath);
+            assert.ok([403, 404].includes(status), `${targetOrigin} raw GET ${rawPath} returned ${status}`);
+          }
+
+          const unknownStatus = await rawHttpGet(targetOrigin, '/unknown-non-api-path');
+          assert.equal(unknownStatus, 404, `${targetOrigin} /unknown-non-api-path returned ${unknownStatus}`);
+        }
       }),
     );
 
     results.push(
-      await runTestCase('T2-F1-03', { feature: 'F1', tier: 'T2', name: 'HTML & app.mjs Strictly Under 262,144 B Ceiling' }, async () => {
+      await runCase('T2-F1-03', { feature: 'F1', tier: 'T2', name: 'HTML & app.mjs Strictly Under 262,144 B Ceiling' }, async () => {
         const indexSize = fs.statSync(path.join(UI_ROOT, 'index.html')).size;
         const appSize = fs.statSync(path.join(UI_ROOT, 'app.mjs')).size;
         assert.ok(indexSize <= MAX_TEXT_DELIVERY_BYTES, `index.html ${indexSize} > ${MAX_TEXT_DELIVERY_BYTES}`);
@@ -101,7 +119,7 @@ with tempfile.TemporaryDirectory() as td:
     );
 
     results.push(
-      await runTestCase('T2-F1-04', { feature: 'F1', tier: 'T2', name: 'POST/DELETE Rejected with 405 on /static/*' }, async () => {
+      await runCase('T2-F1-04', { feature: 'F1', tier: 'T2', name: 'POST/DELETE Rejected with 405 on /static/*' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         for (const method of ['POST', 'DELETE']) {
           const r1 = await fetch(`${targetOrigin}/static/app.mjs`, { method });
@@ -113,7 +131,7 @@ with tempfile.TemporaryDirectory() as td:
     );
 
     results.push(
-      await runTestCase('T2-F1-05', { feature: 'F1', tier: 'T2', name: 'Wheel Source Exclusion Verified (ui_frontend excluded, shell-dist included)' }, async () => {
+      await runCase('T2-F1-05', { feature: 'F1', tier: 'T2', name: 'Wheel Source Exclusion Verified (ui_frontend excluded, shell-dist included)' }, async () => {
         const res = await runSubprocess(pyExe, [
           '-c',
           `import tomllib
@@ -135,7 +153,7 @@ print('ok')`,
     // F2 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F2-01', { feature: 'F2', tier: 'T2', name: 'Corrupted localStorage Appearance Values Fall Back Safely' }, async () => {
+      await runCase('T2-F2-01', { feature: 'F2', tier: 'T2', name: 'Corrupted localStorage Appearance Values Fall Back Safely' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         await context.addInitScript(() => {
           localStorage.setItem('research-web.appearance.v1', '{"broken":true');
@@ -167,7 +185,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F2-02', { feature: 'F2', tier: 'T2', name: 'System Theme Live Media Query Switching' }, async () => {
+      await runCase('T2-F2-02', { feature: 'F2', tier: 'T2', name: 'System Theme Live Media Query Switching' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { colorScheme: 'light' });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -188,7 +206,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F2-03', { feature: 'F2', tier: 'T2', name: 'Prefers-Reduced-Motion Disables Transitions' }, async () => {
+      await runCase('T2-F2-03', { feature: 'F2', tier: 'T2', name: 'Prefers-Reduced-Motion Disables Transitions' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { reducedMotion: 'reduce' });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -213,10 +231,17 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F2-04', { feature: 'F2', tier: 'T2', name: 'Extreme Contrast Boundaries on Dense Market & Reports Views' }, async () => {
+      await runCase('T2-F2-04', { feature: 'F2', tier: 'T2', name: 'Extreme Contrast Boundaries on Dense Market & Reports Views' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
+        const assertContrastSelectors = async (routeLabel, theme, glass, selectors) => {
+          for (const sel of selectors) {
+            const m = await measureElementContrast(page, sel);
+            assert.notEqual(m, null, `${routeLabel} ${theme}/${glass} selector missing: ${sel}`);
+            assert.ok(m.ratio >= 4.5, `${routeLabel} ${theme}/${glass} ${sel} contrast ${m.ratio} < 4.5`);
+          }
+        };
         try {
           for (const [theme, glass] of [
             ['light', 'clear'],
@@ -225,6 +250,7 @@ print('ok')`,
           ]) {
             await page.goto(`${modeAOrigin}/#/market`, { waitUntil: 'domcontentloaded' });
             await waitForShellReady(page);
+            await page.waitForSelector('#main .md-market-grid');
             await page.evaluate(
               ({ t, g }) => {
                 window.__RWB_APPEARANCE__.controller.setPreference(t);
@@ -232,12 +258,28 @@ print('ok')`,
               },
               { t: theme, g: glass },
             );
-            const muted = await measureElementContrast(page, '#main .muted');
-            if (muted) {
-              assert.ok(muted.ratio >= 4.5, `${theme}/${glass} #main .muted contrast ${muted.ratio} < 4.5`);
-            }
-            const body = await measureElementContrast(page, 'body');
-            assert.ok(body && body.ratio >= 4.5, `${theme}/${glass} body contrast ${body?.ratio} < 4.5`);
+            await page.waitForFunction(
+              ({ t, g }) =>
+                document.documentElement.dataset.theme === t && document.documentElement.dataset.glass === g,
+              { t: theme, g: glass },
+            );
+            await assertContrastSelectors('#/market', theme, glass, [
+              '#main .market-subtitle',
+              '#main .md-score-summary small',
+              '#main .md-axis small',
+              'body',
+            ]);
+
+            await page.goto(`${modeAOrigin}/#/reports`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(page);
+            await page.waitForSelector('#main .report-directory-table td');
+            await assertContrastSelectors('#/reports', theme, glass, [
+              '#main .report-workspace .muted',
+              '#main .report-directory-table th',
+              '#main .report-directory-table td',
+              '#main .report-directory-table td small',
+              'body',
+            ]);
           }
           guards.assertClean('T2-F2-04');
         } finally {
@@ -247,7 +289,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F2-05', { feature: 'F2', tier: 'T2', name: 'Glass Intensity Clamping & Surface Legibility Boundaries' }, async () => {
+      await runCase('T2-F2-05', { feature: 'F2', tier: 'T2', name: 'Glass Intensity Clamping & Surface Legibility Boundaries' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -271,7 +313,7 @@ print('ok')`,
     // F3 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F3-01', { feature: 'F3', tier: 'T2', name: 'Mobile 390x844 Touch-Target Audit (>= 44px)' }, async () => {
+      await runCase('T2-F3-01', { feature: 'F3', tier: 'T2', name: 'Mobile 390x844 Touch-Target Audit (>= 44px)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { viewport: { width: 390, height: 844 } });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -295,7 +337,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F3-02', { feature: 'F3', tier: 'T2', name: 'Long/CJK Overflowing Labels Truncate/Wrap Without Horizontal Overflow' }, async () => {
+      await runCase('T2-F3-02', { feature: 'F3', tier: 'T2', name: 'Long/CJK Overflowing Labels Truncate/Wrap Without Horizontal Overflow' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { viewport: { width: 390, height: 844 } });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -347,7 +389,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F3-03', { feature: 'F3', tier: 'T2', name: 'Keyboard-Only Modal Open -> Tab/Shift+Tab Wrap -> Escape Restore' }, async () => {
+      await runCase('T2-F3-03', { feature: 'F3', tier: 'T2', name: 'Keyboard-Only Modal Open -> Tab/Shift+Tab Wrap -> Escape Restore' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -418,7 +460,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F3-04', { feature: 'F3', tier: 'T2', name: 'Async Pending Button Deduplicates Double-Clicks / Rapid Enter' }, async () => {
+      await runCase('T2-F3-04', { feature: 'F3', tier: 'T2', name: 'Async Pending Button Deduplicates Double-Clicks / Rapid Enter' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -477,7 +519,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F3-05', { feature: 'F3', tier: 'T2', name: 'StateView & StatusBanner Render Explicit Guidance Without undefined/[object Object]' }, async () => {
+      await runCase('T2-F3-05', { feature: 'F3', tier: 'T2', name: 'StateView & StatusBanner Render Explicit Guidance Without undefined/[object Object]' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -524,7 +566,7 @@ print('ok')`,
     // F4 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F4-01', { feature: 'F4', tier: 'T2', name: 'Viewport Extremes (390..1920) Zero Overflow Across Core Routes' }, async () => {
+      await runCase('T2-F4-01', { feature: 'F4', tier: 'T2', name: 'Viewport Extremes (390..1920) Zero Overflow Across Core Routes' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -553,7 +595,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F4-02', { feature: 'F4', tier: 'T2', name: 'Narrow Viewport Mobile Drawer Focus Trap, Backdrop & Escape' }, async () => {
+      await runCase('T2-F4-02', { feature: 'F4', tier: 'T2', name: 'Narrow Viewport Mobile Drawer Focus Trap, Backdrop & Escape' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { viewport: { width: 390, height: 844 } });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -576,7 +618,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F4-03', { feature: 'F4', tier: 'T2', name: 'Unknown Hash Route Falls Back Cleanly Without Blank Screen' }, async () => {
+      await runCase('T2-F4-03', { feature: 'F4', tier: 'T2', name: 'Unknown Hash Route Falls Back Cleanly Without Blank Screen' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -593,7 +635,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F4-04', { feature: 'F4', tier: 'T2', name: 'Browser History goBack/goForward Synchronizes Nav & Main' }, async () => {
+      await runCase('T2-F4-04', { feature: 'F4', tier: 'T2', name: 'Browser History goBack/goForward Synchronizes Nav & Main' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -617,7 +659,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F4-05', { feature: 'F4', tier: 'T2', name: 'Non-Admin Multiuser Hides Admin Users Tab & Blocks Admin Leak' }, async () => {
+      await runCase('T2-F4-05', { feature: 'F4', tier: 'T2', name: 'Non-Admin Multiuser Hides Admin Users Tab & Blocks Admin Leak' }, async () => {
         modeAServer.setState({
           account: { id: 'user-2', username: 'bob', role: 'member', primary: false },
           multiuserGateway: true,
@@ -643,7 +685,7 @@ print('ok')`,
     // F5 Boundaries (6 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F5-01', { feature: 'F5', tier: 'T2', name: 'Invalid/Masked API Key Rejected With Validation Banner & Cleared Input' }, async () => {
+      await runCase('T2-F5-01', { feature: 'F5', tier: 'T2', name: 'Invalid/Masked API Key Rejected With Validation Banner & Cleared Input' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const { context } = await openGuardedContext(browser, targetOrigin);
         const page = await context.newPage();
@@ -668,7 +710,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F5-02', { feature: 'F5', tier: 'T2', name: 'Editing Model/Base URL on Active Profile Returns 409 model_profile_active_edit' }, async () => {
+      await runCase('T2-F5-02', { feature: 'F5', tier: 'T2', name: 'Editing Model/Base URL on Active Profile Returns 409 model_profile_active_edit' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const { context } = await openGuardedContext(browser, targetOrigin);
         const page = await context.newPage();
@@ -706,7 +748,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F5-03', { feature: 'F5', tier: 'T2', name: 'Profile Name Length Boundary (80 Mode B / 200+ Mode A) & XSS Escaping' }, async () => {
+      await runCase('T2-F5-03', { feature: 'F5', tier: 'T2', name: 'Profile Name Length Boundary (80 Mode B / 200+ Mode A) & XSS Escaping' }, async () => {
         // Real FastAPI Mode B: 81 chars rejected (422), 80 chars accepted
         if (modeB) {
           const tooLong = 'A'.repeat(81);
@@ -760,7 +802,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F5-04', { feature: 'F5', tier: 'T2', name: 'Tabbit 409 Boundary Rules (web_fetch_requires_browser & instance_selection)' }, async () => {
+      await runCase('T2-F5-04', { feature: 'F5', tier: 'T2', name: 'Tabbit 409 Boundary Rules (web_fetch_requires_browser & instance_selection)' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         // 1. web_fetch_enabled=true with browser_enabled=false -> 409 tabbit_web_fetch_requires_browser
         const r1 = await fetch(`${targetOrigin}/api/research/runtime/tabbit`, {
@@ -834,13 +876,13 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F5-05', { feature: 'F5', tier: 'T2', name: 'Data Probe & Model Test Failure Paths Transition to Explicit Error State' }, async () => {
+      await runCase('T2-F5-05', { feature: 'F5', tier: 'T2', name: 'Data Probe & Model Test Failure Paths Transition to Explicit Error State' }, async () => {
         modeAServer.setState({ modelTestMode: 'timeout', mcpProbeMode: 'failed' });
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
         try {
-          // Model test timeout
+          // Model test timeout (Mode A stub)
           await page.goto(`${modeAOrigin}/#/settings/model`, { waitUntil: 'domcontentloaded' });
           await waitForShellReady(page);
           await page.locator('.mp-card.is-active [data-mp-action="edit"]').click();
@@ -851,21 +893,105 @@ print('ok')`,
           await page.click('[data-model-test]');
           await page.waitForFunction(() => document.querySelector('[data-mp-feedback]')?.textContent?.includes('model_test_timeout'));
 
-          // MCP probe failure
+          // MCP probe failure (Mode A stub)
           await page.goto(`${modeAOrigin}/#/settings/data?connection=ext_finance_mcp`, { waitUntil: 'domcontentloaded' });
           await waitForShellReady(page);
           await page.click('[data-connection-probe="ext_finance_mcp"]');
           await page.waitForFunction(() => document.body.innerText.includes('失败') || document.body.innerText.includes('未通过'));
-          guards.assertClean('T2-F5-05');
+          guards.assertClean('T2-F5-05-modeA');
         } finally {
           modeAServer.setState({ modelTestMode: 'pass', mcpProbeMode: 'pass' });
           await context.close();
+        }
+
+        if (modeB) {
+          // Mode B: real FastAPI model-test failure classification + Idempotency-Key probe enforcement
+          const noKeyRes = await fetch(`${modeB.origin}/api/research/data/sources/ext_finance_mcp/probes`, {
+            method: 'POST',
+          });
+          assert.equal(noKeyRes.status, 422, `Missing Idempotency-Key expected 422, got ${noKeyRes.status}`);
+
+          const shortKeyRes = await fetch(`${modeB.origin}/api/research/data/sources/ext_finance_mcp/probes`, {
+            method: 'POST',
+            headers: { 'Idempotency-Key': 'short' },
+          });
+          assert.equal(shortKeyRes.status, 422, `Short Idempotency-Key expected 422, got ${shortKeyRes.status}`);
+
+          const validKeyRes = await fetch(`${modeB.origin}/api/research/data/sources/ext_finance_mcp/probes`, {
+            method: 'POST',
+            headers: { 'Idempotency-Key': 'e2e-probe-key-1234' },
+          });
+          assert.equal(validKeyRes.status, 202, `Valid Idempotency-Key expected 202, got ${validKeyRes.status}`);
+          const accepted = await validKeyRes.json();
+          assert.ok(accepted.id, 'Expected probe id from Mode B');
+          let probeFinal = null;
+          for (let attempt = 0; attempt < 40; attempt += 1) {
+            const poll = await fetch(`${modeB.origin}/api/research/data/probes/${encodeURIComponent(accepted.id)}`);
+            assert.equal(poll.status, 200);
+            probeFinal = await poll.json();
+            if (probeFinal.status === 'completed') break;
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          assert.equal(probeFinal?.status, 'completed', `Probe did not complete: ${JSON.stringify(probeFinal)}`);
+
+          const bCtx = await openGuardedContext(browser, modeB.origin);
+          const bPage = await bCtx.context.newPage();
+          const bGuards = attachPageGuards(bPage);
+          try {
+            await bPage.goto(`${modeB.origin}/#/settings/model`, { waitUntil: 'domcontentloaded' });
+            await waitForShellReady(bPage);
+            if ((await bPage.locator('.mp-card.is-active').count()) === 0) {
+              await bPage.click('[data-mp-action="add"]');
+              await bPage.click('[data-mp-provider="deepseek-official"]');
+              await bPage.fill('#connection-name', 'ModeB Failure Probe');
+              await bPage.fill('#api-key', 'sk-modeb-fail-probe');
+              await bPage.click('#settings-form button[type="submit"]');
+              await bPage.waitForFunction(() => document.body.innerText.includes('ModeB Failure Probe'));
+              await bPage.locator('.mp-card', { hasText: 'ModeB Failure Probe' }).locator('[data-mp-action="activate"]').click();
+              await bPage.waitForSelector('.mp-card.is-active');
+            }
+            await bPage.locator('.mp-card.is-active [data-mp-action="edit"]').click();
+            await bPage.evaluate(() => {
+              const det = document.querySelector('[data-mp-diagnostics]');
+              if (det) det.open = true;
+            });
+
+            const authSet = await fetch(`${modeB.origin}/__fixture/model-test`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: 'auth_failed' }),
+            });
+            assert.equal(authSet.status, 200);
+            await bPage.click('[data-model-test]');
+            await bPage.waitForFunction(() =>
+              document.querySelector('[data-mp-feedback]')?.textContent?.includes('model_auth_failed'),
+            );
+
+            const timeoutSet = await fetch(`${modeB.origin}/__fixture/model-test`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: 'timeout' }),
+            });
+            assert.equal(timeoutSet.status, 200);
+            await bPage.click('[data-model-test]');
+            await bPage.waitForFunction(() =>
+              document.querySelector('[data-mp-feedback]')?.textContent?.includes('model_network_timeout'),
+            );
+            bGuards.assertClean('T2-F5-05-modeB');
+          } finally {
+            await fetch(`${modeB.origin}/__fixture/model-test`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mode: 'pass' }),
+            }).catch(() => {});
+            await bCtx.context.close();
+          }
         }
       }),
     );
 
     results.push(
-      await runTestCase('T2-F5-06', { feature: 'F5', tier: 'T2', name: 'Backend 500/404/403 Errors Render Explicit Error State Without Crash' }, async () => {
+      await runCase('T2-F5-06', { feature: 'F5', tier: 'T2', name: 'Backend 500/404/403 Errors Render Explicit Error State Without Crash' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page, {
@@ -896,7 +1022,7 @@ print('ok')`,
     // F6 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F6-01', { feature: 'F6', tier: 'T2', name: 'Deleted Class A Paths Return 404 on app/api/main.py' }, async () => {
+      await runCase('T2-F6-01', { feature: 'F6', tier: 'T2', name: 'Deleted Class A Paths Return 404 on app/api/main.py' }, async () => {
         const res = await runSubprocess(pyExe, [
           '-c',
           `from fastapi.testclient import TestClient
@@ -912,7 +1038,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F6-02', { feature: 'F6', tier: 'T2', name: 'Legacy app/web/templates/index.html Renders Cleanly at 1440 & 390' }, async () => {
+      await runCase('T2-F6-02', { feature: 'F6', tier: 'T2', name: 'Legacy app/web/templates/index.html Renders Cleanly at 1440 & 390' }, async () => {
         const webRoot = path.join(REPO_ROOT, 'app/web');
         const staticRoot = path.join(webRoot, 'static');
         const legacyStreams = new Set();
@@ -995,7 +1121,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F6-03', { feature: 'F6', tier: 'T2', name: 'Retained Class B Files Syntactically Valid (node --check)' }, async () => {
+      await runCase('T2-F6-03', { feature: 'F6', tier: 'T2', name: 'Retained Class B Files Syntactically Valid (node --check)' }, async () => {
         for (const rel of [
           'app/web/static/js/app.js',
           'app/web/static/js/wind.js',
@@ -1009,14 +1135,14 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F6-04', { feature: 'F6', tier: 'T2', name: 'Zero Broken <script>/import References to Deleted Class A Files' }, async () => {
+      await runCase('T2-F6-04', { feature: 'F6', tier: 'T2', name: 'Zero Broken <script>/import References to Deleted Class A Files' }, async () => {
         const res = await runSubprocess(pyExe, ['-m', 'pytest', '-q', 'tests/unit/test_api.py', '-k', 'TestLegacyWebStaticAssets']);
         assert.equal(res.code, 0, `${res.stdout}\n${res.stderr}`);
       }),
     );
 
     results.push(
-      await runTestCase('T2-F6-05', { feature: 'F6', tier: 'T2', name: 'docs/modules/app_web.md Matches Actual Files on Disk' }, async () => {
+      await runCase('T2-F6-05', { feature: 'F6', tier: 'T2', name: 'docs/modules/app_web.md Matches Actual Files on Disk' }, async () => {
         const doc = fs.readFileSync(path.join(REPO_ROOT, 'docs/modules/app_web.md'), 'utf8');
         assert.ok(doc.includes(RETIRED_CLOSED_LOOP) && doc.includes(RETIRED_SCRIPT));
         for (const retained of ['app.js', 'wind.js', 'pipeline-monitor.js']) {
@@ -1030,7 +1156,7 @@ print('ok')`,
     // F7 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T2-F7-01', { feature: 'F7', tier: 'T2', name: 'Zero Broken Internal Relative Links in Modified Docs' }, async () => {
+      await runCase('T2-F7-01', { feature: 'F7', tier: 'T2', name: 'Zero Broken Internal Relative Links in Modified Docs' }, async () => {
         const docsToCheck = [
           'docs/research-web-ui.md',
           'docs/research-web-ui-phase1-pending.md',
@@ -1058,7 +1184,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F7-02', { feature: 'F7', tier: 'T2', name: 'Zero Forbidden Stale Patterns in Current Docs' }, async () => {
+      await runCase('T2-F7-02', { feature: 'F7', tier: 'T2', name: 'Zero Forbidden Stale Patterns in Current Docs' }, async () => {
         const currentDocs = [
           'docs/research-web-ui.md',
           'docs/research-web-ui-phase1-pending.md',
@@ -1074,14 +1200,14 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F7-03', { feature: 'F7', tier: 'T2', name: 'generate_py_file_index.py --check Passes' }, async () => {
+      await runCase('T2-F7-03', { feature: 'F7', tier: 'T2', name: 'generate_py_file_index.py --check Passes' }, async () => {
         const res = await runSubprocess('python3', ['scripts/generate_py_file_index.py', '--check']);
         assert.equal(res.code, 0, `${res.stdout}\n${res.stderr}`);
       }),
     );
 
     results.push(
-      await runTestCase('T2-F7-04', { feature: 'F7', tier: 'T2', name: 'Architecture Map Matches app/research_web/ Modules' }, async () => {
+      await runCase('T2-F7-04', { feature: 'F7', tier: 'T2', name: 'Architecture Map Matches app/research_web/ Modules' }, async () => {
         const mapPath = path.join(REPO_ROOT, 'docs/architecture/research-web/architecture-map.json');
         const mapText = fs.readFileSync(mapPath, 'utf8');
         assert.ok(mapText.includes('/static/shell-dist/{name:path}'), 'architecture-map.json missing /static/shell-dist/{name:path}');
@@ -1092,7 +1218,7 @@ print('ok')`,
     );
 
     results.push(
-      await runTestCase('T2-F7-05', { feature: 'F7', tier: 'T2', name: 'Documentation Governance Classifies All Tracked Docs Cleanly' }, async () => {
+      await runCase('T2-F7-05', { feature: 'F7', tier: 'T2', name: 'Documentation Governance Classifies All Tracked Docs Cleanly' }, async () => {
         const gov = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/documentation-governance.json'), 'utf8'));
         assert.ok(gov && typeof gov === 'object');
         assert.ok(fs.existsSync(path.join(REPO_ROOT, 'docs/research-web-ui-phase1-pending.md')));
@@ -1107,7 +1233,7 @@ print('ok')`,
     await out.cleanup();
   }
 
-  return results;
+  return results.filter(Boolean);
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

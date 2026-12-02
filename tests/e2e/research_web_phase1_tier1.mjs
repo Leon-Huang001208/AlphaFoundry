@@ -25,6 +25,7 @@ import {
   resolvePythonRuntime,
   runSubprocess,
   runTestCase,
+  shouldRunTestCase,
   startModeAServer,
   startModeBBackend,
   waitForShellReady,
@@ -46,10 +47,12 @@ export async function runTier1({ mode = 'all', keepArtifacts = false, sharedBrow
   const modeAServer = startModeAServer();
   const modeAOrigin = await modeAServer.listen();
   let modeB = null;
-  if (mode === 'all' || mode === 'live' || mode === 'isolated') {
+  if (mode === 'all' || mode === 'live') {
     modeB = await startModeBBackend({ outputDir: out.dir });
   }
   const results = [];
+  const runCase = (id, meta, fn) =>
+    shouldRunTestCase(id, mode) ? runTestCase(id, meta, fn) : Promise.resolve(null);
 
   try {
     const pyExe = await resolvePythonRuntime();
@@ -58,7 +61,7 @@ export async function runTier1({ mode = 'all', keepArtifacts = false, sharedBrow
     // F1: Frontend Build, Install, Serving & CSP Chain (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F1-01', { feature: 'F1', tier: 'T1', name: 'Wheel/Dist Layout & Manifest Integrity' }, async () => {
+      await runCase('T1-F1-01', { feature: 'F1', tier: 'T1', name: 'Wheel/Dist Layout & Manifest Integrity' }, async () => {
         const distDir = path.join(UI_ROOT, 'shell-dist');
         const required = ['shell.js', 'shell.css', 'THIRD_PARTY_LICENSES.md', 'build.json'];
         for (const file of required) {
@@ -89,7 +92,7 @@ export async function runTier1({ mode = 'all', keepArtifacts = false, sharedBrow
     );
 
     results.push(
-      await runTestCase('T1-F1-02', { feature: 'F1', tier: 'T1', name: 'HTTP Serving & Size/Marker Readiness' }, async () => {
+      await runCase('T1-F1-02', { feature: 'F1', tier: 'T1', name: 'HTTP Serving & Size/Marker Readiness' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const rootResp = await fetch(`${targetOrigin}/`);
         assert.equal(rootResp.status, 200);
@@ -113,7 +116,7 @@ export async function runTier1({ mode = 'all', keepArtifacts = false, sharedBrow
     );
 
     results.push(
-      await runTestCase('T1-F1-03', { feature: 'F1', tier: 'T1', name: 'Strict CSP & Zero Inline/External Scripts' }, async () => {
+      await runCase('T1-F1-03', { feature: 'F1', tier: 'T1', name: 'Strict CSP & Zero Inline/External Scripts' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const rootResp = await fetch(`${targetOrigin}/`);
         const csp = rootResp.headers.get('content-security-policy') || '';
@@ -139,7 +142,7 @@ export async function runTier1({ mode = 'all', keepArtifacts = false, sharedBrow
     );
 
     results.push(
-      await runTestCase('T1-F1-04', { feature: 'F1', tier: 'T1', name: 'Packaging & Installer Sync' }, async () => {
+      await runCase('T1-F1-04', { feature: 'F1', tier: 'T1', name: 'Packaging & Installer Sync' }, async () => {
         const pyproject = fs.readFileSync(path.join(REPO_ROOT, 'pyproject.toml'), 'utf8');
         assert.ok(pyproject.includes('/app/research_web/ui_frontend'), 'pyproject.toml must exclude ui_frontend');
         assert.ok(pyproject.includes('/app/research_web/ui/shell-dist/shell.js'), 'pyproject.toml must include shell.js');
@@ -158,7 +161,7 @@ export async function runTier1({ mode = 'all', keepArtifacts = false, sharedBrow
     );
 
     results.push(
-      await runTestCase('T1-F1-05', { feature: 'F1', tier: 'T1', name: 'Doctor & Runtime Readiness Endpoints' }, async () => {
+      await runCase('T1-F1-05', { feature: 'F1', tier: 'T1', name: 'Doctor & Runtime Readiness Endpoints' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const rtRes = await fetch(`${targetOrigin}/api/research/runtime`);
         assert.equal(rtRes.status, 200);
@@ -181,6 +184,13 @@ with tempfile.TemporaryDirectory() as d:
     print(json.dumps(diag))`,
         ]);
         assert.equal(docCheck.code, 0, docCheck.stderr);
+
+        const cliDoctor = await runSubprocess(pyExe, ['-m', 'app.cli.main', 'web', 'doctor', '--json']);
+        assert.equal(cliDoctor.code, 0, `${cliDoctor.stdout}\n${cliDoctor.stderr}`);
+        const doctorJson = JSON.parse(cliDoctor.stdout);
+        assert.equal(doctorJson.schema_version, 2);
+        assert.equal(typeof doctorJson.ok, 'boolean');
+        assert.equal(doctorJson.shell_frontend?.assets_ready, true);
       }),
     );
 
@@ -188,7 +198,7 @@ with tempfile.TemporaryDirectory() as d:
     // F2: T3-Code Frosted-Glass Visual System & Design Tokens (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F2-01', { feature: 'F2', tier: 'T1', name: 'Pre-Paint Theme & Token Bootstrap' }, async () => {
+      await runCase('T1-F2-01', { feature: 'F2', tier: 'T1', name: 'Pre-Paint Theme & Token Bootstrap' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         await context.addInitScript(() => {
           localStorage.setItem('research-web.appearance.v1', 'dark');
@@ -217,7 +227,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F2-02', { feature: 'F2', tier: 'T1', name: 'Frosted-Glass Hierarchy & Hairline Highlights' }, async () => {
+      await runCase('T1-F2-02', { feature: 'F2', tier: 'T1', name: 'Frosted-Glass Hierarchy & Hairline Highlights' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -257,7 +267,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F2-03', { feature: 'F2', tier: 'T1', name: 'Dense Content Readability & WCAG AA Contrast' }, async () => {
+      await runCase('T1-F2-03', { feature: 'F2', tier: 'T1', name: 'Dense Content Readability & WCAG AA Contrast' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -284,7 +294,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F2-04', { feature: 'F2', tier: 'T1', name: 'Design Token Discipline (check_ui_tokens & var() resolution)' }, async () => {
+      await runCase('T1-F2-04', { feature: 'F2', tier: 'T1', name: 'Design Token Discipline (check_ui_tokens & var() resolution)' }, async () => {
         const tokenRes = await runSubprocess('node', ['scripts/check_ui_tokens.mjs']);
         assert.equal(tokenRes.code, 0, `${tokenRes.stdout}\n${tokenRes.stderr}`);
         const staticRes = await runSubprocess(pyExe, [
@@ -299,7 +309,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F2-05', { feature: 'F2', tier: 'T1', name: 'Brand Mark Preservation (brand-spec.md)' }, async () => {
+      await runCase('T1-F2-05', { feature: 'F2', tier: 'T1', name: 'Brand Mark Preservation (brand-spec.md)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -349,7 +359,7 @@ with tempfile.TemporaryDirectory() as d:
     // F3: Reusable Base Component Library & Accessibility (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F3-01', { feature: 'F3', tier: 'T1', name: 'Button, Badge & Card Primitives' }, async () => {
+      await runCase('T1-F3-01', { feature: 'F3', tier: 'T1', name: 'Button, Badge & Card Primitives' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -373,7 +383,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F3-02', { feature: 'F3', tier: 'T1', name: 'Form Controls (Field, SecretInput, Select, ToggleSwitch, SegmentedControl)' }, async () => {
+      await runCase('T1-F3-02', { feature: 'F3', tier: 'T1', name: 'Form Controls (Field, SecretInput, Select, ToggleSwitch, SegmentedControl)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -415,7 +425,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F3-03', { feature: 'F3', tier: 'T1', name: 'Modal/Drawer Focus Trap & Inert Background' }, async () => {
+      await runCase('T1-F3-03', { feature: 'F3', tier: 'T1', name: 'Modal/Drawer Focus Trap & Inert Background' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -489,7 +499,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F3-04', { feature: 'F3', tier: 'T1', name: 'Tabs & Keyboard Navigation' }, async () => {
+      await runCase('T1-F3-04', { feature: 'F3', tier: 'T1', name: 'Tabs & Keyboard Navigation' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -546,7 +556,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F3-05', { feature: 'F3', tier: 'T1', name: 'StatusBanner & StateView' }, async () => {
+      await runCase('T1-F3-05', { feature: 'F3', tier: 'T1', name: 'StatusBanner & StateView' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -615,7 +625,7 @@ with tempfile.TemporaryDirectory() as d:
     // F4: Core App Shell, Unified Module Navigation & Legacy Compatibility (6 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F4-01', { feature: 'F4', tier: 'T1', name: 'Primary Navigation Routes (13 Modules + Footer)' }, async () => {
+      await runCase('T1-F4-01', { feature: 'F4', tier: 'T1', name: 'Primary Navigation Routes (13 Modules + Footer)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -660,7 +670,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F4-02', { feature: 'F4', tier: 'T1', name: 'QA Engine Route Replacement (alphadesk)' }, async () => {
+      await runCase('T1-F4-02', { feature: 'F4', tier: 'T1', name: 'QA Engine Route Replacement (alphadesk)' }, async () => {
         modeAServer.setState({ qaEnabled: true });
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
@@ -681,7 +691,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F4-03', { feature: 'F4', tier: 'T1', name: 'Secondary Sidebar Collapse & Per-Module Persistence' }, async () => {
+      await runCase('T1-F4-03', { feature: 'F4', tier: 'T1', name: 'Secondary Sidebar Collapse & Per-Module Persistence' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -708,7 +718,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F4-04', { feature: 'F4', tier: 'T1', name: 'Legacy Hash Deep Links & Redirects' }, async () => {
+      await runCase('T1-F4-04', { feature: 'F4', tier: 'T1', name: 'Legacy Hash Deep Links & Redirects' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -736,7 +746,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F4-05', { feature: 'F4', tier: 'T1', name: 'Legacy Business DOM Island Preservation' }, async () => {
+      await runCase('T1-F4-05', { feature: 'F4', tier: 'T1', name: 'Legacy Business DOM Island Preservation' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -775,7 +785,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F4-06', { feature: 'F4', tier: 'T1', name: 'Multiuser Gateway Contract (session.mjs + profile.css)' }, async () => {
+      await runCase('T1-F4-06', { feature: 'F4', tier: 'T1', name: 'Multiuser Gateway Contract (session.mjs + profile.css)' }, async () => {
         modeAServer.setState({
           multiuserGateway: true,
           account: { id: 'user-2', username: 'bob', display_name: 'Bob', role: 'member', primary: false },
@@ -793,6 +803,7 @@ with tempfile.TemporaryDirectory() as d:
             nativeAttr: document.getElementById('app')?.dataset.accountWorkspaceNative,
             primaryAttr: document.documentElement.dataset.rwbPrimary,
           }));
+          assert.equal(rootMeta.nativeAttr, '1');
           assert.equal(rootMeta.primaryAttr, 'false');
 
           const researchReqs = modeAServer.requests().filter((r) => r.path.startsWith('/api/research/'));
@@ -820,7 +831,7 @@ with tempfile.TemporaryDirectory() as d:
     // F5: Refactored Settings Workbench & Backend Flows (6 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F5-01', { feature: 'F5', tier: 'T1', name: 'Settings General (Theme, Glass, Motion, Density)' }, async () => {
+      await runCase('T1-F5-01', { feature: 'F5', tier: 'T1', name: 'Settings General (Theme, Glass, Motion, Density)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -847,7 +858,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F5-02', { feature: 'F5', tier: 'T1', name: 'Settings Model Profiles & Runtime Diagnostics' }, async () => {
+      await runCase('T1-F5-02', { feature: 'F5', tier: 'T1', name: 'Settings Model Profiles & Runtime Diagnostics' }, async () => {
         const targetOrigin = modeB ? modeB.origin : modeAOrigin;
         const { context } = await openGuardedContext(browser, targetOrigin);
         const page = await context.newPage();
@@ -883,21 +894,29 @@ with tempfile.TemporaryDirectory() as d:
           assert.equal(await page.locator('#api-key').count() === 0 || (await page.inputValue('#api-key')) === '', true);
           await page.waitForFunction(() => document.body.innerText.includes('E2E Tier1 Profile v2'));
 
-          // Activate new profile, archive the now-inactive legacy profile while idle, then run [data-model-test]
+          // Activate new profile, create a disposable inactive profile, archive it unconditionally, then run [data-model-test]
           await page.locator('.mp-card', { hasText: 'E2E Tier1 Profile v2' }).locator('[data-mp-action="activate"]').click();
           await page.waitForFunction(() => {
             const cards = [...document.querySelectorAll('.mp-card')];
             return cards.some((c) => c.textContent.includes('E2E Tier1 Profile v2') && c.classList.contains('is-active'));
           });
 
+          await page.click('[data-mp-action="add"]');
+          await page.click('[data-mp-provider="deepseek-official"]');
+          await page.fill('#connection-name', 'E2E Tier1 Disposable');
+          await page.selectOption('#settings-model', 'deepseek-chat');
+          await page.fill('#api-key', 'sk-tier1-disposable-1234');
+          await page.click('#settings-form button[type="submit"]');
+          await page.waitForFunction(() => document.body.innerText.includes('E2E Tier1 Disposable'));
+
+          const disposableCard = page.locator('.mp-card', { hasText: 'E2E Tier1 Disposable' });
+          assert.equal(await disposableCard.count(), 1, 'Disposable inactive profile must exist before archival');
+          const beforeCount = await page.locator('.mp-card').count();
           page.once('dialog', (d) => d.accept());
-          const inactiveCard = page.locator('.mp-card:not(.is-active)').first();
-          if ((await inactiveCard.count()) > 0) {
-            const beforeCount = await page.locator('.mp-card').count();
-            await inactiveCard.locator('details.mp-more summary').click();
-            await inactiveCard.locator('[data-mp-action="archive"]').click();
-            await page.waitForFunction((prev) => document.querySelectorAll('.mp-card').length < prev, beforeCount);
-          }
+          await disposableCard.locator('details.mp-more summary').click();
+          await disposableCard.locator('[data-mp-action="archive"]').click();
+          await page.waitForFunction((prev) => document.querySelectorAll('.mp-card').length === prev - 1, beforeCount);
+          assert.equal(await page.locator('.mp-card', { hasText: 'E2E Tier1 Disposable' }).count(), 0);
 
           // Open diagnostics and run [data-model-test]
           await page.locator('.mp-card', { hasText: 'E2E Tier1 Profile v2' }).locator('[data-mp-action="edit"]').click();
@@ -916,7 +935,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F5-03', { feature: 'F5', tier: 'T1', name: 'Settings Data (ext_finance_mcp, Warehouse & WeKnora)' }, async () => {
+      await runCase('T1-F5-03', { feature: 'F5', tier: 'T1', name: 'Settings Data (ext_finance_mcp, Warehouse & WeKnora)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -950,7 +969,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F5-04', { feature: 'F5', tier: 'T1', name: 'Settings Local (Tabbit CLI & Auto-Probe)' }, async () => {
+      await runCase('T1-F5-04', { feature: 'F5', tier: 'T1', name: 'Settings Local (Tabbit CLI & Auto-Probe)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -980,7 +999,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F5-05', { feature: 'F5', tier: 'T1', name: 'Delivery Channels, Chart Prefs, Operations & Discovery Status' }, async () => {
+      await runCase('T1-F5-05', { feature: 'F5', tier: 'T1', name: 'Delivery Channels, Chart Prefs, Operations & Discovery Status' }, async () => {
         modeAServer.setState({
           account: { id: 'admin-1', username: 'alice', role: 'admin', primary: true },
           discoveryMode: 'multiuser',
@@ -1023,7 +1042,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F5-06', { feature: 'F5', tier: 'T1', name: 'Pending-Confirmation Checklist Visibility' }, async () => {
+      await runCase('T1-F5-06', { feature: 'F5', tier: 'T1', name: 'Pending-Confirmation Checklist Visibility' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -1048,14 +1067,14 @@ with tempfile.TemporaryDirectory() as d:
     // F6: Legacy app/web/ Inventory & Class A Dead-Code Cleanup (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F6-01', { feature: 'F6', tier: 'T1', name: 'Class A Files Removed' }, async () => {
+      await runCase('T1-F6-01', { feature: 'F6', tier: 'T1', name: 'Class A Files Removed' }, async () => {
         assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app/web/static/js', RETIRED_CLOSED_LOOP)), false);
         assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app/web/static', RETIRED_SCRIPT)), false);
       }),
     );
 
     results.push(
-      await runTestCase('T1-F6-02', { feature: 'F6', tier: 'T1', name: 'Zero Dangling References to Removed Files' }, async () => {
+      await runCase('T1-F6-02', { feature: 'F6', tier: 'T1', name: 'Zero Dangling References to Removed Files' }, async () => {
         const scanRoots = ['app/web', 'app/api', 'app/research_web', 'tests'];
         const selfFile = path.resolve(REPO_ROOT, 'tests/e2e/research_web_phase1_tier1.mjs');
         const testApiFile = path.resolve(REPO_ROOT, 'tests/unit/test_api.py');
@@ -1083,7 +1102,7 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runTestCase('T1-F6-03', { feature: 'F6', tier: 'T1', name: 'Class B Desktop Sidecar Entry (app/api/main.py) Intact' }, async () => {
+      await runCase('T1-F6-03', { feature: 'F6', tier: 'T1', name: 'Class B Desktop Sidecar Entry (app/api/main.py) Intact' }, async () => {
         const check = await runSubprocess(pyExe, [
           '-c',
           `import re
@@ -1108,7 +1127,7 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runTestCase('T1-F6-04', { feature: 'F6', tier: 'T1', name: 'Legacy app/web/ Unit Contract Suite Passes' }, async () => {
+      await runCase('T1-F6-04', { feature: 'F6', tier: 'T1', name: 'Legacy app/web/ Unit Contract Suite Passes' }, async () => {
         const pyRes = await runSubprocess(pyExe, [
           '-m',
           'pytest',
@@ -1125,7 +1144,7 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runTestCase('T1-F6-05', { feature: 'F6', tier: 'T1', name: 'Desktop Packaging Boundary Untouched' }, async () => {
+      await runCase('T1-F6-05', { feature: 'F6', tier: 'T1', name: 'Desktop Packaging Boundary Untouched' }, async () => {
         const baseSha = await resolveMergeBase();
         const diff = await runSubprocess('git', ['diff', '--name-only', `${baseSha}...HEAD`]);
         assert.equal(diff.code, 0, diff.stderr);
@@ -1142,7 +1161,7 @@ print('ok', len(refs))`,
     // F7: Documentation & Governance Sync (5 cases)
     // =========================================================================
     results.push(
-      await runTestCase('T1-F7-01', { feature: 'F7', tier: 'T1', name: 'docs/research-web-ui.md Architecture Sync' }, async () => {
+      await runCase('T1-F7-01', { feature: 'F7', tier: 'T1', name: 'docs/research-web-ui.md Architecture Sync' }, async () => {
         const doc = fs.readFileSync(path.join(REPO_ROOT, 'docs/research-web-ui.md'), 'utf8');
         assert.equal(doc.includes('不依赖前端构建工具，不新增第三方包'), false, 'Stale no-build phrase must be removed');
         assert.ok(doc.includes('ui_frontend'), 'Must document ui_frontend');
@@ -1151,7 +1170,7 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runTestCase('T1-F7-02', { feature: 'F7', tier: 'T1', name: 'docs/modules/app_web.md Inventory & Retirement Roadmap' }, async () => {
+      await runCase('T1-F7-02', { feature: 'F7', tier: 'T1', name: 'docs/modules/app_web.md Inventory & Retirement Roadmap' }, async () => {
         const doc = fs.readFileSync(path.join(REPO_ROOT, 'docs/modules/app_web.md'), 'utf8');
         assert.ok(doc.includes('Class A') && doc.includes('Class B'), 'Must document Class A/B/C inventory');
         assert.ok(doc.includes(RETIRED_CLOSED_LOOP) && doc.includes(RETIRED_SCRIPT), 'Must document deleted Class A files');
@@ -1160,7 +1179,7 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runTestCase('T1-F7-03', { feature: 'F7', tier: 'T1', name: 'Installation & Architecture Docs Sync' }, async () => {
+      await runCase('T1-F7-03', { feature: 'F7', tier: 'T1', name: 'Installation & Architecture Docs Sync' }, async () => {
         const inst = fs.readFileSync(path.join(REPO_ROOT, 'docs/research-web-installation.md'), 'utf8');
         assert.ok(inst.includes('--runtime docker') && inst.includes('--runtime native'), 'Missing runtime flags');
         assert.ok(inst.includes('rwb web doctor'), 'Missing rwb web doctor');
@@ -1173,7 +1192,7 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runTestCase('T1-F7-04', { feature: 'F7', tier: 'T1', name: 'Documentation Governance Gate' }, async () => {
+      await runCase('T1-F7-04', { feature: 'F7', tier: 'T1', name: 'Documentation Governance Gate' }, async () => {
         const gov = await runSubprocess('node', ['scripts/check_documentation_governance.mjs', '--project', '.']);
         assert.equal(gov.code, 0, `${gov.stdout}\n${gov.stderr}`);
         const jsGov = await runSubprocess('node', ['--test', 'tests/javascript/documentation_governance.test.mjs']);
@@ -1182,7 +1201,7 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runTestCase('T1-F7-05', { feature: 'F7', tier: 'T1', name: 'Doc Sync & Architecture Map Gate' }, async () => {
+      await runCase('T1-F7-05', { feature: 'F7', tier: 'T1', name: 'Doc Sync & Architecture Map Gate' }, async () => {
         const baseSha = await resolveMergeBase();
         const docSync = await runSubprocess(pyExe, ['scripts/check_doc_sync.py', '--project', '.', '--base', baseSha]);
         assert.equal(docSync.code, 0, `${docSync.stdout}\n${docSync.stderr}`);
@@ -1197,7 +1216,7 @@ print('ok', len(refs))`,
     await out.cleanup();
   }
 
-  return results;
+  return results.filter(Boolean);
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

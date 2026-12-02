@@ -23,6 +23,7 @@ import {
   resolvePythonRuntime,
   runSubprocess,
   runTestCase,
+  shouldRunTestCase,
   startModeAServer,
   startModeBBackend,
   waitForShellReady,
@@ -38,17 +39,19 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
   const modeAServer = startModeAServer();
   const modeAOrigin = await modeAServer.listen();
   let modeB = null;
-  if (mode === 'all' || mode === 'live' || mode === 'isolated') {
+  if (mode === 'all' || mode === 'live') {
     modeB = await startModeBBackend({ outputDir: out.dir });
   }
   const results = [];
+  const runCase = (id, meta, fn) =>
+    shouldRunTestCase(id, mode) ? runTestCase(id, meta, fn) : Promise.resolve(null);
 
   try {
     const pyExe = await resolvePythonRuntime();
 
     // T4-01: First-Run Analyst Onboarding & Visual Customization
     results.push(
-      await runTestCase('T4-01', { feature: 'F2/F3/F4/F5', tier: 'T4', name: 'First-Run Analyst Onboarding & Visual Customization' }, async () => {
+      await runCase('T4-01', { feature: 'F2/F3/F4/F5', tier: 'T4', name: 'First-Run Analyst Onboarding & Visual Customization' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin);
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -81,7 +84,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T4-02: Full Workbench Connectivity Setup (Real Isolated Mode B Backend)
     results.push(
-      await runTestCase('T4-02', { feature: 'F3/F5', tier: 'T4', name: 'Full Workbench Connectivity Setup (Real Isolated Backend)' }, async () => {
+      await runCase('T4-02', { feature: 'F3/F5', tier: 'T4', name: 'Full Workbench Connectivity Setup (Real Isolated Backend)' }, async () => {
         assert.ok(modeB, 'Mode B backend required for T4-02');
         const { context } = await openGuardedContext(browser, modeB.origin);
         const page = await context.newPage();
@@ -100,11 +103,69 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           await page.locator('.mp-card', { hasText: 'Analyst Live Key' }).locator('[data-mp-action="activate"]').click();
           await page.waitForSelector('.mp-card.is-active');
 
-          // Data ext_finance_mcp
+          // Data ext_finance_mcp + auto-probe consent + probe + warehouse save on Mode B
+          const missingHeaderRes = await fetch(
+            `${modeB.origin}/api/research/integrations/data:ext_finance_mcp/auto-probe-consent`,
+            {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', Origin: modeB.origin },
+              body: JSON.stringify({ consent: true }),
+            },
+          );
+          assert.equal(missingHeaderRes.status, 403, `Expected 403 without X-Research-User-Action, got ${missingHeaderRes.status}`);
+
+          const evilOriginRes = await fetch(
+            `${modeB.origin}/api/research/integrations/data:ext_finance_mcp/auto-probe-consent`,
+            {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                Origin: 'https://evil.example',
+                'X-Research-User-Action': '?1',
+              },
+              body: JSON.stringify({ consent: true }),
+            },
+          );
+          assert.equal(evilOriginRes.status, 403, `Expected 403 for mismatched Origin, got ${evilOriginRes.status}`);
+
+          const excelDisableRes = await fetch(
+            `${modeB.origin}/api/research/integrations/local:excel_app/auto-probe-consent`,
+            {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                Origin: modeB.origin,
+                'X-Research-User-Action': '?1',
+              },
+              body: JSON.stringify({ consent: false }),
+            },
+          );
+          assert.equal(excelDisableRes.status, 200, `Expected 200 disabling local:excel_app consent, got ${excelDisableRes.status}`);
+
           await page.goto(`${modeB.origin}/#/settings/data?connection=ext_finance_mcp`, { waitUntil: 'domcontentloaded' });
           await page.fill('[data-connection-config="ext_finance_mcp"] input[name="api_key"]', 'mcp-analyst-secret-123');
           await page.click('[data-connection-config="ext_finance_mcp"] button[type="submit"]');
           await page.waitForFunction(() => !document.body.innerText.includes('mcp-analyst-secret-123'));
+
+          page.once('dialog', (d) => d.accept());
+          await page.click('[data-integration-consent="ext_finance_mcp"]');
+          await page.waitForSelector('[data-integration-consent="ext_finance_mcp"][data-consent-enabled="true"]');
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await waitForShellReady(page);
+          await page.waitForSelector('[data-integration-consent="ext_finance_mcp"][data-consent-enabled="true"]');
+
+          await page.click('[data-connection-probe="ext_finance_mcp"]');
+          await page.waitForFunction(() => /检测(通过|完成)/.test(document.body.innerText));
+
+          await page.fill('[data-warehouse-profile] input[name="database"]', 'rwb_market_modeb');
+          await page.click('[data-warehouse-profile] button[type="submit"]');
+          await page.waitForSelector('[data-warehouse-initialize]');
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await waitForShellReady(page);
+          assert.equal(
+            await page.inputValue('[data-warehouse-profile] input[name="database"]'),
+            'rwb_market_modeb',
+          );
 
           // Local auto-probe + Tabbit CLI
           await page.goto(`${modeB.origin}/#/settings/local`, { waitUntil: 'domcontentloaded' });
@@ -112,6 +173,13 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           await page.click('#tabbit-settings-form input[name="web_fetch_enabled"]');
           await page.click('#tabbit-settings-form button[type="submit"]');
           await page.waitForFunction(() => document.body.innerText.includes('重启 Runtime'));
+
+          // Operations summary on Mode B
+          await page.goto(`${modeB.origin}/#/operations`, { waitUntil: 'domcontentloaded' });
+          await waitForShellReady(page);
+          await page.waitForSelector('.operations-section');
+          const opsModeBText = await page.locator('#main').innerText();
+          assert.ok(opsModeBText.trim().length > 0, 'Mode B #/operations must render non-empty metrics');
 
           // Delivery channel
           await page.goto(`${modeB.origin}/#/settings/channels`, { waitUntil: 'domcontentloaded' });
@@ -141,7 +209,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T4-03: Mobile Research Triage (390x844)
     results.push(
-      await runTestCase('T4-03', { feature: 'F2/F3/F4/F5', tier: 'T4', name: 'Mobile Research Triage (390x844)' }, async () => {
+      await runCase('T4-03', { feature: 'F2/F3/F4/F5', tier: 'T4', name: 'Mobile Research Triage (390x844)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { viewport: { width: 390, height: 844 } });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -174,7 +242,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T4-04: Desktop Wide-Screen Dense Research & Chart Workflow (1920x1080)
     results.push(
-      await runTestCase('T4-04', { feature: 'F2/F3/F4/F5', tier: 'T4', name: 'Desktop Wide-Screen Dense Research & Chart Workflow (1920x1080)' }, async () => {
+      await runCase('T4-04', { feature: 'F2/F3/F4/F5', tier: 'T4', name: 'Desktop Wide-Screen Dense Research & Chart Workflow (1920x1080)' }, async () => {
         const { context } = await openGuardedContext(browser, modeAOrigin, { viewport: { width: 1920, height: 1080 } });
         const page = await context.newPage();
         const guards = attachPageGuards(page);
@@ -214,7 +282,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T4-05: Multiuser Analyst Session End-to-End
     results.push(
-      await runTestCase('T4-05', { feature: 'F3/F4/F5', tier: 'T4', name: 'Multiuser Analyst Session End-to-End' }, async () => {
+      await runCase('T4-05', { feature: 'F3/F4/F5', tier: 'T4', name: 'Multiuser Analyst Session End-to-End' }, async () => {
         modeAServer.setState({
           multiuserGateway: true,
           discoveryMode: 'multiuser',
@@ -252,7 +320,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
 
     // T4-06: Release Readiness, Legacy Sidecar & Governance Audit
     results.push(
-      await runTestCase('T4-06', { feature: 'F1/F6/F7', tier: 'T4', name: 'Release Readiness, Legacy Sidecar & Governance Audit' }, async () => {
+      await runCase('T4-06', { feature: 'F1/F6/F7', tier: 'T4', name: 'Release Readiness, Legacy Sidecar & Governance Audit' }, async () => {
         // Budgets
         assert.ok(fs.statSync(path.join(UI_ROOT, 'index.html')).size <= MAX_TEXT_DELIVERY_BYTES);
         assert.ok(fs.statSync(path.join(UI_ROOT, 'app.mjs')).size <= MAX_TEXT_DELIVERY_BYTES);
@@ -280,6 +348,11 @@ assert c.get('/health').status_code == 200
 print('ok')`,
         ]);
         assert.equal(pyCheck.code, 0, pyCheck.stderr);
+        const cliDoctor = await runSubprocess(pyExe, ['-m', 'app.cli.main', 'web', 'doctor', '--json']);
+        assert.equal(cliDoctor.code, 0, `${cliDoctor.stdout}\n${cliDoctor.stderr}`);
+        const doctorJson = JSON.parse(cliDoctor.stdout);
+        assert.equal(doctorJson.schema_version, 2);
+        assert.equal(doctorJson.shell_frontend?.assets_ready, true);
         // Token, doc sync, governance
         const baseSha = await resolveMergeBase();
         assert.equal((await runSubprocess('node', ['scripts/check_ui_tokens.mjs'])).code, 0);
@@ -294,7 +367,7 @@ print('ok')`,
     await out.cleanup();
   }
 
-  return results;
+  return results.filter(Boolean);
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
