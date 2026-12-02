@@ -1048,8 +1048,8 @@ test('knowledge authority regressions execute once in each applicable CI branch'
       assert.ok(callsByLane.primary[1].includes('--confcutdir=tests/unit'));
       const inventory = [...fullSelectors.matchAll(/'((?:tests\/research_web\/)[a-z0-9_]+\.py(?:::[A-Za-z0-9_]+)*)'/g)]
         .map(match => match[1]);
-      assert.equal(inventory.length, 220);
-      assert.equal(moduleOwner.size, 218);
+      assert.equal(inventory.length, 221);
+      assert.equal(moduleOwner.size, 219);
       assert.deepEqual([...selectorOwner.keys()].filter(name => !name.startsWith('tests/research_web/test_api.py::')).sort(),
         inventory.filter(name => name !== 'tests/research_web/test_api.py').sort());
       assert.equal(new Set([...selectorOwner].filter(([name]) => name.startsWith('tests/research_web/test_api.py::'))

@@ -239,7 +239,11 @@ export function createKnowledgeSettings({api, logger = () => {}, document = glob
 
 export function mountKnowledgeSettings(root, panel, options) {
   const mount = root.querySelector('[data-research-knowledge-root]');
-  if (!mount) { panel?.dispose(); return null; }
+  if (!mount) {
+    if (panel && root.contains?.(panel.element)) return panel;
+    panel?.dispose();
+    return null;
+  }
   const current = panel || createKnowledgeSettings(options);
   mount.replaceWith(current.element);
   return current;

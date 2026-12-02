@@ -64,6 +64,7 @@ case "$RWB_CONTRACT_LANE" in
       'tests/research_web/test_datahub_official_numeric.py' 'tests/research_web/test_datahub_wgc.py'
       'tests/research_web/test_market_store.py' 'tests/research_web/test_cli_lazy.py'
       'tests/research_web/test_delivery_transfer.py' 'tests/research_web/test_multiuser_runtime.py'
+      'tests/research_web/test_shell_assets.py'
     )
     ;;
   tertiary)

@@ -157,3 +157,22 @@ test('source-empty, date-filter-empty and unknown self-watch association stay di
   assert.equal(discoveryEmptyState({feed,filters:{from:'2026-01-01'}}).code,'filtered_empty');
   assert.equal(discoveryEmptyState({feed,filters:{watchlist:'mine'}}).code,'association_unknown');
 });
+
+test('silent scenario close resets open state and cancels in-flight catalog load without notifying', async () => {
+  let changes = 0;
+  let releaseCatalog;
+  const c = createScenarioController({
+    api: { scenarioCatalog: () => new Promise((resolve) => { releaseCatalog = resolve; }) },
+    changed: () => { changes += 1; },
+    storage: null,
+  });
+  const pending = c.open({ subject: { kind: 'stock', identity: '600600.SH' }, as_of: '2026-01-01', question: 'test' });
+  assert.equal(c.state.open, true);
+  const beforeClose = changes;
+  c.close({ silent: true });
+  assert.equal(c.state.open, false);
+  assert.equal(changes, beforeClose);
+  releaseCatalog({ items: [row] });
+  await pending;
+  assert.equal(c.state.items.length, 0);
+});

@@ -13,8 +13,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def test_four_lanes_cover_the_frozen_suite_without_overlap() -> None:
     baseline = sharder.load_selectors(REPO_ROOT)
-    assert len(baseline) == 220
-    assert len({selector.split("::")[0] for selector in baseline}) == 218
+    assert len(baseline) == 221
+    assert len({selector.split("::")[0] for selector in baseline}) == 219
     expected = set(baseline) - {sharder.API_MODULE}
     expected.update(sharder.extract_ast_selectors(sharder.API_MODULE, REPO_ROOT))
     units = sharder.weighted_selectors(REPO_ROOT)
