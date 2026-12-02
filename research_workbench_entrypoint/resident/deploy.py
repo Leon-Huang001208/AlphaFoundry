@@ -723,10 +723,13 @@ def _is_resident_busy_detail(home: Path, web_port: int, runtime_port: int) -> tu
                 "rt = next(p for p in probes if p.role == 'runtime')\n"
                 "print('BUSY' if (m._is_owned_alive(rt) and m._active_research_read_only(rt)) else 'IDLE')\n"
             )
+            busy_env = dict(os.environ)
+            busy_env.pop("PYTHONPATH", None)
             try:
                 completed = subprocess.run(
                     [str(py), "-B", "-c", script],
                     cwd=slot,
+                    env=busy_env,
                     capture_output=True,
                     text=True,
                     timeout=15,
@@ -1731,6 +1734,7 @@ def deploy(
 
             smoke_env = installer._python_subprocess_environment()
             smoke_env.pop("PYTHONDONTWRITEBYTECODE", None)
+            smoke_env.pop("PYTHONPATH", None)
             smoke = subprocess.run(
                 [
                     str(slot_resolved / ".venv/bin/python"),

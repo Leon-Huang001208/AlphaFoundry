@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import stat
-import subprocess
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -332,6 +332,9 @@ def create_gateway(
         pool_rev = getattr(pool, "revision", None)
         if isinstance(pool_rev, str) and re.fullmatch(r"[a-f0-9]{40}", pool_rev):
             return pool_rev
+        env_rev = os.environ.get("RESEARCH_RESIDENT_REVISION")
+        if isinstance(env_rev, str) and re.fullmatch(r"[a-f0-9]{40}", env_rev):
+            return env_rev
         project_root = Path(__file__).resolve().parents[3]
         release_meta = project_root / ".rwb-release.json"
         try:
@@ -348,15 +351,51 @@ def create_gateway(
         except (OSError, TypeError, ValueError, json.JSONDecodeError):
             pass
         try:
-            out = subprocess.check_output(
-                ["/usr/bin/git", "-C", str(project_root), "rev-parse", "HEAD"],
-                text=True,
-                stderr=subprocess.DEVNULL,
-                timeout=2,
-            ).strip()
-            if re.fullmatch(r"[a-f0-9]{40}", out):
-                return out
-        except (OSError, subprocess.SubprocessError):
+            dot_git = project_root / ".git"
+            git_dir: Path | None = None
+            if dot_git.is_dir():
+                git_dir = dot_git
+            elif dot_git.is_file():
+                marker = dot_git.read_text(encoding="utf-8").strip()
+                if marker.startswith("gitdir:"):
+                    raw_dir = marker.split(":", 1)[1].strip()
+                    cand = Path(raw_dir)
+                    git_dir = cand if cand.is_absolute() else (project_root / cand).resolve()
+            if git_dir is not None:
+                head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+                if re.fullmatch(r"[a-f0-9]{40}", head_text):
+                    return head_text
+                if head_text.startswith("ref:"):
+                    ref_name = head_text.split(":", 1)[1].strip()
+                    search_dirs = [git_dir]
+                    common_file = git_dir / "commondir"
+                    if common_file.is_file():
+                        common_raw = common_file.read_text(encoding="utf-8").strip()
+                        common_path = Path(common_raw)
+                        search_dirs.append(
+                            common_path
+                            if common_path.is_absolute()
+                            else (git_dir / common_path).resolve()
+                        )
+                    for base_dir in search_dirs:
+                        ref_path = base_dir / ref_name
+                        if ref_path.is_file():
+                            rev = ref_path.read_text(encoding="utf-8").strip()
+                            if re.fullmatch(r"[a-f0-9]{40}", rev):
+                                return rev
+                        packed = base_dir / "packed-refs"
+                        if packed.is_file():
+                            for line in packed.read_text(encoding="utf-8").splitlines():
+                                if not line or line.startswith(("#", "^")):
+                                    continue
+                                parts = line.split(" ", 1)
+                                if (
+                                    len(parts) == 2
+                                    and parts[1].strip() == ref_name
+                                    and re.fullmatch(r"[a-f0-9]{40}", parts[0].strip())
+                                ):
+                                    return parts[0].strip()
+        except (OSError, ValueError):
             pass
         return None
 

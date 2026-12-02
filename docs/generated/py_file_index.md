@@ -11113,6 +11113,7 @@ Imports:
 - `json`
 - `mcp_facade.config`
 - `origin`
+- `os`
 - `pathlib`
 - `plugin_routes`
 - `plugins`
@@ -11120,7 +11121,6 @@ Imports:
 - `re`
 - `runtime`
 - `stat`
-- `subprocess`
 - `urllib.parse`
 
 Classes:

@@ -955,28 +955,30 @@ class AutomationService:
         resident_env = os.environ.get("RESEARCH_RESIDENT_HOME")
         resident: Path | None = Path(resident_env).expanduser() if resident_env else None
         if resident is None:
-            store_root = getattr(self.store, "root", None)
-            data_root = (
-                Path(store_root).expanduser()
-                if store_root is not None
-                else (
-                    Path(os.environ["RESEARCH_DATA_HOME"]).expanduser()
-                    if os.environ.get("RESEARCH_DATA_HOME")
-                    else None
-                )
-            )
-            if data_root is not None:
-                candidate = data_root.parent / "resident"
-                if any(
-                    os.path.lexists(candidate / marker)
-                    for marker in (
-                        "service.json",
-                        "deploy-journal.json",
-                        "transaction.json",
-                        "admission.lock",
-                    )
-                ):
-                    resident = candidate
+            data_home_env = os.environ.get("RESEARCH_DATA_HOME")
+            if data_home_env:
+                data_root = Path(data_home_env).expanduser()
+                store_root = getattr(self.store, "root", None)
+                matches_store = True
+                if store_root is not None:
+                    try:
+                        matches_store = (
+                            Path(store_root).expanduser().resolve() == data_root.resolve()
+                        )
+                    except OSError:
+                        matches_store = False
+                if matches_store:
+                    candidate = data_root.parent / "resident"
+                    if any(
+                        os.path.lexists(candidate / marker)
+                        for marker in (
+                            "service.json",
+                            "deploy-journal.json",
+                            "transaction.json",
+                            "admission.lock",
+                        )
+                    ):
+                        resident = candidate
         fence_active = resident is not None and (
             os.path.lexists(resident / "transaction.json")
             or os.path.lexists(resident / "deploy-journal.json")

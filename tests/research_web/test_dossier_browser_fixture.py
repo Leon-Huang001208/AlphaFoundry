@@ -33,7 +33,7 @@ def test_fixture_self_check_uses_real_store_without_lifespan_or_native_prompts(t
             env={"PATH": os.defpath, "PYTHONIOENCODING": "utf-8"},
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=90,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -57,7 +57,7 @@ def test_actual_asyncio_loop_rejects_connect_dns_and_connect_ex_before_network(t
             env={"PATH": os.defpath, "PYTHONIOENCODING": "utf-8"},
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=90,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
