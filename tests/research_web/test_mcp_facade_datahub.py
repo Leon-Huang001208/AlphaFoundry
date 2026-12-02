@@ -407,16 +407,24 @@ def completed(env, token, query_id):
 
 def test_mcp_public_query_reuses_datahub_and_preserves_frozen_evidence(gateway):
     env = gateway
-    token = grant(env.store, env.user).access_token
+    query_only_token = grant(env.store, env.user).access_token
+    assert len(mcp(env, query_only_token)["tools"]) == 6
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     tools = mcp(env, token)["tools"]
-    assert len(tools) == 7
-    assert not next(t for t in tools if t["name"] == "rwb_datahub_query")["annotations"][
+    assert len(tools) == 59
+    assert not next(t for t in tools if t["name"] == "get_economic_series")["annotations"][
         "readOnlyHint"
     ]
-    one = content(mcp(env, token, "rwb_datahub_query", **query_args()))
-    two = content(mcp(env, token, "rwb_datahub_query", **query_args()))
+    series_args = {
+        "request_id": "fred-example-1",
+        "series": "us_dff",
+        "start_date": "2024-01-02",
+        "end_date": "2024-01-08",
+    }
+    one = content(mcp(env, token, "get_economic_series", **series_args))
+    two = content(mcp(env, token, "get_economic_series", **series_args))
     assert one["id"] == two["id"]
-    conflict = mcp(env, token, "rwb_datahub_query", **query_args(series_id="SOFR"))
+    conflict = mcp(env, token, "get_economic_series", **{**series_args, "series": "us_cpi"})
     assert conflict["isError"] and "idempotency_conflict" in conflict["content"][0]["text"]
     result = completed(env, token, one["id"])
     assert result["status"] == "completed"
@@ -442,7 +450,15 @@ def test_old_readonly_token_cannot_discover_or_execute_query_tools(gateway):
         "rwb_dataset_read",
         "rwb_source_read",
     }
-    denied = mcp(env, token, "rwb_datahub_query", **query_args())
+    denied = mcp(
+        env,
+        token,
+        "get_economic_series",
+        request_id="readonly-denied",
+        series="us_dff",
+        start_date="2024-01-02",
+        end_date="2024-01-08",
+    )
     assert denied["isError"] and "access_denied" in denied["content"][0]["text"]
     assert env.state.lookups == [] and env.state.calls == []
 
@@ -457,12 +473,22 @@ def test_resource_metadata_advertises_optional_scope_without_requiring_it(gatewa
 
 def test_query_results_are_grant_bound_and_revocation_withholds_bytes(gateway, monkeypatch):
     env = gateway
-    pair = grant(env.store, env.user)
+    scopes = [*SCOPES, "rwb.data.configured"]
+    pair = grant(env.store, env.user, scopes)
     token = pair.access_token
-    other = grant(env.store, env.user).access_token
-    first = content(mcp(env, token, "rwb_datahub_query", **query_args()))
+    other = grant(env.store, env.user, scopes).access_token
+    series_args = {
+        "series": "us_dff",
+        "start_date": "2024-01-02",
+        "end_date": "2024-01-08",
+    }
+    first = content(
+        mcp(env, token, "get_economic_series", request_id="fred-example-1", **series_args)
+    )
     completed(env, token, first["id"])
-    other_query = content(mcp(env, other, "rwb_datahub_query", **query_args("other-1")))
+    other_query = content(
+        mcp(env, other, "get_economic_series", request_id="other-1", **series_args)
+    )
     assert other_query["session_id"] != first["session_id"]
     denied = mcp(env, other, "rwb_datahub_status", query_id=first["id"])
     assert denied["isError"] and "access_denied" in denied["content"][0]["text"]
@@ -482,9 +508,19 @@ def test_query_results_are_grant_bound_and_revocation_withholds_bytes(gateway, m
 
 def test_provider_403_is_reported_without_successful_snapshot(gateway):
     env = gateway
-    token = grant(env.store, env.user).access_token
+    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     query = content(
-        mcp(env, token, "rwb_datahub_query", **query_args("bls-1", "ext_bls", "CUUR0000SA0"))
+        mcp(
+            env,
+            token,
+            "get_economic_data",
+            request_id="bls-1",
+            source="ext_bls",
+            dataset="series",
+            arguments_json=json.dumps(
+                {"body": {"seriesid": ["CUUR0000SA0"], "startyear": "2024", "endyear": "2024"}}
+            ),
+        )
     )
     result = completed(env, token, query["id"])
     assert result["status"] == "failed" or result.get("dataset", {}).get("status") == "failed"
@@ -603,7 +639,7 @@ async def test_real_service_only_launcher_reaches_datahub_without_dsh(tmp_path):
 def test_configured_scope_needs_fresh_explicit_authorization(gateway):
     env = gateway
     pair = grant(env.store, env.user)
-    assert len(mcp(env, pair.access_token)["tools"]) == 7
+    assert len(mcp(env, pair.access_token)["tools"]) == 6
     denied = mcp(env, pair.access_token, "rwb_datahub_catalog")
     assert denied.get("isError") is True
     with pytest.raises(AccountError, match="invalid_scope"):
@@ -615,7 +651,7 @@ def test_configured_scope_needs_fresh_explicit_authorization(gateway):
 def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
     env = gateway
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
-    assert len(mcp(env, token)["tools"]) == 30
+    assert len(mcp(env, token)["tools"]) == 59
     catalog = content(mcp(env, token, "rwb_datahub_catalog"))
     sources = {item["id"] for item in catalog["sources"]}
     assert "ext_worldbank" in sources
@@ -647,7 +683,7 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
     token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
     listed = mcp(env, token)
     tools = {tool["name"]: tool for tool in listed["tools"]}
-    assert len(tools) == 30
+    assert len(tools) == 59
     assert set(tools).isdisjoint(RETIRED_STOCK_TOOLS)
     assert "rwb_datahub_query" not in tools
     assert "rwb_datahub_business_query" not in tools
@@ -656,8 +692,11 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
     assert tools["get_fund_detail"]["_meta"]["rwb.business"]["domain"] == "fund_data"
     assert tools["get_index_quote"]["_meta"]["rwb.business"]["domain"] == "index_data"
     assert tools["get_index_kline"]["_meta"]["rwb.business"]["domain"] == "index_data"
+    assert tools["get_bond_basicinfo"]["_meta"]["rwb.business"]["domain"] == "bond_data"
     assert tools["get_financial_news"]["_meta"]["rwb.business"]["domain"] == "financial_docs"
+    assert tools["get_intel_feed"]["_meta"]["rwb.business"]["domain"] == "financial_docs"
     assert tools["get_economic_series"]["_meta"]["rwb.business"]["domain"] == "economic_data"
+    assert tools["get_financial_data"]["_meta"]["rwb.business"]["domain"] == "analytics_data"
     groups = listed["_meta"]["rwb.business_domains"]
     assert [item["id"] for item in groups] == [
         "stock_data",
@@ -669,38 +708,15 @@ def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway)
         "analytics_data",
     ]
     grouped = {tool["name"]: item["id"] for item in groups for tool in item["tools"]}
-    assert set(grouped) == {
-        "get_stock_kline",
-        "get_stock_quote",
-        "get_stock_financials",
-        "get_stock_equity_holders",
-        "get_stock_fund_flow",
-        "get_stock_margin_trading",
-        "get_stock_market_snapshot",
-        "get_stock_limit_up_pool",
-        "get_stock_billboard",
-        "get_stock_company_profile",
-        "get_industry_classification_snapshot",
-        "get_stock_disclosure",
-        "search_assets",
-        "get_trading_calendar",
-        "get_fund_detail",
-        "get_index_quote",
-        "get_index_kline",
-        "get_financial_news",
-        "get_economic_series",
-        "search_announcements",
-        "search_research_reports",
-        "get_stock_news",
-        "get_economic_calendar",
-    }
+    assert set(grouped) == set(TASKS)
     assert grouped["get_stock_market_snapshot"] == "stock_data"
     assert grouped["get_stock_company_profile"] == "stock_data"
     assert grouped["get_industry_classification_snapshot"] == "index_data"
     assert grouped["get_stock_disclosure"] == "financial_docs"
+    assert grouped["get_intel_feed"] == "financial_docs"
     assert grouped["search_assets"] == "stock_data"
-    assert next(item for item in groups if item["id"] == "bond_data")["tools"] == []
-    assert next(item for item in groups if item["id"] == "analytics_data")["tools"] == []
+    assert len(next(item for item in groups if item["id"] == "bond_data")["tools"]) == 4
+    assert len(next(item for item in groups if item["id"] == "analytics_data")["tools"]) == 1
     assert env.state.calls == []
 
 

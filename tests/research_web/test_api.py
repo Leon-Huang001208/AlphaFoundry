@@ -377,8 +377,11 @@ def test_resident_sees_real_sessionless_market_collection(api, monkeypatch):
     service.market.provider = provider
     monkeypatch.setattr(providers_cjpy, "active_futures", lambda: ())
     monkeypatch.setattr(providers_wind_api, "activity_witness", lambda: {"active": False})
-    result = client.post("/api/research/market/refresh", json={"sections": ["quotes"]})
-    assert result.status_code == 202
+    assert client.post(
+        "/api/research/market/refresh", json={"sections": ["quotes"]}
+    ).status_code in {404, 405}
+    result = client.portal.call(service.market.refresh, ["quotes"])
+    assert result["status"] in {"pending", "running"}
     client.portal.call(provider.started.wait)
     try:
         assert service.running == {}
@@ -463,7 +466,7 @@ def test_ordinary_task_receives_truthful_capability_and_data_readiness(api, monk
     calendar = next(
         item for item in context["data_tools"] if item["tool_id"] == "datahub_get_trading_calendar"
     )
-    assert calendar["callable"] is False
+    assert calendar["callable"] is True
     assert "不要重复" in text
     assert "chinese_font_path" in text
 
@@ -749,7 +752,7 @@ def test_datahub_read_only_catalog_authenticated_queries_and_upgrade(api):
     client, native, service = api
     catalog = client.get("/api/research/data/catalog")
     assert catalog.status_code == 200
-    assert len(catalog.json()["capabilities"]) == 16
+    assert len(catalog.json()["capabilities"]) == 20
     sid = client.post("/api/research/sessions", json={}).json()["id"]
     assert client.get(f"/api/research/sessions/{sid}").json()["datasets"] == []
     called = []

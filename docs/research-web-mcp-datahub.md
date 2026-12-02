@@ -36,7 +36,6 @@ SDK 发现与令牌响应使用标准空格分隔 scope；已存授权 scope 与
 
 | 工具 | 参数 | 行为 |
 | --- | --- | --- |
-| `rwb_datahub_query` | `request_id`、`source`、`series_id`、`start_date`、`end_date` | 提交公开系列查询，返回原研究台查询记录及其 `id` |
 | `rwb_datahub_status` | `query_id`、`offset=0`、`limit=100` | 读取本授权的状态；完成后返回原 manifest 和校验过的分页 rows |
 | `rwb_datahub_cancel` | `query_id` | 取消本授权的准确在途查询，已完成结果保留，不自动重取 |
 
@@ -109,3 +108,6 @@ HTTP 受理、Provider 执行结束、数据质量可用分别判断。`status=c
 `get_stock_news`、`search_research_reports`，在 `economic_data` 发现
 `get_economic_calendar`。提交后用查询 `id` 调用 `rwb_datahub_status` 读取冻结结果。
 来源、窗口和分页参数见[七域工具合同](research-web-business-tools.md#phase-6-文档与财经日历)。
+
+<!-- 2026-12-02 七域全量收敛与旧 raw 工具移除 -->
+2026-12-02 `mcp_facade/tools.py` 已完全移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`，仅保留 7 个 `rwb_*` 只读/控制公共工具；`rwb.read + rwb.data.query` 暴露 6 个工具，`rwb.data.configured` 暴露全部 7 域 52 个业务工具与 7 个公共工具（共 59 个工具），统一复用 DataHub 查询与冻结快照链。

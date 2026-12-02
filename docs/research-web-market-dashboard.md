@@ -46,3 +46,7 @@
 评分生产开关或模型研究。部署沿原受管维护、全账号保全、恢复与健康验证合同。
 
 任务证据见[本轮报告](../.ai/reports/2026-11-06-market-overview-live.md)。
+
+## 2026-12-02 统一 DataHub 工具收口
+
+全市场报价、宽度、资金流、全球指数、行业排名与财经日历读取已全部迁入统一 DataHub 工具链（经 `app/research_web/ui/datahub-client.mjs` 调用 `POST /api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/{scope_key}/*`）；原 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}` 与 `/api/research/intel/*` 路由已删除。`GET /api/research/market` 仅作为只读采集器静默证人保留（`{"inflight": [...], "market_state": ...}`，不再返回 `sections` 行情数据），`/api/research/market/portfolios*` 与 `/api/research/market-scores/initial-evidence` 保持原契约。

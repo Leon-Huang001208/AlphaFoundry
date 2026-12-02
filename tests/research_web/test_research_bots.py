@@ -129,10 +129,11 @@ def test_source_selection_requires_freshness_and_ignores_unrelated_news():
 )
 @pytest.mark.asyncio
 async def test_radar_generation_freshness_contract(
-    monkeypatch, generated, outer, inner, reading, status, allowed
+    tmp_path, generated, outer, inner, reading, status, allowed
 ):
-    from app.research_web import intel_routes
-    from app.research_web.discovery.reading import build_feed
+    from app.research_web.datahub import DataHub
+    from app.research_web.discovery.reading import build_feed, make_datahub_reader
+    from app.research_web.store import Store
 
     now = datetime(2026, 11, 15, 15, 16, tzinfo=UTC)
     entries = [
@@ -160,13 +161,8 @@ async def test_radar_generation_freshness_contract(
             200, json={"data": {"reading": [], "cache_stale": False}, "cache_stale": True}
         )
 
-    client = httpx.AsyncClient
-    transport = httpx.MockTransport(response)
-    monkeypatch.setattr(
-        intel_routes.httpx, "AsyncClient", lambda **kwargs: client(transport=transport, **kwargs)
-    )
-
-    value, _ = await build_feed(intel_routes.read_upstream, None, "medium", now.isoformat())
+    hub = DataHub(Store(tmp_path), transport=httpx.MockTransport(response))
+    value, _ = await build_feed(make_datahub_reader(hub), None, "medium", now.isoformat())
     assert value["freshness"]["events"]["cache_status"] == "not_expired"
     assert value["freshness"]["news"]["cache_status"] == status
     if allowed:

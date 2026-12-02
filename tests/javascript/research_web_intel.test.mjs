@@ -4,7 +4,7 @@ import { parseRoute, legacyRouteTarget } from '../../app/research_web/ui/core.mj
 import { renderPrimaryRail } from '../../app/research_web/ui/shell.mjs';
 import { createIntelController, renderIntel, intelTabs, validStockCode, intelURL, filterIntelEvents, filterIntelPosts } from '../../app/research_web/ui/intel.mjs';
 import { createHotController, renderHotWorkspace } from '../../app/research_web/ui/hot-workspace.mjs';
-const response = data => ({ ok: true, json: async () => data });
+const response = data => ({ ok: true, json: async () => ({ data_success: true, status: 'complete', payload: data, rows: Array.isArray(data) ? data : (data?.items || data?.reading || data?.stories || []) }) });
 const overview = { reading: Array.from({ length: 45 }, (_, i) => ({ id: `e${i}`, title: `资讯${i}`, groups: ['ai'], revision: i % 3 })), logics: [{ id: 'ai', name: 'AI' }], trading: [], potential: [], challenges: [{ id: 'e0' }] };
 
 test('one research intelligence entry preserves external tabs and frozen Hot deep links', () => {
@@ -39,11 +39,13 @@ test('remaining native routes and active navigation', () => {
 
 test('lazy tab loads, read-only refresh, pagination and cursor deduplication', async () => {
   const calls = [];
-  const c = createIntelController({ fetcher: async path => {
-    calls.push(path);
-    if (path.includes('overview')) return response(overview);
-    if (path.includes('reports')) return response({ items: [{ id: 'r1', title: '报告' }], total: 100 });
-    if (path.includes('wsc')) return response({ items: [{ id: 'w1', title: '快讯' }], next_cursor: 'abc+123', has_more: true });
+  const c = createIntelController({ fetcher: async (path, options) => {
+    const body = JSON.parse(options?.body || '{}');
+    const args = body.arguments || {};
+    calls.push({ path, body });
+    if (args.feed === 'overview') return response(overview);
+    if (args.feed === 'reports') return response({ items: [{ id: 'r1', title: '报告' }], total: 100 });
+    if (args.feed === 'wsc') return response({ items: [{ id: 'w1', title: '快讯' }], next_cursor: 'abc+123', has_more: true });
     return response({ stories: [] });
   } });
   assert.equal(calls.length, 0);
@@ -57,11 +59,11 @@ test('lazy tab loads, read-only refresh, pagination and cursor deduplication', a
   await c.activate('overview'); assert.equal(calls.length, 3);
   await c.activate('research-reports');
   c.state.entries['research-reports'].offset = 20; await c.load();
-  assert.ok(calls.some(path => path.endsWith('reports?limit=20&offset=20')));
+  assert.ok(calls.some(entry => entry.path === '/api/research/data/tools/get_intel_feed/execute' && entry.body.scope === 'intel' && entry.body.arguments.feed === 'reports' && entry.body.arguments.limit === 20 && entry.body.arguments.offset === 20));
   await c.activate('wsc'); await c.load({ more: true });
   assert.equal(c.state.entries.wsc.data.items.length, 1);
-  assert.ok(calls.some(path => path.includes('wsc?cursor=abc%2B123')));
-  assert.ok(calls.every(path => !/refresh|explain|feedback/.test(path)));
+  assert.ok(calls.some(entry => entry.path === '/api/research/data/tools/get_intel_feed/execute' && entry.body.arguments.feed === 'wsc' && entry.body.arguments.cursor === 'abc+123'));
+  assert.ok(calls.every(entry => entry.path === '/api/research/data/tools/get_intel_feed/execute' && entry.body.refresh === false));
 });
 
 test('event and social filters match declared fields', () => {
@@ -73,8 +75,9 @@ test('event and social filters match declared fields', () => {
 test('cancellation prevents late response and details from replacing a new tab', async () => {
   let resolveMain; let resolveDetail; let signal;
   const c = createIntelController({ fetcher: async (path, options) => {
-    if (path.endsWith('/radar')) { signal = options.signal; return new Promise(resolve => { resolveMain = resolve; }); }
-    if (path.includes('/events/')) return new Promise(resolve => { resolveDetail = resolve; });
+    const args = JSON.parse(options?.body || '{}').arguments || {};
+    if (args.feed === 'radar') { signal = options.signal; return new Promise(resolve => { resolveMain = resolve; }); }
+    if (args.feed === 'event_detail') return new Promise(resolve => { resolveDetail = resolve; });
     return response({ accounts: [], posts: [] });
   } });
   const pending = c.activate('investment-news');
@@ -125,7 +128,10 @@ test('report reader preserves structured existing analysis and original evidence
 });
 
  test('event metadata distinguishes influence from credibility in list and detail', async () => {
-  const c = createIntelController({ fetcher: async path => response(path.includes('overview') ? { ...overview, reading: [{ id: 'e1', title: '事件', impact: '高', credibility: '高' }] } : { stories: [] }) });
+  const c = createIntelController({ fetcher: async (path, options) => {
+    const args = JSON.parse(options?.body || '{}').arguments || {};
+    return response(args.feed === 'overview' ? { ...overview, reading: [{ id: 'e1', title: '事件', impact: '高', credibility: '高' }] } : { stories: [] });
+  } });
   await c.activate('overview');
   assert.match(renderIntel(c.state), /影响力：高/);
   assert.match(renderIntel(c.state), /可信度：高/);
@@ -134,7 +140,10 @@ test('report reader preserves structured existing analysis and original evidence
 });
 
 test('market confidence follows disclosed evidence mapping and preserves missing scores', async () => {
- const c = createIntelController({ fetcher: async path => response(path.includes('overview') ? { ...overview, trading: [{ name: '高证据', status: '待验证', support_level: '高' }, { name: '低证据', support_level: '低' }, { name: '中证据', support_level: '中' }, { name: '缺失证据', attention: 93 }] } : { stories: [] }) });
+ const c = createIntelController({ fetcher: async (_path, options) => {
+   const args = JSON.parse(options?.body || '{}').arguments || {};
+   return response(args.feed === 'overview' ? { ...overview, trading: [{ name: '高证据', status: '待验证', support_level: '高' }, { name: '低证据', support_level: '低' }, { name: '中证据', support_level: '中' }, { name: '缺失证据', attention: 93 }] } : { stories: [] });
+ } });
  await c.activate('overview'); const html = renderIntel(c.state);
  for (const score of [25,50,75]) assert.ok(html.includes(`置信分数：${score}/100`));
  assert.ok(html.includes('置信分数：暂无分数'));

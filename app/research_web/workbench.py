@@ -19,6 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from core.observability import get_logger
 
 from .datahub.contracts import BusinessQuery
+from .datahub.snapshots import SYSTEM_SCOPES
+from .mcp_facade.task_contracts import TASKS
+from .mcp_facade.task_contracts import business_query as build_business_query
 from .schemas_responses import DeskQueryList, DeskQueryRecord, ErrorEnvelope
 from .store import StoreError
 
@@ -35,6 +38,26 @@ class DeskQuery(BaseModel):
     session_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
     section: Section
     query: BusinessQuery
+
+
+class DeskToolQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    section: Section
+    tool_name: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    refresh: bool = False
+
+
+class SystemToolQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope: str = Field(min_length=1, max_length=64)
+    tool_name: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    refresh: bool = False
+    section: Section | None = None
 
 
 class DataContext(BaseModel):
@@ -340,11 +363,34 @@ def _validate_context(value: dict[str, Any]) -> None:
         raise StoreError("页面上下文超过 64 KiB，请缩小筛选条件或摘要")
 
 
-async def _run_query(service, query_id: str, body: DeskQuery) -> None:
+async def _run_query(
+    service,
+    query_id: str,
+    body: DeskQuery | DeskToolQuery | SystemToolQuery,
+) -> None:
     record = service.store.data["data_queries"][query_id]
     started = time.monotonic()
+    capability = record["capability"]
     try:
-        result = await service.datahub.query(record["session_id"], query_id, body.query)
+        if isinstance(body, SystemToolQuery):
+            result = await service.datahub.query_system(
+                body.scope,
+                body.tool_name,
+                body.arguments,
+                refresh=body.refresh,
+                call_id=query_id,
+            )
+        elif isinstance(body, DeskToolQuery):
+            overrides = {"refresh": True} if body.refresh else None
+            result = await service.datahub.execute_tool(
+                record["session_id"],
+                query_id,
+                body.tool_name,
+                body.arguments,
+                overrides=overrides,
+            )
+        else:
+            result = await service.datahub.query(record["session_id"], query_id, body.query)
         dataset = {
             key: result.get(key)
             for key in (
@@ -374,11 +420,11 @@ async def _run_query(service, query_id: str, body: DeskQuery) -> None:
             result.get("status", "unknown"),
             session_id=record["session_id"],
             source=result.get("provider") or result.get("source"),
-            capability=body.query.capability,
+            capability=capability,
             duration_ms=record["duration_ms"],
             rows=result.get("row_count", 0),
         )
-        log.info("research_desk_query_completed", capability=body.query.capability)
+        log.info("research_desk_query_completed", capability=capability)
     except asyncio.CancelledError:
         record.update(status="cancelled", completed_at=time.time(), failure_code="cancelled")
         service.store.save()
@@ -394,7 +440,7 @@ async def _run_query(service, query_id: str, body: DeskQuery) -> None:
             "datahub",
             "failed",
             session_id=record["session_id"],
-            capability=body.query.capability,
+            capability=capability,
             duration_ms=record["duration_ms"],
             failure_code=record["failure_code"],
         )
@@ -432,7 +478,7 @@ async def data_context(body: DataContext, request: Request):
     },
 )
 async def start_query(
-    body: DeskQuery,
+    body: DeskQuery | DeskToolQuery | SystemToolQuery,
     request: Request,
     idempotency_key: str = Header(min_length=8, max_length=128),
 ):
@@ -441,6 +487,23 @@ async def start_query(
     fingerprint = hashlib.sha256(
         json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+    if isinstance(body, (DeskToolQuery, SystemToolQuery)):
+        if body.tool_name not in TASKS:
+            raise StoreError("业务工具不存在", "unknown_business_tool", 404)
+        if isinstance(body, SystemToolQuery) and body.scope not in SYSTEM_SCOPES:
+            raise StoreError("系统数据域未登记", "invalid_system_scope", 422)
+        try:
+            _, compiled_query = build_business_query(
+                body.tool_name, {"request_id": "desk-validate", **body.arguments}
+            )
+        except ValueError as exc:
+            raise StoreError("业务工具参数校验失败", "invalid_data_query", 422) from exc
+        capability = compiled_query.capability
+        source = compiled_query.source
+    else:
+        capability = body.query.capability
+        source = body.query.source
+    section = body.section or "market" if isinstance(body, SystemToolQuery) else body.section
     async with service.workbench_lock:
         existing = service.store.data["data_query_keys"].get(digest)
         if existing:
@@ -451,30 +514,33 @@ async def start_query(
                     "同一查询标识不能用于不同参数", "data_query_idempotency_conflict", 409
                 )
             return _public_query(record)
-        session_id = body.session_id
-        if session_id is None:
-            created = await service.create("fingpt", f"研究台 · {body.section}")
-            session_id = created["id"]
+        if isinstance(body, SystemToolQuery):
+            session_id = body.scope
         else:
-            try:
-                service.store.session(session_id)
-            except StoreError as exc:
-                if exc.code not in {"invalid_resource", "session_deleted"}:
-                    raise
-                log.info("research_desk_query_session_unavailable", section=body.section)
-                raise StoreError(
-                    "上次查询会话已不可用，请使用新的查询会话",
-                    "workbench_session_unavailable",
-                    404,
-                ) from None
+            session_id = body.session_id
+            if session_id is None:
+                created = await service.create("fingpt", f"研究台 · {section}")
+                session_id = created["id"]
+            else:
+                try:
+                    service.store.session(session_id)
+                except StoreError as exc:
+                    if exc.code not in {"invalid_resource", "session_deleted"}:
+                        raise
+                    log.info("research_desk_query_session_unavailable", section=section)
+                    raise StoreError(
+                        "上次查询会话已不可用，请使用新的查询会话",
+                        "workbench_session_unavailable",
+                        404,
+                    ) from None
         query_id = str(uuid4())
         record = {
             "id": query_id,
             "status": "running",
-            "section": body.section,
+            "section": section,
             "session_id": session_id,
-            "capability": body.query.capability,
-            "source": body.query.source,
+            "capability": capability,
+            "source": source,
             "created_at": time.time(),
             "completed_at": None,
             "duration_ms": None,

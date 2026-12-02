@@ -176,7 +176,6 @@ _FREQUENCIES = {
     "1w": "weekly",
     "monthly": "monthly",
     "month": "monthly",
-    "1m": "monthly",
 }
 
 
@@ -210,6 +209,8 @@ def _activity_bounds(query: BusinessQuery) -> tuple[date | None, date | None]:
 def validate_supported_query(query: BusinessQuery) -> None:
     """Pure semantics check shared by selection/cache admission and execution."""
     parameters = query.parameters
+    if parameters.get("question") is not None:
+        raise ProviderError("data_not_equivalent")
     if query.capability == "factor_macro":
         if (
             set(parameters) != {"series", "start_date", "end_date"}

@@ -12,7 +12,7 @@ Radar 批次可分别提供缓存标志和生成时间。Bot 对真正缺少缓�
 
 ## 来源与页面
 
-`discovery/sources.py` 从现有 `intel_routes.read_upstream` 取得 Golddata / Vibe-Research 的固定公开 HTTP GET。请求不接受任意 URL、不发送本机凭据、不跟随重定向；沿原20秒/16 MiB响应边界。页面展示已有事件摘要及第三方判断，保留来源时点、未知时间、陈旧、空结果、读取失败和上游分析错误。来源没有给出的传导、反证、失效条件和资产不补造。
+`discovery/sources.py` 与 `reading.py` 通过 `DataHub.query_system("discovery", "get_intel_feed", ...)` 复用 `providers_intel.py` 取得 Golddata / Vibe-Research 的固定公开 HTTP GET（原 `intel_routes.py` 已下线）。请求不接受任意 URL、不发送本机凭据、不跟随重定向；沿原20秒/16 MiB响应边界。页面展示已有事件摘要及第三方判断，保留来源时点、未知时间、陈旧、空结果、读取失败和上游分析错误。来源没有给出的传导、反证、失效条件和资产不补造。
 
 每用户 `DiscoveryService` 的内存预览缓存最多6份/8 MiB，90秒复用，30分钟后失效，最多60个真实事件；超过展示范围用 `bounded` 表明。研究期限是用户问题范围，不声称来源已经按该期限完成因果研究。稳定主题ID来自事件ID，资料包ID/hash绑定事件身份及统一display_fields投影，覆盖传导、反证、失效、verification、priority、资产、分组与结构存在性，即使revision没变，显示判断变化也拒绝旧选择。首页摘要没有预取正文，因此摘要不变本身不能证明正文无变化。手动研究或跟踪首次打开新抽屉时，GET selection先只读该已选事件的完整详情，建立独立scope feed及完整证据Hash；不污染首页缓存，不创建会话/写Store/调用模型。抽屉离页或主题变化丢弃迟到响应，读取失败不能继续freeze/save。
 

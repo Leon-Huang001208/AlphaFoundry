@@ -352,6 +352,30 @@ SOURCE_SPECS: tuple[SourceSpec, ...] = (
         "净值、基本资料、分红与已披露持仓已完成按需适配。",
     ),
     (
+        "eastmoney_market",
+        "东方财富公开市场行情",
+        "datahub",
+        "public",
+        "none",
+        [],
+        [],
+        ["A股"],
+        "free",
+        "沪深北 A 股全市场报价、行业/概念板块、成分股、板块资金流与交易日历公开适配器。",
+    ),
+    (
+        "global_indices",
+        "全球指数公开行情",
+        "datahub",
+        "public",
+        "none",
+        [],
+        [],
+        ["A股", "港股", "美股", "全球"],
+        "free",
+        "腾讯财经公开九大全球市场价格指数报价与不复权日线适配器。",
+    ),
+    (
         "tavily",
         "Tavily",
         "legacy",
@@ -441,6 +465,16 @@ CAPABILITY_SPECS: tuple[CapabilitySpec, ...] = (
         ["股票", "指数", "ETF"],
     ),
     (
+        "market_intraday",
+        "分时行情",
+        "行情",
+        "读取单只标的日内分钟级走势与分时报价。",
+        ["asset", "asset_type", "begin", "end", "fields"],
+        ["time", "price", "volume", "amount"],
+        ["A股", "基金", "指数"],
+        ["股票", "基金", "指数"],
+    ),
+    (
         "index_data",
         "指数数据",
         "指数",
@@ -469,6 +503,36 @@ CAPABILITY_SPECS: tuple[CapabilitySpec, ...] = (
         ["date", "event_type", "value", "unit"],
         ["A股"],
         ["股票", "市场"],
+    ),
+    (
+        "company_profile",
+        "公司档案与主营",
+        "基础资料",
+        "读取公司基本档案、主营构成、行业归属与经营要点。",
+        ["asset", "dataset", "question", "lang"],
+        ["field", "value", "category"],
+        ["A股"],
+        ["股票"],
+    ),
+    (
+        "risk_metrics",
+        "风险与波动指标",
+        "风险分析",
+        "读取 Beta、Alpha、波动率、Sharpe 与 VaR 等风险指标。",
+        ["asset", "question", "lang", "start_date", "end_date"],
+        ["metric", "value", "period"],
+        ["A股", "美股"],
+        ["股票"],
+    ),
+    (
+        "bond_data",
+        "债券数据",
+        "债券",
+        "读取债券基本档案、发债主体信息、报价估值与主体财务数据。",
+        ["asset", "code", "dataset", "question", "lang", "start_date", "end_date"],
+        ["bond_code", "field", "value"],
+        ["中国债市"],
+        ["债券"],
     ),
     (
         "factor_macro",
@@ -557,6 +621,7 @@ BINDING_SPECS = {
         ("tinysoft", ["stock_list", "fund_list"]),
         ("akshare", ["stock_master"]),
         ("baostock", ["stock_master"]),
+        ("eastmoney_market", ["stock_pool"]),
         ("szse", ["listed_companies"]),
         ("tushare", ["stock_basic"]),
         ("chinastock", ["asset_search"]),
@@ -566,6 +631,7 @@ BINDING_SPECS = {
         ("tinysoft", ["trading_days"]),
         ("akshare", ["trading_calendar"]),
         ("baostock", ["trade_dates"]),
+        ("eastmoney_market", ["trading_days"]),
         ("tushare", ["trade_cal"]),
     ],
     "market_bars": [
@@ -574,6 +640,7 @@ BINDING_SPECS = {
         ("ifind", ["quotes"]),
         ("akshare", ["stock_daily", "index_daily"]),
         ("baostock", ["stock_daily"]),
+        ("global_indices", ["global_index_daily"]),
         ("tushare", ["daily"]),
         ("yahoo", ["stock_daily"]),
         ("chinastock", ["quotes"]),
@@ -584,14 +651,25 @@ BINDING_SPECS = {
         ("wind", ["realtime"]),
         ("ifind", ["quotes"]),
         ("akshare", ["spot"]),
+        ("eastmoney_market", ["quotes"]),
         ("yahoo", ["stock_info"]),
         ("chinastock", ["quotes"]),
+    ],
+    "market_intraday": [
+        ("tinysoft", ["minute_bars"]),
+        ("wind", ["intraday"]),
+        ("akshare", ["minute_bars"]),
     ],
     "index_data": [
         ("csindex", ["index_constituents", "index_valuation"]),
         ("tinysoft", ["daily_quotes"]),
         ("wind", ["quotes"]),
         ("akshare", ["index_daily"]),
+        (
+            "eastmoney_market",
+            ["price_indicators", "basicinfo", "technicals", "boards", "flows", "members"],
+        ),
+        ("global_indices", ["global-v1"]),
         ("yahoo", ["index_daily"]),
     ],
     "financials": [
@@ -621,6 +699,27 @@ BINDING_SPECS = {
         ("chinastock", ["fund_flow", "sentiment"]),
         ("akshare", ["fund_flow"]),
     ],
+    "company_profile": [
+        ("tinysoft", ["profile"]),
+        ("wind", ["basicinfo"]),
+        ("akshare", ["company_profile"]),
+        ("baostock", ["company_basic"]),
+    ],
+    "risk_metrics": [
+        ("wind", ["risk_metrics"]),
+    ],
+    "bond_data": [
+        (
+            "wind",
+            [
+                "bond_basicinfo",
+                "bond_issuer_info",
+                "bond_market_data",
+                "bond_financial_data",
+            ],
+        ),
+        ("akshare", ["bond_spot", "bond_yield"]),
+    ],
     "factor_macro": [
         ("tinysoft", list(SERIES)),
         ("ifind", ["macro", "technical"]),
@@ -631,6 +730,8 @@ BINDING_SPECS = {
     "fund_data": [
         ("eastmoney_fund", ["fund_nav", "fund_profile", "fund_distributions", "fund_holdings"]),
         ("tinysoft", ["fund_list"]),
+        ("akshare", ["fund_search", "fund_info"]),
+        ("wind", ["fund_info", "fund_nav"]),
     ],
     "search_news": [
         ("cls", ["telegram"]),
@@ -654,6 +755,8 @@ BINDING_SPECS = {
 
 INTEGRATED = {
     "eastmoney_fund",
+    "eastmoney_market",
+    "global_indices",
     "cls",
     "tinysoft",
     "akshare",
@@ -674,6 +777,7 @@ IMPLEMENTED_BINDINGS = {
     ("tinysoft", "trading_calendar"),
     ("tinysoft", "market_bars"),
     ("tinysoft", "market_snapshot"),
+    ("tinysoft", "market_intraday"),
     ("tinysoft", "index_data"),
     ("tinysoft", "factor_macro"),
     ("tinysoft", "financials"),
@@ -690,6 +794,14 @@ IMPLEMENTED_BINDINGS = {
     ("wind", "index_data"),
     ("wind", "financials"),
     ("wind", "market_activity"),
+    ("eastmoney_market", "search_assets"),
+    ("eastmoney_market", "trading_calendar"),
+    ("eastmoney_market", "market_snapshot"),
+    ("eastmoney_market", "index_data"),
+    ("global_indices", "index_data"),
+    ("global_indices", "market_bars"),
+    ("eastmoney_fund", "fund_data"),
+    ("cls", "search_news"),
 }
 BINDING_ASSETS = {
     ("baostock", "financials"): ["股票"],
@@ -968,6 +1080,42 @@ def build_catalog(
     )
     bindings.append(
         ProviderBinding(
+            capability_id="risk_metrics",
+            source_id="ext_finance_mcp",
+            datasets=["risk_metrics"],
+            priority=3,
+            implemented=True,
+            markets=["沪深A股"],
+            assets=["股票"],
+            coverage="金融 MCP 风险指标（需配置金融 MCP 令牌）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="bond_data",
+            source_id="ext_finance_mcp",
+            datasets=["bond_data"],
+            priority=2,
+            implemented=True,
+            markets=["中国债市"],
+            assets=["债券"],
+            coverage="金融 MCP 债券资料（需配置金融 MCP 令牌）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="company_profile",
+            source_id="ext_eastmoney",
+            datasets=["stock-company-profile", "stock-company-operations"],
+            priority=1,
+            implemented=True,
+            markets=["沪深A股"],
+            assets=["股票"],
+            coverage="东方财富 F10 公司概况与经营要点。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
             capability_id="market_bars",
             source_id="ext_finance_mcp",
             datasets=["gangtise_raw_daily"],
@@ -1044,11 +1192,24 @@ def build_catalog(
         "needs_configuration": sum(not source["readiness"]["configured"] for source in sources),
         "unavailable": sum(source["readiness"]["health"] == "unavailable" for source in sources),
     }
+    from ..mcp_facade.domains import DOMAINS
+
+    business_domains = [
+        {
+            "id": item.id,
+            "name": item.name,
+            "description": item.description,
+            "status": item.status,
+            "tools": list(item.tools),
+        }
+        for item in DOMAINS
+    ]
     return {
         "summary": summary,
         "capabilities": capabilities,
         "sources": sources,
         "bindings": bindings,
+        "business_domains": business_domains,
     }
 
 

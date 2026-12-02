@@ -186,3 +186,6 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 迁移时只发送该行列出的业务参数。新浪报价原生视图省略 `fields`，新浪和腾讯日线原生视图省略 `adjustment`，东财财务指标原生分页省略 `period` 和 `periods`。可选参数无值时省略，采用工具默认值。
 
 `get_stock_disclosure` 继续提供 `dataset="list"` 和 `dataset="body"`。完整工具合同见 [MCP 工具参考](manual/pages/reference-mcp.md)。
+
+<!-- 2026-12-02 七域全量收敛与旧 raw 工具移除 -->
+2026-12-02 `mcp_facade/tools.py` 已完全移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`（上表仅作早期迁移历史对照）；`rwb.read + rwb.data.query` 暴露 6 个工具，`rwb.data.configured` 暴露 7 个 `rwb_*` 公共工具及 7 域 52 个业务工具（共 59 个工具），并与 `docs/manual/pages/reference-mcp.md` 保持 1:1 标识符同步。

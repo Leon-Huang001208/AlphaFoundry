@@ -4,7 +4,16 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 export const API_DOMAINS = ['sessions','datahub','assets','capabilities','mcp','events','ai-news','report-workflows','legacy-reports','automation','hot','knowledge','frameworks','operations','integrations','local-integrations','strategy','documentation'];
-export const MCP_SUBPAGES = ['stock','fund','index','docs','economic','get-stock-kline','get-stock-quote','get-stock-financials','get-stock-disclosure','get-stock-market-snapshot','get-stock-limit-up-pool','get-stock-billboard','get-stock-company-profile','get-stock-equity-holders','get-stock-fund-flow','get-stock-margin-trading','get-industry-classification-snapshot','search-assets','get-trading-calendar','get-fund-detail','get-index-quote','get-index-kline','get-financial-news','search-announcements','get-stock-news','search-research-reports','get-economic-series','get-economic-calendar'];
+export const MCP_SUBPAGES = [
+  'stock','fund','index','bond','docs','economic','analytics',
+  'search-stocks','get-stock-price-indicators','get-stock-kline','get-stock-quote','get-stock-basicinfo','get-stock-fundamentals','get-stock-equity-holders','get-stock-events','get-stock-technicals','get-risk-metrics','get-stock-financials','get-stock-market-snapshot','get-stock-limit-up-pool','get-stock-billboard','get-stock-company-profile','get-stock-fund-flow','get-stock-margin-trading','search-assets','get-trading-calendar',
+  'search-funds','get-fund-price-indicators','get-fund-kline','get-fund-quote','get-fund-info','get-fund-financials','get-fund-holdings','get-fund-performance','get-fund-holders','get-fund-company-info','get-fund-detail',
+  'get-index-price-indicators','get-index-kline','get-index-quote','get-index-basicinfo','get-index-fundamentals','get-index-technicals','get-industry-classification-snapshot',
+  'get-bond-basicinfo','get-bond-issuer-info','get-bond-market-data','get-bond-financial-data',
+  'get-company-announcements','get-financial-news','get-stock-disclosure','search-announcements','get-stock-news','search-research-reports','get-intel-feed',
+  'get-economic-data','get-economic-series','get-economic-calendar',
+  'get-financial-data',
+];
 export const SKILL_CATEGORIES = [
   'document-research',
   'company',

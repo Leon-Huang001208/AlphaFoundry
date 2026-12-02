@@ -458,3 +458,73 @@ def test_desk_reports_unavailable_session_before_accepting_query(api):
         "/api/research/data/queries", json=payload, headers={"Idempotency-Key": "fund-new-session"}
     )
     assert response.status_code == 202, response.text
+
+
+def test_unified_datahub_tools_and_queries_endpoints(api):
+    client, service = api
+
+    tools = client.get("/api/research/data/tools")
+    assert tools.status_code == 200
+    assert len(tools.json()["domains"]) == 7
+
+    detail = client.get("/api/research/data/tools/get_fund_quote")
+    assert detail.status_code == 200
+    assert detail.json()["tool"]["name"] == "get_fund_quote"
+    assert client.get("/api/research/data/tools/nonexistent_tool").status_code == 404
+
+    executed = client.post(
+        "/api/research/data/tools/get_fund_quote/execute",
+        json={"scope": "market", "arguments": {"code": "000001"}, "refresh": True},
+    )
+    assert executed.status_code == 200, executed.text
+    body = executed.json()
+    assert body["data_success"] is True
+    assert body["scope"] == "market"
+    assert len(body["rows"]) == 1
+    assert body["export_url"].startswith("/api/research/data/system/market/datasets/")
+
+    csv_file = client.get(body["export_url"])
+    assert csv_file.status_code == 200
+    assert "text/csv" in csv_file.headers["content-type"]
+    assert "1.2" in csv_file.text
+
+    csv_export = client.get(f"/api/research/data/system/market/{body['dataset_id']}/export")
+    assert csv_export.status_code == 200
+    assert "text/csv" in csv_export.headers["content-type"]
+
+    sessions_before = set(service.store.data["sessions"])
+    sys_q = client.post(
+        "/api/research/data/queries",
+        json={
+            "scope": "market",
+            "tool_name": "get_fund_quote",
+            "arguments": {"code": "000001"},
+            "refresh": True,
+        },
+        headers={"Idempotency-Key": "desk-system-tool-1"},
+    )
+    assert sys_q.status_code == 202, sys_q.text
+    qid = sys_q.json()["id"]
+    for _ in range(50):
+        st = client.get(f"/api/research/data/queries/{qid}").json()
+        if st["status"] != "running":
+            break
+        client.portal.call(asyncio.sleep, 0.01)
+    assert st["status"] == "completed"
+    assert st["session_id"] == "market"
+    assert set(service.store.data["sessions"]) == sessions_before
+
+    sid = client.post("/api/research/sessions", json={}).json()["id"]
+    internal = client.post(
+        "/api/research/internal/data/business-query",
+        json={
+            "session_id": sid,
+            "call_id": "internal-tool-call-1",
+            "tool_name": "get_fund_quote",
+            "arguments": {"code": "000001"},
+            "refresh": True,
+        },
+        headers={"X-Research-Data-Key": service.datahub.control["token"]},
+    )
+    assert internal.status_code == 200, internal.text
+    assert internal.json()["data_success"] is True

@@ -708,3 +708,25 @@ test('knowledge native caller metadata cannot be supplied through model argument
     assert.equal(calls,0);
   } finally {globalThis.fetch=original;}
 });
+
+test('new DataHub business tools register with matching capability schemas', async () => {
+  const newTools = [
+    'datahub_get_market_intraday',
+    'datahub_get_company_profile',
+    'datahub_get_risk_metrics',
+    'datahub_get_bond_data',
+  ];
+  const f = await fixture({ enabledTools: newTools });
+  for (const id of newTools) {
+    assert.ok(f.tools.has(id), `expected ${id} to register`);
+  }
+  const intraday = f.tools.get('datahub_get_market_intraday');
+  assert.deepEqual(intraday.parameters.required, ['asset']);
+  assert.deepEqual(intraday.parameters.properties.asset_type.enum, ['stock', 'index', 'etf']);
+  const profile = f.tools.get('datahub_get_company_profile');
+  assert.ok('dataset' in profile.parameters.properties && 'question' in profile.parameters.properties);
+  const risk = f.tools.get('datahub_get_risk_metrics');
+  assert.ok('start_date' in risk.parameters.properties && 'end_date' in risk.parameters.properties);
+  const bond = f.tools.get('datahub_get_bond_data');
+  assert.ok('code' in bond.parameters.properties && 'dataset' in bond.parameters.properties);
+});

@@ -53,7 +53,6 @@ from .hot_routes import private_router as hot_private_router
 from .hot_routes import router as hot_router
 from .hot_service import HotWebError, HotWebService
 from .integrations.routes import router as integrations_router
-from .intel_routes import router as intel_router
 from .knowledge_backend.routes import router as knowledge_router
 from .local_integrations import LocalIntegrationError
 from .local_integrations.routes import router as local_integrations_router
@@ -270,15 +269,14 @@ _SERVICE_ONLY_READ = frozenset(
         "tools",
         "workflows",
         "data/catalog",
+        "data/tools",
         "market",
-        "market/quotes",
-        "market/quotes/export",
-        "market/analysis",
-        "market/indices/catalog",
     }
 )
 _SERVICE_ONLY_READ_PATTERN = re.compile(
-    r"(?:documentation|capabilities|data/(?:capabilities|sources))/[^/]+"
+    r"(?:documentation|capabilities|data/(?:capabilities|sources|tools))/[^/]+"
+    r"|data/system/[^/]+/datasets/[^/]+/files/[^/]+"
+    r"|data/system/[^/]+/[^/]+/export"
     r"|knowledge/evidence/[a-f0-9]{64}(?:/original/[a-f0-9]{64})?"
     r"|sessions/[a-f0-9-]{36}(?:/files(?:/[a-f0-9]{24}/(?:download|preview))?"
     r"|/datasets(?:/[^/]+(?:/rows|/files/[^/]+)?)?)?"
@@ -420,7 +418,6 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
     app.include_router(asset_router)
     app.include_router(asset_research_router)
     app.include_router(market_router)
-    app.include_router(intel_router)
     app.include_router(discovery_router)
     app.include_router(capabilities_router)
     app.include_router(specialists_router)
