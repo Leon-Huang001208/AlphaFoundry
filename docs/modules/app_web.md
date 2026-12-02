@@ -2,9 +2,9 @@
 
 ## Responsibility
 
-`app/web` 提供历史工作台兼容界面，由 `app/api/main.py` 渲染 `templates/index.html` 并挂载 `static/`。现役 Research Web 由 `app/research_web/` 独立启动。
+`app/web` 提供历史工作台兼容界面，由 `app/api/main.py` 渲染 `templates/index.html` 并挂载 `static/`。现役 Research Web 由 `app/research_web/` 独立启动且对 `app/web/` 零依赖。
 
-第一阶段删除未被页面或模块引用的 `static/script.js`。其三个 DOM 目标仅存在于脚本内。模板、模块脚本、样式和媒体仍由旧 API、桌面 sidecar 或兼容回归使用。退场前需确认这些消费者的迁移范围，见 [Web UI 后续项](../research-web-ui.md#第一阶段后续项)。
+在 Research Web UI 第一阶段清理（M1 + M5）中，已核实原 `app/web/` 全部 34 个文件：已先后删除 **2 个 Class A 零引用死文件**（M1 删除 `static/script.js`，M5 删除 `static/js/closed-loop.js`，两者在页面、`app.js`、测试与桌面壳层中均无任何引用与 DOM 目标），**保留其余 32 个文件**（21 个 Class B 现役兼容/测试/sidecar 依赖文件 + 11 个 Class C 过渡与历史模块）。完整消费者盘点与三阶段退场路线见下方清单及 [第一阶段待确认事项清单](../research-web-ui-phase1-pending.md#二待确认事项清单pending-confirmation)。
 
 ---
 
@@ -75,15 +75,74 @@ Update this section when:
 - New components are styled
 - Fund Intelligence styles include compact metric cards, holdings tables, exposure bars, portfolio look-through output, and structured ingestion status.
 
-### `app/web/main.py`
+### `app/api/main.py`（兼容服务端入口，原标注 `app/web/main.py` 不存在）
 
 Purpose:
-- FastAPI routes for serving the web interface
-- Template rendering endpoints
+- FastAPI entrypoint mounting `/static` (`NoCacheStaticFiles`, `no-store` for `.js`/`.css`) from `app/web/static/`
+- Serves `GET /` rendering `app/web/templates/index.html` with `CONFIGURATION_CSRF_TOKEN` injection and `no-store` headers (`app/web/main.py` never existed in the codebase; all legacy Web serving lives in `app/api/main.py`)
 
 Update this section when:
-- New routes are added
-- Template rendering logic changes
+- New routes or static mount policies are added in `app/api/main.py`
+- Template rendering or CSRF injection logic changes
+
+---
+
+## Legacy `app/web/` Inventory (34 Original Files: Class A / B / C)
+
+- **Class A (Deleted — 2 files)**: Zero external/internal references and zero DOM targets; deleted in Phase 1 (M1 + M5).
+- **Class B (Retained — 21 files)**: Actively served by `app/api/main.py`, bundled into the desktop sidecar (`scripts/desktop/build_sidecar.py`), wired in `templates/index.html` / `static/js/app.js`, or asserted by active unit/E2E/CI tests.
+- **Class C (Retained — 11 files)**: Legacy shared helpers, transitional cutover bridges, or curated/archived modules retained with explicit phased retirement triggers.
+
+| # | Path (`app/web/...`) | Worktree Status | Class | Active Consumers / Importers / Tests | Replacement in `app/research_web/` & Retirement Trigger |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `static/script.js` | **Deleted** (M1 `e8c65178`) | **A** | None (`#output-area`, `#btn-test-simple`, `#btn-test-signal` nowhere in repo) | Dead demo script; already removed |
+| 2 | `static/js/closed-loop.js` | **Deleted** (M5 F6) | **A** | Zero refs across repo (`#closed-loop-status`, `#closed-loop-results`, `#btn-run-closed-loop` nowhere in repo) | Superseded by `pipeline-monitor.js` (`POST /api/pipeline/closed-loop`); deleted in M5 |
+| 3 | `templates/index.html` | Retain | **B** | `app/api/main.py` (`GET /`), `scripts/desktop/build_sidecar.py`, `desktop/dist/bootstrap.js`, 14 `tests/unit/test_*` + `legacy_fingpt_cutover.test.mjs` + `alphafoundry_fixture.mjs` | Replaced by `app/research_web/ui/index.html` + `ui_frontend/`; retire when desktop sidecar & `app/api/main.py` UI route retire |
+| 4 | `static/style.css` | Retain | **B** | `index.html`, `configuration.css`, `tests/desktop_shell_contracts.py`, 7 `tests/unit/test_*`, `alphafoundry_fixture.mjs` | Replaced by `ui/tokens.css`, `ui/appearance.css`, `ui/styles.css`, `shell-dist/shell.css`; retire with `index.html` |
+| 5 | `static/configuration.css` | Retain | **B** | `index.html`, `test_configuration_frontend_static.py`, `test_resource_monitor_frontend_static.py` | Replaced by `ui_frontend/src/SettingsWorkbench.tsx` + `ui/appearance.css`; retire with `index.html` |
+| 6 | `static/favicon.png` | Retain | **B** | `index.html`, `test_desktop_shell_scaffold.py` (must match `src-tauri/icons/icon.png`) | Replaced by `ui/assets/brand/favicon-32.png` & `brand-mark.png`; retire when desktop sidecar stops serving `app/web/` |
+| 7 | `static/js/app.js` | Retain | **B** | `index.html`, `tests/desktop_shell_contracts.py`, 10 `tests/unit/test_*` | Replaced by `ui/app.mjs` + `ui_frontend/src/workbench.tsx`; retire with `index.html` |
+| 8 | `static/js/asset.js` | Retain | **B** | `app.js`, 5 `tests/unit/test_*` (`kline`, `committee`, `merged_platform`, `desktop_shell`, `research_workbench`), `alphafoundry_fixture.mjs` | Replaced by `ui/asset-*.mjs` + `ui/asset-*.css`; retire with `app.js` / `alphafoundry_fixture.mjs` |
+| 9 | `static/js/commentary.js` | Retain | **B** | `app.js`, `test_commentary_center_frontend.py` | Replaced by Research Web workflows / report production; retire with `app.js` |
+| 10 | `static/js/configuration.js` | Retain | **B** | `app.js`, `setup-wizard.js`, `test_configuration_frontend_static.py`, `test_setup_wizard_frontend_static.py`, `test_resource_monitor_frontend_static.py` | Replaced by `SettingsWorkbench.tsx` + `connections.mjs` + `model-settings.mjs`; desktop setup-mode contract retires when desktop migrates |
+| 11 | `static/js/dashboard.js` | Retain | **B** | `app.js`, `test_commentary_center_frontend.py`, `test_dashboard_cninfo_monitoring.py`, `test_merged_platform_frontend_contract.py`, `test_desktop_shell_scaffold.py` | Replaced by `ui/market.mjs` & `ui/market-dashboard*.mjs`; retire with `app.js` |
+| 12 | `static/js/desktop-notifications.js` | Retain | **B** | `app.js`, `test_desktop_notification_bridge.py`, `tests/js/desktop_notifications.test.mjs` (Tauri v2 `window.__TAURI__.notification` bridge) | Desktop-only Tauri v2 notification poller; migrate to desktop shell or Research Web desktop wrapper before retiring `app/web/` |
+| 13 | `static/js/funds.js` | Retain | **B** | `app.js`, `test_funds_frontend_static.py` | Replaced by `ui/asset-*.mjs` fund views; retire with `app.js` |
+| 14 | `static/js/industry.js` | Retain | **B** | `app.js`, `test_merged_platform_frontend_contract.py` (also listed in `ARCHIVED_SECTIONS` `industry-chain`) | Replaced by `ui/scenarios.mjs` / pack APIs; retire with Phase 2 curated-section prune |
+| 15 | `static/js/monitor.js` | Retain | **B** | `app.js`, `test_live_monitor_ui_static.py`, `test_dashboard_cninfo_monitoring.py`, `test_desktop_shell_scaffold.py` | Replaced by `ui/intel.mjs` & `ui/aihot*.mjs`; retire with `app.js` |
+| 16 | `static/js/navigation-curation.js` | Retain | **B** | `app.js`, `test_navigation_curation_static.py` | Hides 5 "待开发" buttons in `index.html`; retire once those 5 sections are removed (Phase 2) |
+| 17 | `static/js/pipeline-monitor.js` | Retain | **B** | `app.js`, `index.html` (`#section-pipeline-monitor`), `docs/modules/services.md` (active caller of `/api/pipeline/closed-loop`) | Replaced by `ui/operations.mjs` / `ui/automation*.mjs`; retire with `app.js` |
+| 18 | `static/js/research-workbench.js` | Retain | **B** | `app.js`, `test_merged_platform_frontend_contract.py`, `test_research_workbench_frontend.py` | Replaced by `ui/app.mjs` + `ui/core.mjs` + `ui/scenarios.mjs`; retire with `app.js` |
+| 19 | `static/js/resource-monitor.js` | Retain | **B** | `app.js`, `index.html` (`#section-resource-monitor`), `test_resource_monitor_frontend_static.py` | System center resource monitor (desktop sidecar); retire when desktop adopts Research Web or dedicated admin view |
+| 20 | `static/js/setup-wizard.js` | Retain | **B** | `app.js`, `index.html`, `test_setup_wizard_frontend_static.py` | Desktop first-run PostgreSQL readiness wizard (`setup_required` gate); retire only when desktop onboarding moves |
+| 21 | `static/js/signal-lab.js` | Retain | **B** | `app.js`, `index.html` (`#section-signal-lab`), `docs/modules/signal_lab.md` | Replaced by `ui/strategy-validation.mjs` / simulation views; retire with `app.js` |
+| 22 | `static/js/templates.js` | Retain | **B** | `app.js`, `index.html` (`#section-templates`), `test_desktop_shell_scaffold.py`, `test_report_template_workbench_frontend.py` | Replaced by `ui/reports.mjs` + `ui/report-operations.mjs`; retire with `app.js` |
+| 23 | `static/js/wind.js` | Retain | **B** | `index.html` (`<script type="module">`), `app.js` (`initWindPanel`), `index.html` (`#section-wind`) | Desktop Wind Excel panel (`/api/wind/*`); retire when desktop Wind panel moves or desktop retires |
+| 24 | `static/js/fingpt.js` | Retain | **C** | `app.js`, `index.html`, `tests/javascript/legacy_fingpt_cutover.test.mjs` (CI gate in `research-web-checks.yml`) | **Transitional cutover bridge**: checks `/api/v2/fingpt/health` (`retired: true` -> links to `research_web_url`); retire after desktop FinGPT cutover & CI test retirement |
+| 25 | `static/js/core.js` | Retain | **C** | Imported by 22 sibling `app/web/static/js/*.js` modules (`apiCall`, `toast`, `esc`, `getChartColors`, formatters) + `alphafoundry_fixture.mjs` | **Legacy shared helper**: superseded in Research Web by `ui/core.mjs`; retain until all `app/web/static/js/*.js` dependents & fixture retire |
+| 26 | `static/i18n.js` | Retain | **C** | `index.html`, `app.js` (`I18N.setLang`, `I18N.applyAll`) | **Legacy shared helper**: Research Web does not use `i18n.js`; retires alongside `index.html` & `app.js` |
+| 27 | `static/js/search.js` | Retain | **C** | `app.js`, `index.html` (`#global-search`), calls `window.showSignalDetail` | **Transitional legacy module**: retires alongside `app.js` / `signals.js` |
+| 28 | `static/js/signals.js` | Retain | **C** | `app.js`, `index.html` (`#section-signals`, `#section-outcomes`; `outcomes` is in `ARCHIVED_SECTIONS`) | **Transitional legacy module**: retires alongside `app.js` (or `outcomes` UI in Phase 2) |
+| 29 | `static/js/signal-detail.js` | Retain | **C** | `app.js`, called by `signals.js` & `search.js` (creates `#section-signal-detail`) | **Transitional legacy module**: retires alongside `signals.js` & `search.js` |
+| 30 | `static/js/event-signal.js` | Retain | **C** | `app.js`, `index.html` (`#section-event-signal`) | **Transitional legacy module**: superseded by `ui/intel.mjs` / event research; retires with `app.js` |
+| 31 | `static/js/memory.js` | Retain | **C** | `app.js`, `index.html` (`#section-memory`) | **Transitional legacy module**: retires alongside `app.js` |
+| 32 | `static/js/scenario.js` | Retain | **C** | `app.js`, `index.html` (`#section-scenario`, hidden in `navigation-curation.js` `ARCHIVED_SECTIONS`) | **Curated/archived legacy module**: superseded by `ui/scenarios.mjs`; candidate for Phase 2 pruning |
+| 33 | `static/js/review.js` | Retain | **C** | `app.js`, `index.html` (`#section-review`, hidden in `navigation-curation.js` `ARCHIVED_SECTIONS`) | **Curated/archived legacy module**: candidate for Phase 2 pruning |
+| 34 | `static/js/ingest.js` | Retain | **C** | `app.js`, `index.html` (`#section-ingest`, hidden in `navigation-curation.js` `ARCHIVED_SECTIONS`) | **Curated/archived legacy module**: superseded by `ui/dossiers.mjs` / `ui/knowledge-settings.mjs`; candidate for Phase 2 pruning |
+
+### Per-Consumer Reference Summary
+
+- **`app/research_web/`**: **0** references or imports from `app/web/`.
+- **Legacy Web Server (`app/api/main.py`)**: Serves `app/web/templates/index.html` at `GET /` and mounts `app/web/static/` at `/static` with `no-store` headers on `.js`/`.css`.
+- **Desktop Sidecar & Tauri (`scripts/desktop/build_sidecar.py`, `scripts/desktop/backend_launcher.py`, `desktop/dist/bootstrap.js`, `src-tauri/icons/icon.png`)**: Packages `app/web/` via PyInstaller `--add-data`, boots `app.api.main:app`, redirects to `http://127.0.0.1:8765/`, and requires `src-tauri/icons/icon.png` to match `app/web/static/favicon.png`.
+- **Unit, JS & E2E Tests**: 15 `tests/unit/test_*.py` suites plus `tests/desktop_shell_contracts.py` (including `tests/unit/test_api.py` static-delivery and dangling-reference checks), `tests/js/desktop_notifications.test.mjs`, `tests/javascript/legacy_fingpt_cutover.test.mjs` (run by `.github/workflows/research-web-checks.yml`), `tests/javascript/verification_policy.test.mjs`, `tests/e2e/alphafoundry_fixture.mjs`, `tests/e2e/test_sse_realtime.py`, and `tests/e2e/asset_search_playwright_core.js`.
+- **Governance & Policy**: `scripts/check_doc_sync.py` (`app/web/` -> `docs/modules/app_web.md`) and `.agents/verification-policy.json` (`app/web/` prefix rule).
+
+### Phased Retirement Roadmap
+
+1. **Phase 1 — Dead-Code Removal (M1 + M5 Complete)**: Deleted Class A zero-reference files (`static/script.js` in M1, `static/js/closed-loop.js` in M5); added regression tests in `tests/unit/test_api.py` proving every `<link>`/`<script>`/`<img>` in `index.html` and every ES `import './...'` in `static/js/*.js` resolves on disk and serves HTTP `200`, while deleted Class A paths return `404` with zero dangling references.
+2. **Phase 2 — Curated/Archived Section Pruning (Post-Phase-1 Desktop Confirmation)**: After confirming desktop parity, remove `ARCHIVED_SECTIONS` (`scenario.js`, `review.js`, `ingest.js`, `industry.js`, `outcomes` in `signals.js`, and `navigation-curation.js`) and redundant transitional modules (`search.js`, `signals.js`, `signal-detail.js`, `event-signal.js`, `memory.js`) alongside updating `index.html`, `app.js`, `test_navigation_curation_static.py`, and `test_merged_platform_frontend_contract.py`.
+3. **Phase 3 — Desktop Sidecar Cutover & Final `app/web/` Retirement**: Migrate desktop shell (`scripts/desktop/build_sidecar.py`, `backend_launcher.py`, `desktop/dist/bootstrap.js`, `setup-wizard.js`, `desktop-notifications.js`, `wind.js`, `resource-monitor.js`) and `app/api/main.py` UI route to Research Web (or a dedicated desktop shell), retire `fingpt.js` / `legacy_fingpt_cutover.test.mjs` and remaining `app/web/` static tests/`alphafoundry_fixture.mjs`, then delete `app/web/` and clean up `scripts/check_doc_sync.py` and `.agents/verification-policy.json`.
 
 ---
 
@@ -110,6 +169,7 @@ When files in this module change, check:
 
 ## Recent Changes
 
+- 2026-12-02: M5 F6 完成 `app/web/` 全部 34 个文件盘点（Class A/B/C）并删除零引用死文件 `app/web/static/js/closed-loop.js`（连同 M1 已删除的 `static/script.js` 共移除 2 个 Class A 文件，保留 32 个 Class B/C 文件）；在 `tests/unit/test_api.py` 新增 `/static` 200 可达与 Class A 404/零悬空引用回归测试，修正 `app/api/main.py` 入口说明并补充三阶段退场路线。
 - 2026-08-10: 整合配置弹窗改版：账号与 Key 池在可访问的集合区域中展示，保留当前安全数据库摘要和 LLM 标签式编辑；高级配置按运行时、LLM 与文本分块分组，窄屏仍维持纵向可读布局。
 - 2026-08-07: 系统中心的“系统中心 / 系统配置”共用同一内容轨道；配置页不再以居中的窄容器渲染，两个页面的页内导航保持相同左缘；移除“控制台”冗余提示。
 - 2026-08-07: 将“系统监控”与“系统配置”收拢为单一“系统”入口，采用页内“系统中心 / 系统配置”标签并迁移旧本地导航；资源页取消常态 `ok` 徽标，以异常或采样不可用提示替代，异常历史改为可键盘操作的深色单选浮层，置顶事件采用紧凑行。

@@ -3,7 +3,7 @@
 <!-- product-progress:generated:start -->
 ## 产品交付快照（自动生成）
 
-进展截至 2026-12-01。以下记录来自版本内结构化内容；源码交付不等于当前环境已启用。
+进展截至 2026-12-02。以下记录来自版本内结构化内容；源码交付不等于当前环境已启用。
 
 - 2026-11-05 **新增 · 事件时间线与日历研究**：将事件线索、人工确认和日历研究串联，明确展示证据覆盖与研究资格。（[交付依据](https://github.com/Leon-Huang001208/ResearchWorkbench/pull/264)）
 - 2026-11-05 **新增 · 只读研究资料接入**：通过受控授权向兼容客户端提供只读研究资料，支持查看和撤销应用授权。（[交付依据](https://github.com/Leon-Huang001208/ResearchWorkbench/pull/268)）
@@ -26,11 +26,15 @@
 
 ### Added
 
+- 2026-12-02：完成 Research Web 第一阶段磨砂通透工作台（M1–M4）：引入 `app/research_web/ui_frontend/`（React 19 + TypeScript 5.9 + Vite 7）构建管线与 `shell_assets.py` SHA-256 校验，提供 13 个基础共享组件、`PrimaryRail` / `SecondarySidebar` / `Topbar` / `ContextPanel` 核心壳层与 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）；新增主题、玻璃质感、动效、界面密度、对比度、字号缩放与主导航栏模式 6 维偏好及一键恢复默认，并补齐 `ext_finance_mcp`、Tabbit CLI、Runtime 诊断、外发交付渠道、图表默认偏好与发现追踪诊断界面交互。
+
 - 2026-11-06：新增默认未配置的 WeKnora 研究资料接入候选，提供个人绑定、原文检索、报告范围及不可变证据接口，并在数据设置中显示真实待验状态。金融数据、模板底稿及正式报告继续保留 RWB；第三方部署、资料迁移、界面零生成和完整报告尚未验收。
 
 - macOS 常驻资产观察支持固定已审版本的显式联合部署，保留原恢复事务，并将未完成的资产/DataHub查询纳入停机保护。
 
 ### Changed
+
+- 2026-12-02：将 `app/research_web/ui/` 视觉系统由旧 Codex 暖灰风格切换为受 T3 Code 移动端启发的冷色磨砂通透工作台，并抽离 `shell-bridge.mjs` 等 6 个独立前端控制器以保持 `app.mjs` 静态体积预算与既有业务模块插槽兼容。
 
 - 2026-10-21：资产观察改为原生 SVG 行情工作区，集中证券身份、自选、报价及概览/财务/资金/股东/新闻/公告/资料专题；新闻和公告迁入证券页并兼容旧地址。支持单区块显式刷新，失败或中断保留旧快照与真实状态；财务最新一期和行情范围继续明确显示。
 
@@ -58,6 +62,10 @@
 - 2026-09-16：Web 一键环境固定项目专属 Python/Node/DSH/CJPY 依赖，并提供 `rwb web doctor`。
 - 2026-09-16：DataHub Provider 与统一集成协调器完成现有公开来源闭环；专业来源仍按真实授权和探测结果显示状态。
 - 2026-09-14 至 2026-09-16：加入 Gold／Dollar 研究框架、Method 层和 CPU 有界研究 Skill；框架定义和快照保持领域专用。
+
+### Removed
+
+- 2026-12-02：盘点历史兼容入口 `app/web/` 全部 34 个文件后，删除 2 个零引用 Class A 死文件（`app/web/static/script.js` 与 `app/web/static/js/closed-loop.js`），保留其余 32 个仍被 `app/api/main.py`、桌面 sidecar 与回归测试使用的文件并补充退场路线与静态交付回归测试。
 
 ### Security
 

@@ -224,7 +224,15 @@
         "tests/javascript/research_web_asset_loading.test.mjs",
         "tests/e2e/research_web_asset_interactions.mjs",
         "tests/research_web/test_shell_assets.py",
-        "tests/javascript/research_web_shell_frontend.test.mjs"
+        "tests/javascript/research_web_shell_frontend.test.mjs",
+        "tests/javascript/research_web_tokens.test.mjs",
+        "tests/javascript/research_web_shell_components.test.mjs",
+        "tests/javascript/research_web_shell_layout.test.mjs",
+        "tests/javascript/research_web_settings_m4.test.mjs",
+        "tests/e2e/research_web_shell_components.mjs",
+        "tests/e2e/research_web_module_navigation.mjs",
+        "tests/e2e/research_web_shell_m3.mjs",
+        "tests/e2e/research_web_settings_m4.mjs"
       ]
     },
     {
@@ -6785,7 +6793,7 @@
         "id": "ui",
         "group": "ui",
         "title": "产品页面",
-        "summary": "研究台、资产观察、框架、能力和设置的页面投影。",
+        "summary": "React 磨砂通透工作台壳层（ui_frontend/）、8 页签设置中心与研究台、资产观察、框架、能力等原生业务页面插槽投影。",
         "category": "研究会话与 Runtime"
       },
       {

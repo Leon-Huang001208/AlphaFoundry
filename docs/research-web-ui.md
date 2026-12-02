@@ -477,15 +477,15 @@ UUID与原body，未知回执只允许明确原参数重试。未提交DOM表单
 
 研究输入附件支持 `.docx`、`.xlsx`、`.pptx`，复用同一会话上传、文件身份及下载权限；添加附件不启动本机Office，也不认证文件已解析或完成原生编辑。复杂修订、嵌入对象及宏不因附件格式被接受而获得无损处理承诺。
 
-`app/research_web/ui/` 是独立的 Research Web 正式应用源码，由 Research Web FastAPI 服务提供 `/` 和 `/static/`。不加载原 `app/web` 管线或原型脚本，不依赖前端构建工具，不新增第三方包。2026-09-02 的真实模型与浏览器旅程已移入[历史验收](archive/acceptance/research-web-acceptance-2026-09-02.md)，只证明当时环境。
+`app/research_web/ui/` 是独立的 Research Web 正式应用源码，由 Research Web FastAPI 服务提供 `/` 和 `/static/`，不加载原 `app/web` 管线或原型脚本。第一阶段壳层与设置工作台由 `app/research_web/ui_frontend/`（锁定的 React 19 / TypeScript 5.9 / Vite 7 工具链，不依赖全局包）经 `scripts/setup_web.py::build_shell_assets()` 构建并经 `app/research_web/shell_assets.py` SHA-256 校验后自同源 `/static/shell-dist/` 提供。2026-09-02 的真实模型与浏览器旅程已移入[历史验收](archive/acceptance/research-web-acceptance-2026-09-02.md)，只证明当时环境。
 
-页面使用 hash 路由：`#/fingpt`、`#/claw`、`#/assets`、`#/assets/funds`、`#/intel/search?kind=news|research|announcements`、`#/simulation/etf`、`#/frameworks`、`#/frameworks/gold`、`#/frameworks/dollar`、`#/history`、`#/skills`、`#/operations` 与设置子路由。黄金和美元流动性详情各是一张带七个语义锚点的连续画布；旧 `?tab=` 地址继续定位相应锚点。框架间切换时，renderer 只接受与目标 slug 一致的快照；旧快照被丢弃并显示目标框架加载态。Dollar 的 SOFR−IORB 图显示最近 30 期，完整 60 期仍保留在快照用于研究状态。能力中心规范入口为 `#/skills?kind=skill|connector|plugin`，仅显示技能、连接器、插件三类。方法与通用 Workflow 进入技能列表，Tool 在关联详情显示；连接器复用 MCP、DataHub 与本机配置，插件保留原受审安装流程。旧 method/workflow/tool/data 深链保留上下文兼容；旧 plans 进入原定时任务，新增 `#/automations` 仅复用原计划管理。安装、启用、可加入草稿与实际可调用分别显示，不因分类变化授予权限。设置的规范地址是 `#/settings/general`、`#/settings/model`、`#/settings/data`、`#/settings/local`、`#/settings/docs`；`#/settings` 和非法子页回退至通用，旧 `#/settings?connection=<id>` 链接继续按来源进入数据源或本机集成。资产观察、研究情报与策略模拟使用各自规范入口，旧研究台路径按下文映射兼容。会话地址形如 `#/fingpt?session=<encoded-id>`，刷新页面会重新读取该会话。
+页面使用 hash 路由：`#/fingpt`、`#/claw`、`#/assets`、`#/assets/funds`、`#/intel/search?kind=news|research|announcements`、`#/simulation/etf`、`#/frameworks`、`#/frameworks/gold`、`#/frameworks/dollar`、`#/history`、`#/skills`、`#/operations` 与设置子路由。黄金和美元流动性详情各是一张带七个语义锚点的连续画布；旧 `?tab=` 地址继续定位相应锚点。框架间切换时，renderer 只接受与目标 slug 一致的快照；旧快照被丢弃并显示目标框架加载态。Dollar 的 SOFR−IORB 图显示最近 30 期，完整 60 期仍保留在快照用于研究状态。能力中心规范入口为 `#/skills?kind=skill|connector|plugin`，仅显示技能、连接器、插件三类。方法与通用 Workflow 进入技能列表，Tool 在关联详情显示；连接器复用 MCP、DataHub 与本机配置，插件保留原受审安装流程。旧 method/workflow/tool/data 深链保留上下文兼容；旧 plans 进入原定时任务，新增 `#/automations` 仅复用原计划管理。安装、启用、可加入草稿与实际可调用分别显示，不因分类变化授予权限。设置的规范地址涵盖 `#/settings/general`、`#/settings/users`（管理员专属）、`#/settings/model`、`#/settings/data`、`#/settings/local`、`#/settings/channels`、`#/settings/hot`、`#/settings/docs` 八个页签；`#/settings` 和非法子页回退至通用，旧 `#/settings?connection=<id>` 链接继续按来源进入数据源或本机集成。资产观察、研究情报与策略模拟使用各自规范入口，旧研究台路径按下文映射兼容。会话地址形如 `#/fingpt?session=<encoded-id>`，刷新页面会重新读取该会话。
 
-当前采用用户批准的 Codex 风格：中性画布、单列导航、按需展开的研究面板；支持 Light/Dark/跟随系统，Logo 仅图案，浅蓝深白。实现与品牌资产见 [外观与主题](research-web-appearance.md)。真实能力中心、Workflow、DataHub 以外的原生审批、DSH 和文件链路保持不变，没有迁入设计原型的模拟数据。
+第一阶段已演进为受 T3 Code 移动端启发的**磨砂通透工作台**（冷色板 + 半透明磨砂层级 + 高对比度不透明 `#main` + 6 维外观个性化偏好），实现与品牌资产见 [外观与主题](research-web-appearance.md)。真实能力中心、Workflow、DataHub 以外的原生审批、DSH 和文件链路保持不变，没有迁入设计原型的模拟数据。
 
 Phase 2A/2B/2C 通过 CI 后，MCP 市场、MCP Runtime 与 Automation 默认可见；部署可分别用三个 `RESEARCH_*_ENABLED=0` 环境变量关闭。该默认值变化不改变深链兼容、弹窗或草稿不自动发送契约。
 
-当前产品身份统一为 **Research Workbench**。浏览器标题、favicon 与品牌图片从现行中性品牌资产读取；消息不显示可见署名，其辅助名称按当前会话模式生成。主题偏好使用 `research-web.appearance.v1`。产品壳不再发布旧名称或旧命令，但 `/api/research/*` 与现有 hash 路由保持稳定。
+当前产品身份统一为 **Research Workbench**。浏览器标题、favicon 与品牌图片从现行中性品牌资产读取；消息不显示可见署名，其辅助名称按当前会话模式生成。主题与外观偏好使用 `research-web.appearance.v1` 及 6 项 `rwb.appearance.<name>.v1` 键。产品壳不再发布旧名称或旧命令，但 `/api/research/*` 与现有 hash 路由保持稳定。
 
 ## 业务模块与导航 2026-10-21
 
@@ -516,16 +516,19 @@ Phase 2A/2B/2C 通过 CI 后，MCP 市场、MCP Runtime 与 Automation 默认可
 
 | 文件 | 职责 |
 | --- | --- |
-| `theme.js` / `appearance.css` | 独立浏览器主题偏好、Light/Dark 色彩、导航和品牌符号；不调用研究 API |
+| `theme.js` / `tokens.css` / `appearance.css` | 浏览器主题与 6 维外观偏好持久化、唯一设计尺度与 `--glass-*` 令牌、T3 Code 冷色磨砂外观覆盖；不调用研究 API |
+| `ui_frontend/src/`（产出 `/static/shell-dist/`） | React 19 + TypeScript 5.9 + Vite 7 组件化壳层：`components.tsx`（13 基础原语）、`icons.tsx`、`PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx`、`SettingsWorkbench.tsx`（8 页签）、`workbench.tsx` 与 `styles/shell.css` |
 | `index.html` | 自托管资源入口、中文语言标识和键盘跳转入口 |
-| `styles.css` | 基础组件、数据与表单状态；当前布局和双色外观由后加载的 appearance.css 覆盖 |
-| `icons.mjs` | 复用经批准 v2 样品中的静态线性 UI 图标；Logo 不经过此模块 |
+| `styles.css` | 基础组件、数据与表单状态；当前布局和双色外观由后加载的 `appearance.css` 与 `shell-dist/shell.css` 覆盖 |
+| `icons.mjs` | 复用静态线性 UI 图标；Logo 不经过此模块 |
 | `core.mjs` | `/api/research` API、SSE 生命周期、路由、草稿、幂等请求和会话竞态防护 |
 | `markdown.mjs` | 安全文本转义、URL 白名单、有限 Markdown 子集 |
 | `views.mjs` | 会话、审批、问题、活动、Agent、文件、历史与模型选项的渲染 |
-| `app.mjs` | 页面组合和真实用户交互；配置秘密不进入持久浏览器存储 |
-| `settings.mjs` | 设置分类路由解析和纯渲染；每次只组合当前子页，数据加载、提交与错误仍由 `app.mjs` 控制 |
-| `shell.mjs` | 页面标题、导航搜索弹层、可收起的产品导航、真实运行/最近会话与会话右侧标签面板 |
+| `app.mjs` | 页面组合、挂载 `createWorkbench()` 及事件委托协调；通过 6 个抽离控制器保持静态体积 `<= 256 KiB`，配置秘密不进入持久浏览器存储 |
+| `shell-bridge.mjs` | 连接 React 工作台壳层与既有会话、项目、模块二级导航、全局搜索和右侧上下文面板状态投影 |
+| `session-actions.mjs` / `capability-actions.mjs` / `claw-actions.mjs` / `asset-page-bridge.mjs` / `mcp-controller.mjs` | M3 从 `app.mjs` 抽离的会话操作、能力中心操作、Claw 动作、资产页桥接与 MCP 控制模块 |
+| `settings.mjs` | 8 页签设置分类路由元数据（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）及兼容回退/单元测试契约 |
+| `shell.mjs` | 壳层侧栏数据准备、搜索索引与原生兜底渲染逻辑 |
 | `composer.mjs` | 输入框、真实研究 Skill 快捷入口、slash 搜索、Tabbit `@` 标签搜索/chips 及附件拖放/粘贴入口；不直接发起研究 |
 | `capabilities.mjs` | 同一能力目录的筛选、卡片、详情、检查结果、只读 Tool、不可变版本与 Workflow 模板渲染 |
 | `capability-workspace.mjs` | Skill、Tool、Workflow、数据四个互斥主标签、类型内二级视图、严格类型过滤、运行计划/连接摘要与共用快览 dialog |
@@ -909,6 +912,8 @@ FinGPT 深链接启动时先读取一次 Runtime 状态，以确定会话入口�
 
 涨跌色与状态色**刻意不共享定义**：`--color-up` 不引用 `--color-danger`，因此"A 股红涨"与"危险提示"可以独立调整。`check_ui_tokens.mjs` 同时守住裸 px 与裸色两套预算，均只减不增。
 
+M2 在 `tokens.css` 新增 `--glass-*` 磨砂与交互偏好令牌（`--glass-ink`、`--glass-wash`、`--glass-backdrop-wash`、`--glass-panel`、`--glass-rail`、`--glass-card`、`--glass-overlay`、`--glass-edge`、`--glass-highlight`、`--glass-shadow`、`--glass-filter`、`--glass-ease`、`--glass-spring`、`--glass-motion-fast`/`--glass-motion`/`--glass-motion-slow`、`--glass-nav-size`、`--glass-setting-space`、`--glass-font-scale`），并支持 `[data-glass='clear'|'solid']`、`[data-density='compact']`、`[data-contrast='high']`、`[data-font-scale='compact'|'large']`、`[data-rail-mode='compact']`、`[data-motion='reduced']` 与 `@media (prefers-reduced-motion: reduce)`；`ui_frontend/src/styles/shell.css` 全量消费语义令牌，保持 `0` 处 `>3px` 裸 px 与 `0` 处裸 hex 颜色。
+
 ### 事件处理拆分（2026-11-26）
 
 `app.mjs` 的四个顶层事件监听器曾合计 1702 行，其中 click 919 行含 298 个 if 分支、仅 8 处委托给 controller——新增一个按钮要改这个巨型函数。拆分按"依赖最少、内聚明确"逐步迁移，每刀独立验证。
@@ -957,19 +962,22 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 
 2026-11-26 紧急修复：`focus-trap.mjs` 与导入曾在合并顺序下缺失，导致 master 上 `trapTabFocus` 未定义。已补回模块、导入与测试；发现抽屉的 Tab 焦点陷阱恢复为与能力预览、MCP 对话框同一实现。
 
-### React 工作台壳层与设置（2026-12-02）
+### React 工作台壳层与设置（2026-12-02，M1–M5）
 
-壳层构建使用 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。`ui/app.mjs` 挂载 `createWorkbench()`。React 管理工作台布局、一级导航与完整 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）。二级导航、对话、行情、能力中心、报告和账号等继续走已有路由与事件委托，通过插槽与独立 DOM 挂载宿主渲染。壳层模块加载失败时记录 `workbench_shell_unavailable`，并显示兼容壳层。
+壳层构建使用 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。`ui/app.mjs` 挂载 `createWorkbench()`。React 管理磨砂通透工作台布局、一级导航、二级侧栏、顶栏、右侧上下文面板与完整 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）。二级导航、对话、行情、能力中心、报告和账号等继续走已有路由与事件委托，通过插槽与独立 DOM 挂载宿主渲染。壳层模块加载失败时记录 `workbench_shell_unavailable`，并显示兼容壳层。
 
-通用设置提供主题（跟随系统/浅色/深色）、玻璃质感（磨砂/通透/不透明）、动效、界面密度、对比度、字号缩放与主导航栏模式，并支持一键恢复默认外观及 `/api/server/discovery-tracking-status` 环境诊断（单机 `404` 降级为单机运行模式）。模型连接页面显式展示 `GET /api/research/runtime` 诊断与多连接表单；数据源中心补齐 `ext_finance_mcp` 凭据配置；本机集成提升展示 `GET/PUT /api/research/runtime/tabbit`（Tabbit CLI）配置与重启提示；新增「渠道与偏好」页签（`#/settings/channels`）集中管理 `GET/PUT /api/research/delivery-channels` 外发交付渠道与 `GET/PUT /api/research/assets/chart-preferences` 账号级资产图表默认偏好。
+- **M2 基础组件库**：`ui_frontend/src/components.tsx` 提供 13 个可复用共享原语（`GlassSurface`、`GlassCard`、`GlassModal`、`Button`、`Badge`、`Field`、`SecretInput`、`Select`、`ToggleSwitch`、`SegmentedControl`、`Tabs`、`StatusBanner`、`StateView`），配合 `icons.tsx`（`ShellIcon` / `hasShellIcon`）与 `styles/shell.css`（零裸 px >3px、零裸 hex）。
+- **M3 壳层组件化与控制器抽离**：以 `PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx` 与 `workbench.tsx` 替换字符串拼接壳层，保留移动端 `.context-panel` 焦点陷阱与 `Escape` 焦点恢复，保留多用户 `server/session.mjs` 与 `profile.css` 门控与样式契约；同时从 `app.mjs` 抽离 6 个独立 `.mjs` 控制器（`shell-bridge.mjs`、`session-actions.mjs`、`capability-actions.mjs`、`claw-actions.mjs`、`asset-page-bridge.mjs`、`mcp-controller.mjs`），使 `app.mjs` 维持在 `<= 256 KiB` 预算内（当前 `189,306` B）。
+- **M4 设置工作台与零后端流程闭环**：`SettingsWorkbench.tsx` 为 `users`、`model`（`[data-model-profiles-root]`）、`data`（`[data-connection-scope="data"]`、`[data-research-warehouse-root]`、`[data-research-knowledge-root]`）、`local`（`[data-local-integrations-console]`）与 `hot`（`[data-hot-workspace]`）保留空 DOM 插槽宿主以免 React VDOM 与原生 `replaceWith` 冲突；通用设置提供主题（跟随系统/浅色/深色）、玻璃质感（磨砂/通透/不透明）、动效、界面密度、对比度、字号缩放与主导航栏模式，并支持一键恢复默认外观（`theme.js` + `rwb-appearance-change`）及 `/api/server/discovery-tracking-status` 环境诊断（单机 `404` 降级为单机运行模式，多用户 `401`/`403` 与异常分别标注）。模型连接页面显式展示 `GET /api/research/runtime` 诊断与多连接表单；数据源中心补齐 `ext_finance_mcp` 凭据配置；本机集成提升展示 `GET/PUT /api/research/runtime/tabbit`（Tabbit CLI）配置与重启提示（兼容租户 `403`）；新增「渠道与偏好」页签（`#/settings/channels`）集中管理 `GET/PUT /api/research/delivery-channels` 外发交付渠道与 `GET/PUT /api/research/assets/chart-preferences` 账号级资产图表默认偏好。
 
 #### 第一阶段后续项
 
-尚待后端或产品确认的扩展项（交付渠道删除与测试发送、浏览器外观跨设备同步、运行与发现写操作、`ext_finance_mcp` 在线校验、历史 `app/web/` 退场计划）统一维护于 [第一阶段待确认事项清单](research-web-ui-phase1-pending.md)。
+尚待后端或产品确认的扩展项（交付渠道删除与测试发送、浏览器外观跨设备同步、运行与发现写操作、`ext_finance_mcp` 在线校验、历史 `app/web/` 退场计划、第二阶段业务页面迁移）统一维护于 [第一阶段待确认事项清单](research-web-ui-phase1-pending.md)。
 
 | 项目 | 待确认事项 |
 | --- | --- |
 | 报告交付渠道 | 设置页已提供 `GET/PUT /api/research/delivery-channels` 列表、创建、编辑与启停；HTTP `DELETE` 与测试发送接口待确认。 |
 | 图表与外观偏好 | 资产图表偏好已通过 `/api/research/assets/chart-preferences` 按账号持久化；浏览器本地 6 维外观偏好是否跨设备同步待确认。 |
 | 运行与发现 | 当前提供 `GET /api/research/runtime` 与 `GET /api/server/discovery-tracking-status` 只读诊断；如需增加写操作，请确认权限与审计范围。 |
-| 历史工作台 | `app/web` 的模板与现役资源仍服务兼容 API、桌面 sidecar 或回归测试。确认各消费者迁移安排后评估整页退场。 |
+| 历史工作台 | M1 + M5 已完成 `app/web/` 全部 34 个文件盘点并删除 2 个 Class A 死文件（`static/script.js`、`static/js/closed-loop.js`）；其余 32 个 Class B/C 文件仍服务 `app/api/main.py`、桌面 sidecar 与回归测试，完整清单与三阶段退场路线见 [app_web 模块文档](modules/app_web.md)。 |
+| 业务页面组件化 | 第二阶段推进其余 `.mjs` 业务模块（FinGPT、Claw、市场、资产、情报、框架、策略模拟、能力中心、运行与用量）迁移至 React 组件。 |
