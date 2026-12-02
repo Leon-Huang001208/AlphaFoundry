@@ -9,9 +9,8 @@ import re
 import zipfile
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
+from typing import Any
 from urllib.parse import urlencode
-
-import httpx
 
 from core.observability import get_logger
 
@@ -254,37 +253,36 @@ def endpoint(source, year=None, page=0):
     return base
 
 
-async def _download(url):
-    async with (
-        httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client,
-        client.stream(
-            "GET",
-            url,
-            headers={
-                "User-Agent": "ResearchWorkbench/1.0 public-event-research",
-                "Accept-Encoding": "identity",
-            },
-        ) as response,
-    ):
-        if response.status_code != 200:
-            fail("event_source_http_failed", 502)
-        chunks, size = [], 0
-        async for chunk in response.aiter_bytes():
-            size += len(chunk)
-            if size > MAX_RESPONSE:
-                fail("event_source_response_limit", 502)
-            chunks.append(chunk)
-        return b"".join(chunks)
-
-
-async def fetch(source, year=None, page=0):
+async def fetch(source, year=None, page=0, *, datahub=None):
     url = endpoint(source, year, page)
     if CATALOG[source].get("requires_token"):
         fail("event_source_credentials_required", 409)
+    if datahub is None:
+        log.warning("event_source_fetch_failed", source=source, error_type="DataHubUnavailable")
+        raise StoreError("公开事件来源本次不可用，检查点已保留", "event_source_unavailable", 502)
+    args: dict[str, Any] = {"source": "ext_official_schedule", "dataset": source}
+    payload_args: dict[str, Any] = {}
+    if year is not None:
+        payload_args["year"] = year
+    if page:
+        payload_args["page"] = page
+    if payload_args:
+        args["arguments_json"] = payload_args
     try:
-        raw = await asyncio.wait_for(_download(url), 18)
-        return url, raw
-    except (OSError, TimeoutError, httpx.HTTPError, StoreError) as exc:
+        result = await asyncio.wait_for(
+            datahub.query_system("event_timeline", "get_economic_data", args, refresh=True),
+            18,
+        )
+        if not result.get("data_success"):
+            raise ValueError("event_source_datahub_failed")
+        dataset_id = result.get("dataset_id")
+        if not isinstance(dataset_id, str) or not dataset_id:
+            raise ValueError("event_source_dataset_missing")
+        raw = datahub.snapshots.read_system_raw("event_timeline", dataset_id, "raw-0001.bin")
+        if len(raw) > MAX_RESPONSE:
+            fail("event_source_response_limit", 502)
+        return result.get("source_url") or url, raw
+    except (OSError, TimeoutError, StoreError, ValueError, TypeError) as exc:
         log.warning("event_source_fetch_failed", source=source, error_type=type(exc).__name__)
         raise StoreError(
             "公开事件来源本次不可用，检查点已保留", "event_source_unavailable", 502

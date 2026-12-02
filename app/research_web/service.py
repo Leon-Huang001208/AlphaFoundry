@@ -349,6 +349,14 @@ class ResearchService(ModelProfilesMixin):
         self.datahub = DataHub(
             store, admission=self._data_query_admission, warehouse=market_store_bridge
         )
+        from .event_timeline import sources as timeline_sources
+
+        if self.event_timeline.fetcher is timeline_sources.fetch:
+
+            async def _timeline_fetch(source, year=None, page=0, _hub=self.datahub):
+                return await timeline_sources.fetch(source, year=year, page=page, datahub=_hub)
+
+            self.event_timeline.fetcher = _timeline_fetch
         from .event_host_inputs import EventInputHost
 
         self.event_inputs = EventInputHost(self)
@@ -379,9 +387,13 @@ class ResearchService(ModelProfilesMixin):
         self.asset_workspace = AssetWorkspace(self)
         from .datahub.market_reader import MarketReader
 
-        self.market = MarketService(store.root, market_reader=MarketReader(self.datahub))
-        self.market_financial_calendar = MarketFinancialCalendar()
+        self.market = MarketService(
+            store.root, datahub=self.datahub, market_reader=MarketReader(self.datahub)
+        )
+        self.market_financial_calendar = MarketFinancialCalendar(datahub=self.datahub)
         self.frameworks = FrameworkService(self, store.root / "frameworks")
+        self.frameworks.scheduler.gold.datahub = self.datahub
+        self.frameworks.scheduler.dollar.datahub = self.datahub
         self.report_studio = ReportStudio(self)
         self.report_workflows = ReportWorkflowManager(self)
         self.delivery_channels = DeliveryChannelStore(
@@ -2486,16 +2498,8 @@ class ResearchService(ModelProfilesMixin):
                     )
                     if source is None and manifest.get("provider") is not None:
                         continue
-                    from .datahub.contracts import Query
-
                     original = manifest["query"]
                     if "capability" not in original:
-                        if source and source["auth_type"] != "none":
-                            continue
-                        Query.model_validate(original)
-                        if records:
-                            continue
-                        scope["read_paths"].append(f"inputs/datasets/{did}")
                         continue
                     query = BusinessQuery.model_validate(original)
                     if source and source["auth_type"] == "none":

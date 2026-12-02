@@ -635,6 +635,11 @@
           "id": "auction",
           "url": "https://www.treasurydirect.gov/TA_WS/securities/search?format=json&auctionDate:gte={date}",
           "method": "GET"
+        },
+        {
+          "id": "upcoming",
+          "url": "https://www.treasurydirect.gov/TA_WS/securities/upcoming?format=json",
+          "method": "GET"
         }
       ]
     },
@@ -944,6 +949,140 @@
         }
       ],
       "notes": ["按证券代码聚合，含市场报道；历史及逐条关联覆盖未知。"]
+    },
+    {
+      "id": "golddata-intel",
+      "name": "Golddata 情报雷达",
+      "category": "新闻/研报",
+      "purpose": "宏观与市场情报概览、焦点、事件详情、研报记录、雷达快讯、WSC 与社交账号快照",
+      "status": "code_integrated_not_live_verified",
+      "endpoints": [
+        {
+          "id": "overview",
+          "url": "http://47.92.168.126/vibe-research/api/intelligence?impact={impact}&view=compact",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "story-focus",
+          "url": "http://47.92.168.126/vibe-research/api/intelligence/story-focus",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "breakfast-focus",
+          "url": "http://47.92.168.126/vibe-research/api/intelligence/breakfast-focus",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "event-detail",
+          "url": "http://47.92.168.126/vibe-research/api/intelligence/events/{event_id}",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "reports",
+          "url": "http://47.92.168.126/vibe-research/api/report-records?limit={limit}&offset={offset}",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "report-detail",
+          "url": "http://47.92.168.126/vibe-research/api/report-records/{report_id}",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "radar",
+          "url": "http://47.92.168.126/vibe-research/api/radar",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "wsc",
+          "url": "http://47.92.168.126/vibe-research/api/wsc/live",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "social",
+          "url": "http://47.92.168.126/vibe-research/api/social/accounts",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "news",
+          "url": "http://47.92.168.126/vibe-research/api/news?code={code}",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        },
+        {
+          "id": "announcements",
+          "url": "http://47.92.168.126/vibe-research/api/announcements?code={code}",
+          "method": "GET",
+          "businessDomain": "financial_docs"
+        }
+      ],
+      "notes": ["统一替换旧 /api/research/intel/* 代理路径，经 DataHub providers_intel 执行。"]
+    },
+    {
+      "id": "official-schedule",
+      "name": "官方财经与交易所日程",
+      "category": "财经日历",
+      "purpose": "美联储 FOMC 会议日程、BLS CPI 与非农发布日程及交易所休市日程",
+      "status": "code_integrated_not_live_verified",
+      "endpoints": [
+        {
+          "id": "fed_fomc",
+          "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+          "method": "GET",
+          "businessDomain": "economic_data"
+        },
+        {
+          "id": "bls_cpi",
+          "url": "https://www.bls.gov/schedule/news_release/cpi.htm",
+          "method": "GET",
+          "businessDomain": "economic_data"
+        },
+        {
+          "id": "bls_jobs",
+          "url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+          "method": "GET",
+          "businessDomain": "economic_data"
+        },
+        {
+          "id": "sse_trading_calendar",
+          "url": "https://www.sse.com.cn/disclosure/dealinstruc/closed/",
+          "method": "GET",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "nyse_trading_calendar",
+          "url": "https://www.nyse.com/trade/hours-calendars",
+          "method": "GET",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "hkex_securities_2026",
+          "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2025/ce_SEHK_CT_075_2025.pdf",
+          "method": "GET",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "hkex_securities_calendar",
+          "url": "https://www.hkex.com.hk/news/hkex-calendar?sc_lang=en",
+          "method": "GET",
+          "businessDomain": "stock_data"
+        },
+        {
+          "id": "gdelt",
+          "url": "https://data.gdeltproject.org/events/",
+          "method": "GET",
+          "businessDomain": "economic_data"
+        }
+      ],
+      "notes": ["公开日程仅表示发布排期，不代表实际发布正文或历史 PIT 资格。"]
     },
     {
       "id": "csindex",

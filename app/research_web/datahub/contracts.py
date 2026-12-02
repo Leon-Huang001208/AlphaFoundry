@@ -39,6 +39,17 @@ SOURCES = {
     "fund_holdings": "基金披露持仓",
     "tinysoft": "天软",
     "mysql": "用户 MySQL 数据库",
+    "wind": "Wind",
+    "akshare": "AKShare",
+    "baostock": "BaoStock",
+    "openbb": "OpenBB",
+    "bea_archive": "BEA 官方发布档案",
+    "eastmoney_fund": "东方财富基金",
+    "eastmoney_market": "东方财富公开市场行情",
+    "global_indices": "全球指数公开行情",
+    "cls": "财联社",
+    "ext_golddata_intel": "Golddata 情报雷达",
+    "ext_official_schedule": "官方财经与交易所日程",
 }
 
 DataCapabilityId = Literal[
@@ -47,9 +58,13 @@ DataCapabilityId = Literal[
     "trading_calendar",
     "market_bars",
     "market_snapshot",
+    "market_intraday",
     "index_data",
     "financials",
     "market_activity",
+    "company_profile",
+    "risk_metrics",
+    "bond_data",
     "factor_macro",
     "fund_data",
     "search_news",
@@ -66,9 +81,13 @@ DATA_CAPABILITIES: tuple[DataCapabilityId, ...] = (
     "trading_calendar",
     "market_bars",
     "market_snapshot",
+    "market_intraday",
     "index_data",
     "financials",
     "market_activity",
+    "company_profile",
+    "risk_metrics",
+    "bond_data",
     "factor_macro",
     "fund_data",
     "search_news",
@@ -81,7 +100,17 @@ DATA_CAPABILITIES: tuple[DataCapabilityId, ...] = (
 
 CAPABILITY_PARAMETERS = {
     "external_data": {"dataset", "arguments_json", "limit"},
-    "search_assets": {"query", "market", "asset_type"},
+    "search_assets": {
+        "query",
+        "market",
+        "asset_type",
+        "exchange",
+        "board",
+        "limit",
+        "question",
+        "lang",
+        "version",
+    },
     "trading_calendar": {"market", "start_date", "end_date"},
     "market_bars": {
         "asset",
@@ -90,19 +119,90 @@ CAPABILITY_PARAMETERS = {
         "end_date",
         "frequency",
         "adjustment",
+        "count",
+        "aftime",
+        "issusp",
+        "afdate",
     },
-    "market_snapshot": {"assets", "asset_type", "fields"},
-    "index_data": {"index", "dataset", "date"},
-    "financials": {"asset", "statements", "periods"},
-    "market_activity": {"asset", "dataset", "start_date", "end_date", "dates"},
-    "factor_macro": {"series", "assets", "dates", "start_date", "end_date"},
-    "fund_data": {"dataset", "code", "start_date", "end_date", "year", "limit"},
-    "search_news": {"query", "limit", "start_date", "end_date"},
-    "search_announcements": {"asset", "query", "start_date", "end_date"},
+    "market_snapshot": {
+        "assets",
+        "asset_type",
+        "fields",
+        "dataset",
+        "page",
+        "exchange",
+        "board",
+        "index_set",
+    },
+    "market_intraday": {"asset", "asset_type", "begin", "end", "fields"},
+    "index_data": {
+        "index",
+        "dataset",
+        "date",
+        "index_set",
+        "kind",
+        "period",
+        "board_id",
+        "question",
+        "lang",
+        "fields",
+        "assets",
+    },
+    "financials": {"asset", "statements", "periods", "question", "lang"},
+    "market_activity": {
+        "asset",
+        "dataset",
+        "start_date",
+        "end_date",
+        "dates",
+        "page",
+        "question",
+        "lang",
+    },
+    "company_profile": {"asset", "dataset", "question", "lang"},
+    "risk_metrics": {"asset", "question", "lang", "start_date", "end_date"},
+    "bond_data": {"asset", "code", "dataset", "question", "lang", "start_date", "end_date"},
+    "factor_macro": {
+        "series",
+        "assets",
+        "dates",
+        "start_date",
+        "end_date",
+        "metric_ids",
+        "freq",
+        "magnitude",
+        "currency",
+    },
+    "fund_data": {
+        "dataset",
+        "code",
+        "query",
+        "question",
+        "lang",
+        "version",
+        "start_date",
+        "end_date",
+        "year",
+        "limit",
+        "exchange",
+        "board",
+    },
+    "search_news": {"query", "limit", "start_date", "end_date", "top_k"},
+    "search_announcements": {"asset", "query", "start_date", "end_date", "top_k", "offset"},
     "search_research": {"query", "document_type", "limit"},
     "search_web": {"query", "limit"},
     "database_schema": {"database", "table"},
-    "table_query": {"database", "table", "columns", "filters", "order_by", "offset", "limit"},
+    "table_query": {
+        "database",
+        "table",
+        "columns",
+        "filters",
+        "order_by",
+        "offset",
+        "limit",
+        "question",
+        "lang",
+    },
 }
 
 BUSINESS_TOOLS = {
@@ -170,47 +270,16 @@ class TableQueryParameters(BaseModel):
     limit: int = Field(default=500, ge=1, le=5000)
 
 
-class Query(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class ToolExecutionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
 
-    source: Literal[
-        "fund_nav", "cls_telegraph", "fund_profile", "fund_distributions", "fund_holdings"
-    ]
-    code: str | None = Field(default=None, pattern=r"^[0-9]{6}$")
-    limit: int = Field(default=30, ge=1, le=100, strict=True)
-    start_date: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
-    end_date: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
-    year: int | None = Field(default=None, ge=1990, strict=True)
-    refresh: bool = Field(default=False, strict=True)
-
-    @model_validator(mode="after")
-    def valid_business_query(self):
-        if (self.source == "cls_telegraph") != (self.code is None):
-            raise ValueError("基金代码必填；资讯不接受基金代码")
-        if bool(self.start_date) != bool(self.end_date):
-            raise ValueError("起止日期必须成对")
-        if self.start_date and self.end_date:
-            start, end = date.fromisoformat(self.start_date), date.fromisoformat(self.end_date)
-            if (
-                self.source != "fund_nav"
-                or start > end
-                or end > datetime.now(ZoneInfo("Asia/Shanghai")).date()
-            ):
-                raise ValueError("日期范围非法或包含未来")
-            if (end.year - start.year, end.month, end.day) > (10, start.month, start.day):
-                raise ValueError("日期范围最多十年")
-        if self.year is not None and (
-            self.source != "fund_holdings"
-            or self.year > datetime.now(ZoneInfo("Asia/Shanghai")).year
-        ):
-            raise ValueError("持仓年份非法")
-        return self
-
-    def fingerprint(self, *, include_refresh=False):
-        value = self.model_dump(exclude=set() if include_refresh else {"refresh"})
-        return hashlib.sha256(
-            json.dumps([SCHEMA_VERSION, value], sort_keys=True).encode()
-        ).hexdigest()
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    session_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    scope: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,31}$")
+    refresh: bool = False
+    call_id: str | None = Field(
+        default=None, min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9_.:-]+$"
+    )
 
 
 class InternalCancel(BaseModel):

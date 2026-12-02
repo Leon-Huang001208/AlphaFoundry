@@ -44,6 +44,8 @@ GROUP_SPECS = (
             "cnstock_flash",
             "cnstock_news",
             "eastmoney_fund",
+            "eastmoney_market",
+            "global_indices",
         ],
     ),
     ("local", "本机集成", ["local_cache"]),

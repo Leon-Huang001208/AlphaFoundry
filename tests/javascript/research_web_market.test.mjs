@@ -71,14 +71,30 @@ test('retained market flow inherits collector staleness and error without sector
   assert.match(panel, /1 \/ 1 条/); assert.doesNotMatch(panel, /496/);
 });
 
+function toolPayloadFor(path, body = {}) {
+  const args = body.arguments || {};
+  const isQuote = path === '/data/tools/get_stock_quote/execute';
+  const rows = isQuote ? [quote] : [];
+  return {
+    data_success: true,
+    status: 'complete',
+    dataset_id: args.index_set === 'terminal-v2' ? 'term-snap1' : 'snap1',
+    provider: 'eastmoney',
+    as_of: '2026-10-21T07:00:00Z',
+    retrieved_at: '2026-10-21T07:00:00Z',
+    export_url: isQuote ? '/api/research/data/system/market/snap1/export' : null,
+    rows,
+    provider_metadata: { complete: true, row_count: rows.length },
+  };
+}
+
 function harness(initial = data(), extra = {}) {
   const calls = []; let current = initial;
   const api = { request: async (path, options = {}) => {
     calls.push({ path, options });
     if (path === '/market') return current;
-    if (path === '/market/refresh') return { request_id: `req${calls.length}`, status: 'completed' };
-    if (path.startsWith('/market/quotes?')) return { items: [quote], total: 1, snapshot_id: 'snap1', meta: section() };
-    if (options.method === 'DELETE') return { status: 'cancelled' };
+    if (path === '/market/portfolios') return { items: [] };
+    if (path.startsWith('/data/tools/') && path.endsWith('/execute')) return toolPayloadFor(path, options.body);
     return { status: 'completed' };
   } };
   const timers = new Map(); let nextTimer = 0;
@@ -117,9 +133,11 @@ test('query parameters and route links only carry supported filters', () => {
   assert.equal(marketHref('bad', 'x<script>'), '#/market?view=overview');
 });
 
-test('activation initially starts one bounded refresh but unknown calendar has no auto timer', async () => {
+test('activation initially starts bounded read-only loads and unknown calendar has no auto timer', async () => {
   const h = harness(); await h.controller.activate({ marketView: 'overview' });
-  assert.equal(h.calls.filter(c => c.path === '/market/refresh').length, 1);
+  const toolCalls = h.calls.filter(c => c.path.startsWith('/data/tools/'));
+  assert.ok(toolCalls.length >= 1);
+  assert.equal(toolCalls.filter(c => c.options.body?.refresh === true).length, 0);
   assert.equal(h.timers.size, 0); assert.equal(h.controller.state.loading, false); h.controller.dispose();
 });
 
@@ -141,10 +159,11 @@ test('hidden page stops timers and releases only its reader refresh IDs', async 
 test('late activation cannot overwrite a newer page state', async () => {
   let resolve;
   const h = harness(); let count = 0;
-  h.controller.api.request = async path => {
+  h.controller.api.request = async (path, options = {}) => {
     if (path === '/market') { count++; if (count === 1) return new Promise(r => { resolve = r; }); return data({ market_state: { state: 'closed' } }); }
-    if (path.startsWith('/market/quotes?')) return { items: [quote], total: 1 };
-    return { status: 'completed', request_id: 'r' };
+    if (path === '/market/portfolios') return { items: [] };
+    if (path.startsWith('/data/tools/')) return toolPayloadFor(path, options.body);
+    return { status: 'completed' };
   };
   const first = h.controller.activate({ marketView: 'overview' });
   await h.controller.activate({ marketView: 'quotes' });
@@ -160,7 +179,7 @@ test('read failures are visible and do not silently trigger another POST', async
 
 test('dense table includes export snapshot and column visibility controls', () => {
   const html = renderMarketPage({ view: 'quotes', quotes: { items: [quote], total: 1, snapshot_id: 'frozen' } });
-  assert.match(html, /quotes\/export\?/); assert.match(html, /snapshot_id=frozen/); assert.match(html, /data-market-column-toggle/); assert.match(html, /aria-label="搜索股票代码或名称"/);
+  assert.match(html, /\/api\/research\/data\/system\/market\/frozen\/export/); assert.match(html, /data-market-column-toggle/); assert.match(html, /aria-label="搜索股票代码或名称"/);
 });
 
 test('fast refresh does not reset or starve the sixty second sector timer', async () => {
@@ -171,36 +190,42 @@ test('fast refresh does not reset or starve the sixty second sector timer', asyn
   h.timers.delete(fast[0]); fast[1].fn();
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(h.timers.has(slow[0]));
-  assert.equal(h.calls.filter(call => call.path === '/market/refresh').length, 1);
-  assert.deepEqual(h.calls.find(call => call.path === '/market/refresh').options.body.sections, ['quotes','indices']);
+  const forceTools = h.calls.filter(call => call.path.startsWith('/data/tools/') && call.options.body?.refresh === true).map(c => c.path);
+  assert.ok(forceTools.includes('/data/tools/get_stock_quote/execute'));
+  assert.ok(forceTools.includes('/data/tools/get_index_price_indicators/execute'));
   h.controller.dispose();
 });
 
-test('pending reader is released on page cancellation and late refresh cannot publish', async () => {
-  let releaseStart;
-  const calls = [];
-  const h = harness(data({ sections: { quotes: section(), calendar: section() }, market_state: { state: 'unknown' } }));
+test('pending reader is aborted on page cancellation and late refresh cannot publish', async () => {
+  let releaseStart; let quoteSignal;
+  const h = harness(data({ sections: { quotes: section([], { snapshot_id: 'keep-old' }), calendar: section() }, market_state: { state: 'unknown' } }));
   h.controller.api.request = async (path, options = {}) => {
-    calls.push({path,options});
-    if (path === '/market') return data({ sections: { quotes: section(), calendar: section() }, market_state: { state: 'unknown' } });
-    if (path === '/market/refresh') return new Promise(resolve => { releaseStart = resolve; });
-    if (path.startsWith('/market/quotes?')) return {items: [], total: 0};
-    return {status: 'cancelled'};
+    if (path === '/market') return data({ sections: { quotes: section([], { snapshot_id: 'keep-old' }), calendar: section() }, market_state: { state: 'unknown' } });
+    if (path === '/data/tools/get_stock_quote/execute' && options.body?.refresh) {
+      quoteSignal = options.signal;
+      return new Promise(resolve => { releaseStart = resolve; });
+    }
+    if (path === '/market/portfolios') return { items: [] };
+    return toolPayloadFor(path, options.body);
   };
   await h.controller.activate({marketView: 'quotes'});
   const pending = h.controller.refresh(['quotes']);
   h.controller.cancel();
-  releaseStart({request_id:'owned-reader',status:'running'});
+  assert.equal(quoteSignal.aborted, true);
+  releaseStart({ data_success: true, status: 'complete', dataset_id: 'late-snap', rows: [quote] });
   await pending;
-  assert.equal(calls.filter(call => call.options.method === 'DELETE').length,1);
-  assert.equal(calls.find(call => call.options.method === 'DELETE').path, '/market/refresh/owned-reader');
+  assert.equal(h.controller.state.snapshot.sections.quotes.snapshot_id, 'keep-old');
   assert.equal(h.controller.state.refreshing,false);
   h.controller.dispose();
 });
 
 test('failed task retains existing snapshot and exposes safe task failure', async () => {
   const h = harness(data({sections: {quotes:section([], {summary:{total:5925}})}}));
-  h.controller.api.request = async path => path === '/market' ? data({sections:{quotes:section([], {summary:{total:5925}})}}) : {request_id:'failed',status:'failed',error:{message:'全量分页未完成'}};
+  h.controller.api.request = async (path, options = {}) => path === '/market'
+    ? data({sections:{quotes:section([], {summary:{total:5925}})}})
+    : path.startsWith('/data/tools/')
+      ? { data_success: false, status: 'failed', limitations: ['全量分页未完成'], rows: [] }
+      : { items: [] };
   await h.controller.activate({marketView:'overview'});
   assert.equal(h.controller.state.error,'全量分页未完成');
   assert.equal(h.controller.state.snapshot.sections.quotes.summary.total,5925);
@@ -213,30 +238,30 @@ test('flow period and kind controls request the selected supplier scope', async 
   const event = {target:{dataset:{marketPeriod:''},value:'5d'}};
   assert.equal(h.controller.handleChange(event),true);
   await new Promise(resolve=>setImmediate(resolve));
-  const refresh=h.calls.find(call=>call.path==='/market/refresh');
-  assert.deepEqual(refresh.options.body,{sections:['flows'],kind:'industry',period:'5d',index_set:'terminal-v2'});
+  const refresh=h.calls.find(call=>call.path==='/data/tools/get_index_technicals/execute' && call.options.body?.refresh === true);
+  assert.deepEqual(refresh.options.body.arguments,{kind:'industry',period:'5d'});
   h.controller.dispose();
 });
 
 test('legacy-only overview upgrades terminal indices once during lunch without altering other sections', async () => {
   const snapshot = data({ market_state: { state: 'lunch' }, sections: Object.fromEntries(['quotes', 'indices', 'industry', 'concept', 'calendar'].map(key => [key, section()])) });
   const h = harness(snapshot), request = h.controller.api.request;
-  h.controller.api.request = async (path, options = {}) => path === '/market/indices/catalog' ? { default_set: 'terminal-v2', items: [], default_pins: [] } : request(path, options);
+  h.controller.api.request = async (path, options = {}) => path === '/data/tools/get_index_price_indicators/execute' && !options.body?.refresh ? { data_success: true, status: 'complete', payload: { default_set: 'terminal-v2', items: [], default_pins: [] }, rows: [] } : request(path, options);
   await h.controller.activate({ marketView: 'overview' }); await new Promise(resolve => setImmediate(resolve));
-  const writes = h.calls.filter(call => call.path === '/market/refresh');
-  assert.equal(writes.length, 1); assert.deepEqual(writes[0].options.body, { sections: ['indices'], kind: 'industry', period: 'today', index_set: 'terminal-v2' });
+  const writes = h.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute' && call.options.body?.refresh === true);
+  assert.equal(writes.length, 1); assert.deepEqual(writes[0].options.body.arguments, { index_set: 'terminal-v2', refresh: true });
   assert.equal(h.controller.state.snapshot.sections.indices, snapshot.sections.indices);
   h.controller.setPaused(true); h.controller.setPaused(false); await new Promise(resolve => setImmediate(resolve));
-  assert.equal(h.calls.filter(call => call.path === '/market/refresh').length, 1, 'a retained legacy gap must not cause an automatic retry');
+  assert.equal(h.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute' && call.options.body?.refresh === true).length, 1, 'a retained legacy gap must not cause an automatic retry');
   h.controller.dispose();
 });
 
 test('existing initial collection merges the terminal upgrade instead of starting a second POST', async () => {
   const h = harness(data({ sections: { indices: section() } })), request = h.controller.api.request;
-  h.controller.api.request = async (path, options = {}) => path === '/market/indices/catalog' ? { default_set: 'terminal-v2', items: [], default_pins: [] } : request(path, options);
+  h.controller.api.request = async (path, options = {}) => path === '/data/tools/get_index_price_indicators/execute' && !options.body?.refresh ? { data_success: true, status: 'complete', payload: { default_set: 'terminal-v2', items: [], default_pins: [] }, rows: [] } : request(path, options);
   await h.controller.activate({ marketView: 'overview' }); await new Promise(resolve => setImmediate(resolve));
-  const writes = h.calls.filter(call => call.path === '/market/refresh'); assert.equal(writes.length, 1);
-  assert.ok(writes[0].options.body.sections.includes('indices')); assert.equal(writes[0].options.body.index_set, 'terminal-v2');
+  const writes = h.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute' && call.options.body?.refresh === true); assert.equal(writes.length, 1);
+  assert.equal(writes[0].options.body.arguments.index_set, 'terminal-v2');
   h.controller.dispose();
 });
 
@@ -245,13 +270,13 @@ test('late catalog completion after leaving, hiding or pausing cannot start an i
     let finish;
     const snapshot = data({ market_state: { state: 'closed' }, sections: Object.fromEntries(['quotes', 'indices', 'industry', 'concept', 'calendar'].map(key => [key, section()])) });
     const h = harness(snapshot), request = h.controller.api.request;
-    h.controller.api.request = async (path, options = {}) => path === '/market/indices/catalog' ? new Promise(resolve => { finish = resolve; }) : request(path, options);
+    h.controller.api.request = async (path, options = {}) => path === '/data/tools/get_index_price_indicators/execute' && !options.body?.refresh ? new Promise(resolve => { finish = resolve; }) : request(path, options);
     await h.controller.activate({ marketView: 'overview' });
     if (action === 'leave') h.controller.cancel();
     else if (action === 'hide') { h.doc.hidden = true; h.controller.cancel(false); }
     else h.controller.setPaused(true);
-    finish({ default_set: 'terminal-v2', items: [], default_pins: [] }); await new Promise(resolve => setImmediate(resolve));
-    assert.equal(h.calls.filter(call => call.path === '/market/refresh').length, 0, action);
+    finish({ data_success: true, status: 'complete', payload: { default_set: 'terminal-v2', items: [], default_pins: [] }, rows: [] }); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute' && call.options.body?.refresh === true).length, 0, action);
     h.controller.dispose();
   }
 });
@@ -281,11 +306,11 @@ test('calendar-backed lunch resumes automatically using cache-only state checks'
   const sections=Object.fromEntries(['quotes','indices','industry','concept','calendar'].map(key=>[key,section()]));
   const h=harness(data({sections,market_state:{state:'lunch'}}));
   await h.controller.activate({marketView:'overview'});
-  assert.equal(h.timers.size,1);assert.equal(h.calls.filter(call=>call.path==='/market/refresh').length,0);
+  assert.equal(h.timers.size,1);assert.equal(h.calls.filter(call=>call.options.body?.refresh===true).length,0);
   h.setData(data({sections,market_state:{state:'open'}}));
   const [id,timer]=[...h.timers.entries()][0];h.timers.delete(id);timer.fn();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(h.calls.filter(call=>call.path==='/market/refresh').length,1);
+  assert.ok(h.calls.filter(call=>call.path.startsWith('/data/tools/')&&call.options.body?.refresh===true).length>=1);
   assert.equal(h.timers.size,3);
   h.controller.dispose();
 });
@@ -302,8 +327,14 @@ test('hiding all index lines keeps controls so the selection can be restored', (
 
 test('index chart starts with three comparisons while all 24 real-series controls remain available', async () => {
   const assets = ['000001.SH', '000300.SH', '399006.SZ', ...Array.from({ length: 21 }, (_, index) => `${900000 + index}.SH`)];
-  const snapshot = data({ sections: Object.fromEntries(['quotes', 'indices', 'industry', 'concept', 'calendar'].map(key => [key, section(key === 'indices' ? assets.map(asset => ({ asset, name: asset, series: [{ time: '09:30', change_pct: 0 }] })) : [])])) });
-  const h = harness(snapshot); await h.controller.activate({ marketView: 'overview' });
+  const indexRows = assets.map(asset => ({ asset, name: asset, series: [{ time: '09:30', change_pct: 0 }] }));
+  const snapshot = data({ sections: Object.fromEntries(['quotes', 'indices', 'industry', 'concept', 'calendar'].map(key => [key, section(key === 'indices' ? indexRows : [])])) });
+  const h = harness(snapshot);
+  const baseRequest = h.controller.api.request;
+  h.controller.api.request = async (path, options = {}) => path === '/data/tools/get_index_price_indicators/execute'
+    ? { ...toolPayloadFor(path, options.body), rows: indexRows }
+    : baseRequest(path, options);
+  await h.controller.activate({ marketView: 'overview' });
   let html = renderMarketPage(h.controller.state);
   assert.equal((html.match(/data-market-index="/g) || []).length, 24);
   const checked = () => [...html.matchAll(/data-market-index="([^"]+)" checked/g)].map(match => match[1]);
@@ -321,10 +352,10 @@ test('partial snapshots show coverage while preventing an unaccepted CSV downloa
   assert.match(html,/5,500 \/ 6,000 条/);assert.match(html,/aria-disabled="true" data-market-disabled title="取得完整快照后可导出"/);
 });
 
-test('CSV uses export filters without pagination parameters rejected by the server', () => {
+test('CSV uses DataHub export URL without client pagination query parameters', () => {
   const html=renderMarketPage({view:'quotes',quotes:{items:[quote],total:1,snapshot_id:'accepted'},filters:{offset:100,limit:50}});
-  const query=html.match(/href="\/api\/research\/market\/quotes\/export\?([^"]+)"/)[1].replaceAll('&amp;','&');
-  const params=new URLSearchParams(query);assert.equal(params.has('limit'),false);assert.equal(params.has('offset'),false);assert.equal(params.get('snapshot_id'),'accepted');
+  assert.match(html,/href="\/api\/research\/data\/system\/market\/accepted\/export"/);
+  assert.doesNotMatch(html,/export\?.*(?:offset|limit)=/);
 });
 
 test('market funds render the provider nested daily history rows', () => {
@@ -347,26 +378,29 @@ test('the index collection itself includes shared full source metadata and retai
 });
 
 async function deferredBoardRace(firstFinished) {
-  const pending = new Map(), navigations = [], calls = [];
+  const pending = new Map(), signals = new Map(), navigations = [];
   const snapshot = data({ sections: Object.fromEntries(['quotes','indices','industry','concept','calendar'].map(key => [key, section()])) });
   const h = harness(snapshot, { onNavigate: hash => { navigations.push(hash); h.controller.cancel(); } });
   h.controller.api.request = async (path, options = {}) => {
-    calls.push({path,options});
     if (path === '/market') return snapshot;
-    if (path === '/market/refresh') return new Promise(resolve => pending.set(options.body.board_id, resolve));
-    return {status:'cancelled'};
+    if (path === '/market/portfolios') return { items: [] };
+    if (path === '/data/tools/get_index_basicinfo/execute' && options.body?.arguments?.board_id) {
+      const bid = options.body.arguments.board_id;
+      signals.set(bid, options.signal);
+      return new Promise(resolve => pending.set(bid, resolve));
+    }
+    return toolPayloadFor(path, options.body);
   };
   await h.controller.activate({marketView:'overview'});
   const click = id => h.controller.handleClick({preventDefault(){},target:{closest: selector => selector === '[data-market-action]' ? {dataset:{marketAction:'members',boardId:id,boardName:id,kind:'industry'}} : null}});
   click('BK0001'); click('BK0002');
-  pending.get(firstFinished)({request_id:`reader-${firstFinished}`,status:'completed'});
+  pending.get(firstFinished)({data_success:true,status:'complete',dataset_id:`reader-${firstFinished}`,rows:[]});
   await new Promise(resolve => setImmediate(resolve));
   if (firstFinished === 'BK0001') assert.deepEqual(navigations, [], 'older selection must not navigate while latest board is pending');
-  pending.get(firstFinished === 'BK0001' ? 'BK0002' : 'BK0001')({request_id:`reader-${firstFinished === 'BK0001' ? 'BK0002' : 'BK0001'}`,status:'completed'});
+  pending.get(firstFinished === 'BK0001' ? 'BK0002' : 'BK0001')({data_success:true,status:'complete',dataset_id:`reader-${firstFinished === 'BK0001' ? 'BK0002' : 'BK0001'}`,rows:[]});
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(navigations, ['#/market?view=quotes&board_id=BK0002']);
-  assert.ok(calls.some(call => call.path === '/market/refresh/reader-BK0001' && call.options.method === 'DELETE'));
-  assert.ok(!calls.some(call => call.path === '/market/refresh/reader-BK0002' && call.options.method === 'DELETE'));
+  assert.equal(signals.get('BK0001').aborted, true);
   h.controller.dispose();
 }
 
@@ -374,67 +408,71 @@ test('two delayed board selections navigate only the latest when the old request
 test('two delayed board selections keep the latest when completion order is reversed', async () => { await deferredBoardRace('BK0002'); });
 
 test('unsubmitted search draft survives a market state redraw without filtering the table', async () => {
-  const h = harness(data({ sections: { quotes: section(), calendar: section() } }));
+  const h = harness(data({ sections: { quotes: section([quote], { snapshot_id: 'snap1' }), calendar: section() } }));
   await h.controller.activate({marketView:'quotes'});
-  const priorReads=h.calls.filter(call=>call.path.startsWith('/market/quotes?')).length;
+  const priorReads=h.calls.filter(call=>call.path==='/data/tools/get_stock_quote/execute').length;
   assert.equal(h.controller.handleInput({target:{dataset:{marketSearchDraft:''},value:'北交&样本'}}),true);
   assert.equal(h.controller.state.filters.search,'');
   await h.controller.refresh(['quotes']);
   assert.match(renderMarketPage(h.controller.state),/id="market-search"/);
   assert.match(renderMarketPage(h.controller.state),/value="北交&amp;样本"/);
-  assert.equal(h.calls.filter(call=>call.path.startsWith('/market/quotes?')).length,priorReads+1);
-  assert.ok(h.calls.filter(call=>call.path.startsWith('/market/quotes?')).every(call=>!new URLSearchParams(call.path.split('?')[1]).has('search')));
+  assert.equal(h.calls.filter(call=>call.path==='/data/tools/get_stock_quote/execute').length,priorReads+1);
+  assert.ok(h.calls.filter(call=>call.path==='/data/tools/get_stock_quote/execute').every(call=>!call.options.body?.arguments?.search));
   h.controller.dispose();
 });
 
-test('replacing an in-progress board selection releases its own reader without cancelling the new one', async () => {
-  const calls=[], navigations=[];
+test('replacing an in-progress board selection aborts its own reader without cancelling the new one', async () => {
+  const signals=new Map(), navigations=[], pending=new Map();
   const snapshot=data({sections:Object.fromEntries(['quotes','indices','industry','concept','calendar'].map(key=>[key,section()]))});
   const h=harness(snapshot,{onNavigate:hash=>{navigations.push(hash);h.controller.cancel();}});
   h.controller.api.request=async(path,options={})=>{
-    calls.push({path,options});
     if(path==='/market')return snapshot;
-    if(path==='/market/refresh')return {request_id:`active-${options.body.board_id}`,status:'running'};
-    if(options.method==='DELETE')return {status:'cancelled'};
-    return {status:'completed'};
+    if(path==='/market/portfolios')return {items:[]};
+    if(path==='/data/tools/get_index_basicinfo/execute'&&options.body?.arguments?.board_id){
+      const bid=options.body.arguments.board_id;
+      signals.set(bid,options.signal);
+      return new Promise(resolve=>pending.set(bid,resolve));
+    }
+    return toolPayloadFor(path,options.body);
   };
   await h.controller.activate({marketView:'overview'});
   const click=id=>h.controller.handleClick({preventDefault(){},target:{closest:selector=>selector==='[data-market-action]'?{dataset:{marketAction:'members',boardId:id,boardName:id}}:null}});
   click('BK0001');await new Promise(resolve=>setImmediate(resolve));
   click('BK0002');await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(calls.filter(call=>call.path==='/market/refresh/active-BK0001'&&call.options.method==='DELETE').length,1);
-  assert.equal(calls.filter(call=>call.path==='/market/refresh/active-BK0002'&&call.options.method==='DELETE').length,0);
-  const [id,timer]=[...h.timers.entries()][0];h.timers.delete(id);timer.fn();
+  assert.equal(signals.get('BK0001').aborted,true);
+  assert.equal(signals.get('BK0002').aborted,false);
+  pending.get('BK0002')({data_success:true,status:'complete',dataset_id:'active-BK0002',rows:[]});
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(navigations,['#/market?view=quotes&board_id=BK0002']);
-  assert.equal(calls.filter(call=>call.path==='/market/refresh/active-BK0002'&&call.options.method==='DELETE').length,0);
   h.controller.dispose();
 });
 
 test('an old refresh cannot remove the current generation singleflight registration', async () => {
-  const snapshot = data({sections: Object.fromEntries(['quotes','calendar'].map(key => [key, section()]))});
-  const h = harness(snapshot), starts = [], calls = [];
+  const snapshot = data({sections: Object.fromEntries(['quotes','calendar'].map(key => [key, section([], { snapshot_id: 'snap1' })]))});
+  const h = harness(snapshot), starts = [], signals = [];
   h.controller.api.request = async (path, options = {}) => {
-    calls.push({path, options});
     if (path === '/market') return snapshot;
-    if (path.startsWith('/market/quotes?')) return {items: [quote], total: 1};
-    if (path === '/market/refresh') return new Promise(resolve => starts.push(resolve));
-    return {status: 'cancelled'};
+    if (path === '/market/portfolios') return { items: [] };
+    if (path === '/data/tools/get_stock_quote/execute' && options.body?.refresh) {
+      signals.push(options.signal);
+      return new Promise(resolve => starts.push(resolve));
+    }
+    return toolPayloadFor(path, options.body);
   };
   await h.controller.activate({marketView: 'quotes'});
   const old = h.controller.refresh(['quotes']);
   await h.controller.activate({marketView: 'quotes'});
   const current = h.controller.refresh(['quotes']);
   assert.equal(starts.length, 2);
-  starts[0]({request_id: 'old', status: 'completed'});
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+  starts[0]({data_success:true,status:'complete',dataset_id:'old',rows:[quote]});
   await old;
   const duplicate = h.controller.refresh(['quotes']);
   assert.equal(starts.length, 2, 'the active refresh must still be shared after an old response');
   assert.equal(h.controller.state.refreshing, true);
-  starts[1]({request_id: 'current', status: 'completed'});
+  starts[1]({data_success:true,status:'complete',dataset_id:'current',rows:[quote]});
   await Promise.all([current, duplicate]);
   assert.equal(h.controller.state.refreshing, false);
-  assert.ok(calls.some(call => call.path === '/market/refresh/old' && call.options.method === 'DELETE'));
-  assert.ok(!calls.some(call => call.path === '/market/refresh/current' && call.options.method === 'DELETE'));
   h.controller.dispose();
 });

@@ -107,7 +107,17 @@ def test_ambiguous_parameter_names_use_their_route_semantics():
     assert "运行 ID" in parameters[("/api/research/research-bots/{bot_id}/runs", "before")]
     assert "含时区" in parameters[("/api/research/market-scores", "as_of")]
     assert "OAuth" in parameters[("/api/research/mcp/oauth/callback", "code")]
-    assert "证券" in parameters[("/api/research/intel/news", "code")]
+    assert "统一 DataHub" in parameters[("/api/research/data/tools/{tool_name}", "tool_name")]
+    assert (
+        "系统数据域"
+        in parameters[
+            ("/api/research/data/system/{scope_key}/datasets/{did}/files/{name}", "scope_key")
+        ]
+    )
+    assert (
+        "数据集文件名"
+        in parameters[("/api/research/data/system/{scope_key}/datasets/{did}/files/{name}", "name")]
+    )
     assert "档案" in parameters[("/api/research/dossiers/{did}", "did")]
     assert "CN、US、HK" in parameters[("/api/research/events", "market")]
     assert "YYYY-Www" in parameters[("/api/research/aihot/reports/{kind}/{key}", "key")]

@@ -9,7 +9,7 @@
 `extra="allow"`，字段列表是已知子集，不宣称穷尽。
 
 当前已登记响应结构：`/data/queries`（POST/GET/详情/取消）与
-`/assets/observations`（POST/GET/详情）。其余 453 个操作仍未声明 2xx schema，
+`/assets/observations`（POST/GET/详情）。其余 439 个操作仍未声明 2xx schema，
 在 OpenAPI 中保持 `未记载`，不用同类接口推断。
 
 回归：`tests/research_web/test_workbench_operations.py::test_desk_query_response_models_document_shape_without_filtering_runtime`
@@ -22,7 +22,7 @@
 （例如 `did` 在数据集与档案、`code` 在证券与 OAuth、`state` 在业务状态与 OAuth）。
 它不参与请求解析或响应序列化，已有 `description` 不会被覆盖。
 
-当前覆盖 457 个业务参数用法（124 个不同的 location/name 组合），静态资源路径不列入手册。
+当前覆盖 426 个业务参数用法，静态资源路径不列入手册。
 词汇表条目必须对应真实参数：
 `tests/research_web/test_api_parameter_docs.py` 在缺少说明、死条目或前缀覆盖不再匹配时失败；
 `test_api.py` 保留原接口合同。手册生成器直接读取 OpenAPI，因此同一份词汇表同时进入
@@ -245,7 +245,8 @@ load正文只允许`source`（可省略或auto／封闭来源ID）、`refresh`�
 
 ## 财经日历接口
 
-`GET /api/research/market/financial-calendar` 走现有同源账号路由。必填 `view=summary|events`、
+> **2026-12-02 更新**：原 `GET /api/research/market/financial-calendar` 已下线，前端与外部统一调用 `POST /api/research/data/tools/get_economic_calendar/execute`（经 `providers_event_sources.py` 接入 `ext_official_schedule`）。以下为历史参数口径参考：
+`GET /api/research/market/financial-calendar` 原走同源账号路由。必填 `view=summary|events`、
 `start`、`end`，自然日区间最多 31 天；明细另需 `category=economic|ipo|notify|report|inst`，
 子类、市场、机构方向和集合取固定枚举。每日期最多返回 20 行；后续页需同一查询身份和
 `snapshot_id` 并收窄到单日。返回 `days`、`sources` 和 `snapshot_id`；覆盖未知时不返回确定的零。
@@ -253,19 +254,11 @@ load正文只允许`source`（可省略或auto／封闭来源ID）、`refresh`�
 
 ## 全市场概览接口
 
-综合总览复用原接口：`POST /market/refresh` 的版本化 `index_set=global-v1` 只采集固定三地
-九指数，GET `/market` 从 `sections["indices:global-v1"]` 读取独立缓存。旧 core-v1／terminal-v2
-不变；原生 OHLCV、未完成日线与来源单位分别保留，详见[九指数合同](../../research-web-global-indices.md)。
-评分读取 `/market-scores/runs` 后必须经单项 GET 的 `current_eligibility` 重新核验，列表历史记录
-不是当期总分；时间线使用原 `/events/timeline` 的日期筛选和游标。没有新增首页写入或自动采集接口。
+> **2026-12-02 更新**：原 `POST /api/research/market/refresh`、`GET/DELETE /api/research/market/refresh/{request_id}`、`GET /api/research/market/quotes`、`GET /api/research/market/quotes/export`、`GET /api/research/market/indices/catalog`、`GET /api/research/market/analysis` 与 `GET /api/research/market/financial-calendar` 已全部下线。当前 `GET /api/research/market` 仅保留为严格只读采集器静默证人，返回 `{"inflight": [...], "market_state": ...}`（不再返回 `sections` 行情数据）；实时行情、板块指数、财经日历与资讯读取统一通过 `POST /api/research/data/tools/{tool_name}/execute` 与 `GET /api/research/data/system/{scope_key}/*`（前端经 `app/research_web/ui/datahub-client.mjs`）调用。以下为历史接口与字段口径留档：
 
-2026-10-23不新增路径：报价行/CSV追加`limit_up_price/limit_down_price/limit_status`，summary追加`limit_up/limit_down/limit_covered/limit_unknown`，未知不补0。`previous_amount`返回本次已上市池的上一交易日全天金额、日期、scope_count/missing_count、source_snapshot_id/retrieved_at或不可用reason；内部逐股基线不进入公开投影。资金`row_count/provider_total`保持本次返回行数，`history_rows/history_count`是本账号实取留存，每日有来源/采集时间，30日目标与实际缺口分开。历史日线不随板块今日/5日/10日开关变化，不等价为分时。详情见[数据口径](../../research-web-datahub.md#无会话全市场数据)。
+原 `GET /api/research/market` 曾读取各区快照；现已收口为静默证人。原 `POST /market/refresh` 曾接受固定 `sections`（quotes、indices、industry、concept、flows、calendar、members）、行业／概念 `kind`、today／5d／10d `period` 和已登记 `board_id`，202返回独立 `request_id`；同 key 后台合并，`Idempotency-Key`可复用同次请求。原 `GET /market/refresh/{request_id}` 轮询与 `DELETE` 取消均已退役。
 
-indices响应可附加`warehouse`对象：status、persisted、hit、source=eastmoney、source_count=1、version（本次写入返回版本）、snapshot_sha256/observed_at/display_cache_ttl_seconds（仓命中证据）及固定False的quality_accepted/formal_backtest_eligible。原响应字段含义和HTTP请求不变；仓不可用而上游成功时明确persisted=False，授权失败不降级取数。GET仍零上游调用，POST显式刷新不冒充仓命中刷新；内部缓存读不是新HTTP入口。
-
-`GET /api/research/market` 读取各区快照、覆盖、错误、交易日历状态与活动采集；GET不联网。`POST /market/refresh` 接受固定 `sections`（quotes、indices、industry、concept、flows、calendar、members）、行业／概念 `kind`、today／5d／10d `period` 和已登记 `board_id`，202返回独立 `request_id`；同 key 后台合并，`Idempotency-Key`可复用同次请求。`GET /market/refresh/{request_id}` 轮询，`DELETE`释放本请求订阅，最后读者离开才取消共享采集。
-
-`GET /market/quotes` 支持 `snapshot_id`、exchange、board、search、sort、direction、offset、limit（最多200）；`GET /market/quotes/export` 导出相同筛选的完整 CSV，要求完整来源股票池。板块过滤必须先显式刷新 members，成员与同份行情池相交，不重取个股报价。响应保留来源、行情／采集时间、provider_total、pages_fetched、pagination_complete、complete、missing、limitations、stale和本次错误；失败不冒充完整数据。不接收会话ID、凭据、路径或任意上游端点。
+原 `GET /market/quotes` 与 `GET /market/quotes/export`（现已退役）曾支持 `snapshot_id`、exchange、board、search、sort、direction、offset、limit（最多200）及完整 CSV 导出，响应保留来源、行情／采集时间、provider_total、pages_fetched、pagination_complete、complete、missing、limitations、stale和本次错误；失败不冒充完整数据。不接收会话ID、凭据、路径或任意上游端点。相关口径仍适用于当前 DataHub `market_snapshot` 工具输出。
 
 报价行 `listing_date` 来自供应商上市日期（无效时为null），summary 的 `upcoming_count` 记录目录内未来上市数量。未来上市不参加有效广度、分布或排行；缺报价仍计入unknown。`complete` 仅证明来源范围和分页，不能证明报价／停牌／涨跌停字段齐全；成交额缺口保持null，不能把页面的unknown或待上市当作零成交。
 
@@ -281,7 +274,7 @@ indices响应可附加`warehouse`对象：status、persisted、hit、source=east
 
 `POST /api/research/assets/observations/{observation_id}/blocks/{block}/refresh`保持原Idempotency-Key头和无正文语义，202返回公开观察。目标必须是观察已有的封闭区块（原十块及industry／holder_details／events）；沿保存会话、资产、来源与日期，只以refresh=true重取目标。补缺块用新增load，普通GET观察／列表始终只读，目录search GET的显式后台加载另见上节。
 
-同一观察、同一键和区块返回当前观察，不重复启动取数；同一键改区块、或观察仍有任一区块 `loading` 时返回 `409`。刷新保存失败返回 `503 asset_observation_save_failed` 且不启动查询。刷新中保留旧 dataset，失败/取消/中断同时保留旧快照与新失败码；客户端轮询状态，不把 `202` 或旧数据当作本次成功。键只保存 SHA-256 摘要，不向浏览器返回内部 request、refresh_keys 或 sample。旧 Golddata 新闻/公告 GET 接口保留，仅页面入口迁到资产观察，不新增采集或模型调用。
+同一观察、同一键和区块返回当前观察，不重复启动取数；同一键改区块、或观察仍有任一区块 `loading` 时返回 `409`。刷新保存失败返回 `503 asset_observation_save_failed` 且不启动查询。刷新中保留旧 dataset，失败/取消/中断同时保留旧快照与新失败码；客户端轮询状态，不把 `202` 或旧数据当作本次成功。键只保存 SHA-256 摘要，不向浏览器返回内部 request、refresh_keys 或 sample。原 `/api/research/intel/*` 旧 Golddata 新闻/公告 GET 接口已下线，现统一经 DataHub `providers_intel.py` 与 `POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/*` 提供服务，不新增独立采集或模型调用。
 
 ## 接口与协议约定
 
@@ -851,9 +844,10 @@ Doctor 的 capability 字段表示安全实现边界，validated=false 不替代
 
 GET `/api/research/local-integrations`附带`integration_status`，其中`scope=local`、`generated_at`、`local_revision`与本次明细同快照；GET或POST发现probe不触发真实操作。协调器新增unverified/stale/not_detected/not_applicable分类，Excel桥保留事实但不重复计数。现有auto-probe-consent接口仅扩展`local:excel_app`、`local:word_app`、`local:powerpoint_app`，写入仍要求精确同源与用户动作头。Office开启请求在既有批次消费，厂商不包含在内；API与证据期限细节见[协调器](09-integration-coordinator.md)。
 
-## 资讯雷达只读 API
+## 资讯雷达只读 API（已下线，统一迁入 DataHub）
 
-全部路径前缀为 `/api/research/intel`，仅支持 GET，返回解包后的上游 `data` 对象或列表：
+> **2026-12-02 更新**：原 `app/research_web/intel_routes.py` 及全部 `/api/research/intel/*` 路由已删除，现统一由 DataHub `providers_intel.py` 与 `POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/*` 服务；原 `discovery` 路由也已改为调用 `DataHub.query_system("discovery", "get_intel_feed", ...)`。以下为历史路由对照：
+原 `/api/research/intel` 仅支持 GET，返回解包后的上游 `data` 对象或列表：
 
 | 本地路径 | 上游路径 | 参数 |
 | --- | --- | --- |
@@ -1005,3 +999,6 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- 2026-12-02 统一 DataHub API 与旧路由下线 -->
+2026-12-02 新增 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `GET /api/research/data/system/{scope_key}/{did}/export`，同步扩展 `POST /api/research/data/queries` 与 `POST /api/research/internal/data/business-query`；移除 `app/research_web/intel_routes.py`（`/api/research/intel/*`）及旧 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}`，仅保留 `GET /api/research/market`（只读 `{inflight, market_state}` 证人）与 `/api/research/market/portfolios*`；移除 MCP `rwb_datahub_query` / `rwb_datahub_business_query`。OpenAPI 总计 446 个操作，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。

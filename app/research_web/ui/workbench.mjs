@@ -24,7 +24,10 @@ function latestQuery(queries, section) {
 
 export async function startWorkbenchQuery(api, section, query, queries, current) {
   const sessionId = latestQuery(queries, section)?.session_id || null;
-  const start = session_id => api.startDataQuery({ session_id, section, query }, crypto.randomUUID());
+  const payload = query && typeof query === 'object' && query.tool_name
+    ? { session_id: sessionId, section, tool_name: query.tool_name, arguments: query.arguments || {}, refresh: Boolean(query.refresh) }
+    : { session_id: sessionId, section, query };
+  const start = session_id => api.startDataQuery({ ...payload, session_id }, crypto.randomUUID());
   try {
     return await start(sessionId);
   } catch (error) {

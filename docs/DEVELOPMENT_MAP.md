@@ -953,8 +953,7 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 
 ## DataHub 七域目录
 
-业务工具的域归属由 `mcp_facade/domains.py` 持有：七域为有序不可变对象，各自显式列出工具清单，
-`bond_data` 与 `analytics_data` 保留为空域。`task_contracts.py` 从该目录派生合同的域身份并校验
+业务工具的域归属由 `mcp_facade/domains.py` 持有：七域为有序不可变对象，各自显式列出全量 52 个工具清单（含 `bond_data` 4 项与 `analytics_data` 1 项）。`task_contracts.py` 从该目录派生合同的域身份并校验
 工具归属唯一，`tools.py` 与 `server.py` 的 discovery 输出按域分组。CI 选择器
 `scripts/mcp_datahub_ci.py` 只承载精确路径判断，分片入口与证据暂存保持原样。
 
@@ -968,4 +967,4 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 
 OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb.py` 只发起固定 `equity_daily` 查询，`public_worker.py` 以 `RWB_OPENBB_PYTHON` 独立解释器执行，子进程 Future 纳入 `worker_activity`。CI 仍走原 `mcp_datahub_only` 路径。
 
-2026-11-30：`scripts/documentation_ci_scope.py` 同步登记 MCP 三级文档子页（5 域 + 11 工具），保持 `gateway_documentation_only` 精确范围与既有 CI 拓扑不变。
+2026-12-02：`scripts/documentation_ci_scope.py`、`scripts/build_documentation_center.mjs` 与 `app/research_web/documentation.py` 同步登记 MCP 全量 7 域 + 52 单工具三级文档子页（共 59 项 `MCP_SUBPAGES`），`app/research_web/ui/datahub-client.mjs` 与 `providers_*.py` 统一收口 `/api/research/data/*` 数据链路，保持 `gateway_documentation_only` 及既有 CI 拓扑不变。

@@ -1,8 +1,10 @@
 import { escapeHTML as e, safeURL } from './markdown.mjs';
 import { safeLog } from './core.mjs';
+import { executeDataTool } from './datahub-client.mjs';
 import { assetNewsCode, cleanAsset } from './asset-navigation.mjs';
 
 const text = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+const shSzAsset = code => /^6\d{5}$/.test(code) ? `${code}.SH` : /^(00|30)\d{4}$/.test(code) ? `${code}.SZ` : null;
 const sourceURL = value => { const url = safeURL(typeof value === 'string' && value.startsWith('/vibe-research/') ? `http://47.92.168.126${value}` : value); return url && /^https?:\/\//.test(url) ? url : null; };
 export function createAssetNewsController({ fetcher = (...args) => fetch(...args), onChange = () => {}, account = () => globalThis.__RWB_USER_ID__ || 'local', timeoutMs = 20000, now = () => Date.now() } = {}) {
   const state = { asset: '', assetType: 'stock', view: '', status: 'idle', items: [], error: '', limit: 20, selected: 0, retrievedAt: null };
@@ -25,11 +27,16 @@ export function createAssetNewsController({ fetcher = (...args) => fetch(...args
     try {
       const expired = new Promise((_, reject) => { timer = setTimeout(() => { requestAbort.abort(); reject(new Error('资讯读取超时，请重试。')); }, timeoutMs); });
       const result = await Promise.race([(async () => {
-        const response = await fetcher(`/api/research/intel/${view === 'announcements' ? 'announcements' : 'news'}?code=${code}`, { signal, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail?.message || `资讯读取失败（${response.status}）`);
-        if (!Array.isArray(data) || data.some(item => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('资讯响应格式异常，请重试。');
-        return data;
+        const canonical = view === 'news' ? shSzAsset(code) : null;
+        const toolName = view === 'announcements' ? 'get_intel_feed' : (canonical ? 'get_stock_news' : 'get_intel_feed');
+        const toolArgs = toolName === 'get_stock_news' ? { asset: canonical, limit: 50 } : { feed: view === 'announcements' ? 'announcements' : 'news', code };
+        const data = await executeDataTool(fetcher, toolName, toolArgs, { scope: 'intel', refresh, signal });
+        if (data && typeof data === 'object' && !Array.isArray(data) && data.data_success === false) {
+          throw new Error(`资讯读取失败（${data.limitations?.[0] || data.status || 'failed'}）`);
+        }
+        const items = Array.isArray(data) ? data : (data?.payload !== undefined && data?.payload !== null ? (Array.isArray(data.payload) ? data.payload : null) : Array.isArray(data?.rows) ? data.rows : null);
+        if (!Array.isArray(items) || items.some(item => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error('资讯响应格式异常，请重试。');
+        return items;
       })(), expired]);
       if (ticket !== generation) return;
       Object.assign(state, { status: result.length ? 'complete' : 'empty', items: result, error: '', retrievedAt: new Date(now()).toISOString() });
@@ -38,7 +45,7 @@ export function createAssetNewsController({ fetcher = (...args) => fetch(...args
     } catch (error) {
       if (ticket !== generation) return;
       state.status = 'error'; state.error = error.message || '资讯读取失败，请重试。';
-      safeLog('asset_news_read_failed', { status: view, method: 'GET' });
+      safeLog('asset_news_read_failed', { status: view, method: 'POST' });
     } finally { clearTimeout(timer); if (ticket === generation) { abort = null; onChange(); } }
   }
   function select(index) { if (Number.isInteger(index) && index >= 0 && index < state.items.length) { state.selected = index; onChange(); } }

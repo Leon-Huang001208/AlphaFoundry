@@ -1,6 +1,7 @@
 import { escapeHTML as e } from './markdown.mjs';
 import { assetHref } from './asset-navigation.mjs';
 import { safeLog } from './core.mjs';
+import { executeDataTool } from './datahub-client.mjs';
 
 export const HORIZONS = { intraday: ['日内／超短', '当日及 1—3 日 · 盘中临时读数'], swing: ['波段', '5—20 个交易日 · 同源历史观察'], allocation: ['中期配置', '20—60 个交易日 · 历史与风险约束'] };
 const AXES = { trend: '趋势', breadth: '广度', sentiment: '情绪', funds: '资金', valuation: '估值', risk: '风险' };
@@ -16,6 +17,118 @@ export function terminalCatalogRows(state) {
   return items.length ? items.map(item => ({ ...item, ...quotes.get(item.asset) })) : [...quotes.values()];
 }
 const STYLE_ROWS = [['大盘', '399373.SZ', '399372.SZ'], ['中盘', '399375.SZ', '399374.SZ'], ['小盘', '399377.SZ', '399376.SZ']];
+const TERMINAL_GROUPS = [
+  { id: 'broad', label: '宽基' },
+  { id: 'scale', label: '规模' },
+  { id: 'style', label: '成长价值' },
+  { id: 'dividend', label: '红利' },
+];
+const TERMINAL_DEFAULT_PINS = ['000001.SH', '399001.SZ', '000300.SH', '000905.SH', '000852.SH', '932000.SH', '000824.SH'];
+
+function projectTerminalCatalog(result) {
+  const payload = result?.payload && typeof result.payload === 'object' && !Array.isArray(result.payload) ? result.payload : result;
+  if (Array.isArray(payload?.items) && Array.isArray(payload?.default_pins)) return payload;
+  const rows = list(result?.rows);
+  return {
+    catalog_version: result?.provider_metadata?.catalog_version || 'mainland-indices-20261023-v2',
+    default_set: 'terminal-v2',
+    groups: TERMINAL_GROUPS,
+    items: rows.map(row => ({
+      asset: row.asset,
+      code: row.code || String(row.asset || '').split('.')[0],
+      name: row.name || row.asset,
+      group: row.group || 'broad',
+      publisher: row.publisher || '',
+      definition_url: row.definition_url || '',
+      return_basis: row.return_basis || 'price_index',
+    })),
+    default_pins: TERMINAL_DEFAULT_PINS,
+  };
+}
+
+function projectTerminalAnalysis(result, horizon, snapshot) {
+  const direct = result?.payload && typeof result.payload === 'object' && !Array.isArray(result.payload) ? result.payload : result;
+  if (direct?.axes || direct?.style_profile) return direct;
+  const rows = list(result?.rows).length ? list(result.rows) : list(terminalIndices({ snapshot }).rows);
+  const byAsset = new Map(rows.map(row => [row.asset, row]));
+  const lookback = horizon === 'swing' ? 20 : horizon === 'allocation' ? 60 : 1;
+  const cells = STYLE_ROWS.flatMap(([, valueAsset, growthAsset]) => [valueAsset, growthAsset]).map(asset => {
+    const row = byAsset.get(asset);
+    if (horizon === 'intraday') {
+      const value = num(row?.change_pct);
+      return {
+        asset,
+        status: value !== null ? 'observed' : 'unavailable',
+        return_pct: value,
+        provenance: { quote_as_of: row?.as_of || null },
+        ...(value === null ? { reason: '数据待取得' } : {}),
+      };
+    }
+    const bars = list(row?.daily_bars);
+    const endBar = bars.at(-1), baseBar = bars.length >= lookback ? bars.at(-lookback) : null;
+    const endClose = num(endBar?.close), baseClose = num(baseBar?.close);
+    if (endClose !== null && baseClose !== null && baseClose > 0) {
+      return {
+        asset,
+        status: 'observed',
+        return_pct: (endClose / baseClose - 1) * 100,
+        provenance: { quote_as_of: endBar?.date || null, base_date: baseBar?.date || null },
+      };
+    }
+    return { asset, status: 'unavailable', return_pct: null, reason: '历史日线不足' };
+  });
+  const stylePairs = STYLE_ROWS.map(([, valId, growId]) => ({
+    val: cells.find(c => c.asset === valId),
+    grow: cells.find(c => c.asset === growId),
+  }));
+  const allObserved = cells.every(c => c.status === 'observed' && num(c.return_pct) !== null);
+  let growthMinusValue = null, styleDominance = 'unknown', sizeDominance = 'unknown';
+  if (allObserved) {
+    const diffs = stylePairs.map(pair => pair.grow.return_pct - pair.val.return_pct);
+    growthMinusValue = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+    styleDominance = growthMinusValue > 0.25 ? 'growth' : growthMinusValue < -0.25 ? 'value' : 'balanced';
+    const sizes = stylePairs.map(pair => (pair.grow.return_pct + pair.val.return_pct) / 2);
+    const best = Math.max(...sizes), worst = Math.min(...sizes);
+    if (best - worst <= 0.25) sizeDominance = 'balanced';
+    else sizeDominance = ['large', 'mid', 'small'][sizes.indexOf(best)] || 'unknown';
+  }
+  const quotes = snapshot?.sections?.quotes || {};
+  const summary = quotes.summary || {};
+  const axes = Object.fromEntries(Object.keys(AXES).map(key => [key, {
+    status: 'unavailable',
+    score: null,
+    reason: '证据尚未取得，不填中性分。',
+  }]));
+  const counts = ['up', 'down', 'flat'].map(k => num(summary[k]));
+  if (counts.every(n => n !== null)) {
+    const covered = counts.reduce((a, b) => a + b, 0);
+    if (covered > 0) {
+      axes.breadth = {
+        status: 'observed',
+        score: (summary.up / covered) * 100,
+        metrics: { advancing_share: summary.up / covered },
+        formula: 'advancing / tradable',
+        provenance: { snapshot_id: quotes.snapshot_id || null },
+      };
+    }
+  }
+  return {
+    horizon,
+    style_profile: {
+      horizon,
+      cells,
+      status: allObserved ? 'observed' : 'incomplete',
+      style_dominance: styleDominance,
+      size_dominance: sizeDominance,
+      growth_minus_value_pp: growthMinusValue,
+      rule: 'official-six-price-index',
+      micro: { status: 'unavailable', reason: '微盘尚无核验配对' },
+    },
+    axes,
+    validation: { status: 'insufficient_evidence', reason: '六维证据及样本外检验齐备后发布' },
+    cache_state: { quotes: { status: quotes.stale ? 'stale' : quotes.complete === false ? 'partial' : 'unknown', stale: Boolean(quotes.stale), snapshot_id: quotes.snapshot_id || null } },
+  };
+}
 function periodStyle(state) {
   const profile = state.analysis?.style_profile;
   return profile?.horizon === (state.horizon || 'intraday') ? profile : {};
@@ -110,11 +223,27 @@ export function createTerminalController({ state, api, changed, storage, visible
   state.horizon = 'intraday'; state.indexGroup = 'pins'; state.portfolioDraft = newPortfolioDraft(); state.openDetails = [];
   const invalidate = () => { edits++; state.portfolioPreview = null; state.portfolioError = ''; state.portfolioBusy = false; };
   function savePins() { try { storage?.setItem(pinKey(), JSON.stringify(state.pins)); } catch { safeLog('market_pins_save_failed', { status: 'failed' }); state.catalogError = '指数偏好保存失败，本次选择仍有效。'; } }
+  function assertTerminalResult(result, fallbackMessage) {
+    if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
+    if (result.status === 'failed' || (result.data_success === false && result.status !== 'not_loaded')) {
+      const detail = list(result.limitations).find(Boolean) || result.error?.message;
+      const error = new Error(detail ? String(detail) : fallbackMessage);
+      error.code = String(result.status || 'failed');
+      throw error;
+    }
+    return result;
+  }
   async function analysis() {
     if (!canSend()) return;
     const ticket = epoch, current = ++analysisEpoch, horizon = state.horizon;
     state.analysisLoading = true; state.analysisError = ''; changed();
-    try { const result = await api.request(`/market/analysis?horizon=${horizon}`, { signal: readerAbort.signal }); if (isCurrent(ticket) && current === analysisEpoch) state.analysis = result; }
+    try {
+      const result = assertTerminalResult(
+        await executeDataTool(api, 'get_index_price_indicators', { index_set: 'terminal-v2', refresh: false }, { scope: 'market', signal: readerAbort.signal }),
+        '市场证据读取失败',
+      );
+      if (isCurrent(ticket) && current === analysisEpoch) state.analysis = projectTerminalAnalysis(result, horizon, state.snapshot);
+    }
     catch (error) { if (isCurrent(ticket) && current === analysisEpoch) { state.analysisError = error.message || '市场证据读取失败'; safeLog('market_analysis_failed', { status: 'failed' }); } }
     finally { if (isCurrent(ticket) && current === analysisEpoch) { state.analysisLoading = false; changed(); } }
   }
@@ -122,7 +251,7 @@ export function createTerminalController({ state, api, changed, storage, visible
     readerAbort.abort(); readerAbort = new AbortController(); active = true;
     const ticket = ++epoch;
     if (account !== currentAccount()) { account = currentAccount(); state.pins = undefined; state.portfolioDraft = newPortfolioDraft(); state.portfolioPreview = null; state.portfolioBusy = false; state.portfolios = null; state.analysis = null; state.openDetails = []; edits++; }
-    await Promise.allSettled([analysis(), (async () => { try { const result = await api.request('/market/indices/catalog', { signal: readerAbort.signal }); if (!isCurrent(ticket)) return; state.catalog = result; state.catalogError = ''; const allowed = new Set(list(result.items).map(row => row.asset)); if (!state.pins) { try { const saved = JSON.parse(storage?.getItem(pinKey()) || 'null'); state.pins = list(Array.isArray(saved) ? saved : result.default_pins).filter(asset => allowed.has(asset)); } catch { state.pins = list(result.default_pins); safeLog('market_pins_load_failed', { status: 'failed' }); } } changed(); } catch (error) { if (isCurrent(ticket)) { state.catalogError = error.message || '指数目录读取失败'; safeLog('market_catalog_failed', { status: 'failed' }); changed(); } } })(), (async () => { try { const result = await api.request('/market/portfolios', { signal: readerAbort.signal }); if (isCurrent(ticket)) { state.portfolios = result; changed(); } } catch (error) { if (isCurrent(ticket)) { state.portfolioError = error.message || '持仓快照读取失败'; safeLog('market_portfolios_failed', { status: 'failed' }); changed(); } } })()]);
+    await Promise.allSettled([analysis(), (async () => { try { const rawResult = assertTerminalResult(await executeDataTool(api, 'get_index_price_indicators', { index_set: 'terminal-v2', refresh: false }, { scope: 'market', signal: readerAbort.signal }), '指数目录读取失败'); const result = projectTerminalCatalog(rawResult); if (!isCurrent(ticket)) return; state.catalog = result; state.catalogError = ''; const allowed = new Set(list(result.items).map(row => row.asset)); if (!state.pins) { try { const saved = JSON.parse(storage?.getItem(pinKey()) || 'null'); state.pins = list(Array.isArray(saved) ? saved : result.default_pins).filter(asset => allowed.has(asset)); } catch { state.pins = list(result.default_pins); safeLog('market_pins_load_failed', { status: 'failed' }); } } changed(); } catch (error) { if (isCurrent(ticket)) { state.catalogError = error.message || '指数目录读取失败'; safeLog('market_catalog_failed', { status: 'failed' }); changed(); } } })(), (async () => { try { const result = await api.request('/market/portfolios', { signal: readerAbort.signal }); if (isCurrent(ticket)) { state.portfolios = result; changed(); } } catch (error) { if (isCurrent(ticket)) { state.portfolioError = error.message || '持仓快照读取失败'; safeLog('market_portfolios_failed', { status: 'failed' }); changed(); } } })()]);
   }
   async function preview() {
     if (!canSend()) return;

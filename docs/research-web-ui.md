@@ -962,6 +962,8 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 
 2026-11-26 紧急修复：`focus-trap.mjs` 与导入曾在合并顺序下缺失，导致 master 上 `trapTabFocus` 未定义。已补回模块、导入与测试；发现抽屉的 Tab 焦点陷阱恢复为与能力预览、MCP 对话框同一实现。
 
+2026-12-02 统一 DataHub 前端客户端：`app/research_web/ui/datahub-client.mjs` 将市场总览、资讯雷达、财经日历与基金页面取数统一迁移至 `/api/research/data/tools`、`/api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/{scope_key}/*`；移除对已下线 `/api/research/intel/*` 及旧 `/api/research/market/*` 取数接口的调用，其余页面路由、草稿恢复与 CSP 不变。
+
 ### React 工作台壳层与设置（2026-12-02，M1–M5）
 
 壳层构建使用 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。`ui/app.mjs` 挂载 `createWorkbench()`。React 管理磨砂通透工作台布局、一级导航、二级侧栏、顶栏、右侧上下文面板与完整 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）。二级导航、对话、行情、能力中心、报告和账号等继续走已有路由与事件委托，通过插槽与独立 DOM 挂载宿主渲染。壳层模块加载失败时记录 `workbench_shell_unavailable`，并显示兼容壳层。

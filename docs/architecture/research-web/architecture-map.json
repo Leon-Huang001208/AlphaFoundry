@@ -251,7 +251,6 @@
         "app/research_web/runtime_auth.py",
         "app/research_web/client.py",
         "app/research_web/projection.py",
-        "app/research_web/intel_routes.py",
         "app/research_web/claw_projects.py",
         "app/research_web/claw_routes.py",
         "app/research_web/navigation.py",
@@ -3796,6 +3795,41 @@
     },
     {
       "method": "GET",
+      "path": "/api/research/data/system/{scope_key}/datasets/{did}/files/{name}",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/system/{scope_key}/datasets/{did}/files/{name}",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/system/{scope_key}/{did}/export",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/system/{scope_key}/{did}/export",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/tools",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/tools",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/tools/{tool_name}",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/tools/{tool_name}",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/data/tools/{tool_name}/execute",
+      "source": "app/research_web/datahub/routes.py",
+      "declaredPath": "/data/tools/{tool_name}/execute",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
       "path": "/api/research/data/warehouse",
       "source": "app/research_web/datahub/routes.py",
       "declaredPath": "/data/warehouse",
@@ -4537,83 +4571,6 @@
       "prefix": "/api/research/integrations"
     },
     {
-      "method": "GET",
-      "path": "/api/research/intel/announcements",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/announcements",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/breakfast-focus",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/breakfast-focus",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/events/{event_id}",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/events/{event_id}",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/news",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/news",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/overview",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/overview",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/radar",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/radar",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/reports",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/reports",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/reports/{report_id}",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/reports/{report_id}",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/social",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/social",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/story-focus",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/story-focus",
-      "prefix": "/api/research/intel"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/intel/wsc",
-      "source": "app/research_web/intel_routes.py",
-      "declaredPath": "/wsc",
-      "prefix": "/api/research/intel"
-    },
-    {
       "method": "POST",
       "path": "/api/research/internal/data/automation-action",
       "declaredPath": "/internal/data/automation-action",
@@ -4881,13 +4838,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/research/market/financial-calendar",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/financial-calendar",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
       "path": "/api/research/market-scores",
       "source": "app/research_web/market_scoring/routes.py",
       "declaredPath": "",
@@ -4945,20 +4895,6 @@
     {
       "source": "app/research_web/market_routes.py",
       "method": "GET",
-      "path": "/api/research/market/analysis",
-      "declaredPath": "/analysis",
-      "prefix": "/api/research/market"
-    },
-    {
-      "source": "app/research_web/market_routes.py",
-      "method": "GET",
-      "path": "/api/research/market/indices/catalog",
-      "declaredPath": "/indices/catalog",
-      "prefix": "/api/research/market"
-    },
-    {
-      "source": "app/research_web/market_routes.py",
-      "method": "GET",
       "path": "/api/research/market/portfolios",
       "declaredPath": "/portfolios",
       "prefix": "/api/research/market"
@@ -4982,41 +4918,6 @@
       "method": "GET",
       "path": "/api/research/market/portfolios/readiness",
       "declaredPath": "/portfolios/readiness",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/market/quotes",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/quotes",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/market/quotes/export",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/quotes/export",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "POST",
-      "path": "/api/research/market/refresh",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/refresh",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/research/market/refresh/{request_id}",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/refresh/{request_id}",
-      "prefix": "/api/research/market"
-    },
-    {
-      "method": "GET",
-      "path": "/api/research/market/refresh/{request_id}",
-      "source": "app/research_web/market_routes.py",
-      "declaredPath": "/refresh/{request_id}",
       "prefix": "/api/research/market"
     },
     {

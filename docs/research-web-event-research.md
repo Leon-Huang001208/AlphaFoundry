@@ -79,3 +79,6 @@ Automation 心跳；失败/未知采集暂停，不在重启时自动重发未�
 
 本任务不会升级常驻服务、开启计划、调用付费模型或运行正式数据库迁移。实际命令、证据及
 未完成项由[任务报告](../.ai/reports/2026-11-04-events-calendar.md)记录。
+
+<!-- 2026-12-02 DataHub 事件源统一 -->
+2026-12-02 官方财经日历与事件源读取模块统一收口至 `app/research_web/datahub/providers_event_sources.py`（`ext_official_schedule` / `get_economic_calendar`），原 `/api/research/market/financial-calendar` 与 `/api/research/intel/*` 外部直连路由已下线；事件时间线、人工确认与评分资格边界保持不变。

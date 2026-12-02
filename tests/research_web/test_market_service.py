@@ -835,27 +835,22 @@ async def test_http_contract_bounds_and_read_only_routes(tmp_path):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        assert (await client.get("/api/research/market")).status_code == 200
+        witness = await client.get("/api/research/market")
+        assert witness.status_code == 200
+        assert set(witness.json()) == {"market_state", "inflight"}
+        assert "sections" not in witness.json()
         assert provider.calls == []
         assert (
-            await client.post(
-                "/api/research/market/refresh", json={"sections": ["quotes"], "source": "secret"}
-            )
-        ).status_code == 422
-        response = await client.post("/api/research/market/refresh", json={"sections": ["quotes"]})
-        assert response.status_code == 202
-        await settled(service, response.json())
-        assert (await client.get("/api/research/market/quotes?limit=201")).status_code == 422
-        assert (await client.get("/api/research/market/quotes?unknown=true")).status_code == 422
-        missing = await client.get("/api/research/market/refresh/not-found")
-        assert (
-            missing.status_code == 404
-            and missing.json()["error"]["code"] == "market_request_missing"
-        )
-        assert (await client.get("/api/research/market/quotes?exchange=BJ")).json()["total"] == 1
-        assert (
-            (await client.get("/api/research/market/quotes/export"))
-            .headers["content-type"]
-            .startswith("text/csv")
-        )
+            await client.post("/api/research/market/refresh", json={"sections": ["quotes"]})
+        ).status_code == 404
+        assert (await client.get("/api/research/market/refresh/not-found")).status_code == 404
+        assert (await client.get("/api/research/market/quotes")).status_code == 404
+        assert (await client.get("/api/research/market/quotes/export")).status_code == 404
+        assert (await client.get("/api/research/market/indices/catalog")).status_code == 404
+        assert (await client.get("/api/research/market/analysis")).status_code == 404
+        assert (await client.get("/api/research/market/financial-calendar")).status_code == 404
+        await settled(service, await service.refresh(["quotes"]))
+        assert service.quotes(exchange="BJ")["total"] == 1
+        text, _ = service.export_quotes()
+        assert "code,name" in text
     await service.close()

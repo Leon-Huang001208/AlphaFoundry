@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "unchanged",
-  "summary": "复核第一阶段 M1–M5 React 磨砂通透工作台、8 页签设置中心、前端构建管线与 app/web/ Class A 死文件清理，以及根 README 的产品入口、Web 安装启动、已审常驻升级、资产观察、行情口径和 A 股 MCP 工具说明。",
-  "reason": "根 README 现有产品入口、文档中心、能力中心文档、安装命令和联动部署入口仍然有效。工作台组件、6 维外观偏好与设置工作台由 Research Web UI/外观及待确认清单文档说明；历史 app/web/ 盘点与三阶段退场由模块文档说明；CI 路由和候选证据见安装及常驻升级手册；个股日线、指数日线和基金查询沿用现有入口，数据源回退及会话恢复记录在 DataHub 和研究台文档。"
+  "disposition": "updated",
+  "summary": "更新根 README 中的研究情报与 DataHub 说明，反映七域 52 工具统一目录、20 项能力 / 72 个数据源、前端 datahub-client.mjs 迁移以及无凭据 fail-closed 约束；同时复核第一阶段 M1–M6 React 磨砂通透工作台、8 页签设置中心、前端构建管线与 app/web/ Class A 死文件清理。",
+  "reason": "由于统一 DataHub 与七域 MCP 工具收口下线了旧 /api/research/intel/* 与旧市场取数入口并扩展了全七域工具目录，同步更新 README 产品导航与 DataHub 职责描述；工作台组件、6 维外观偏好与设置工作台由 Research Web UI/外观及待确认清单文档说明，历史 app/web/ 盘点与三阶段退场由模块文档说明。"
 }

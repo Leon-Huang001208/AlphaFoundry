@@ -79,9 +79,9 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     monkeypatch.setattr(module, "find_spec", lambda name: object() if name == "akshare" else None)
     catalog = build_catalog()
     assert catalog["summary"] == {
-        "capabilities": 16,
-        "sources": 68,
-        "callable_sources": 42,
+        "capabilities": 20,
+        "sources": 72,
+        "callable_sources": 46,
         "needs_configuration": 16,
         "unavailable": 0,
     }
@@ -108,6 +108,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "zhiqiu_wechat",
         "zhiqiu_transcript",
         "eastmoney_fund",
+        "eastmoney_market",
+        "global_indices",
         "tavily",
         "bing",
         "mysql",
@@ -120,6 +122,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "akshare",
         "cls",
         "eastmoney_fund",
+        "eastmoney_market",
+        "global_indices",
         "ext_registry",
         *[
             sid
@@ -130,6 +134,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
             )
         ],
     }
+    assert len(catalog["business_domains"]) == 7
+    assert all(item["status"] == "available" for item in catalog["business_domains"])
     wind = next(source for source in catalog["sources"] if source["id"] == "wind")
     assert wind["readiness"]["integration_completed"] is True
     assert wind["readiness"]["callable"] is False
@@ -140,7 +146,7 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     assert tinysoft["readiness"]["callable"] is False
     fund = next(cap for cap in catalog["capabilities"] if cap["id"] == "fund_data")
     assert fund["tool_id"] == "datahub_get_fund_data"
-    assert fund["source_count"] == 2 and fund["callable_source_count"] == 1
+    assert fund["source_count"] == 4 and fund["callable_source_count"] == 1
     tinysoft_bindings = {
         row["capability_id"]: row["implemented"]
         for row in catalog["bindings"]
@@ -151,6 +157,7 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "trading_calendar",
         "market_bars",
         "market_snapshot",
+        "market_intraday",
         "index_data",
         "factor_macro",
         "financials",
@@ -1186,7 +1193,7 @@ def test_fund_flow_guest_maps_live_fifteen_field_kline(monkeypatch):
 @pytest.mark.parametrize(
     "capability,parameters,expected_code",
     [
-        ("trading_calendar", {"market": "CN"}, "data_capability_unavailable"),
+        ("risk_metrics", {"asset": "600519.SH"}, "data_capability_unavailable"),
         ("factor_macro", {"series": "adjustment_metadata"}, "data_capability_unavailable"),
     ],
 )
