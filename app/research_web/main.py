@@ -7,6 +7,8 @@ import mimetypes
 import os
 import re
 import shutil
+import stat
+import subprocess
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -640,21 +642,112 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    def _read_private_json_dict(path: Path) -> dict:
+        try:
+            info = path.lstat()
+            if (
+                stat.S_ISLNK(info.st_mode)
+                or not stat.S_ISREG(info.st_mode)
+                or info.st_size > 64 * 1024
+            ):
+                return {}
+            value = json.loads(path.read_text(encoding="utf-8"))
+            return value if isinstance(value, dict) else {}
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            return {}
+
     @app.get("/api/research/resident")
     async def resident_status(request: Request):
         from .qa_execution import enabled as alphadesk_qa_enabled
 
-        setting = os.environ.get("RESEARCH_RESIDENT_HOME")
-        revision = os.environ.get("RESEARCH_RESIDENT_REVISION", "")
         research = getattr(request.app.state, "research", None)
+        data_root = getattr(getattr(research, "store", None), "root", None)
+        if data_root is None and "RESEARCH_DATA_HOME" in os.environ:
+            data_root = Path(os.environ["RESEARCH_DATA_HOME"]).expanduser()
+        setting = os.environ.get("RESEARCH_RESIDENT_HOME")
+        if not setting and data_root is not None:
+            candidate = Path(data_root).parent / "resident"
+            if (
+                _read_private_json_dict(candidate / "service.json").get("schema_version") == 1
+                or (Path(data_root).parent / "current").is_symlink()
+                or os.path.lexists(candidate / "deploy-journal.json")
+                or os.path.lexists(candidate / "transaction.json")
+                or os.path.lexists(candidate / "admission.lock")
+            ):
+                setting = str(candidate)
+        project_root = Path(__file__).resolve().parents[2]
+        revision = os.environ.get("RESEARCH_RESIDENT_REVISION", "")
+        if not re.fullmatch(r"[a-f0-9]{40}", revision):
+            release_meta = _read_private_json_dict(project_root / ".rwb-release.json")
+            candidate_rev = release_meta.get("revision")
+            if isinstance(candidate_rev, str) and re.fullmatch(r"[a-f0-9]{40}", candidate_rev):
+                revision = candidate_rev
+        if not re.fullmatch(r"[a-f0-9]{40}", revision) and (data_root is not None or setting):
+            home_dir = Path(setting).parent if setting else Path(data_root).parent
+            manifest = _read_private_json_dict(home_dir / "install" / "manifest.json")
+            if manifest.get("status") == "installed":
+                commit = manifest.get("code_commit")
+                if isinstance(commit, str) and re.fullmatch(r"[a-f0-9]{40}", commit):
+                    revision = commit
+        if not re.fullmatch(r"[a-f0-9]{40}", revision) and setting:
+            try:
+                out = (
+                    await asyncio.to_thread(
+                        subprocess.check_output,
+                        ["/usr/bin/git", "-C", str(project_root), "rev-parse", "HEAD"],
+                        text=True,
+                        stderr=subprocess.DEVNULL,
+                        timeout=2,
+                    )
+                ).strip()
+                if re.fullmatch(r"[a-f0-9]{40}", out):
+                    revision = out
+            except (OSError, subprocess.SubprocessError):
+                pass
         qa_enabled = research is not None and alphadesk_qa_enabled(research)
+        if research is not None and setting and not qa_enabled:
+            service_cfg = _read_private_json_dict(Path(setting) / "service.json")
+            if service_cfg.get("alphadesk_qa") is True and not getattr(
+                research, "service_only", False
+            ):
+                qa_enabled = True
         active = None
         activity = None
         if research is not None:
             active = False
+            disk_index = None
+            disk_index_error = False
+            index_path = getattr(research.store, "index", None)
+            if isinstance(index_path, Path):
+                try:
+                    info = index_path.lstat()
+                except FileNotFoundError:
+                    info = None
+                except OSError as exc:
+                    log.warning("resident_disk_index_unreadable", error_type=type(exc).__name__)
+                    disk_index_error = True
+                    info = None
+                if info is not None:
+                    if (
+                        stat.S_ISLNK(info.st_mode)
+                        or not stat.S_ISREG(info.st_mode)
+                        or info.st_size > 64 * 1024 * 1024
+                    ):
+                        log.warning("resident_disk_index_unreadable", error_type="UnsafeIndexFile")
+                        disk_index_error = True
+                    else:
+                        try:
+                            loaded = json.loads(index_path.read_text(encoding="utf-8"))
+                            if not isinstance(loaded, dict):
+                                raise TypeError("resident_disk_index_invalid")
+                            disk_index = loaded
+                        except (OSError, ValueError, TypeError) as exc:
+                            log.warning(
+                                "resident_disk_index_unreadable", error_type=type(exc).__name__
+                            )
+                            disk_index_error = True
 
-            def history_activity():
-                history_jobs = research.store.data.get("asset_history_jobs", {})
+            def _history_jobs_active(history_jobs):
                 return not isinstance(history_jobs, dict) or any(
                     not isinstance(row, dict)
                     or ("state" in row and "status" in row and row["state"] != row["status"])
@@ -662,6 +755,15 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
                     not in {"completed", "failed", "cancelled", "interrupted"}
                     for row in history_jobs.values()
                 )
+
+            def history_activity():
+                if disk_index_error:
+                    raise ValueError("history_activity_unknown")
+                if _history_jobs_active(research.store.data.get("asset_history_jobs", {})):
+                    return True
+                if isinstance(disk_index, dict) and "asset_history_jobs" in disk_index:
+                    return _history_jobs_active(disk_index.get("asset_history_jobs"))
+                return False
 
             def witness_flag(value):
                 if not isinstance(value, dict) or type(value.get("active")) is not bool:
@@ -712,6 +814,24 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
                     raise ValueError("storage_activity_unknown")
                 return value
 
+            def _automation_runs_active():
+                if disk_index_error:
+                    raise ValueError("automation_activity_unknown")
+                mem_runs = research.store.data.get("automation_runs", {})
+                if not isinstance(mem_runs, dict) or any(
+                    not isinstance(row, dict) or row.get("research_status") in {"queued", "running"}
+                    for row in mem_runs.values()
+                ):
+                    return True
+                if isinstance(disk_index, dict) and "automation_runs" in disk_index:
+                    disk_runs = disk_index.get("automation_runs")
+                    return not isinstance(disk_runs, dict) or any(
+                        not isinstance(row, dict)
+                        or row.get("research_status") in {"queued", "running"}
+                        for row in disk_runs.values()
+                    )
+                return False
+
             observations = {}
             for name, check in (
                 (
@@ -729,13 +849,7 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
                 ("event_studies", lambda: research.studies.active),
                 ("strategy_validation", strategy_validation_active),
                 ("event_inputs", lambda: research.event_inputs.active),
-                (
-                    "automation_runs",
-                    lambda: any(
-                        row.get("research_status") in {"queued", "running"}
-                        for row in research.store.data.get("automation_runs", {}).values()
-                    ),
-                ),
+                ("automation_runs", _automation_runs_active),
                 ("history_jobs", history_activity),
                 ("sdk_aggregate", sdk_activity),
                 ("wind_api", wind_api_activity),
@@ -792,7 +906,15 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
         result = {
             "enabled": bool(setting),
             "revision": revision if re.fullmatch(r"[a-f0-9]{40}", revision) else None,
-            "maintenance": bool(setting and (Path(setting) / "transaction.json").exists()),
+            "maintenance": bool(
+                setting
+                and (
+                    (Path(setting) / "transaction.json").exists()
+                    or (Path(setting) / "transaction.json").is_symlink()
+                    or (Path(setting) / "deploy-journal.json").exists()
+                    or (Path(setting) / "deploy-journal.json").is_symlink()
+                )
+            ),
             "active": active,
         }
         if setting and qa_enabled:

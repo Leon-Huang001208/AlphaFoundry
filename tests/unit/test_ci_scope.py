@@ -1,88 +1,131 @@
-"""Regression tests for Research Web Checks PR routing."""
+"""Regression tests for Research Web Checks tiered PR routing."""
 
+from __future__ import annotations
+
+import ast
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from scripts import ci_scope
+from scripts import ci_scope, select_ci_pytest_shard
 
 BASE = "a" * 40
 HEAD = "b" * 40
 LEAF = "app/research_web/asset_minute_k.py"
 LEAF_TEST = "tests/research_web/test_asset_minute_k.py"
 CSS = "app/research_web/ui/asset-chart.css"
+UI_JS = "app/research_web/ui/app.mjs"
 DOC = "docs/research-web-ui.md"
 
 
-def test_targeted_routes_for_named_leaf_and_css_changes() -> None:
-    assert ci_scope.classify_scope([LEAF, LEAF_TEST, DOC], "pull_request", {}) == (
-        "targeted",
-        ("primary",),
-        [ci_scope.ASSET_SMOKE, LEAF_TEST],
+def test_desktop_only_changes_route_to_skip() -> None:
+    decision = ci_scope.classify_scope(
+        ["src-tauri/src/main.rs", "docs/desktop_packaging.md", "scripts/desktop/build_sidecar.py"],
+        "pull_request",
     )
-    assert ci_scope.classify_scope([CSS], "pull_request", {}) == (
-        "targeted",
-        ("primary",),
-        [ci_scope.CSS_SMOKE],
+    assert decision.mode == "skip"
+    assert decision.lanes == ()
+    assert decision.targeted_tests == []
+    assert decision.run_js is False
+
+
+def test_supporting_docs_route_to_docs_only() -> None:
+    decision = ci_scope.classify_scope(
+        [DOC, ".ai/reports/2026-12-01-ci-gate-overhaul.md", "README.md"],
+        "pull_request",
     )
-    assert ci_scope.classify_scope([LEAF_TEST], "pull_request", {}) == (
-        "targeted",
-        ("primary",),
-        [LEAF_TEST],
+    assert decision.mode == "docs_only"
+    assert decision.lanes == ()
+    assert decision.targeted_tests == []
+    assert decision.run_js is False
+
+
+def test_pure_ui_and_js_changes_route_to_js_only() -> None:
+    decision = ci_scope.classify_scope(
+        [UI_JS, "tests/javascript/research_web_ui.test.mjs", DOC],
+        "pull_request",
     )
+    assert decision.mode == "js_only"
+    assert decision.lanes == ("primary",)
+    assert decision.targeted_tests == []
+    assert decision.run_js is True
+    assert decision.run_editorial is True
+    assert decision.fetch_fixtures is False
+
+
+def test_css_changes_route_to_scoped_static_delivery() -> None:
+    for paths in ([CSS], [UI_JS, CSS, "tests/javascript/research_web_ui.test.mjs", DOC]):
+        decision = ci_scope.classify_scope(paths, "pull_request")
+        assert decision.mode == "scoped"
+        assert decision.lanes == ("primary",)
+        assert decision.targeted_tests == ["tests/research_web/test_static_delivery.py"]
+        assert decision.run_js is True
+        assert decision.fetch_fixtures is False
+
+
+def test_domain_and_leaf_changes_route_to_scoped() -> None:
+    decision = ci_scope.classify_scope([LEAF, LEAF_TEST, DOC], "pull_request")
+    assert decision.mode == "scoped"
+    assert decision.lanes == ("primary",)
+    assert decision.targeted_tests == [
+        "tests/research_web/test_asset_loading.py",
+        LEAF_TEST,
+    ]
+    assert decision.run_js is True
+    assert decision.fetch_fixtures is False
+
+    retention = ci_scope.classify_scope(["scripts/test_artifact_retention.py", DOC], "pull_request")
+    assert retention.mode == "scoped"
+    assert retention.targeted_tests == [
+        "tests/research_web/test_iteration_resources.py",
+        "tests/research_web/test_test_artifact_retention.py",
+    ]
+    assert retention.run_js is False
+
+    mcp = ci_scope.classify_scope(["app/research_web/mcp_facade/tools.py"], "pull_request")
+    assert mcp.mode == "scoped"
+    assert "tests/research_web/test_mcp_facade_tools.py" in mcp.targeted_tests
+    assert len(mcp.targeted_tests) <= ci_scope.MAX_SCOPED_MODULES
 
 
 @pytest.mark.parametrize(
     "paths",
     [
         [],
-        [LEAF, CSS],
-        [LEAF, "app/research_web/main.py"],
-        [LEAF, "docs/manual/pages/guide-data.md"],
-        ["app/research_web/ui/app.mjs"],
-        ["tests/research_web/test_api.py"],
+        ["app/research_web/unknown_future_module.py"],
+        ["app/research_web/ui/unexpected.py"],
+        ["app/research_web/datahub/planning.py"],
+        ["app/research_web/datahub/providers_akshare.py"],
+        ["app/research_web/service.py"],
+        ["app/research_web/capabilities/catalog.py"],
+        ["tests/research_web/conftest.py"],
         ["tests/research_web/test_not_in_inventory.py"],
-        [LEAF, "not-a-doc.md"],
+        ["tests/javascript/unregistered_orphan.test.mjs"],
+        [".github/workflows/research-web-checks.yml"],
+        ["requirements/web.lock"],
+        ["AGENTS.md"],
+        ["scripts/ci_scope.py"],
+        ["scripts/setup_web.py"],
+        ["tests/javascript/actions_quota_governance.test.mjs"],
+        ["not-a-doc.md"],
     ],
 )
-def test_mixed_unknown_and_empty_changes_use_full_suite(paths: list[str]) -> None:
-    assert ci_scope.classify_scope(paths, "pull_request", {}) == ("full", ci_scope.FULL_LANES, [])
+def test_high_risk_unknown_and_empty_changes_use_full_suite(paths: list[str]) -> None:
+    decision = ci_scope.classify_scope(paths, "pull_request")
+    assert decision.mode == "full"
+    assert decision.lanes == ci_scope.FULL_LANES
+    assert decision.run_js is True
+    assert decision.run_editorial is True
+    assert decision.fetch_fixtures is True
 
 
-def test_known_specialized_route_keeps_its_owner_but_cannot_override_ci_sensitivity() -> None:
-    paths = ["scripts/test_artifact_retention.py", DOC]
-    specialized = {"retention_only": True, "mcp_datahub_only": False}
-    assert ci_scope.classify_scope(paths, "pull_request", specialized) == (
-        "specialized",
-        ("primary",),
-        [],
-    )
-    for name in (
-        ".github/workflows/research-web-checks.yml",
-        "requirements/web.lock",
-        "AGENTS.md",
-        "scripts/ci_scope.py",
-        "tests/javascript/actions_quota_governance.test.mjs",
-    ):
-        assert ci_scope.classify_scope([*paths, name], "pull_request", specialized) == (
-            "full",
-            ci_scope.FULL_LANES,
-            [],
-        )
-    assert ci_scope.classify_scope(paths, "pull_request", dict.fromkeys(specialized, True)) == (
-        "full",
-        ci_scope.FULL_LANES,
-        [],
-    )
-
-
-@pytest.mark.parametrize("event", ["push", "workflow_dispatch", ""])
-def test_only_pull_requests_can_be_targeted(event: str) -> None:
-    assert ci_scope.classify_scope([LEAF], event, {"owner": True}) == (
-        "full",
-        ci_scope.FULL_LANES,
-        [],
-    )
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch", "schedule", ""])
+def test_only_pull_requests_can_narrow_scope(event: str) -> None:
+    for paths in ([LEAF], [DOC], [UI_JS], ["src-tauri/Cargo.toml"]):
+        decision = ci_scope.classify_scope(paths, event)
+        assert decision.mode == "full"
+        assert decision.lanes == ci_scope.FULL_LANES
 
 
 @pytest.mark.parametrize(
@@ -115,3 +158,96 @@ def test_invalid_or_failed_git_diff_keeps_the_full_scope(monkeypatch) -> None:
     monkeypatch.setattr(ci_scope.subprocess, "run", fake_run)
     for base, head in ((BASE, HEAD), ("0" * 40, HEAD), (BASE, "")):
         assert ci_scope.changed_pr_files(base, head) == []
+
+
+def test_all_javascript_tests_on_disk_are_executed_in_ci_workflows() -> None:
+    root = Path(".")
+    constraints_yml = (root / ".github/workflows/project-constraints.yml").read_text(
+        encoding="utf-8"
+    )
+    checks_yml = (root / ".github/workflows/research-web-checks.yml").read_text(encoding="utf-8")
+    js_tests = sorted(p.as_posix() for p in (root / "tests/javascript").glob("*.test.mjs"))
+    assert js_tests
+
+    orphaned: list[str] = []
+    unclassified: list[str] = []
+    for path in js_tests:
+        name = Path(path).name
+        in_constraints = name in constraints_yml
+        in_checks = path in checks_yml or (
+            name.startswith("research_web") and name != "research_web_architecture.test.mjs"
+        )
+        if not (in_constraints or in_checks):
+            orphaned.append(path)
+        if path in ci_scope.GOVERNANCE_JS_TESTS:
+            assert ci_scope.classify_scope([path], "pull_request", root=root).mode == "full"
+        elif ci_scope.is_js_only_file(path):
+            assert in_constraints or in_checks, path
+            assert ci_scope.classify_scope([path], "pull_request", root=root).mode == "js_only"
+        else:
+            unclassified.append(path)
+
+    assert orphaned == []
+    assert unclassified == []
+    assert not ci_scope.is_js_only_file("tests/javascript/unregistered_orphan.test.mjs")
+
+
+def test_scoped_mappings_cover_all_direct_ast_test_importers() -> None:
+    root = Path(".")
+    full_modules = select_ci_pytest_shard.load_selectors(root)
+
+    def path_to_module(path_str: str) -> str:
+        module = path_str.removesuffix(".py")
+        if module.endswith("/__init__"):
+            module = module.removesuffix("/__init__")
+        return module.replace("/", ".")
+
+    test_imports: dict[str, set[str]] = {}
+    for test_path in full_modules:
+        tree = ast.parse((root / test_path).read_text(encoding="utf-8"), filename=test_path)
+        imported: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    imported.add(alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+                for alias in node.names:
+                    if alias.name != "*":
+                        imported.add(f"{node.module}.{alias.name}")
+        test_imports[test_path] = imported
+
+    def direct_importers(src_path: str) -> list[str]:
+        mod_name = path_to_module(src_path)
+        prefix = mod_name + "."
+        return sorted(
+            test_path
+            for test_path, imported in test_imports.items()
+            if mod_name in imported or any(item.startswith(prefix) for item in imported)
+        )
+
+    for src_path, mapped in ci_scope.EXACT_SCOPED_MODULES.items():
+        assert len(set(mapped)) <= ci_scope.MAX_SCOPED_MODULES, src_path
+        if src_path.endswith(".py"):
+            missing = [test for test in direct_importers(src_path) if test not in mapped]
+            assert missing == [], f"{src_path} omitted direct importers: {missing}"
+
+    all_py = sorted(
+        p.as_posix()
+        for p in root.rglob("*.py")
+        if ".venv" not in p.parts and "node_modules" not in p.parts
+    )
+    for prefix, _patterns in ci_scope.DOMAIN_PREFIX_PATTERNS:
+        matched = set(ci_scope._match_domain_prefix(prefix + "probe.py", full_modules))
+        assert len(matched) <= ci_scope.MAX_SCOPED_MODULES, prefix
+        matching_srcs = [
+            path
+            for path in all_py
+            if path.startswith(prefix)
+            and path not in ci_scope.FULL_FORCE_PATHS
+            and not path.startswith(ci_scope.FULL_FORCE_PREFIXES)
+            and path not in ci_scope.EXACT_SCOPED_MODULES
+        ]
+        for src_path in matching_srcs:
+            missing = [test for test in direct_importers(src_path) if test not in matched]
+            assert missing == [], f"{prefix} ({src_path}) omitted direct importers: {missing}"

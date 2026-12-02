@@ -69,7 +69,7 @@ data/
 backup/
 
 # Claude Code
-.claude/
+/.claude/
 .codex/
 .superpowers/
 .worktrees/
@@ -98,3 +98,6 @@ initial-page-load.png
 
 # Debug test files
 tests/debug_*.py
+
+# Resident release slot metadata
+.rwb-release.json

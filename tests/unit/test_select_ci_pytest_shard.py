@@ -1,4 +1,4 @@
-"""Regression tests for weighted Research Web Checks lanes."""
+"""Regression tests for weighted Research Web Checks LPT sharding."""
 
 import subprocess
 import sys
@@ -11,12 +11,23 @@ from scripts import select_ci_pytest_shard as sharder
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_four_lanes_cover_the_frozen_suite_without_overlap() -> None:
+def test_four_lanes_cover_the_full_ci_suite_without_overlap() -> None:
     baseline = sharder.load_selectors(REPO_ROOT)
-    assert len(baseline) == 221
-    assert len({selector.split("::")[0] for selector in baseline}) == 219
-    expected = set(baseline) - {sharder.API_MODULE}
-    expected.update(sharder.extract_ast_selectors(sharder.API_MODULE, REPO_ROOT))
+    assert len(baseline) == len(sharder.FULL_CI_SELECTORS) == 280
+    assert "tests/research_web/test_shell_assets.py" in baseline
+    assert len(set(baseline)) == len(baseline)
+    assert not (set(sharder.FULL_CI_SELECTORS) & set(sharder.EXCLUDED_CI_MODULES))
+
+    disk_tests = {
+        f"tests/research_web/{p.name}" for p in (REPO_ROOT / "tests/research_web").glob("test_*.py")
+    }
+    accounted = set(sharder.FULL_CI_SELECTORS) | set(sharder.EXCLUDED_CI_MODULES)
+    assert disk_tests == accounted
+
+    expected = set(baseline) - set(sharder.SPLIT_MODULES)
+    for split_mod in sharder.SPLIT_MODULES:
+        expected.update(sharder.extract_ast_selectors(split_mod, REPO_ROOT))
+
     units = sharder.weighted_selectors(REPO_ROOT)
     shards, loads = sharder.assign_shards_lpt(units)
     assert len(shards) == 4 and all(shards)

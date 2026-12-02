@@ -3686,7 +3686,7 @@ Imports:
 
 Classes:
 - `CapabilityCatalog`
-  - methods: __init__, _installed_module_distributions, _stock_distribution_projection_supported, _stock_meta_path_resolvers_supported, _project_installed_module_distributions, _metadata_package_path, _replace_script_tool, _contains_legacy_tool, _workflow_bindings_stale, _migrate_legacy_tool_ids, _migrate_data_scope_builtins, _record_script_digest, _migrate_stage2_builtins, _migrate_stage3_builtins, _migrate_known_builtins, _withdraw_native_projections, _audit_enabled_receipt_gates, _pack_read_equivalence_ready, _migrate_pack_runtime_relocations, save, _receipt_key, _sha256_file, _comparison_path, _strict_sha256, _verified_result_digest, _comparison_registrar_key, _verify_registrar_signature, _comparison_results_equal, _verify_comparison_evidence, _validate_comparison_receipt, record_comparison_receipt, comparison_receipt, _require_comparison_receipt, row, assert_consistent, version_path, summary, list, data_readiness, detail, _unique, _draft, _create, create, edit, copy, import_bytes, validate, check, _compile, publish, _write_bundle, _activate, transition, selection, snapshot, versions, version_detail, prepare_native_root, snapshot_catalog, export
+  - methods: __init__, _from_template_clone, _installed_module_distributions, _stock_distribution_projection_supported, _stock_meta_path_resolvers_supported, _project_installed_module_distributions, _metadata_package_path, _replace_script_tool, _contains_legacy_tool, _workflow_bindings_stale, _migrate_legacy_tool_ids, _migrate_data_scope_builtins, _record_script_digest, _migrate_stage2_builtins, _migrate_stage3_builtins, _migrate_known_builtins, _withdraw_native_projections, _audit_enabled_receipt_gates, _pack_read_equivalence_ready, _migrate_pack_runtime_relocations, save, _receipt_key, _sha256_file, _comparison_path, _strict_sha256, _verified_result_digest, _comparison_registrar_key, _verify_registrar_signature, _comparison_results_equal, _verify_comparison_evidence, _validate_comparison_receipt, record_comparison_receipt, comparison_receipt, _require_comparison_receipt, row, assert_consistent, version_path, summary, list, data_readiness, detail, _unique, _draft, _create, create, edit, copy, import_bytes, validate, check, _compile, publish, _write_bundle, _activate, transition, selection, snapshot, versions, version_detail, prepare_native_root, snapshot_catalog, export
 
 Functions:
 - `_function_fingerprint`
@@ -8919,7 +8919,7 @@ Imports:
 - `fastapi.responses`
 - `fastapi.staticfiles`
 - `frameworks.base`
-- ... 45 more
+- ... 47 more
 
 Classes:
 - `NewSession`
@@ -11110,14 +11110,17 @@ Imports:
 - `fastapi.staticfiles`
 - `fingpt`
 - `httpx`
+- `json`
 - `mcp_facade.config`
 - `origin`
+- `os`
 - `pathlib`
 - `plugin_routes`
 - `plugins`
 - `pydantic`
 - `re`
 - `runtime`
+- `stat`
 - `urllib.parse`
 
 Classes:
@@ -14373,7 +14376,7 @@ Classes:
   - methods: __bool__
 - `WebServiceManager`
   - Start and stop only processes whose private state and command both match.
-  - methods: __init__, _lifecycle_lock, _processes, _prepare_private_directories, _state_path, _runtime_auth_path, _fingerprint, _write_state, _read_state, _probe_state, _probe_pid_and_ownership, _runtime_protocol_healthy, _protocol_health, _probe_service, _service_probes, _pid_exists, _command_line, _terminate_pid, _owned_state, _port_open, _text_request, _json_request, _read_runtime_auth, _runtime_launch_token, _exchange_runtime_cookie, _write_runtime_auth, _write_runtime_auth_record, _runtime_sessions_authenticated, _runtime_sessions, _runtime_healthy, _media_type, _web_ready, _web_healthy, _wait, _terminate_failed_spawn, _spawn, _spawn_owned_process, _ensure_startable, _require_installation_ready, _probe_refusal_code, _is_owned_alive, _is_safe_absent, _probe_action, _state_file_identity, _remove_exact_state, _quarantine_invalid_state, _normalize_absent_probe, _clear_runtime_auth, _spawned_process_pending, _wait_for_ready, _stop_transition_pending, _graceful_stop_identity, _graceful_stop_owned_once, _stop_owned_probe, _rollback_spawned, _spawn_and_wait, _record_attempt_spawn, _confirmed_bind_failure, _start_locked, start, _installation_start_scope, _installation_root_matches, _assert_installation_scope, _start_installed, _fresh_root_proven, _native_quiescent, _listener_recovery_fact, _capture_fresh_recovery, _fresh_recovery_proven, _absent_listener_safe, _assert_foreign_observation, _foreign_spawn_current, _other_runtime_quiescent, _start_with_endpoints, _start_endpoint_attempt, _active_research, _active_research_read_only, _stop_one, _stop_locked, _probe_stop_action, stop, restart, restart_runtime, status, _executable_version, _installed_package_versions, _node_diagnosis, _read_install_manifest, _require_resident_qa_operator, _runtime_build_lock_matches, _read_runtime_build_lock_matches, _dsh_build_status, _installation_diagnosis, _model_diagnosis, _web_access_diagnosis, doctor, _weekly_report_diagnostic, _ai_news_diagnostic, _validate_log_ownership, logs, tabbit_status
+  - methods: __init__, _lifecycle_lock, _processes, _prepare_private_directories, _state_path, _runtime_auth_path, _fingerprint, _write_state, _read_state, _probe_state, _probe_pid_and_ownership, _runtime_protocol_healthy, _protocol_health, _probe_service, _service_probes, _pid_exists, _command_line, _terminate_pid, _owned_state, _port_open, _text_request, _json_request, _read_runtime_auth, _runtime_launch_token, _exchange_runtime_cookie, _write_runtime_auth, _write_runtime_auth_record, _runtime_sessions_authenticated, _runtime_sessions, _runtime_healthy, _media_type, _web_ready, _web_healthy, _wait, _terminate_failed_spawn, _spawn, _spawn_owned_process, _ensure_startable, _require_installation_ready, _probe_refusal_code, _is_owned_alive, _is_safe_absent, _probe_action, _state_file_identity, _remove_exact_state, _quarantine_invalid_state, _normalize_absent_probe, _clear_runtime_auth, _spawned_process_pending, _wait_for_ready, _stop_transition_pending, _graceful_stop_identity, _graceful_stop_owned_once, _stop_owned_probe, _rollback_spawned, _spawn_and_wait, _record_attempt_spawn, _confirmed_bind_failure, _start_locked, start, _installation_start_scope, _installation_root_matches, _assert_installation_scope, _start_installed, _fresh_root_proven, _native_quiescent, _listener_recovery_fact, _capture_fresh_recovery, _fresh_recovery_proven, _absent_listener_safe, _assert_foreign_observation, _foreign_spawn_current, _other_runtime_quiescent, _start_with_endpoints, _start_endpoint_attempt, _active_research, _active_research_read_only, _stop_one, _stop_locked, _probe_stop_action, stop, restart, restart_runtime, status, _executable_version, _installed_package_versions, _node_diagnosis, _read_install_manifest, _read_resident_service_config, _real_user_home, _resolve_node_executable, _project_release_revision, _is_active_release_checkout, _is_transient_startup_probe, _web_research_active_read_only, _require_resident_qa_operator, _runtime_build_lock_matches, _read_runtime_build_lock_matches, _dsh_build_status, _installation_diagnosis, _model_diagnosis, _web_access_diagnosis, doctor, _weekly_report_diagnostic, _ai_news_diagnostic, _validate_log_ownership, logs, tabbit_status
 
 Functions:
 - `calculate_build_closure`
@@ -26487,12 +26490,13 @@ Functions:
 ## `scripts/ci_scope.py`
 
 Module docstring:
-> Resolve the Research Web PR contract scope and validate targeted pytest selectors.
+> Resolve the tiered Research Web Checks scope from PR diffs.
 
 Imports:
 - `__future__`
 - `argparse`
 - `collections.abc`
+- `dataclasses`
 - `json`
 - `logging`
 - `os`
@@ -26501,11 +26505,19 @@ Imports:
 - `scripts.select_ci_pytest_shard`
 - `subprocess`
 
+Classes:
+- `ScopeDecision`
+
 Functions:
 - `changed_pr_files`
+- `is_desktop_only`
 - `is_supporting_doc`
-- `select_targeted_tests`
+- `is_js_only_file`
+- `_match_domain_prefix`
+- `_full_decision`
 - `classify_scope`
+- `_write_github_output`
+- `_write_selectors_from_env`
 - `main`
 
 
@@ -26972,15 +26984,6 @@ Functions:
   - 运行示例
 
 
-## `scripts/fingpt_workspace_ci.py`
-
-Module docstring:
-> Select only the FinGPT native-workspace change set; unknown files stay full.
-
-Functions:
-- `selected`
-
-
 ## `scripts/fix_event_dates.py`
 
 Module docstring:
@@ -27118,19 +27121,6 @@ Functions:
 - `main`
 
 
-## `scripts/mcp_datahub_ci.py`
-
-Module docstring:
-> Exact MCP/DataHub path scope; the runner and evidence contract stay unchanged.
-
-Imports:
-- `scripts.documentation_ci_scope`
-
-Functions:
-- `_within_scope`
-- `selected`
-
-
 ## `scripts/merge_huaan_layout_with_native_charts.py`
 
 Module docstring:
@@ -27226,15 +27216,6 @@ Functions:
 - `run_smoke_validation`
   - Run end-to-end smoke validation after recovery.
 - `main`
-
-
-## `scripts/model_profile_ci.py`
-
-Module docstring:
-> Select the exact model-connection scope without widening the full matrix.
-
-Functions:
-- `selected`
 
 
 ## `scripts/prime_wind_realtime_workbook.py`
@@ -27697,7 +27678,6 @@ Imports:
 - `logging`
 - `math`
 - `pathlib`
-- `re`
 
 Functions:
 - `load_selectors`
@@ -27781,20 +27761,6 @@ Functions:
 - `_maybe_reexec_native`
   - Enter the exact owned venv before any product-root creation/witness.
 - `main`
-
-
-## `scripts/skill_catalog_ci.py`
-
-Module docstring:
-> Select the reviewed Skill catalog change set for Research Web Python CI.
-
-Imports:
-- `re`
-- `scripts.documentation_ci_scope`
-
-Functions:
-- `selected`
-  - Keep unrelated sources, scripts in Skill packages, and unknown files on full CI.
 
 
 ## `scripts/smiley_face.py`

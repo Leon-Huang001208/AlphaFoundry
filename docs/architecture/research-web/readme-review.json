@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "复核第一阶段 M1–M6 React 磨砂通透工作台、8 页签设置中心、多用户 openai-compatible 门控修复、前端构建管线与 app/web/ Class A 死文件清理，以及已合入 origin/master 的七域 52 工具统一目录根 README 说明。",
-  "reason": "origin/master 已合入七域 52 工具与 datahub-client.mjs 的根 README 更新；相对 origin/master，本分支第一阶段前端重构、多用户门控修复与 app/web/ Class A 清理不改变根 README 的产品入口与安装契约，相关架构与退场细节由 Research Web UI、外观、待确认清单与 app_web 模块文档说明。"
+  "summary": "根 README 未受本次 CI 门禁分层、Mac mini 常驻服务不可变 release-slot 交付重构及 shell_assets 构建接线影响，用户入口与功能说明保持准确。",
+  "reason": "本次改动仅涉及 CI workflows/分片配置、Mac mini 常驻部署命令 (`rwb resident deploy/rollback/recover/status`)、release-slot 壳层静态资源构建、内部服务管理解耦及工程架构/运维文档，不改变根 README 中的产品定位与常规用户入口。"
 }

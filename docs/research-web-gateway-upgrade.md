@@ -1,5 +1,13 @@
 # Mac mini 空私有池网关升级
 
+## 不可变 Release-Slot 本地交付与运维 (`rwb resident deploy/rollback/recover/status`)
+
+`research_workbench_entrypoint/resident/deploy.py` 提供两阶段 Mac mini 本地常驻交付流程，与既有 `model_provider_upgrade`（`apply-reviewed` / `apply-fingpt`）共存并保持兼容：
+
+- **Phase 1 在线预准备（不停服）**：验证 `--source` 干净、私有根归属及 `deploy-journal.json` 无未完成事务后，通过 `git clone --no-local --no-checkout` + detached `HEAD` 创建 `<home>/releases/<sha8>-<ts>/` 并写入 `.rwb-release.json`（同时写入 `.gitignore` 与 `.git/info/exclude`）。优先复用同锁 `.venv`（支持 `PIP_CACHE_DIR`、兄弟 `corepack`/`npm`、Node 24 与本地 DSH 缓存复用），或按需运行 `SetupWebInstaller`，再编译 `qa-dist` 与执行模块导入冒烟。
+- **Phase 2 围栏切换（`supervisor.lock` + `admission.lock`）**：默认在存在活跃任务时返回 `status=deferred`（显式 `--wait` 按 `RWB_RESIDENT_WAIT_TIMEOUT` 轮询等待空闲），写入 `<home>/resident/deploy-journal.json`，将运维开关统一持久化到单一配置源 `<home>/resident/service.json` 并同步到 `install/manifest.json` 与 `server/resident.json`（未设置的空 `weknora_origin`/`weknora_oauth_origin` 不写入），随后原子切换 `<home>/previous` 与 `<home>/current` 符号链接并按 `8089 -> 8088 -> 3081` 顺序完成重启与健康校验；任何切换或健康失败自动回滚到 `previous` 并保留完整失败日志，成功后裁剪历史槽位（默认保留 3 个）。
+- **常用入口**：`rwb resident deploy --home <HOME> --source <REPO> [--ref HEAD] [--wait] [--no-launchd]`、`rwb resident rollback`、`rwb resident recover` 与 `rwb resident status --json`（支持 `RESEARCH_HOME` 覆盖默认 `~/.research-workbench`）。
+
 ## 已审完整版本的联合升级
 
 `apply-reviewed` 在新旧 Host 启动后的最终核验中，遇到真实活动/未知状态时最多等待30秒，

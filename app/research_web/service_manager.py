@@ -205,12 +205,7 @@ class WebServiceManager:
             or self.data_root.parent / "runtime" / "dsh" / PINNED_COMMIT
         ).resolve()
         self.python = python or sys.executable
-        self.node = (
-            node
-            or os.environ.get("RESEARCH_NODE_BINARY")
-            or shutil.which("node")
-            or "/usr/local/bin/node"
-        )
+        self.node = self._resolve_node_executable(node)
         self.requested_web_port = web_port
         self.requested_runtime_port = runtime_port
         self.endpoint_store = EndpointStore(self.data_root.parent)
@@ -1191,7 +1186,22 @@ class WebServiceManager:
         environment = os.environ.copy()
         if process.role == "web":
             manifest = self._read_install_manifest()
-            if "weknora_origin" in manifest:
+            service_cfg = self._read_resident_service_config()
+            if "weknora_origin" in service_cfg and isinstance(service_cfg["weknora_origin"], str):
+                if service_cfg["weknora_origin"].strip():
+                    from .knowledge_backend.configuration import checked_origin
+                    from .store import StoreError
+
+                    try:
+                        environment["RESEARCH_WEKNORA_ORIGIN"] = checked_origin(
+                            service_cfg["weknora_origin"]
+                        )
+                    except StoreError:
+                        log.warning("research_service_knowledge_origin_invalid")
+                        raise ServiceManagerError(
+                            "资料服务地址配置无效", code="knowledge_origin_invalid", role="web"
+                        ) from None
+            elif "weknora_origin" in manifest:
                 from .knowledge_backend.configuration import checked_origin
                 from .store import StoreError
 
@@ -1204,11 +1214,58 @@ class WebServiceManager:
                     raise ServiceManagerError(
                         "资料服务地址配置无效", code="knowledge_origin_invalid", role="web"
                     ) from None
-            if manifest.get("status") == "installed" and manifest.get("alphadesk_qa") is True:
+            qa_enabled = (
+                service_cfg["alphadesk_qa"]
+                if "alphadesk_qa" in service_cfg
+                else manifest.get("alphadesk_qa")
+            )
+            if qa_enabled is True and (manifest.get("status") == "installed" or bool(service_cfg)):
                 self._require_resident_qa_operator(manifest)
                 environment["RWB_ALPHADESK_QA"] = "1"
-            elif environment.get("RESEARCH_RESIDENT_HOME"):
+            elif qa_enabled is False or environment.get("RESEARCH_RESIDENT_HOME"):
                 environment.pop("RWB_ALPHADESK_QA", None)
+            if service_cfg or (self.data_root.parent / "current").is_symlink():
+                environment.setdefault(
+                    "RESEARCH_RESIDENT_HOME", str(self.data_root.parent / "resident")
+                )
+                if "RESEARCH_CREDENTIAL_HOME" not in environment and sys.platform == "darwin":
+                    real_home = self._real_user_home()
+                    home_dir = self.data_root.parent.resolve()
+                    is_live_home = (
+                        real_home is not None
+                        and home_dir == (real_home / ".research-workbench").resolve()
+                    )
+                    keychain_dir = (
+                        (real_home / "Library/Keychains")
+                        if is_live_home and real_home is not None
+                        else (Path.home() / "Library/Keychains")
+                    )
+                    if not is_live_home or not keychain_dir.is_dir():
+                        cred_dir = home_dir / "credentials"
+                        try:
+                            cred_info = cred_dir.lstat()
+                        except FileNotFoundError:
+                            os.mkdir(cred_dir, 0o700)
+                            cred_info = cred_dir.lstat()
+                        if (
+                            stat.S_ISLNK(cred_info.st_mode)
+                            or not stat.S_ISDIR(cred_info.st_mode)
+                            or (
+                                os.name == "posix"
+                                and (
+                                    cred_info.st_uid != os.getuid()
+                                    or bool(cred_info.st_mode & 0o077)
+                                )
+                            )
+                            or cred_dir.resolve() != cred_dir.absolute()
+                        ):
+                            log.warning("research_service_credential_directory_unsafe")
+                            raise ServiceManagerError(
+                                "凭据目录权限或类型不安全",
+                                code="credential_directory_unsafe",
+                                role=process.role,
+                            )
+                        environment["RESEARCH_CREDENTIAL_HOME"] = str(cred_dir)
         for key in (
             "HTTP_PROXY",
             "HTTPS_PROXY",
@@ -1825,7 +1882,7 @@ class WebServiceManager:
                 witness["phase"] = "failed"
             raise
         try:
-            self._wait_for_ready(process, pid, timeout=35)
+            self._wait_for_ready(process, pid, timeout=60)
         except Exception as exc:
             try:
                 self._rollback_spawned(process, pid)
@@ -2710,6 +2767,18 @@ class WebServiceManager:
                         code="active_research",
                         role="runtime",
                     )
+            web_probe = next((probe for probe in probes if probe.role == "web"), None)
+            if (
+                web_probe is not None
+                and self._is_owned_alive(web_probe)
+                and not force
+                and self._web_research_active_read_only(web_probe)
+            ):
+                raise ServiceManagerError(
+                    "存在活动研究任务，拒绝重启；确需中断时使用 --force",
+                    code="active_research",
+                    role="web",
+                )
             self._stop_locked()
             if runtime_probe.state == "stale":
                 self._clear_runtime_auth()
@@ -2827,18 +2896,278 @@ class WebServiceManager:
         except (OSError, TypeError, ValueError, json.JSONDecodeError):
             return {}
 
-    def _require_resident_qa_operator(self, manifest: dict[str, Any]) -> None:
-        if (
-            manifest.get("status") == "installed"
-            and manifest.get("alphadesk_qa") is True
-            and (
-                os.environ.get("RESEARCH_RESIDENT_HOME") != str(self.data_root.parent / "resident")
-                or os.environ.get("RESEARCH_RESIDENT_REVISION") != manifest.get("code_commit")
-            )
+    def _read_resident_service_config(self) -> dict[str, Any]:
+        path = self.data_root.parent / "resident" / "service.json"
+        try:
+            info = path.lstat()
+            if (
+                stat.S_ISLNK(info.st_mode)
+                or not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1
+                or info.st_size > 64 * 1024
+            ):
+                return {}
+            if os.name == "posix" and (info.st_uid != os.getuid() or bool(info.st_mode & 0o077)):
+                return {}
+            value = json.loads(path.read_text(encoding="utf-8"))
+            return value if isinstance(value, dict) and value.get("schema_version") == 1 else {}
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            return {}
+
+    @staticmethod
+    def _real_user_home() -> Path | None:
+        if os.name != "posix":
+            return None
+        try:
+            import pwd
+
+            return Path(pwd.getpwuid(os.getuid()).pw_dir)
+        except (ImportError, KeyError, OSError):
+            return None
+
+    def _resolve_node_executable(self, explicit: str | None) -> str:
+        if explicit:
+            return explicit
+        configured = os.environ.get("RESEARCH_NODE_BINARY")
+        if configured:
+            return configured
+        service_cfg = self._read_resident_service_config()
+        cfg_node = service_cfg.get("node")
+        if isinstance(cfg_node, str) and cfg_node and Path(cfg_node).is_file():
+            return cfg_node
+        codex_node = (
+            Path.home() / ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
+        )
+        if codex_node.is_file() and os.access(codex_node, os.X_OK):
+            return str(codex_node)
+        which_node = shutil.which("node")
+        if which_node:
+            which_path = Path(which_node)
+            if not which_path.is_file() or not os.access(which_path, os.X_OK):
+                return which_node
+            version = self._executable_version(which_node)
+            if version and node_version_issue(version) is None:
+                return which_node
+        toolchain = self.data_root.parent / "toolchain"
+        if toolchain.is_dir():
+            for entry in sorted(toolchain.glob("node-v24.*"), reverse=True):
+                cand = entry / ("node.exe" if os.name == "nt" else "bin/node")
+                if cand.is_file() and os.access(cand, os.X_OK):
+                    ver = self._executable_version(str(cand))
+                    if ver and node_version_issue(ver) is None:
+                        return str(cand)
+        if os.name == "posix":
+            try:
+                import pwd
+
+                real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+                for cand_root in (real_home / ".research-workbench/toolchain",):
+                    if cand_root.is_dir():
+                        for entry in sorted(cand_root.glob("node-v24.*"), reverse=True):
+                            cand = entry / "bin/node"
+                            if cand.is_file() and os.access(cand, os.X_OK):
+                                ver = self._executable_version(str(cand))
+                                if ver and node_version_issue(ver) is None:
+                                    return str(cand)
+                real_codex = (
+                    real_home
+                    / ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
+                )
+                if real_codex.is_file() and os.access(real_codex, os.X_OK):
+                    ver = self._executable_version(str(real_codex))
+                    if ver and node_version_issue(ver) is None:
+                        return str(real_codex)
+            except (ImportError, KeyError, OSError):
+                pass
+        return which_node or "/usr/local/bin/node"
+
+    def _project_release_revision(self) -> str | None:
+        meta_path = self.project_root / ".rwb-release.json"
+        try:
+            info = meta_path.lstat()
+            if (
+                not stat.S_ISLNK(info.st_mode)
+                and stat.S_ISREG(info.st_mode)
+                and info.st_size <= 64 * 1024
+            ):
+                payload = json.loads(meta_path.read_text(encoding="utf-8"))
+                rev = payload.get("revision") if isinstance(payload, dict) else None
+                if isinstance(rev, str) and re.fullmatch(r"[a-f0-9]{40}", rev):
+                    return rev
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            pass
+        try:
+            out = subprocess.check_output(
+                ["/usr/bin/git", "-C", str(self.project_root), "rev-parse", "HEAD"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            ).strip()
+            if re.fullmatch(r"[a-f0-9]{40}", out):
+                return out
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return None
+
+    def _is_active_release_checkout(
+        self, expected_revision: str, service_cfg: dict[str, Any]
+    ) -> bool:
+        if not isinstance(expected_revision, str) or not re.fullmatch(
+            r"[a-f0-9]{40}", expected_revision
         ):
-            raise ServiceManagerError(
-                "常驻 FinGPT 由受管发布事务维护", code="resident_qa_operator_required", role="web"
-            )
+            return False
+        meta_path = self.project_root / ".rwb-release.json"
+        if (
+            meta_path.is_file()
+            and not meta_path.is_symlink()
+            and self._project_release_revision() == expected_revision
+        ):
+            return True
+        current_link = self.data_root.parent / "current"
+        if current_link.is_symlink():
+            try:
+                if (
+                    current_link.resolve(strict=True) == self.project_root.resolve()
+                    and self._project_release_revision() == expected_revision
+                ):
+                    return True
+            except OSError:
+                pass
+        return bool(service_cfg and self._project_release_revision() == expected_revision)
+
+    @staticmethod
+    def _is_transient_startup_probe(payload: dict[str, Any]) -> bool:
+        if payload.get("active") is not True:
+            return False
+        witness = payload.get("activity_witness")
+        if not isinstance(witness, dict):
+            return False
+        checks = witness.get("checks")
+        sources = witness.get("sources")
+        if not isinstance(checks, dict) or not isinstance(sources, dict):
+            return False
+        transient_checks = {"sdk_aggregate", "datahub_tasks"}
+        has_datahub_task = checks.get("datahub_tasks") is True
+        has_sdk_probe = checks.get("sdk_aggregate") is True
+        if not (has_datahub_task or has_sdk_probe):
+            return False
+        for name, val in checks.items():
+            if name not in transient_checks and val is not False:
+                return False
+        public_running = False
+        for src_name, row in sources.items():
+            if not isinstance(row, dict):
+                return False
+            if row.get("cleanup_unconfirmed") is not False:
+                return False
+            running = row.get("running")
+            if running is None:
+                return False
+            if running is True:
+                if src_name not in {"baostock", "akshare", "openbb"}:
+                    return False
+                public_running = True
+        return has_datahub_task or public_running
+
+    def _web_research_active_read_only(self, probe: ServiceProbe) -> bool:
+        index_path = self.data_root / "index.json"
+        try:
+            info = index_path.lstat()
+        except FileNotFoundError:
+            info = None
+        except OSError:
+            return True
+        if info is not None:
+            if (
+                stat.S_ISLNK(info.st_mode)
+                or not stat.S_ISREG(info.st_mode)
+                or info.st_size > 64 * 1024 * 1024
+            ):
+                return True
+            try:
+                index = json.loads(index_path.read_text(encoding="utf-8"))
+                if not isinstance(index, dict):
+                    return True
+                if "automation_runs" in index:
+                    auto_runs = index["automation_runs"]
+                    if not isinstance(auto_runs, dict):
+                        return True
+                    for row in auto_runs.values():
+                        if not isinstance(row, dict):
+                            return True
+                        if row.get("research_status") in {"queued", "running"}:
+                            return True
+                if "asset_history_jobs" in index:
+                    history_jobs = index["asset_history_jobs"]
+                    if not isinstance(history_jobs, dict):
+                        return True
+                    for row in history_jobs.values():
+                        if not isinstance(row, dict):
+                            return True
+                        if "state" in row and "status" in row and row["state"] != row["status"]:
+                            return True
+                        state = row.get("state", row.get("status"))
+                        if state not in {"completed", "failed", "cancelled", "interrupted"}:
+                            return True
+            except (
+                OSError,
+                UnicodeError,
+                TypeError,
+                ValueError,
+                AttributeError,
+                json.JSONDecodeError,
+            ):
+                return True
+        if probe.port_state == "listening" and (self.run_root / "web.json").is_file():
+            deadline = time.monotonic() + 45.0
+            while True:
+                try:
+                    status = self._json_request(self.web_port, "GET", "/api/research/resident")
+                except ServiceManagerError:
+                    return True
+                if status.get("active") is False:
+                    break
+                if self._is_transient_startup_probe(status) and time.monotonic() < deadline:
+                    time.sleep(0.5)
+                    continue
+                return True
+        return False
+
+    def _require_resident_qa_operator(self, manifest: dict[str, Any]) -> None:
+        service_cfg = self._read_resident_service_config()
+        qa_enabled = (
+            service_cfg["alphadesk_qa"]
+            if "alphadesk_qa" in service_cfg
+            else manifest.get("alphadesk_qa")
+        )
+        if qa_enabled is not True or (manifest.get("status") != "installed" and not service_cfg):
+            return
+        expected_home = str(self.data_root.parent / "resident")
+        expected_rev = manifest.get("code_commit")
+        env_home = os.environ.get("RESEARCH_RESIDENT_HOME")
+        env_rev = os.environ.get("RESEARCH_RESIDENT_REVISION")
+        if env_home is not None or env_rev is not None:
+            if env_home is not None and env_home != expected_home:
+                raise ServiceManagerError(
+                    "常驻 FinGPT 由受管发布事务维护",
+                    code="resident_qa_operator_required",
+                    role="web",
+                )
+            if env_rev is not None and env_rev != expected_rev:
+                raise ServiceManagerError(
+                    "常驻 FinGPT 由受管发布事务维护",
+                    code="resident_qa_operator_required",
+                    role="web",
+                )
+            if env_home == expected_home and env_rev == expected_rev:
+                return
+        if isinstance(expected_rev, str) and self._is_active_release_checkout(
+            expected_rev, service_cfg
+        ):
+            return
+        raise ServiceManagerError(
+            "常驻 FinGPT 由受管发布事务维护", code="resident_qa_operator_required", role="web"
+        )
 
     def _runtime_build_lock_matches(self, dsh: dict[str, Any]) -> bool:
         try:

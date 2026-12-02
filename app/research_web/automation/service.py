@@ -19,7 +19,11 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from core.observability import get_logger
-from research_workbench_entrypoint.resident.admission import research_admission
+from research_workbench_entrypoint.resident.admission import (
+    MaintenanceBusy,
+    admission,
+    research_admission,
+)
 
 from ..maintenance import task_admission
 from .models import AutomationCreate, AutomationError, AutomationUpdate
@@ -948,8 +952,47 @@ class AutomationService:
                     updated_at=time.time(),
                 )
         self.store.save()
-        resident = os.environ.get("RESEARCH_RESIDENT_HOME")
-        if resident and (Path(resident) / "transaction.json").exists():
+        resident_env = os.environ.get("RESEARCH_RESIDENT_HOME")
+        resident: Path | None = Path(resident_env).expanduser() if resident_env else None
+        if resident is None:
+            data_home_env = os.environ.get("RESEARCH_DATA_HOME")
+            if data_home_env:
+                data_root = Path(data_home_env).expanduser()
+                store_root = getattr(self.store, "root", None)
+                matches_store = True
+                if store_root is not None:
+                    try:
+                        matches_store = (
+                            Path(store_root).expanduser().resolve() == data_root.resolve()
+                        )
+                    except OSError:
+                        matches_store = False
+                if matches_store:
+                    candidate = data_root.parent / "resident"
+                    if any(
+                        os.path.lexists(candidate / marker)
+                        for marker in (
+                            "service.json",
+                            "deploy-journal.json",
+                            "transaction.json",
+                            "admission.lock",
+                        )
+                    ):
+                        resident = candidate
+        fence_active = resident is not None and (
+            os.path.lexists(resident / "transaction.json")
+            or os.path.lexists(resident / "deploy-journal.json")
+        )
+        if not fence_active and resident is not None and os.path.lexists(resident):
+            try:
+                with admission(root=resident):
+                    pass
+            except MaintenanceBusy:
+                fence_active = True
+            except (OSError, RuntimeError):
+                log.warning("automation_resident_admission_probe_failed", exc_info=True)
+                fence_active = True
+        if fence_active:
             # Candidate startup must become healthy before the updater releases
             # admission. Retain this task so close() cancels it on rollback.
             self.tasks["resident-startup-tick"] = asyncio.create_task(self.tick(self.now()))

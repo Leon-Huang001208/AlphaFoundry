@@ -1,6 +1,8 @@
 # GitHub Actions 免费额度治理
 
-Research Web Checks 从事件基线与实际 checkout 选择范围，同时保留文件重命名前后的路径。已登记的产品精确范围运行一个合同作业。每次 `master` push 和手动运行，以及 PR 中 CI 基础设施、未知路径、混合风险或无法读取差异的改动，均运行四个 Ubuntu 合同作业。各作业按实测权重分配互不重叠的模块，上限为 45 分钟。完整范围由主作业运行 unit、JavaScript 和固定编辑引擎校验。汇总作业要求范围选择和所选合同作业全部成功。独立命名的安全证据保持每次运行 100 MiB 总上限，完整范围每作业 25 MiB。Node 架构合同由 Project Constraints 执行。按实际工作流记录墙钟、各作业占用时间与 rerun。
+**现行拓扑（2026-12-01 改造后）**：`Research Web Checks`（`.github/workflows/research-web-checks.yml`）在每次 PR 上由 `scripts/ci_scope.py` 输出 `mode`、`lanes`、`targeted_tests`、`unit_tests`、`run_js`、`run_editorial` 与 `fetch_fixtures`，选路为 `skip`、`docs_only`、`js_only`、`scoped`（单 `primary` 作业跑相关回归）或 `full`（四路 LPT 加权分片跑全量 `FULL_CI_SELECTORS`，显式跳过 `EXCLUDED_CI_MODULES` 中的 macOS 原生/live-Docker 模块，结合 `CapabilityCatalog` 夹具克隆提速与动态多 worker `run_ci_pytest_partitions.py`）。`contracts` 作业超时收紧为 25 分钟，pip 缓存绑定 `requirements/web.lock`、`requirements/research-test.in` 与 `pyproject.toml`，非 `master` 分支开启 `cancel-in-progress`；`checks` 汇总作业无需 checkout 始终报告状态。`Research Web Bootstrap`（`.github/workflows/research-web-bootstrap.yml`）收窄 PR `paths:` 到安装/CLI/DSH/共享运行时/投资大师打包资产表面，`master` `push`（不设 `paths:` 过滤）与安装核心链路改动经 `steps.cache-policy.outputs`（`use_cache=false` / `dsh_commit`）保持无缓存干净安装，其余 PR 启用 pip/pnpm/DSH 键控缓存以压缩昂贵的 `macos-15` 耗时。以下为历史额度与旧门演进记录（仅作审计留存，不代表当前 `*_only` 标志仍在现行工作流启用）。
+
+Research Web Checks 原通过事件基线与实际 checkout 选择精确范围，现已统一收敛为 `scripts/ci_scope.py` 与 `scripts/select_ci_pytest_shard.py`。独立命名的安全证据保持每次运行 100 MiB 总上限，完整范围每作业 25 MiB。Node 架构合同由 Project Constraints 执行。按实际工作流记录墙钟、各作业占用时间与 rerun。
 
 PR #387 的双路运行 `46565825469` 在 45 分钟上限取消两条合同作业，实际总墙钟 46 分 20 秒，两条合同作业合计占用 91 分 53 秒。主作业已完成 6,741 个 Research Web 用例及 112 个 unit 用例，JavaScript 和编辑引擎步骤未执行。另一作业的完整执行进度未知。按双路已用的约 87 分钟 Python 时间理想均分，仅作为情景估算，四路约 22 分钟、十路约 9 分钟，均需另加作业准备和尾部步骤。真实差异取决于逐模块耗时、重复收集和排队。四路候选用清洗 JUnit 的 `time` 与 `rwb_nodeid` 补齐模块计时数据。
 

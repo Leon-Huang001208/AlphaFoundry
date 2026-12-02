@@ -1,5 +1,7 @@
 # 研究协议、执行状态与恢复
 
+Mac mini 常驻更新支持经 `rwb resident {deploy,rollback,recover,status}` 在线预构建 `<home>/releases/<sha8>-<ts>/`（`Phase 1`），再于 `supervisor.lock`、`admission.lock`、`deploy-journal.json` 与活跃运行空闲检查门控下完成原子切换与自愈回滚（`Phase 2`）；`admission.py` 与 `automation/service.py` 同步识别 `deploy-journal.json` 与 `transaction.json` 围栏，不取消或误放行活跃研究会话。
+
 macOS 沙箱准备阶段为冷启动的 `otool` 链接检查预留最多 15 秒。Python 启动探测仍为 5 秒，链接检查超时会记日志并拒绝运行。DSH 监督时限单列准备和收尾时间，脚本执行时限和文件授权沿用现有约束。
 
 WeKnora 业务工具的 discovery 以 `mcp_facade/domains.py` 为七域骨架：域显式列出工具，

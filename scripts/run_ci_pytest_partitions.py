@@ -226,7 +226,9 @@ def validate_selection(arguments: Sequence[str], repository_root: Path) -> None:
 def split_nodeids(nodeids: Sequence[str], count: int = PARTITION_COUNT) -> list[list[str]]:
     """Round-robin the real collection order to balance even large single modules."""
     if count < 1 or count > MAX_WORKERS:
-        raise PartitionError(f"this runner supports 1..{MAX_WORKERS} pytest partitions, got {count}")
+        raise PartitionError(
+            f"this runner supports 1..{MAX_WORKERS} pytest partitions, got {count}"
+        )
     if not nodeids:
         raise PartitionError("pytest collection returned no node IDs")
     if any(not isinstance(nodeid, str) or not nodeid for nodeid in nodeids):
@@ -234,9 +236,7 @@ def split_nodeids(nodeids: Sequence[str], count: int = PARTITION_COUNT) -> list[
     if len(set(nodeids)) != len(nodeids):
         raise PartitionError("pytest collection returned duplicate node IDs")
     if len(nodeids) < count:
-        raise PartitionError(
-            f"the selected pytest scope needs at least {count} collected node IDs"
-        )
+        raise PartitionError(f"the selected pytest scope needs at least {count} collected node IDs")
 
     partitions = [list(nodeids[index::count]) for index in range(count)]
     if any(not part for part in partitions):
@@ -534,7 +534,9 @@ def _pytest_collection_arguments(arguments: Sequence[str], scheduler_dir: Path) 
     ]
 
 
-def _parse_junit(path: Path, assigned: Sequence[str]) -> dict[str, Any]:
+def _parse_junit(
+    path: Path, assigned: Sequence[str], *, allow_partial: bool = False
+) -> dict[str, Any]:
     if not path.is_file():
         raise PartitionError(f"JUnit report is missing: {path.name}")
     try:
@@ -542,34 +544,40 @@ def _parse_junit(path: Path, assigned: Sequence[str]) -> dict[str, Any]:
     except (ET.ParseError, OSError) as error:
         raise PartitionError(f"JUnit report is invalid: {error}") from error
     cases = root.findall(".//testcase")
-    if len(cases) != len(assigned):
+    if not allow_partial and len(cases) != len(assigned):
         raise PartitionError(
             f"JUnit case count {len(cases)} does not match assigned node count {len(assigned)}"
         )
+    assigned_set = set(assigned)
     nodeids: list[str] = []
     case_outcomes: dict[str, dict[str, bool]] = {}
-    counts = {"tests": len(cases), "failures": 0, "errors": 0, "skipped": 0}
+    counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
     for case in cases:
         properties = [
             item.attrib.get("value")
             for item in case.findall("./properties/property")
             if item.attrib.get("name") == "rwb_nodeid"
         ]
+        if allow_partial and len(properties) == 0 and not list(case):
+            continue
         if len(properties) != 1 or not isinstance(properties[0], str) or not properties[0]:
             raise PartitionError("JUnit testcase must contain exactly one rwb_nodeid property")
         nodeid = properties[0]
+        if allow_partial and nodeid not in assigned_set:
+            raise PartitionError("JUnit testcase is outside the worker assignment")
         nodeids.append(nodeid)
         case_outcomes[nodeid] = {
             "failure": bool(case.findall("failure")),
             "error": bool(case.findall("error")),
             "skipped": bool(case.findall("skipped")),
         }
+        counts["tests"] += 1
         counts["failures"] += len(case.findall("failure"))
         counts["errors"] += len(case.findall("error"))
         counts["skipped"] += len(case.findall("skipped"))
     if len(set(nodeids)) != len(nodeids):
         raise PartitionError("JUnit report duplicates an rwb_nodeid")
-    if nodeids != list(assigned):
+    if not allow_partial and nodeids != list(assigned):
         raise PartitionError("JUnit testcase node IDs do not exactly match the worker assignment")
     return {**counts, "nodeIds": nodeids, "caseOutcomes": case_outcomes}
 
@@ -756,10 +764,16 @@ def _worker_result(
     ]
     junit: dict[str, Any] | None = None
     junit_path = plugin.worker_dir / "junit.xml"
+    allow_partial = exit_code != 0 or error is not None
     if junit_path.is_file():
-        parsed = _parse_junit(junit_path, plugin.assigned)
-        junit = {key: value for key, value in parsed.items() if key != "caseOutcomes"}
-        junit["sha256"] = hashlib.sha256(junit_path.read_bytes()).hexdigest()
+        try:
+            parsed = _parse_junit(junit_path, plugin.assigned, allow_partial=allow_partial)
+        except PartitionError:
+            if not allow_partial:
+                raise
+        else:
+            junit = {key: value for key, value in parsed.items() if key != "caseOutcomes"}
+            junit["sha256"] = hashlib.sha256(junit_path.read_bytes()).hexdigest()
     return {
         "schemaVersion": WORKER_RESULT_SCHEMA_VERSION,
         "taskId": task_id,
@@ -948,7 +962,9 @@ def run_suite(
 ) -> int:
     requested_workers = resolve_default_workers() if workers is None else workers
     if requested_workers < 1 or requested_workers > MAX_WORKERS:
-        raise PartitionError(f"workers must be between 1 and {MAX_WORKERS}, got {requested_workers}")
+        raise PartitionError(
+            f"workers must be between 1 and {MAX_WORKERS}, got {requested_workers}"
+        )
     validate_selection(arguments, repository_root)
     root = create_task_root(task_root, allowed_parent, task_id)
     root_marker = validate_task_root(root, allowed_parent)

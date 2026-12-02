@@ -735,4 +735,34 @@ def test_stage_evidence_supports_four_workers(tmp_path: Path) -> None:
     staged = staging.stage_evidence(runner_temp, workspace)
     assert staged["staged"] is True
     for index in range(4):
-        assert (Path(staged["outputPath"]) / "research-web" / f"worker-{index}" / "junit.xml").is_file()
+        assert (
+            Path(staged["outputPath"]) / "research-web" / f"worker-{index}" / "junit.xml"
+        ).is_file()
+
+
+def test_sanitize_junit_partial_ignores_empty_interrupted_testcase_and_preserves_durations() -> (
+    None
+):
+    nodeid = "tests/research_web/test_fixture.py::test_two"
+    raw = (
+        '<testsuite tests="1">'
+        '<testcase time="0.000" />'
+        f'<testcase name="case-1" time="2.500"><properties>'
+        f'<property name="rwb_nodeid" value="{nodeid}" />'
+        "</properties></testcase>"
+        "</testsuite>"
+    ).encode()
+
+    safe_xml, summary, _ = staging._sanitize_junit(
+        raw,
+        ["tests/research_web/test_fixture.py::test_one", nodeid],
+        allow_partial=True,
+    )
+    assert summary["nodeIds"] == [nodeid]
+    assert summary["tests"] == 1
+    testcase = ET.fromstring(safe_xml).find("testcase")
+    assert testcase is not None
+    assert testcase.attrib["time"] == "2.500"
+
+    with pytest.raises(staging.StagingError, match="rwb_nodeid"):
+        staging._sanitize_junit(raw, [nodeid], allow_partial=False)

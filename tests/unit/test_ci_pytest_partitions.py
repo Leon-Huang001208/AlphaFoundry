@@ -726,7 +726,9 @@ def test_parameterized(value):
     staged = staging.stage_evidence(tmp_path / "temp", tmp_path / "fixture-project")
     assert staged["staged"] is True
     for index in range(4):
-        assert (Path(staged["outputPath"]) / "research-web" / f"worker-{index}" / "junit.xml").is_file()
+        assert (
+            Path(staged["outputPath"]) / "research-web" / f"worker-{index}" / "junit.xml"
+        ).is_file()
 
 
 def test_run_suite_clamps_workers_when_nodeids_fewer_than_workers(tmp_path: Path) -> None:
@@ -742,3 +744,43 @@ def test_run_suite_clamps_workers_when_nodeids_fewer_than_workers(tmp_path: Path
     assert len(manifest["partitions"]) == 1
     assert len(summary["workers"]) == 1
     assert not (root / "worker-1").exists()
+
+
+def test_mid_suite_pytest_exit_preserves_failure_taxonomy_and_stages_diagnostics(
+    tmp_path: Path,
+) -> None:
+    exit_code, root = _run_fixture_suite(
+        tmp_path,
+        """
+import pytest
+
+def test_ok():
+    assert True
+
+def test_crash_mid_suite():
+    pytest.exit('boom mid suite', returncode=2)
+""",
+        workers=2,
+        task_id="fixture-exit-research-web",
+        root_name="rwb-ci-pytest-research-web",
+        test_relpath="tests/research_web/test_fixture.py",
+        confcutdir="tests/research_web",
+    )
+
+    assert exit_code != 0
+    summary = json.loads((root / "scheduler-result.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "failed"
+    worker1 = json.loads((root / "worker-1" / "result.json").read_text(encoding="utf-8"))
+    assert worker1["failureTaxonomy"] == {
+        "phase": "pytest",
+        "errorClass": None,
+        "errorCode": "pytest_exit_nonzero",
+    }
+    staged = staging.stage_evidence(tmp_path / "temp", tmp_path / "fixture-project")
+    assert staged["staged"] is True
+    staged_worker1 = json.loads(
+        (Path(staged["outputPath"]) / "research-web" / "worker-1" / "result.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert staged_worker1["failureTaxonomy"] == worker1["failureTaxonomy"]

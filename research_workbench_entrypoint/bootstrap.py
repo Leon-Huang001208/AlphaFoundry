@@ -496,7 +496,9 @@ def _command_arguments(argv: list[str]) -> list[str]:
 
 def dispatch(argv: list[str], project_root: Path) -> int | None:
     """Return None only when already executing the selected Native entrypoint."""
-    home = Path.home() / ".research-workbench"
+    home = Path(
+        os.environ.get("RESEARCH_HOME") or (Path.home() / ".research-workbench")
+    ).expanduser()
     store = RuntimeModeStore(home)
     try:
         command_argv = _command_arguments(argv)

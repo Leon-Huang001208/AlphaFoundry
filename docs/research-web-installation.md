@@ -1,5 +1,9 @@
 # Research Web Native / Docker 安装与运行
 
+> **不可变 Release-Slot 与解耦运行入口（2026-12-02）**：Mac mini 本地常驻服务支持通过 `rwb resident deploy` 部署到 `<home>/releases/<sha8>-<ts>/` 并在 `<home>/current` 与 `<home>/previous` 间原子切换（支持 `RESEARCH_HOME` 指定独立私有根）。单点运维配置位于 `<home>/resident/service.json` 并同步至 `install/manifest.json` 与 `server/resident.json`。`rwb web start/restart`、`WebServiceManager`、`/api/research/resident` 与 `LegacyBinding` 优先读取 `<home>/current`、`.rwb-release.json` 与 `resident/service.json`，不再要求在 Web 子进程中注入隐藏的 `RESEARCH_RESIDENT_REVISION` 环境变量即可在同槽位下安全启动与自重启。
+
+> **macOS Bootstrap 门禁与缓存策略（2026-12-01）**：`.github/workflows/research-web-bootstrap.yml` 在 PR 阶段仅针对安装入口、CLI、共享运行时、固定 DSH/CJPY、`services/hot`、`services/ai_news` 与 `app/research_web/skills/investor-perspectives/**`（因构建轮校验需核对 32 份投资大师指令与参考文件）触发 `macos-15`，并通过 `steps.cache-policy.outputs`（`use_cache`、`dsh_commit`）为非安装链改动复用 keyed pip/pnpm/DSH 缓存；`master` `push`、`workflow_dispatch` 默认及修改 `setup-web.sh`、`scripts/setup_web.py`、`runtimes/research_web.json`、`requirements/web.lock`、`vendor/cjpy/**` 的 PR 保持 `use_cache=false` 无缓存干净安装。
+
 投资大师 Skill 的 Markdown 指令、案例与来源资料由现有 Web wheel 的 `app` 包随产品分发。三种安装入口沿用已锁定的 Python、Node 与 DSH 环境。选用后由现有模型工具准入和会话沙箱读取版本资源。参见[技能分类](manual/pages/reference-skills.md)。
 
 已审Native联合升级在新旧Host启动后的最终核验，遇活动/未知暂态最多等待30秒，
@@ -67,7 +71,7 @@ HTTP 响应与构建摘要。私网网关、正式切换和真实业务验收另
 
 公开安装入口 `./setup-web.sh`、`setup-web.cmd` 与 `scripts/setup_web.py::build_shell_assets()` 在构建 `qa-dist` 后，沿用同一 Node 24 契约与 `app/research_web/ui_frontend/package-lock.json` 在临时目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，将 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 原子发布到 `app/research_web/ui/shell-dist/` 并随 wheel 打包（`ui_frontend/` 源码与 `.shell-build-*` 临时目录均不进入产品 wheel）。`rwb web doctor --json` 与 `rwb server doctor --json` 通过 `shell_frontend` 字段报告产物摘要与就绪状态。已安装 Web 入口从同源 `/static/shell-dist/` 加载 React 工作台壳层及样式。Docker 镜像与 `docker/Dockerfile.release` 同步新增 `shell-builder` 阶段并在最终非 root 导入冒烟中校验 `shell_assets_root`。
 
-`tests/research_web/test_shell_assets.py`（包含 `Shell-Dist` 大小写绕过与符号链接拦截回归）已接入 `scripts/research_web_full_ci_selectors.sh` 与 `.github/workflows/research-web-checks.yml`，`tests/javascript/research_web_shell_components.test.mjs` 在 `RWB_REQUIRE_SHELL_DIST=1` 下校验已构建产物。需要注意：`shell_assets.py::shell_source_files()` 会对 `ui_frontend/` 下全部 `.md` 等源码文件计算 `source_sha256`，修改 `ui_frontend/README.md` 后须重新执行 `build_shell_assets()` 以保持 `build.json` 一致。
+`tests/research_web/test_shell_assets.py`（包含 `Shell-Dist` 大小写绕过与符号链接拦截回归）已接入 `scripts/select_ci_pytest_shard.py` 与 `.github/workflows/research-web-checks.yml`，`tests/javascript/research_web_shell_components.test.mjs` 在 `RWB_REQUIRE_SHELL_DIST=1` 下校验已构建产物。需要注意：`shell_assets.py::shell_source_files()` 会对 `ui_frontend/` 下全部 `.md` 等源码文件计算 `source_sha256`，修改 `ui_frontend/README.md` 后须重新执行 `build_shell_assets()` 以保持 `build.json` 一致。
 
 受管 Native 更新从目标 Git 提交的隔离源码构建 wheel。包含 `ui_frontend/` 的候选必须构建并校验这四个 `shell-dist` 文件；旧提交按其包含的前端构建流程生成回滚 wheel。
 

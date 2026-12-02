@@ -1,5 +1,7 @@
 # DataHub、研究资料与实际文件
 
+在 `<home>`（可通过 `RESEARCH_HOME` 指定）下引入不可变发布布局与单源运维配置：`<home>/releases/<sha8>-<ts>/`（内含只读槽位元数据 `.rwb-release.json`、已安装 `.venv` 与 `qa-dist`）、原子符号链接 `<home>/current` 与 `<home>/previous`、单源运维配置 `<home>/resident/service.json`（同步至 `install/manifest.json` 与 `server/resident.json`，空 `weknora_origin`/`weknora_oauth_origin` 不落盘）以及 Phase 2 切换事务日志 `<home>/resident/deploy-journal.json`。`.rwb-release.json` 同时登记在仓库 `.gitignore` 与槽位 `.git/info/exclude` 中以保持源码树干净检查通过。
+
 联合升级可显式核对落后的受管验收基线。原 journal 同时记录正在运行的提交和上次验收基线，
 以正在运行的源码及 wheel 作为故障回滚版本，成功后才更新验收记录。网关冷启动时，
 Phase 6 股票新闻的验收模式检查延迟到实际取数入口，数据请求、快照结构和凭据路径保持原契约。

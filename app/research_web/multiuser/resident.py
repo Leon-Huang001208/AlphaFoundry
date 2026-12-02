@@ -40,15 +40,52 @@ def run(root: Path) -> int:
         if gateway_relocation_pending(root):
             raise RuntimeErrorSafe("gateway_source_recovery_required")
         config = read_json(root / "resident.json")
-        if "weknora_origin" in config:
+        service_path = root.parent / "resident/service.json"
+        service_cfg: dict = {}
+        if service_path.exists() or service_path.is_symlink():
+            service_cfg = read_json(service_path)
+            if service_cfg.get("schema_version") != 1:
+                raise RuntimeErrorSafe("server_configuration_invalid")
+        if "weknora_origin" in service_cfg and isinstance(service_cfg["weknora_origin"], str):
+            if service_cfg["weknora_origin"].strip():
+                try:
+                    os.environ["RESEARCH_WEKNORA_ORIGIN"] = checked_origin(
+                        service_cfg["weknora_origin"]
+                    )
+                except StoreError:
+                    raise RuntimeErrorSafe("server_knowledge_configuration_invalid") from None
+        elif "weknora_origin" in config:
             try:
                 os.environ["RESEARCH_WEKNORA_ORIGIN"] = checked_origin(config["weknora_origin"])
             except StoreError:
                 raise RuntimeErrorSafe("server_knowledge_configuration_invalid") from None
         mcp_enabled = _configured_mcp_enabled(config)
+        if "mcp_readonly_enabled" in service_cfg:
+            mcp_enabled = _configured_mcp_enabled(service_cfg)
+        service_ports = (
+            service_cfg.get("ports") if isinstance(service_cfg.get("ports"), dict) else {}
+        )
+        port = service_ports.get("gateway", config.get("port"))
+        effective_config = dict(config)
+        for key in (
+            "service_only",
+            "alphadesk_qa",
+            "max_additional_instances",
+            "origin",
+            "weknora_cookie_isolated",
+        ):
+            if key in service_cfg:
+                effective_config[key] = service_cfg[key]
+        if (
+            isinstance(service_cfg.get("weknora_oauth_origin"), str)
+            and service_cfg["weknora_oauth_origin"]
+        ):
+            effective_config["weknora_oauth_origin"] = service_cfg["weknora_oauth_origin"]
+        if port is not None:
+            effective_config["port"] = port
         try:
             service_only, oauth_origin = resident_execution(
-                config, mcp_enabled=enabled(mcp_enabled)
+                effective_config, mcp_enabled=enabled(mcp_enabled)
             )
         except ValueError as exc:
             raise RuntimeErrorSafe(str(exc)) from exc
@@ -59,21 +96,43 @@ def run(root: Path) -> int:
             or not SHA.fullmatch(revision)
         ):
             raise RuntimeErrorSafe("server_revision_mismatch")
-        if config.get("project") != str(PROJECT) or config.get("port") != 8089:
-            raise RuntimeErrorSafe("server_configuration_invalid")
+        resolved_project = PROJECT.resolve()
+        configured_project = config.get("project")
         try:
-            verify_local_checkout(PROJECT, None, revision)
+            project_matches = isinstance(configured_project, str) and (
+                configured_project == str(PROJECT)
+                or Path(configured_project).resolve() == resolved_project
+            )
+        except OSError:
+            project_matches = False
+        if not project_matches or type(port) is not int or not 1 <= port <= 65535:
+            raise RuntimeErrorSafe("server_configuration_invalid")
+        checkout_target = resolved_project if PROJECT != resolved_project else PROJECT
+        try:
+            verify_local_checkout(checkout_target, None, revision)
         except UpdateBlocked as exc:
             raise RuntimeErrorSafe(str(exc)) from exc
-        capacity = _configured_capacity(config)
-        alphadesk_qa = config.get("alphadesk_qa", False)
+        capacity = _configured_capacity(effective_config)
+        alphadesk_qa = effective_config.get("alphadesk_qa", False)
         if type(alphadesk_qa) is not bool or (alphadesk_qa and service_only):
             raise RuntimeErrorSafe("server_qa_configuration_invalid")
         accounts = AccountStore(root)
-        binding = LegacyBinding.from_config(config["binding"])
-        original = read_json(binding.home / "resident/config.json")
-        if config["node"] != original["node"]:
-            raise RuntimeErrorSafe("server_configuration_invalid")
+        if "binding" in config:
+            binding = LegacyBinding.from_config(config["binding"])
+        else:
+            admins = [
+                user.id for user in accounts.list_users() if user.role == "admin" and user.enabled
+            ]
+            if not admins:
+                raise RuntimeErrorSafe("legacy_owner_account_invalid")
+            binding = LegacyBinding.discover(root.parent, admins[0])
+        legacy_cfg_path = binding.home / "resident/config.json"
+        if legacy_cfg_path.exists() or legacy_cfg_path.is_symlink():
+            original = read_json(legacy_cfg_path)
+            if config["node"] != original["node"]:
+                raise RuntimeErrorSafe("server_configuration_invalid")
+        elif not service_cfg:
+            raise RuntimeErrorSafe("resident_record_invalid")
         boot = boot_identity()
         recover = functools.partial(
             retire_previous_boot,
@@ -91,7 +150,7 @@ def run(root: Path) -> int:
             private = RuntimePool(
                 RuntimeConfig(
                     root=root,
-                    project=PROJECT,
+                    project=checkout_target,
                     source=Path(config["source"]),
                     python=sys.executable,
                     node=config["node"],
@@ -107,17 +166,18 @@ def run(root: Path) -> int:
                 pool = AttachedPool(accounts, private, binding, revision)
                 pool.maintenance_path = root / "run/cutover.json"
                 pool.deployment_path = root / "run/gateway-upgrade.json"
+                pool.deploy_journal_path = root.parent / "resident/deploy-journal.json"
                 app = create_gateway(
                     accounts,
                     pool,
-                    origin=config["origin"],
+                    origin=effective_config["origin"],
                     mcp_enabled=mcp_enabled,
                     **({"weknora_oauth_origin": oauth_origin} if oauth_origin is not None else {}),
                 )
                 uvicorn.run(
                     app,
                     host="127.0.0.1",
-                    port=8089,
+                    port=port,
                     access_log=False,
                     proxy_headers=False,
                     log_config=None,

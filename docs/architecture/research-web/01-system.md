@@ -1,5 +1,7 @@
 # 部署与模块职责
 
+Mac mini 本地常驻系统支持 `<home>/releases/<sha8>-<ts>/` 不可变槽位部署与 `<home>/current`/`previous` 原子符号链接切换：`rwb resident {deploy,rollback,recover,status}` 将运维开关统一收敛到 `<home>/resident/service.json` 并同步到 `install/manifest.json` 与 `server/resident.json`，`WebServiceManager`、`/api/research/resident`、`LegacyBinding` 与 `gateway.py` 通过 `.rwb-release.json`、`current` 与 `deploy-journal.json` 协同完成版本识别与维护围栏。
+
 G2B 复用 Docker 管理员进程和现有 Host；发布器从冻结制品驱动原 Manager，私有 Unix 维护通道用于排空原任务，不增加常驻调度器或研究引擎。
 
 ## 壳层前端构建与静态资产模块（2026-11-30 至 2026-12-02，M1–M5）

@@ -95,16 +95,43 @@ class LegacyBinding:
 
     @classmethod
     def discover(cls, home: Path, primary_user_id: str) -> LegacyBinding:
-        config = read_json(home / "resident/config.json")
-        project = Path(config["project"])
+        config_path = home / "resident/config.json"
+        service_path = home / "resident/service.json"
+        config = read_json(config_path) if config_path.exists() or config_path.is_symlink() else {}
+        service_cfg = (
+            read_json(service_path) if service_path.exists() or service_path.is_symlink() else {}
+        )
+        if not config and not service_cfg:
+            raise RuntimeErrorSafe("resident_record_invalid")
+        current_link = home / "current"
+        if current_link.is_symlink():
+            project = current_link.resolve(strict=True)
+        elif isinstance(config.get("project"), str):
+            project = Path(config["project"])
+        else:
+            raise RuntimeErrorSafe("resident_record_invalid")
+        ports = service_cfg.get("ports") if isinstance(service_cfg.get("ports"), dict) else {}
+        web_port = int(ports.get("web", config.get("web_port", 8088)))
+        runtime_port = int(ports.get("runtime", config.get("runtime_port", 3081)))
         data = home / "research-web"
-        manifest = read_json(home / "install/manifest.json")
+        revision = None
+        release_meta = project / ".rwb-release.json"
+        if release_meta.is_file() and not release_meta.is_symlink():
+            try:
+                meta = read_json(release_meta)
+                if isinstance(meta.get("revision"), str):
+                    revision = meta["revision"]
+            except RuntimeErrorSafe:
+                revision = None
+        if not revision:
+            manifest = read_json(home / "install/manifest.json")
+            revision = manifest["code_commit"]
         return cls(
             primary_user_id,
             home,
-            manifest["code_commit"],
-            config["web_port"],
-            config["runtime_port"],
+            revision,
+            web_port,
+            runtime_port,
             project,
             (project.stat().st_dev, project.stat().st_ino),
             (data.stat().st_dev, data.stat().st_ino),
@@ -113,43 +140,84 @@ class LegacyBinding:
     def _verify_storage_identity(self) -> None:
         if str(UUID(self.primary_user_id)) != self.primary_user_id:
             raise ValueError
-        for path, identity in (
-            (self.project, self.project_identity),
-            (self.data_root, self.data_identity),
+        data_info = self.data_root.lstat()
+        if (
+            self.data_root.resolve() != self.data_root.absolute()
+            or not stat.S_ISDIR(data_info.st_mode)
+            or data_info.st_uid != os.getuid()
+            or (data_info.st_dev, data_info.st_ino) != self.data_identity
         ):
-            info = path.lstat()
-            if (
-                path.resolve() != path.absolute()
-                or not stat.S_ISDIR(info.st_mode)
-                or info.st_uid != os.getuid()
-                or (info.st_dev, info.st_ino) != identity
-            ):
+            raise ValueError
+        if self.project == self.home / "current" and self.project.is_symlink():
+            resolved = self.project.resolve(strict=True)
+            if resolved.parent != self.home / "releases":
                 raise ValueError
+            proj_info = resolved.lstat()
+        else:
+            if self.project.resolve() != self.project.absolute():
+                raise ValueError
+            proj_info = self.project.lstat()
+        if (
+            not stat.S_ISDIR(proj_info.st_mode)
+            or proj_info.st_uid != os.getuid()
+            or (proj_info.st_dev, proj_info.st_ino) != self.project_identity
+        ):
+            raise ValueError
 
     def _verified_manager(self):
         from ..service_manager import WebServiceManager
 
         self._verify_storage_identity()
-        config = read_json(self.home / "resident/config.json")
+        resolved_project = (
+            self.project.resolve(strict=True)
+            if (self.project == self.home / "current" and self.project.is_symlink())
+            else self.project
+        )
+        config_path = self.home / "resident/config.json"
+        service_path = self.home / "resident/service.json"
+        config = read_json(config_path) if config_path.exists() or config_path.is_symlink() else {}
+        service_cfg = (
+            read_json(service_path) if service_path.exists() or service_path.is_symlink() else {}
+        )
+        if not config and not service_cfg:
+            raise ValueError
         manifest = read_json(self.home / "install/manifest.json")
+        if manifest.get("status") != "installed" or manifest.get("code_commit") != self.revision:
+            raise ValueError
+        if config and not service_cfg:
+            if (
+                config["project"] not in {str(self.project), str(resolved_project)}
+                or config["web_port"] != self.web_port
+                or config["runtime_port"] != self.runtime_port
+            ):
+                raise ValueError
+            node = config["node"]
+        else:
+            ports = service_cfg.get("ports") if isinstance(service_cfg.get("ports"), dict) else {}
+            if ports and (
+                ports.get("web") != self.web_port or ports.get("runtime") != self.runtime_port
+            ):
+                raise ValueError
+            node = service_cfg.get("node") or config.get("node")
+        release_meta = resolved_project / ".rwb-release.json"
         if (
-            config["project"] != str(self.project)
-            or config["web_port"] != self.web_port
-            or config["runtime_port"] != self.runtime_port
-            or manifest.get("status") != "installed"
-            or manifest.get("code_commit") != self.revision
+            release_meta.is_file()
+            and not release_meta.is_symlink()
+            and read_json(release_meta).get("revision") != self.revision
         ):
             raise ValueError
         actual = subprocess.check_output(
-            ["/usr/bin/git", "-C", str(self.project), "rev-parse", "HEAD"], text=True, timeout=5
+            ["/usr/bin/git", "-C", str(resolved_project), "rev-parse", "HEAD"],
+            text=True,
+            timeout=5,
         ).strip()
         if actual != self.revision:
             raise ValueError
         return WebServiceManager(
-            project_root=self.project,
+            project_root=resolved_project,
             data_root=self.data_root,
-            python=str(self.project / ".venv/bin/python"),
-            node=config["node"],
+            python=str(resolved_project / ".venv/bin/python"),
+            node=node,
             web_port=self.web_port,
             runtime_port=self.runtime_port,
         )

@@ -1,6 +1,9 @@
 # Agent 任务路由指南
 
-留存工具改动与资源迭代测试夹具的配套修正可进入 Research Web Checks 的留存专项。Project Constraints 仍执行资源留存与再生成测试。专项要求完整 base/head 差异及留存工具或其合同测试作为入口。
+Mac mini 本地常驻服务的发布交付统一优先走 `rwb resident {deploy,rollback,recover,status}`（`research_workbench_entrypoint/resident/deploy.py`）：在独立工作区完成验证并准备干净源仓库后，Phase 1 在不影响线上服务的情况下预构建 `<home>/releases/<sha8>-<ts>/`（`venv`、`qa-dist`、DSH 与依赖锁校验），Phase 2 持有 `supervisor.lock` 与 `admission.lock`、写入 `deploy-journal.json` 并按 `service.json` 原子切换 `<home>/current`；沙箱/回归演练使用 `--no-launchd` 与 `RESEARCH_HOME` 隔离端口，绝不触碰生产 `~/.research-workbench` 或 `8088/3081/8089`。
+
+留存工具改动与资源迭代测试夹具的配套修正可进入 Research Web Checks 的精确范围。Project Constraints 仍执行资源留存与再生成测试。
+
 技能目录的 Research Web Checks 根据 GitHub 的真实 base/head 差异选择范围。精确命中时复用原分片调度运行为能力目录、沙箱和文档登记的测试，固定 DSH 与实际 macOS 安装继续由 Bootstrap 验收。
 
 投资大师 Skill 沿既有 Web wheel 安装合同验证。Mac Bootstrap 核对已安装包中的指令、案例和引语资源，固定 DSH 的原生发现测试与模型推理验收分别记录。
@@ -658,11 +661,17 @@ node scripts/summarize_verification_delivery.mjs --project . \
 只保留项目兼容 CLI 和导出接口。项目策略、业务映射和平台支持仍由本仓拥有，
 不得从开发者 home 或浮动 `main` 导入。
 
+## 现行 CI 门禁分层与分片调度（2026-12-01 更新）
+
+- `Research Web Checks`（`.github/workflows/research-web-checks.yml`）在 PR 上由 `scripts/ci_scope.py` 输出 `mode`、`lanes`、`targeted_tests`、`unit_tests`、`run_js`、`run_editorial` 与 `fetch_fixtures`，自动分类为 `skip`（纯桌面路径）、`docs_only`（纯文档/报告/索引）、`js_only`（纯前端 JS/编辑引擎 JS/前端测试；`app/research_web/ui/**/*.css` 变更走 `scoped` 运行 `test_static_delivery.py` 与 JS）、`scoped`（按改动精确映射到 `primary` 单个作业，最多 45 个 Web 模块 + 对应 unit/JS）或 `full`（共享核心/能力目录/DataHub/服务管理/CI 自身/安装链/高风险变更或无法读取差异，触发四路 LPT 加权分片全量回归）。`checks` 汇总作业在所有 PR 总是上报，并对 `skip`/`docs_only` 以外的任何跳过或失败门严格 fail-closed；`master` `push` 与 `workflow_dispatch` 始终执行 `full`。
+- 完整与定界 Python 回归由 `scripts/select_ci_pytest_shard.py`（LPT 权重分片 + AST 类/函数拆分重模块，内含 277 个 Linux-safe `FULL_CI_SELECTORS`，并在 `EXCLUDED_CI_MODULES` 显式登记 macOS 原生、Docker live 与基线排除模块）与 `scripts/run_ci_pytest_partitions.py`（按 CPU 动态扩展多 worker，上限 16）执行，单 `contracts` 作业超时收紧至 25 分钟；各 workflow 对非 `master` 分支启用 `cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}`。
+- `Research Web Bootstrap`（`.github/workflows/research-web-bootstrap.yml`）在 PR 阶段收窄 `paths:` 到安装、CLI、共享运行时、DSH、Native 集成、内置投资大师打包资产（因构建轮校验 `skills/investor-perspectives` 32 份指令与参考材料）与自身工作流路径，并经 `steps.cache-policy.outputs`（`use_cache` / `dsh_commit`）为普通 PR 启用 pip/pnpm/DSH 键控缓存；`master` `push`（不设 `paths:` 过滤）、`workflow_dispatch` 默认以及修改 `setup-web.sh`/`scripts/setup_web.py`/`runtimes/research_web.json`/`requirements/web.lock`/`vendor/cjpy/**` 的 PR 保持 `use_cache=false` 无缓存干净安装。
+
 所有聚焦 `tests/research_web/` 的 Python catalog 必须带 `--confcutdir=tests/research_web`，与 GitHub
 Research Web Checks 使用同一测试边界。这样本机 `.env`、根 `tests/conftest.py` 的兼容平台数据库
 fixture 和旧平台依赖不会污染 Research Web 验收；根 conftest 与非 Research Web 测试本身保持不变。
 
-Research Web Checks 的 PR 路由读取 GitHub 事件 base/head 和实际 checkout 的完整差异，并保留重命名前后路径。只有显式登记的范围进入 `primary` 定点合同。混合风险、未知路径、CI 基础设施及差异解析失败时使用全量。每次 `master` push 和手动运行都执行四个合同作业。分片沿用 `scripts/research_web_full_ci_selectors.sh` 的完整模块及显式 node selector 闭包，按 `scripts/ci_pytest_weights.json` 中的实测权重分配；同一模块归属同一作业，每个作业的两个 worker 核对各自分配。完整范围的 `primary` 还运行 unit、JavaScript 和固定编辑引擎校验。每个合同作业上限为 45 分钟。
+完整 Research Web Checks 将 `scripts/select_ci_pytest_shard.py` 中按 JUnit 权重均衡分配的 `FULL_CI_SELECTORS` 交给四个 Ubuntu 合同作业（并按 AST 节点拆分 `test_api.py` 与 `test_event_studies_scoring.py`）。每个作业由 `scripts/run_ci_pytest_partitions.py` 收集本组 node ID，并按有序集合轮询分给多个本地 worker（默认随 CPU 核数扩展，`MAX_WORKERS = 16`）。`scoped` 与 `js_only` 范围只使用 `primary` 作业。完整范围的 `primary` 在 Research Web Python 后运行 `FULL_UNIT_TESTS`、JavaScript 和固定编辑引擎校验。单 `contracts` 作业上限为 25 分钟。
 
 worker 核对本组完整收集、自己的分配和 JUnit `rwb_nodeid`。父进程按 PID、UID、根 inode、worker index、完整 schema 与计划摘要验证本组执行并集。各 worker 的临时目录、pytest cache、JUnit、结果和日志独立保存。收集、执行、报告和中断错误使该作业失败，跳过保留在 JUnit。首个 hosted 分片曾因 `frozenset` 产生 23 个参数的跨进程顺序差异而失败，对应模块已显式排序并保留所有参数。
 

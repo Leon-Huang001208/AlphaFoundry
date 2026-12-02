@@ -116,6 +116,7 @@ class SetupWebInstaller:
         self.data_home = Path(os.path.abspath(configured_data_home))
         self.venv = self.project_root / ".venv"
         self.python_executable = Path(python_executable or sys.executable).resolve()
+        self.platform_name = platform_name or os.name
         configured_node = os.environ.get("RESEARCH_NODE_BINARY")
         codex_bundled_node = (
             Path.home() / ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
@@ -133,15 +134,28 @@ class SetupWebInstaller:
         )
         self.node_executable = Path(discovered_node).expanduser().resolve()
         self.git_executable = Path(git_executable or shutil.which("git") or "git").resolve()
-        discovered_corepack = corepack_executable or shutil.which("corepack")
+        sibling_corepack = self.node_executable.parent / (
+            "corepack.cmd" if self.platform_name == "nt" else "corepack"
+        )
+        discovered_corepack = (
+            corepack_executable
+            or (sibling_corepack if sibling_corepack.is_file() else None)
+            or shutil.which("corepack")
+        )
         self.corepack_executable = (
             Path(discovered_corepack).resolve() if discovered_corepack else None
         )
-        discovered_npm = npm_executable or shutil.which("npm")
+        sibling_npm = self.node_executable.parent / (
+            "npm.cmd" if self.platform_name == "nt" else "npm"
+        )
+        discovered_npm = (
+            npm_executable
+            or (sibling_npm if sibling_npm.is_file() else None)
+            or shutil.which("npm")
+        )
         self.npm_executable = Path(discovered_npm).resolve() if discovered_npm else None
         self.version_reader = version_reader or _command_version
         self.node_version_reader = node_version_reader or _command_version
-        self.platform_name = platform_name or os.name
         self.log = logging.getLogger("research_workbench.setup_web")
         self.dsh_root = self.data_home / "runtime" / "dsh"
         self.dsh_source = self.dsh_root / DSH_COMMIT
@@ -436,6 +450,9 @@ class SetupWebInstaller:
     def _python_subprocess_environment(self) -> dict[str, str]:
         """Return a credential-free environment with only pip-compatible proxies."""
         environment = self._subprocess_environment()
+        pip_cache = os.environ.get("PIP_CACHE_DIR")
+        if pip_cache:
+            environment["PIP_CACHE_DIR"] = pip_cache
         filtered = 0
         for key in (
             "HTTP_PROXY",
@@ -610,7 +627,12 @@ class SetupWebInstaller:
             ],
         ]
 
-    def install_python_dependencies(self, environment_python: Path) -> dict[str, str]:
+    def install_python_dependencies(
+        self,
+        environment_python: Path,
+        *,
+        before_root_install: Callable[[], None] | None = None,
+    ) -> dict[str, str]:
         """Install and verify the complete Web dependency closure."""
         bundle = self.verify_cjpy_bundle()
         lock = self.project_root / "requirements" / "web.lock"
@@ -649,6 +671,8 @@ class SetupWebInstaller:
             failure_code="python_dependency_check_failed",
             timeout=120,
         )
+        if before_root_install is not None:
+            before_root_install()
         for index, command in enumerate(commands[2:], 2):
             self._run_checked(
                 command,

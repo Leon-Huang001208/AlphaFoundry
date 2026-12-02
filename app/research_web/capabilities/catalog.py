@@ -300,6 +300,44 @@ class CapabilityCatalog:
             self._initializing = False
             self._initial_module_distributions = None
 
+    @classmethod
+    def _from_template_clone(cls, root: Path, template_root: Path, template_data: dict):
+        target_root = root / "capabilities"
+        source_root = template_root / "capabilities"
+        if (
+            root.is_symlink()
+            or template_root.is_symlink()
+            or source_root.is_symlink()
+            or target_root.is_symlink()
+            or target_root.exists()
+        ):
+            log.error(
+                "capability_template_clone_unsafe_target",
+                root=str(root),
+                target_exists=target_root.exists(),
+            )
+            raise CapabilityError("能力目录克隆目标不安全", "unsafe_directory", 503)
+        if not (source_root / "catalog.json").is_file():
+            log.error("capability_template_clone_missing_source", source=str(source_root))
+            raise CapabilityError("能力模板目录不可用", "catalog_unavailable", 503)
+        try:
+            root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            shutil.copytree(source_root, target_root, symlinks=False)
+            instance = cls.__new__(cls)
+            instance.data_root = root
+            instance.root = target_root
+            instance.native_root = target_root / "native-skills"
+            instance.index = target_root / "catalog.json"
+            instance._initializing = False
+            instance._initial_module_distributions = None
+            instance.data = copy.deepcopy(template_data)
+            return instance
+        except (OSError, ValueError, TypeError) as exc:
+            log.error("capability_template_clone_failed", error_type=type(exc).__name__)
+            raise CapabilityError(
+                "能力模板克隆失败；未建立目录", "catalog_unavailable", 503
+            ) from exc
+
     def _installed_module_distributions(self, modules=None):
         if not self._initializing:
             requested = frozenset(modules or ())

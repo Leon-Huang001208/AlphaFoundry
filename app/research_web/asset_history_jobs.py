@@ -63,8 +63,8 @@ class HistoryJobs:
         self.tasks: dict[str, asyncio.Task] = {}
         self.closed = False
         recovered = False
-        for row in self.store.data["asset_history_jobs"].values():
-            owner = _OWNERS.get((str(self.store.root), row["id"]))
+        for job_id, row in self.store.data["asset_history_jobs"].items():
+            owner = _OWNERS.get((str(self.store.root), row.get("id", job_id)))
             if row.get("state") in ACTIVE and (owner is None or owner.done()):
                 row.update(
                     state="interrupted", failure_code="history_interrupted", updated_at=time.time()

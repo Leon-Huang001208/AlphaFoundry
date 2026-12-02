@@ -551,8 +551,6 @@
           "integrations/weknora/rwb-fingpt.html",
           "integrations/weknora/rwb-fingpt.mjs",
           "integrations/weknora/workspace_proxy.py",
-          "scripts/fingpt_workspace_ci.py",
-          "scripts/run_fingpt_workspace_ci.sh",
           "tests/research_web/test_fingpt_identity.py",
           "tests/research_web/test_fingpt_proxy.py",
           "tests/research_web/test_fingpt_retirement.py",
@@ -579,8 +577,7 @@
       ],
       "ci": [
         "project-constraints",
-        "research-web-checks",
-        "research-web-bootstrap"
+        "research-web-checks"
       ],
       "realMachine": []
     },
@@ -691,11 +688,10 @@
           "outputs/research-web-architecture/08-iteration-docs.visual-check.html",
           "outputs/research-web-architecture/08-iteration-docs.visual-check.json",
           "scripts/check_doc_sync.py",
-          "scripts/research_web_full_ci_selectors.sh",
           "scripts/ci_scope.py",
+          "scripts/select_ci_pytest_shard.py",
           "scripts/ci_pytest_weights.json",
           "scripts/run_ci_pytest_partitions.py",
-          "scripts/select_ci_pytest_shard.py",
           "scripts/stage_ci_pytest_evidence.py",
           "scripts/check_research_architecture.mjs",
           "tests/javascript/actions_quota_governance.test.mjs",
@@ -703,10 +699,10 @@
           "tests/javascript/research_web_architecture.test.mjs",
           "tests/javascript/verification_policy.test.mjs",
           "tests/research_web/test_doc_sync.py",
-          "tests/unit/test_ci_pytest_evidence_staging.py",
-          "tests/unit/test_ci_pytest_partitions.py",
           "tests/unit/test_ci_scope.py",
-          "tests/unit/test_select_ci_pytest_shard.py"
+          "tests/unit/test_select_ci_pytest_shard.py",
+          "tests/unit/test_ci_pytest_partitions.py",
+          "tests/unit/test_ci_pytest_evidence_staging.py"
         ],
         "prefixes": [],
         "segments": [],
@@ -773,7 +769,6 @@
       "ci": [
         "project-constraints",
         "research-web-checks",
-        "research-web-bootstrap",
         "research-web-windows-verify"
       ],
       "realMachine": []
@@ -824,7 +819,6 @@
       "ci": [
         "project-constraints",
         "research-web-checks",
-        "research-web-bootstrap",
         "research-web-windows-verify"
       ],
       "realMachine": []
@@ -913,7 +907,6 @@
       "ci": [
         "project-constraints",
         "research-web-checks",
-        "research-web-bootstrap",
         "research-web-windows-verify"
       ],
       "realMachine": []
@@ -948,8 +941,7 @@
           "tests/research_web/test_datahub_finance_mcp.py",
           "tests/research_web/test_datahub_openbb.py",
           "tests/research_web/test_mcp_facade_datahub.py",
-          "tests/research_web/test_external_sources.py",
-          "scripts/run_mcp_datahub_ci.sh"
+          "tests/research_web/test_external_sources.py"
         ],
         "prefixes": [
           "app/research_web/mcp_facade/"
@@ -976,7 +968,6 @@
       "ci": [
         "project-constraints",
         "research-web-checks",
-        "research-web-bootstrap",
         "research-web-docker",
         "research-web-windows-verify"
       ],
@@ -1021,7 +1012,6 @@
       "ci": [
         "project-constraints",
         "research-web-checks",
-        "research-web-bootstrap",
         "research-web-docker",
         "research-web-windows-verify"
       ],
@@ -1152,19 +1142,15 @@
       "match": {
         "files": [
           "package.json",
-          "package-lock.json",
-          "pnpm-lock.yaml",
-          "yarn.lock",
           "pyproject.toml",
-          "uv.lock"
+          "services/hot/package-lock.json",
+          "app/research_web/qa_frontend/package-lock.json"
         ],
         "prefixes": [
           "requirements/"
         ],
         "segments": [],
-        "suffixes": [
-          ".lock"
-        ]
+        "suffixes": []
       },
       "platforms": [
         "macos",
@@ -1182,6 +1168,46 @@
         "project-constraints",
         "research-web-checks",
         "research-web-bootstrap",
+        "research-web-windows-verify"
+      ],
+      "realMachine": []
+    },
+    {
+      "id": "lockfile-dependency",
+      "risk": "full-delivery",
+      "minimumLevel": "L4",
+      "reason": "dependency_change",
+      "impact": [
+        "dependency-graph"
+      ],
+      "coupling": "high",
+      "match": {
+        "files": [
+          "package-lock.json",
+          "pnpm-lock.yaml",
+          "yarn.lock",
+          "uv.lock",
+          "src-tauri/Cargo.lock"
+        ],
+        "prefixes": [],
+        "segments": [],
+        "suffixes": []
+      },
+      "platforms": [
+        "macos",
+        "windows",
+        "cross-platform"
+      ],
+      "tests": [
+        "research-web-verification-full"
+      ],
+      "documentation": [
+        "documentation-governance",
+        "python-file-index"
+      ],
+      "ci": [
+        "project-constraints",
+        "research-web-checks",
         "research-web-windows-verify"
       ],
       "realMachine": []

@@ -1,6 +1,7 @@
 # Research Workbench Development Map
 
-留存专项文件范围由 `research-web-checks.yml` 的 `scope_files` 定义。`test_iteration_resources.py` 可作为配套夹具，与留存工具及其合同测试同批修正。完整差异分流由 `actions_quota_governance.test.mjs` 验证。
+Mac mini 不可变 Release-Slot 本地交付与服务解耦由 `research_workbench_entrypoint/resident/deploy.py`（接通 `controller.py` 子命令与 `bootstrap.py` `RESEARCH_HOME`）、`research_workbench_entrypoint/resident/admission.py`、`app/research_web/service_manager.py`、`app/research_web/main.py`、`/api/research/resident`、`app/research_web/automation/service.py` 以及 `app/research_web/multiuser/{resident.py,resident_binding.py,gateway.py}` 共同实现：以 `<home>/releases/<sha8>-<ts>/` + `<home>/current`/`previous` 符号链接取代就地检出覆写，以 `<home>/resident/service.json` 作为单源配置并同步 `manifest.json`/`resident.json`，通过 `deploy-journal.json` 与 `transaction.json` 共同提供维护围栏，对应离线回归位于 `tests/research_web/test_resident_deploy.py`。
+
 `git_safety.mjs`正式CLI通过`--backup-root`把外盘恢复点目录传给原执行器，
 写WorkDisk前核对UUID/APFS/挂载点；跨设备跳过APFS克隆，仍由原容量准入和hash复制。
 原Constraints执行完整GitSafety/快照容量测试，Checks维护分支接受这些确切配套文件，

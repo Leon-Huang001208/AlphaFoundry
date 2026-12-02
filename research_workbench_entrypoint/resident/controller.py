@@ -778,43 +778,126 @@ def install(home: Path, project: Path, source_repository: Path, origin: str) -> 
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def _default_resident_home() -> Path:
+    configured = os.environ.get("RESEARCH_HOME")
+    if configured:
+        return Path(configured).expanduser()
+    return Path.home() / ".research-workbench"
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    from .deploy import DEFAULT_KEEP_RELEASES
+
     parser = argparse.ArgumentParser(prog="rwb resident")
-    parser.add_argument(
-        "command",
-        choices=(
-            "install",
-            "tick",
-            "status",
-            "disable",
-            "rollback",
-            "retry",
-            "bridge",
-            "upgrade-host-metadata",
-            "enroll-storage-identity",
-            "repair-storage-identity",
-            "prepare-gateway-source",
-            "plan-gateway-relocation",
-            "relocate-gateway",
-            "recover-gateway-relocation",
-        ),
-    )
-    parser.add_argument("--home", type=Path, default=Path.home() / ".research-workbench")
-    parser.add_argument("--project", type=Path)
-    parser.add_argument("--source-repository", type=Path)
-    parser.add_argument("--private-origin")
-    parser.add_argument("--release", type=Path)
-    parser.add_argument("--revision")
-    parser.add_argument("--plan-seal")
-    parser.add_argument("--expected-previous")
-    parser.add_argument("--expected-target")
-    parser.add_argument("--operation", choices=("ensure", "deploy", "recover", "rollback"))
-    parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
-    if args.command != "upgrade-host-metadata" and (
-        args.expected_previous is not None or args.expected_target is not None
+    sub = parser.add_subparsers(dest="command", required=True)
+    default_home = _default_resident_home()
+
+    def add_common(cmd_parser: argparse.ArgumentParser) -> None:
+        cmd_parser.add_argument("--home", type=Path, default=default_home)
+        cmd_parser.add_argument("--json", action="store_true")
+
+    def add_ports_and_launchd(
+        cmd_parser: argparse.ArgumentParser, *, include_launchd: bool = True
+    ) -> None:
+        cmd_parser.add_argument("--web-port", type=int, default=None)
+        cmd_parser.add_argument("--runtime-port", type=int, default=None)
+        cmd_parser.add_argument("--gateway-port", type=int, default=None)
+        if include_launchd:
+            cmd_parser.add_argument("--no-launchd", action="store_true")
+
+    p_deploy = sub.add_parser("deploy", help="Pre-stage and cut over an immutable release slot")
+    add_common(p_deploy)
+    add_ports_and_launchd(p_deploy)
+    p_deploy.add_argument("--source", type=Path, required=True)
+    p_deploy.add_argument("--ref", default="HEAD")
+    p_deploy.add_argument("--verify-ci", action="store_true")
+    p_deploy.add_argument("--allow-unpushed", action="store_true")
+    p_deploy.add_argument("--wait", action="store_true")
+    p_deploy.add_argument("--wait-timeout", type=float, default=None)
+    p_deploy.add_argument("--keep-releases", type=int, default=DEFAULT_KEEP_RELEASES)
+
+    p_rollback = sub.add_parser("rollback", help="Roll back to the previous release slot")
+    add_common(p_rollback)
+    add_ports_and_launchd(p_rollback)
+    p_rollback.add_argument("--wait", action="store_true")
+    p_rollback.add_argument("--wait-timeout", type=float, default=None)
+
+    p_recover = sub.add_parser("recover", help="Recover an interrupted deploy journal")
+    add_common(p_recover)
+    add_ports_and_launchd(p_recover)
+
+    p_status = sub.add_parser("status", help="Show active release slot and resident status")
+    add_common(p_status)
+    add_ports_and_launchd(p_status)
+
+    p_install = sub.add_parser("install")
+    add_common(p_install)
+    p_install.add_argument("--project", type=Path)
+    p_install.add_argument("--source-repository", type=Path)
+    p_install.add_argument("--private-origin")
+
+    for legacy_simple in (
+        "tick",
+        "disable",
+        "retry",
+        "enroll-storage-identity",
+        "repair-storage-identity",
     ):
-        parser.error("expected revision arguments require upgrade-host-metadata")
+        p_leg = sub.add_parser(legacy_simple)
+        add_common(p_leg)
+
+    p_bridge = sub.add_parser("bridge")
+    add_common(p_bridge)
+    p_bridge.add_argument("--operation", choices=("ensure", "deploy", "recover", "rollback"))
+
+    p_uhm = sub.add_parser("upgrade-host-metadata")
+    add_common(p_uhm)
+    p_uhm.add_argument("--expected-previous")
+    p_uhm.add_argument("--expected-target")
+
+    for gw_cmd in (
+        "prepare-gateway-source",
+        "plan-gateway-relocation",
+        "relocate-gateway",
+        "recover-gateway-relocation",
+    ):
+        p_gw = sub.add_parser(gw_cmd)
+        add_common(p_gw)
+        p_gw.add_argument("--release", type=Path)
+        p_gw.add_argument("--revision")
+        p_gw.add_argument("--plan-seal")
+
+    return parser
+
+
+@contextmanager
+def _child_stdout_to_stderr(enabled: bool):
+    if not enabled:
+        yield
+        return
+    try:
+        sys.stdout.flush()
+    except OSError:
+        pass
+    orig_fd = os.dup(1)
+    try:
+        os.dup2(2, 1)
+        yield
+    finally:
+        try:
+            sys.stdout.flush()
+        except OSError:
+            pass
+        os.dup2(orig_fd, 1)
+        os.close(orig_fd)
+
+
+def main(argv: list[str] | None = None) -> int:
+    from . import deploy as deploy_mod
+
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    args.home = args.home.expanduser()
     owns_resident_state = args.command in {
         "install",
         "tick",
@@ -827,21 +910,96 @@ def main(argv: list[str] | None = None) -> int:
     root = args.home / "resident"
     try:
         if args.command == "status":
-            value = (
-                read_json(root / "state.json")
-                if (root / "state.json").exists()
-                else {"status": "not_installed"}
+            with _child_stdout_to_stderr(bool(getattr(args, "json", False))):
+                value = deploy_mod.status(
+                    args.home,
+                    web_port=args.web_port,
+                    runtime_port=args.runtime_port,
+                    gateway_port=args.gateway_port,
+                )
+            print(json.dumps(value, ensure_ascii=False))
+            return 0
+        if args.command == "deploy":
+            private_root(args.home)
+            private_root(root)
+            log_directory = args.home / "logs"
+            private_root(log_directory)
+            logging.basicConfig(
+                handlers=[
+                    RotatingFileHandler(
+                        log_directory / "resident.log", maxBytes=2_000_000, backupCount=3
+                    )
+                ],
+                level=logging.INFO,
+                format="%(asctime)s %(levelname)s %(message)s",
             )
-        elif args.command == "plan-gateway-relocation":
+            with _child_stdout_to_stderr(bool(getattr(args, "json", False))):
+                value, code = deploy_mod.deploy(
+                    args.home,
+                    source=args.source,
+                    ref=args.ref,
+                    web_port=args.web_port,
+                    runtime_port=args.runtime_port,
+                    gateway_port=args.gateway_port,
+                    no_launchd=args.no_launchd,
+                    verify_ci=args.verify_ci,
+                    allow_unpushed=args.allow_unpushed,
+                    wait=args.wait,
+                    wait_timeout=args.wait_timeout,
+                    keep_releases=args.keep_releases,
+                )
+            print(json.dumps(value, ensure_ascii=False))
+            return code
+        if args.command == "recover":
+            private_root(args.home)
+            private_root(root)
+            log_directory = args.home / "logs"
+            private_root(log_directory)
+            logging.basicConfig(
+                handlers=[
+                    RotatingFileHandler(
+                        log_directory / "resident.log", maxBytes=2_000_000, backupCount=3
+                    )
+                ],
+                level=logging.INFO,
+                format="%(asctime)s %(levelname)s %(message)s",
+            )
+            with _child_stdout_to_stderr(bool(getattr(args, "json", False))):
+                value, code = deploy_mod.recover(
+                    args.home,
+                    web_port=args.web_port,
+                    runtime_port=args.runtime_port,
+                    gateway_port=args.gateway_port,
+                    no_launchd=args.no_launchd,
+                )
+            print(json.dumps(value, ensure_ascii=False))
+            return code
+        if args.command == "plan-gateway-relocation":
             from .gateway_source import plan_rehome
 
             if args.release is None or args.revision is None:
                 raise UpdateBlocked("gateway_release_arguments_required")
             value = plan_rehome(args.home, args.release, args.revision)
         else:
+            use_slot_rollback = args.command == "rollback" and (
+                (args.home / "previous").is_symlink()
+                or (args.home / "current").is_symlink()
+                or (root / "service.json").is_file()
+                or args.no_launchd
+                or args.web_port is not None
+                or args.runtime_port is not None
+                or args.gateway_port is not None
+                or not (root / "accepted.json").exists()
+            )
+            if use_slot_rollback:
+                owns_resident_state = False
+                private_root(args.home)
             private_root(root)
             log_directory = args.home / "logs"
-            log_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if use_slot_rollback:
+                private_root(log_directory)
+            else:
+                log_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             logging.basicConfig(
                 handlers=[
                     RotatingFileHandler(
@@ -904,6 +1062,19 @@ def main(argv: list[str] | None = None) -> int:
                     run(["/bin/launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"])
                     value = record(root, "disabled")
             elif args.command == "rollback":
+                if use_slot_rollback:
+                    with _child_stdout_to_stderr(bool(getattr(args, "json", False))):
+                        value, code = deploy_mod.rollback(
+                            args.home,
+                            web_port=args.web_port,
+                            runtime_port=args.runtime_port,
+                            gateway_port=args.gateway_port,
+                            no_launchd=args.no_launchd,
+                            wait=args.wait,
+                            wait_timeout=args.wait_timeout,
+                        )
+                    print(json.dumps(value, ensure_ascii=False))
+                    return code
                 with file_lock(root, "supervisor.lock", exclusive=True):
                     candidate = read_json(root / "accepted.json")
                     _, config = configured(args.home)
@@ -923,7 +1094,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(value, ensure_ascii=False))
         return 0
     except MaintenanceBusy:
-        print(json.dumps({"status": "deferred", "reason": "resident_busy"}))
+        print(json.dumps({"ok": False, "status": "deferred", "reason": "resident_busy"}))
         return 0
     except Exception as exc:
         code = str(exc) if isinstance(exc, UpdateBlocked) else "resident_operation_failed"
@@ -933,7 +1104,7 @@ def main(argv: list[str] | None = None) -> int:
                 record(root, "blocked", reason=code)
             except (OSError, RuntimeError):
                 log.error("resident_failure_state_unavailable")
-        print(json.dumps({"status": "blocked", "reason": code}))
+        print(json.dumps({"ok": False, "status": "blocked", "reason": code}))
         return 1
 
 

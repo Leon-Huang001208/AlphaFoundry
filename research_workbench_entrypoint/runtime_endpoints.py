@@ -227,6 +227,8 @@ def select_port(preferred: int, *, explicit: bool = False, excluded: Iterable[in
             continue
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                if os.name != "nt":
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 probe.bind(("127.0.0.1", candidate))
                 selected = probe.getsockname()[1]
                 if selected not in excluded:

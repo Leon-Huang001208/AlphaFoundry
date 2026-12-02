@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import re
+import stat
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -317,14 +320,91 @@ def create_gateway(
         log.error("multiuser_request_failed", error_type=type(exc).__name__)
         return error("server_request_failed", 503)
 
+    def _deployment_fenced() -> bool:
+        return any(
+            path is not None and (path.exists() or path.is_symlink())
+            for path in (
+                getattr(pool, "deployment_path", None),
+                getattr(pool, "deploy_journal_path", None),
+            )
+        )
+
+    def _resolve_gateway_revision() -> str | None:
+        pool_rev = getattr(pool, "revision", None)
+        if isinstance(pool_rev, str) and re.fullmatch(r"[a-f0-9]{40}", pool_rev):
+            return pool_rev
+        env_rev = os.environ.get("RESEARCH_RESIDENT_REVISION")
+        if isinstance(env_rev, str) and re.fullmatch(r"[a-f0-9]{40}", env_rev):
+            return env_rev
+        project_root = Path(__file__).resolve().parents[3]
+        release_meta = project_root / ".rwb-release.json"
+        try:
+            info = release_meta.lstat()
+            if (
+                not stat.S_ISLNK(info.st_mode)
+                and stat.S_ISREG(info.st_mode)
+                and info.st_size <= 64 * 1024
+            ):
+                data = json.loads(release_meta.read_text(encoding="utf-8"))
+                rev = data.get("revision") if isinstance(data, dict) else None
+                if isinstance(rev, str) and re.fullmatch(r"[a-f0-9]{40}", rev):
+                    return rev
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            pass
+        try:
+            dot_git = project_root / ".git"
+            git_dir: Path | None = None
+            if dot_git.is_dir():
+                git_dir = dot_git
+            elif dot_git.is_file():
+                marker = dot_git.read_text(encoding="utf-8").strip()
+                if marker.startswith("gitdir:"):
+                    raw_dir = marker.split(":", 1)[1].strip()
+                    cand = Path(raw_dir)
+                    git_dir = cand if cand.is_absolute() else (project_root / cand).resolve()
+            if git_dir is not None:
+                head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+                if re.fullmatch(r"[a-f0-9]{40}", head_text):
+                    return head_text
+                if head_text.startswith("ref:"):
+                    ref_name = head_text.split(":", 1)[1].strip()
+                    search_dirs = [git_dir]
+                    common_file = git_dir / "commondir"
+                    if common_file.is_file():
+                        common_raw = common_file.read_text(encoding="utf-8").strip()
+                        common_path = Path(common_raw)
+                        search_dirs.append(
+                            common_path
+                            if common_path.is_absolute()
+                            else (git_dir / common_path).resolve()
+                        )
+                    for base_dir in search_dirs:
+                        ref_path = base_dir / ref_name
+                        if ref_path.is_file():
+                            rev = ref_path.read_text(encoding="utf-8").strip()
+                            if re.fullmatch(r"[a-f0-9]{40}", rev):
+                                return rev
+                        packed = base_dir / "packed-refs"
+                        if packed.is_file():
+                            for line in packed.read_text(encoding="utf-8").splitlines():
+                                if not line or line.startswith(("#", "^")):
+                                    continue
+                                parts = line.split(" ", 1)
+                                if (
+                                    len(parts) == 2
+                                    and parts[1].strip() == ref_name
+                                    and re.fullmatch(r"[a-f0-9]{40}", parts[0].strip())
+                                ):
+                                    return parts[0].strip()
+        except (OSError, ValueError):
+            pass
+        return None
+
+    gateway_revision = _resolve_gateway_revision()
+
     @app.middleware("http")
     async def boundary(request: Request, call_next):
-        deployment = getattr(pool, "deployment_path", None)
-        if (
-            deployment is not None
-            and (deployment.exists() or deployment.is_symlink())
-            and request.url.path != "/api/server/health"
-        ):
+        if _deployment_fenced() and request.url.path != "/api/server/health":
             log.info("multiuser_deployment_fenced")
             return error("server_maintenance", 503)
         maintenance = getattr(pool, "maintenance_path", None)
@@ -552,13 +632,15 @@ def create_gateway(
         if hasattr(pool, "health"):
             try:
                 value = await pool.health()
-                deployment = getattr(pool, "deployment_path", None)
-                if deployment is not None:
-                    value["deployment_fenced"] = deployment.exists() or deployment.is_symlink()
+                if (
+                    getattr(pool, "deployment_path", None) is not None
+                    or getattr(pool, "deploy_journal_path", None) is not None
+                ):
+                    value["deployment_fenced"] = _deployment_fenced()
                 return {**value, "mcp_readonly_enabled": facade is not None}
             except RuntimeErrorSafe as exc:
                 return error(exc.code, exc.status)
-        return {
+        payload = {
             "status": "ready",
             "runtime": "not_started_by_health",
             "execution_mode": (
@@ -568,6 +650,9 @@ def create_gateway(
             ),
             "mcp_readonly_enabled": facade is not None,
         }
+        if gateway_revision is not None:
+            payload["revision"] = gateway_revision
+        return payload
 
     @app.get("/api/server/users")
     async def users(request: Request):

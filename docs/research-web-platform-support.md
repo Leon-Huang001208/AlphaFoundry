@@ -1,5 +1,7 @@
 # Research Web 能力与平台证据
 
+> **CI 门禁与平台归属对齐（2026-12-01）**：`research-web-checks.yml` 通过 `scripts/ci_scope.py`（输出 `mode`、`lanes`、`targeted_tests`、`unit_tests`、`run_js`、`run_editorial`、`fetch_fixtures`）对 PR 分层执行，并在 `scripts/select_ci_pytest_shard.py` 的 `EXCLUDED_CI_MODULES` 中把 macOS 原生与 live-Docker 测试排除出 Ubuntu Linux 门；其中内置 macOS 原生能力及 32 份 `skills/investor-perspectives` 构建轮校验仍在 `research-web-bootstrap.yml`（`macos-15`）执行，通用 Ubuntu 检查不替代 macOS/Windows/Linux 原生或 Docker 验收。
+
 G2B 的源码集成和离线检查由当前 Mac 开发任务完成；其 Docker 镜像封存、stage 与晋级回退需同候选现场结果。此前 #140 构建只证明构建队列，不认证新 release 路径；Windows/Linux 原生验收不由 Mac 合同检查替代。
 
 原 PR #284 两处围栏内复核前移属于 macOS Native 操作员源码开发。离线真实围栏回归、

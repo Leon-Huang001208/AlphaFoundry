@@ -450,6 +450,7 @@ def _sanitize_junit(
         raise StagingError("JUnit XML is malformed") from error
     cases = root.findall(".//testcase")
     nodeids: list[str] = []
+    kept_cases: list[ET.Element] = []
     outcomes: dict[str, dict[str, bool]] = {}
     for case in cases:
         values = [
@@ -457,12 +458,15 @@ def _sanitize_junit(
             for prop in case.findall("./properties/property")
             if prop.attrib.get("name") == "rwb_nodeid"
         ]
+        if allow_partial and len(values) == 0 and not list(case):
+            continue
         if len(values) != 1 or not isinstance(values[0], str):
             raise StagingError("JUnit case lacks exactly one rwb_nodeid")
         nodeid = values[0]
         if nodeid not in assigned:
             raise StagingError("JUnit case is outside its assigned partition")
         nodeids.append(nodeid)
+        kept_cases.append(case)
         outcomes[nodeid] = {
             "failure": bool(case.findall("failure")),
             "error": bool(case.findall("error")),
@@ -496,7 +500,7 @@ def _sanitize_junit(
         )
         # pytest emits seconds to millisecond precision. Keep a bounded
         # numeric time so successful evidence can be grouped by module.
-        duration = cases[index].attrib.get("time", "")
+        duration = kept_cases[index].attrib.get("time", "")
         if re.fullmatch(r"[0-9]{1,4}\.[0-9]{3}", duration) and float(duration) <= 2700:
             safe_case.set("time", duration)
         properties = ET.SubElement(safe_case, "properties")

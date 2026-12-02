@@ -107,6 +107,7 @@
         "research_workbench_entrypoint/iteration_cache.py",
         "research_workbench_entrypoint/resident/__init__.py",
         "research_workbench_entrypoint/resident/controller.py",
+        "research_workbench_entrypoint/resident/deploy.py",
         "research_workbench_entrypoint/resident/host_metadata.py",
         "research_workbench_entrypoint/resident/evidence.py",
         "research_workbench_entrypoint/resident/admission.py",
@@ -154,6 +155,7 @@
         "tests/research_web/test_docker_resources_live.py",
         "tests/research_web/test_iteration_resources.py",
         "tests/research_web/test_resident.py",
+        "tests/research_web/test_resident_deploy.py",
         "tests/research_web/test_builder_reconcile.py"
       ]
     },
@@ -601,6 +603,7 @@
         "tests/research_web/test_capabilities_native.py",
         "tests/research_web/test_capabilities_safety.py",
         "tests/research_web/test_capabilities_review.py",
+        "tests/research_web/test_capability_catalog_fixture_clone.py",
         "tests/research_web/test_pack_dependency_closure.py",
         "tests/research_web/test_pack_format_profile.py",
         "tests/research_web/test_pack_import_policy.py",
@@ -903,6 +906,9 @@
       "id": "verification-workflow",
       "sources": [
         "scripts/documentation_ci_scope.py",
+        "scripts/ci_scope.py",
+        "scripts/select_ci_pytest_shard.py",
+        "scripts/ci_pytest_weights.json",
         "scripts/plan_verification.mjs",
         "scripts/validate_verification_receipt.mjs",
         "scripts/summarize_verification_delivery.mjs",
@@ -940,6 +946,8 @@
         "tests/javascript/actions_quota_governance.test.mjs",
         "tests/unit/test_ci_pytest_partitions.py",
         "tests/unit/test_ci_pytest_evidence_staging.py",
+        "tests/unit/test_ci_scope.py",
+        "tests/unit/test_select_ci_pytest_shard.py",
         "tests/research_web/test_fingpt_comparison.py",
         "tests/javascript/research_web_fingpt_comparison.test.mjs"
       ]

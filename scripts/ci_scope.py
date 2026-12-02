@@ -1,4 +1,4 @@
-"""Resolve the Research Web PR contract scope and validate targeted pytest selectors."""
+"""Resolve the tiered Research Web Checks scope from PR diffs."""
 
 from __future__ import annotations
 
@@ -8,58 +8,495 @@ import logging
 import os
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from scripts.select_ci_pytest_shard import FULL_LANES, load_selectors
 
 log = logging.getLogger(__name__)
 
+MAX_SCOPED_MODULES = 45
 TEST_PATH = re.compile(r"tests/research_web/test_[a-z0-9_]+\.py")
-CSS_PATH = re.compile(r"app/research_web/ui/[a-z0-9_-]+\.css")
-LEAF_TESTS = {
-    "app/research_web/asset_chip_inputs.py": "tests/research_web/test_asset_chip_inputs.py",
-    "app/research_web/asset_indicator_preferences.py": "tests/research_web/test_asset_indicator_preferences.py",
-    "app/research_web/asset_minute_k.py": "tests/research_web/test_asset_minute_k.py",
-}
-ASSET_SMOKE = "tests/research_web/test_asset_loading.py"
-CSS_SMOKE = "tests/research_web/test_static_delivery.py"
-CI_PATH_PREFIXES = (".github/", ".agents/", "requirements/", "runtimes/", "app/cli/", "vendor/")
-CI_PATHS = frozenset(
+UNIT_TEST_PATH = re.compile(r"tests/unit/test_[a-z0-9_]+\.py")
+CSS_PATH = re.compile(r"app/research_web/ui/[a-z0-9_/-]+\.css")
+
+FULL_UNIT_TESTS: tuple[str, ...] = (
+    "tests/unit/test_wind_excel_instances.py",
+    "tests/unit/test_fingpt_legacy_cutover.py",
+    "tests/unit/test_ci_pytest_partitions.py",
+    "tests/unit/test_ci_scope.py",
+    "tests/unit/test_select_ci_pytest_shard.py",
+    "tests/unit/test_research_web_test_env.py",
+    "tests/unit/test_ci_pytest_evidence_staging.py",
+)
+
+FIXTURE_COMMIT_MODULES: frozenset[str] = frozenset(
+    {
+        "tests/research_web/test_alphadesk_qa.py",
+        "tests/research_web/test_api.py",
+        "tests/research_web/test_discovery_routes.py",
+        "tests/research_web/test_discovery_tracking.py",
+        "tests/research_web/test_fingpt_dsh_fusion.py",
+        "tests/research_web/test_model_provider_upgrade.py",
+        "tests/research_web/test_report_weekly_historical_acceptance.py",
+        "tests/research_web/test_trial_retirement_upgrade.py",
+    }
+)
+
+DESKTOP_ONLY_PREFIXES = (
+    "src-tauri/",
+    "desktop/",
+    "scripts/desktop/",
+    "services/desktop_platform/",
+    ".github/workflows/desktop-",
+)
+DESKTOP_ONLY_FILES = frozenset({"docs/desktop_packaging.md"})
+
+GOVERNANCE_JS_TESTS = frozenset(
+    {
+        "tests/javascript/actions_quota_governance.test.mjs",
+        "tests/javascript/documentation_governance.test.mjs",
+        "tests/javascript/research_web_architecture.test.mjs",
+        "tests/javascript/research_web_bootstrap_dispatch.test.mjs",
+        "tests/javascript/verification_policy.test.mjs",
+    }
+)
+
+# JS test files executed by project-constraints.yml (excluding GOVERNANCE_JS_TESTS above).
+CONSTRAINTS_JS_TESTS = frozenset(
+    {
+        "tests/javascript/research_web_tabbit_workflow.test.mjs",
+        "tests/javascript/git_safety.test.mjs",
+        "tests/javascript/git_backup_lock_recovery.test.mjs",
+        "tests/javascript/git_worktree_identity_recovery.test.mjs",
+        "tests/javascript/deployed_worktree_retirement.test.mjs",
+        "tests/javascript/git_deployed_worktree_proof.test.mjs",
+        "tests/javascript/iteration_closeout.test.mjs",
+        "tests/javascript/git_safety_amend_prepared.test.mjs",
+        "tests/javascript/resource_lifecycle.test.mjs",
+        "tests/javascript/project_delivery_runtime.test.mjs",
+        "tests/javascript/backup_fd_clone.test.mjs",
+        "tests/javascript/backup_snapshot_capacity.test.mjs",
+    }
+)
+
+# Non-research_web* JS test files explicitly executed by research-web-checks.yml.
+CHECKS_EXPLICIT_JS_TESTS = frozenset(
+    {
+        "tests/javascript/legacy_fingpt_cutover.test.mjs",
+        "tests/javascript/docker_runtime_contract.test.mjs",
+        "tests/javascript/incremental_validation_skill.test.mjs",
+        "tests/javascript/merged_platform_blueprint.test.mjs",
+        "tests/javascript/merged_platform_product_prototype.test.mjs",
+        "tests/javascript/project_skill_portfolio.test.mjs",
+        "tests/javascript/repository_cross_platform_contract.test.mjs",
+        "tests/javascript/verification_delivery_summary.test.mjs",
+        "tests/javascript/verification_platform_task_entry.test.mjs",
+        "tests/javascript/verification_receipt.test.mjs",
+    }
+)
+
+# High-risk or shared infrastructure paths that always force the full regression matrix on PRs.
+FULL_FORCE_PREFIXES = (
+    ".github/",
+    ".agents/",
+    "requirements/",
+    "runtimes/",
+    "vendor/",
+    "app/cli/",
+    "research_workbench_entrypoint/",
+    "core/",
+    "data_layer/",
+    "services/hot/",
+    "app/research_web/capabilities/pack_",
+    "app/research_web/datahub/",
+    "app/research_web/runtime/",
+    "app/research_web/skills/",
+)
+
+FULL_FORCE_PATHS = frozenset(
     {
         "AGENTS.md",
         "pyproject.toml",
+        "package.json",
         "setup-web.sh",
         "setup-web.cmd",
+        "rwb",
+        "rwb.cmd",
+        "rwb-docker",
         "scripts/setup_web.py",
+        "scripts/ci_scope.py",
+        "scripts/select_ci_pytest_shard.py",
+        "scripts/ci_pytest_weights.json",
+        "scripts/run_ci_pytest_partitions.py",
+        "scripts/stage_ci_pytest_evidence.py",
+        "scripts/check_doc_sync.py",
+        "scripts/check_documentation_governance.mjs",
+        "scripts/check_research_architecture.mjs",
+        "scripts/generate_py_file_index.py",
+        "scripts/plan_verification.mjs",
+        "scripts/validate_verification_receipt.mjs",
+        "scripts/summarize_verification_delivery.mjs",
+        "scripts/project_delivery_runtime.mjs",
+        "scripts/git_safety.mjs",
         "tests/conftest.py",
         "tests/research_web/conftest.py",
         "tests/research_web/event_test_support.py",
-        "scripts/check_doc_sync.py",
-        "tests/research_web/test_doc_sync.py",
-        "scripts/check_research_architecture.mjs",
-        "tests/javascript/research_web_architecture.test.mjs",
-        "tests/javascript/actions_quota_governance.test.mjs",
-        "tests/javascript/research_web_bootstrap_dispatch.test.mjs",
-        "tests/javascript/verification_policy.test.mjs",
-        "scripts/research_web_full_ci_selectors.sh",
-        "scripts/ci_scope.py",
-        "scripts/ci_pytest_weights.json",
-        "scripts/select_ci_pytest_shard.py",
-        "scripts/stage_ci_pytest_evidence.py",
-        "scripts/run_ci_pytest_partitions.py",
-        "scripts/project_delivery_runtime.mjs",
-        "scripts/model_profile_ci.py",
-        "scripts/documentation_ci_scope.py",
-        "scripts/fingpt_workspace_ci.py",
-        "scripts/mcp_datahub_ci.py",
-        "scripts/skill_catalog_ci.py",
-        "tests/unit/test_ci_scope.py",
-        "tests/unit/test_select_ci_pytest_shard.py",
-        "tests/unit/test_ci_pytest_partitions.py",
-        "tests/unit/test_ci_pytest_evidence_staging.py",
+        "app/research_web/__init__.py",
+        "app/research_web/main.py",
+        "app/research_web/service.py",
+        "app/research_web/store.py",
+        "app/research_web/client.py",
+        "app/research_web/service_manager.py",
+        "app/research_web/runtime_contract.py",
+        "app/research_web/runtime_state.py",
+        "app/research_web/staged_runtime.py",
+        "app/research_web/runtime_auth.py",
+        "app/research_web/launch_runtime.py",
+        "app/research_web/process_spec.py",
+        "app/research_web/sandbox.py",
+        "app/research_web/tenant_policy.py",
+        "app/research_web/credential_backend.py",
+        "app/research_web/delivery.py",
+        "app/research_web/delivery_validation.py",
+        "app/research_web/capabilities/catalog.py",
+        "app/research_web/capabilities/models.py",
+        "app/research_web/capabilities/seeds.py",
+        "app/research_web/capabilities/tools.py",
+        "app/research_web/capabilities/packages.py",
+        "app/research_web/capabilities/methods.py",
+        "app/research_web/multiuser/__main__.py",
+        "app/research_web/multiuser/gateway.py",
+        "app/research_web/multiuser/accounts.py",
+        *GOVERNANCE_JS_TESTS,
+        *FULL_UNIT_TESTS,
     }
 )
+
+EXACT_SCOPED_MODULES: dict[str, tuple[str, ...]] = {
+    "app/research_web/asset_chip_inputs.py": (
+        "tests/research_web/test_asset_chip_inputs.py",
+        "tests/research_web/test_asset_loading.py",
+    ),
+    "app/research_web/asset_indicator_preferences.py": (
+        "tests/research_web/test_asset_indicator_preferences.py",
+        "tests/research_web/test_asset_loading.py",
+    ),
+    "app/research_web/asset_intraday.py": (
+        "tests/research_web/test_asset_intraday.py",
+        "tests/research_web/test_asset_loading.py",
+    ),
+    "app/research_web/asset_minute_k.py": (
+        "tests/research_web/test_asset_minute_k.py",
+        "tests/research_web/test_asset_loading.py",
+    ),
+    "app/research_web/asset_directory.py": (
+        "tests/research_web/test_asset_directory.py",
+        "tests/research_web/test_asset_loading.py",
+    ),
+    "app/research_web/asset_history.py": (
+        "tests/research_web/test_asset_history.py",
+        "tests/research_web/test_asset_loading.py",
+        "tests/research_web/test_asset_workspace.py",
+        "tests/research_web/test_datahub_cjpy.py",
+    ),
+    "app/research_web/asset_history_jobs.py": (
+        "tests/research_web/test_asset_history.py",
+        "tests/research_web/test_asset_workspace.py",
+    ),
+    "app/research_web/asset_workspace.py": (
+        "tests/research_web/test_asset_history.py",
+        "tests/research_web/test_asset_indicator_preferences.py",
+        "tests/research_web/test_asset_loading.py",
+        "tests/research_web/test_asset_workspace.py",
+        "tests/research_web/test_datahub_cjpy.py",
+        "tests/research_web/test_store.py",
+        "tests/research_web/test_watchlist_import.py",
+        "tests/research_web/test_workbench_operations.py",
+    ),
+    "app/research_web/asset_routes.py": (
+        "tests/research_web/test_asset_chip_inputs.py",
+        "tests/research_web/test_asset_directory.py",
+        "tests/research_web/test_asset_history.py",
+        "tests/research_web/test_asset_indicator_preferences.py",
+        "tests/research_web/test_asset_intraday.py",
+        "tests/research_web/test_asset_loading.py",
+        "tests/research_web/test_asset_minute_k.py",
+        "tests/research_web/test_asset_workspace.py",
+        "tests/research_web/test_datahub_cjpy.py",
+        "tests/research_web/test_workbench_operations.py",
+    ),
+    "app/research_web/asset_research.py": ("tests/research_web/test_asset_research_workspace.py",),
+    "app/research_web/watchlist_import.py": (
+        "tests/research_web/test_asset_workspace.py",
+        "tests/research_web/test_source_capture_store_interaction.py",
+        "tests/research_web/test_watchlist_import.py",
+    ),
+    "app/research_web/workbench.py": (
+        "tests/research_web/test_api_parameter_docs.py",
+        "tests/research_web/test_mcp_facade_datahub.py",
+        "tests/research_web/test_scenario_source_selection.py",
+        "tests/research_web/test_workbench_operations.py",
+    ),
+    "app/research_web/schemas_responses.py": (
+        "tests/research_web/test_api_parameter_docs.py",
+        "tests/research_web/test_workbench_operations.py",
+        "tests/research_web/test_protocol.py",
+    ),
+    "app/research_web/api_parameter_docs.py": (
+        "tests/research_web/test_api_parameter_docs.py",
+        "tests/research_web/test_documentation.py",
+    ),
+    "app/research_web/documentation.py": (
+        "tests/research_web/test_documentation.py",
+        "tests/research_web/test_documentation_center.py",
+    ),
+    "app/research_web/event_datahub_bridge.py": (
+        "tests/research_web/test_event_datahub_bridge.py",
+        "tests/research_web/test_event_api.py",
+    ),
+    "app/research_web/fingpt_retirement.py": (
+        "tests/research_web/test_fingpt_retirement.py",
+        "tests/research_web/test_fingpt_identity.py",
+        "tests/research_web/test_fingpt_proxy.py",
+    ),
+    "app/research_web/multiuser/fingpt.py": (
+        "tests/research_web/test_fingpt_identity.py",
+        "tests/research_web/test_fingpt_proxy.py",
+        "tests/research_web/test_fingpt_retirement.py",
+    ),
+    "app/research_web/multiuser/fingpt_config.py": (
+        "tests/research_web/test_fingpt_identity.py",
+        "tests/research_web/test_fingpt_proxy.py",
+    ),
+    "app/research_web/maintenance.py": (
+        "tests/research_web/test_docker_release.py",
+        "tests/research_web/test_protocol.py",
+        "tests/research_web/test_release_maintenance.py",
+        "tests/research_web/test_resident.py",
+    ),
+    "app/research_web/model_profiles.py": (
+        "tests/research_web/test_model_profiles.py",
+        "tests/research_web/test_model_connections.py",
+        "tests/research_web/test_model_credentials.py",
+        "tests/research_web/test_encrypted_model_credentials.py",
+    ),
+    "app/research_web/model_profile_registry.py": (
+        "tests/research_web/test_model_profiles.py",
+        "tests/research_web/test_model_connections.py",
+    ),
+    "app/research_web/model_credentials.py": (
+        "tests/research_web/test_model_credentials.py",
+        "tests/research_web/test_encrypted_model_credentials.py",
+        "tests/research_web/test_model_profiles.py",
+    ),
+    "app/research_web/report_workflow_routes.py": (
+        "tests/research_web/test_report_workflows.py",
+        "tests/research_web/test_report_workflow_integration.py",
+    ),
+    "app/research_web/report_rendering.py": (
+        "tests/research_web/test_multiuser_runtime.py",
+        "tests/research_web/test_report_rendering.py",
+        "tests/research_web/test_report_weekly_rendering.py",
+    ),
+    "app/research_web/report_render_script.py": (
+        "tests/research_web/test_report_rendering.py",
+        "tests/research_web/test_report_weekly_historical_acceptance.py",
+        "tests/research_web/test_report_weekly_rendering.py",
+    ),
+    "app/research_web/report_studio.py": (
+        "tests/research_web/test_report_studio.py",
+        "tests/research_web/test_report_workflows.py",
+    ),
+    "app/research_web/report_documents.py": (
+        "tests/research_web/test_report_delivery_links.py",
+        "tests/research_web/test_report_formats.py",
+        "tests/research_web/test_report_weekly_rendering.py",
+    ),
+    "app/research_web/research_bots.py": (
+        "tests/research_web/test_research_bots.py",
+        "tests/research_web/test_automation_routes.py",
+    ),
+    "app/research_web/research_bot_models.py": (
+        "tests/research_web/test_research_bots.py",
+        "tests/research_web/test_automation_routes.py",
+    ),
+    "scripts/test_artifact_retention.py": (
+        "tests/research_web/test_iteration_resources.py",
+        "tests/research_web/test_test_artifact_retention.py",
+    ),
+    "scripts/documentation_center.py": (
+        "tests/research_web/test_documentation_center.py",
+        "tests/research_web/test_documentation.py",
+    ),
+    "scripts/documentation_markdown.py": (
+        "tests/research_web/test_documentation_center.py",
+        "tests/research_web/test_documentation.py",
+    ),
+    "scripts/documentation_ci_scope.py": ("tests/research_web/test_documentation_center.py",),
+    "scripts/build_documentation_center.mjs": ("tests/research_web/test_documentation_center.py",),
+    "scripts/build_research_web_api_atlas.mjs": ("tests/research_web/test_documentation.py",),
+}
+
+DOMAIN_PREFIX_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "app/research_web/mcp_facade/",
+        (
+            "test_mcp_facade",
+            "test_mcp_task_contracts.py",
+            "test_protocol.py",
+            "test_asset_history.py",
+            "test_asset_loading.py",
+            "test_asset_workspace.py",
+            "test_external_sources.py",
+            "test_fingpt_proxy.py",
+            "test_multiuser_runtime.py",
+        ),
+    ),
+    (
+        "app/research_web/event_timeline/",
+        (
+            "test_event_timeline",
+            "test_event_api.py",
+            "test_event_datahub_bridge.py",
+            "test_market_daily_scores.py",
+            "test_market_daily_sources.py",
+            "test_market_dashboard_http_contract.py",
+            "test_market_financial_calendar.py",
+            "test_market_scoring_native_inputs.py",
+            "test_model_provider_upgrade.py",
+        ),
+    ),
+    (
+        "app/research_web/event_studies/",
+        (
+            "test_event_studies",
+            "test_event_api.py",
+            "test_event_datahub_bridge.py",
+            "test_market_scoring.py",
+            "test_market_scoring_native_matrix.py",
+            "test_market_scoring_native_temporal.py",
+            "test_market_scoring_service.py",
+        ),
+    ),
+    (
+        "app/research_web/market_",
+        (
+            "test_market_",
+            "test_global_market_indices.py",
+            "test_ak_native_binding.py",
+            "test_asset_history.py",
+            "test_baostock_financial_integration.py",
+            "test_cashflow_warehouse_integration.py",
+            "test_datahub_akshare_semantics.py",
+            "test_datahub_bea_archive.py",
+            "test_datahub_financial_time_contract.py",
+            "test_datahub_numeric_sources.py",
+            "test_datahub_official_numeric.py",
+            "test_datahub_planning.py",
+            "test_datahub_storage_activity.py",
+            "test_datahub_warehouse.py",
+            "test_event_studies_forecast.py",
+            "test_event_studies_index_description.py",
+            "test_event_studies_scoring.py",
+            "test_event_studies_service.py",
+            "test_kapsarc_warehouse_integration.py",
+            "test_nyfed_sofrai_reference.py",
+            "test_reference_evidence.py",
+            "test_research_snapshot_store.py",
+            "test_research_warehouse_management.py",
+            "test_spdr_warehouse_integration.py",
+            "test_wgc_warehouse_integration.py",
+        ),
+    ),
+    ("app/research_web/dossiers/", ("test_dossier", "test_model_provider_upgrade.py")),
+    (
+        "app/research_web/discovery/",
+        (
+            "test_discovery",
+            "test_fingpt_comparison.py",
+            "test_alphadesk_qa.py",
+            "test_research_bots.py",
+            "test_scenario_review_regressions.py",
+        ),
+    ),
+    ("app/research_web/knowledge_backend/", ("test_weknora_", "test_fingpt_identity.py")),
+    ("deploy/weknora/", ("test_weknora_",)),
+    (
+        "app/research_web/report_workflows/",
+        (
+            "test_report_",
+            "test_datahub_wind_api.py",
+            "test_datahub_wind_excel_weekly.py",
+            "test_legacy_weekly_monitoring.py",
+            "test_model_provider_upgrade.py",
+            "test_trial_retirement.py",
+        ),
+    ),
+    (
+        "app/research_web/resources/",
+        (
+            "test_report_",
+            "test_research_report",
+            "test_alphadesk_qa.py",
+            "test_alphadesk_qa_formats.py",
+            "test_bound_analysis.py",
+            "test_discovery_tracking.py",
+            "test_dossier_api.py",
+            "test_dossiers.py",
+            "test_fingpt_dsh_fusion.py",
+            "test_fingpt_evidence_contract.py",
+            "test_owned_company_policy.py",
+            "test_owned_method_execution.py",
+            "test_pack_owned_sources.py",
+            "test_research_business_evidence.py",
+            "test_research_calculations.py",
+            "test_research_quality.py",
+            "test_research_source_reading.py",
+            "test_scenario_review_regressions.py",
+            "test_scenario_review_round2.py",
+            "test_source_capture_proof.py",
+            "test_source_capture_store_interaction.py",
+        ),
+    ),
+    ("app/research_web/specialists/", ("test_specialist",)),
+    (
+        "app/research_web/automation/",
+        (
+            "test_automation_",
+            "test_research_bots.py",
+            "test_api.py",
+            "test_discovery.py",
+            "test_discovery_tracking.py",
+            "test_dossier_scans.py",
+            "test_multiuser_runtime.py",
+            "test_resident_deploy.py",
+            "test_store.py",
+            "test_trial_retirement.py",
+        ),
+    ),
+    ("app/research_web/frameworks/", ("test_frameworks.py", "test_fixture_credentials.py")),
+    ("app/research_web/integrations/", ("test_integration_coordinator.py",)),
+    ("docker/", ("test_docker_", "test_release_maintenance.py", "test_protocol.py")),
+    ("integrations/weknora/", ("test_fingpt_",)),
+    ("docs/manual/", ("test_documentation_center.py", "test_documentation.py")),
+    (
+        "outputs/research-web-architecture/",
+        ("test_documentation_center.py", "test_documentation.py"),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class ScopeDecision:
+    mode: str
+    lanes: tuple[str, ...]
+    targeted_tests: list[str]
+    unit_tests: list[str]
+    run_js: bool
+    run_editorial: bool
+    fetch_fixtures: bool
 
 
 def changed_pr_files(base: str, head: str) -> list[str]:
@@ -99,7 +536,6 @@ def changed_pr_files(base: str, head: str) -> list[str]:
         if not diff.stdout.endswith(b"\0"):
             return []
         fields = diff.stdout[:-1].decode("utf-8").split("\0")
-        # Deletions, rename pairs, type changes, and unknown Git states use the full suite.
         if len(fields) % 2 or any(status not in {"A", "M"} for status in fields[::2]):
             return []
         return fields[1::2]
@@ -108,95 +544,258 @@ def changed_pr_files(base: str, head: str) -> list[str]:
         return []
 
 
+def is_desktop_only(name: str) -> bool:
+    return name.startswith(DESKTOP_ONLY_PREFIXES) or name in DESKTOP_ONLY_FILES
+
+
 def is_supporting_doc(name: str) -> bool:
+    if name.startswith("docs/manual/"):
+        return False
+    if name.endswith(".md") and (
+        name.startswith(("docs/", ".ai/reports/", ".agents/skills/", ".claude/"))
+        or name
+        in {
+            "README.md",
+            "LICENSE.md",
+            "CONTRIBUTING.md",
+            "CODE_OF_CONDUCT.md",
+            "SECURITY.md",
+            "CLA.md",
+        }
+    ):
+        return True
+    if name in {
+        "LICENSE",
+        "docs/documentation-governance.json",
+        "docs/architecture/research-web/readme-review.json",
+        "docs/architecture/research-web/visual-review.json",
+    }:
+        return True
+    return name.startswith("docs/architecture/research-web/diagrams/") and name.endswith(".json")
+
+
+def is_js_only_file(name: str) -> bool:
+    if name.startswith("app/research_web/ui/"):
+        return not name.endswith((".py", ".css"))
+    if name.startswith("services/ai_news/") and not name.endswith(".py"):
+        return True
+    if not (name.startswith("tests/javascript/") and name.endswith(".test.mjs")):
+        return False
+    if name in GOVERNANCE_JS_TESTS:
+        return False
     return (
-        name.endswith(".md")
-        and name.startswith(("docs/", ".ai/reports/"))
-        and not name.startswith("docs/manual/")
+        name.startswith("tests/javascript/research_web")
+        or name in CONSTRAINTS_JS_TESTS
+        or name in CHECKS_EXPLICIT_JS_TESTS
     )
 
 
-def select_targeted_tests(paths: Sequence[str], root: Path) -> list[str]:
-    full_modules = set(load_selectors(root))
-    selected: set[str] = set()
-    kinds: set[str] = set()
-    for name in paths:
-        if is_supporting_doc(name):
-            continue
-        if not (root / name).is_file():
-            return []
-        if name in LEAF_TESTS:
-            kinds.add("leaf")
-            selected.update((LEAF_TESTS[name], ASSET_SMOKE))
-        elif CSS_PATH.fullmatch(name):
-            kinds.add("css")
-            selected.add(CSS_SMOKE)
-        elif (
-            TEST_PATH.fullmatch(name)
-            and name in full_modules
-            and name not in {
-                "tests/research_web/test_api.py",
-                "tests/research_web/test_iteration_resources.py",
-            }
-        ):
-            selected.add(name)
-        else:
-            return []
-    if len(kinds) > 1 or len(selected) > 8 or any(not (root / name).is_file() for name in selected):
-        return []
-    return sorted(selected)
+def _match_domain_prefix(name: str, full_modules: Sequence[str]) -> list[str]:
+    matched: list[str] = []
+    for prefix, patterns in DOMAIN_PREFIX_PATTERNS:
+        if name.startswith(prefix):
+            for module in full_modules:
+                basename = Path(module).name
+                if any(basename.startswith(pat) or basename == pat for pat in patterns):
+                    matched.append(module)
+            return matched
+    return matched
+
+
+def _full_decision() -> ScopeDecision:
+    return ScopeDecision(
+        mode="full",
+        lanes=FULL_LANES,
+        targeted_tests=[],
+        unit_tests=list(FULL_UNIT_TESTS),
+        run_js=True,
+        run_editorial=True,
+        fetch_fixtures=True,
+    )
 
 
 def classify_scope(
     paths: Sequence[str],
     event: str,
-    specialized: Mapping[str, bool],
     root: Path = Path("."),
-) -> tuple[str, tuple[str, ...], list[str]]:
-    if (
-        event != "pull_request"
-        or not paths
-        or any(
-            not name
-            or name in CI_PATHS
-            or name.startswith(CI_PATH_PREFIXES)
-            or (name.startswith("scripts/run_") and name.endswith("_ci.sh"))
-            for name in paths
+) -> ScopeDecision:
+    if event != "pull_request" or not paths or any(not name for name in paths):
+        return _full_decision()
+
+    if all(is_desktop_only(name) for name in paths):
+        return ScopeDecision(
+            mode="skip",
+            lanes=(),
+            targeted_tests=[],
+            unit_tests=[],
+            run_js=False,
+            run_editorial=False,
+            fetch_fixtures=False,
         )
-    ):
-        return "full", FULL_LANES, []
-    owners = [name for name, selected in specialized.items() if selected]
-    if len(owners) == 1:
-        return "specialized", FULL_LANES[:1], []
-    if not owners:
-        try:
-            selectors = select_targeted_tests(paths, root)
-        except (OSError, ValueError) as exc:
-            log.warning("ci_target_selection_unavailable error=%s", exc)
-        else:
-            if selectors:
-                return "targeted", FULL_LANES[:1], selectors
-    return "full", FULL_LANES, []
 
+    if all(is_supporting_doc(name) for name in paths):
+        return ScopeDecision(
+            mode="docs_only",
+            lanes=(),
+            targeted_tests=[],
+            unit_tests=[],
+            run_js=False,
+            run_editorial=False,
+            fetch_fixtures=False,
+        )
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write-selectors", action="store_true", required=True)
-    parser.parse_args()
+    if any(name in FULL_FORCE_PATHS or name.startswith(FULL_FORCE_PREFIXES) for name in paths):
+        return _full_decision()
+
+    non_doc_paths = [name for name in paths if not is_supporting_doc(name)]
+    if non_doc_paths and all(is_js_only_file(name) for name in non_doc_paths):
+        return ScopeDecision(
+            mode="js_only",
+            lanes=FULL_LANES[:1],
+            targeted_tests=[],
+            unit_tests=[],
+            run_js=True,
+            run_editorial=True,
+            fetch_fixtures=False,
+        )
+
     try:
-        selectors = json.loads(os.environ["RWB_CI_TARGETED_TESTS"])
-        if not isinstance(selectors, list) or not selectors or len(selectors) > 8:
-            raise ValueError("invalid targeted selector list")
-        if any(
-            not isinstance(name, str) or not TEST_PATH.fullmatch(name) or not Path(name).is_file()
-            for name in selectors
-        ):
-            raise ValueError("invalid targeted selector")
-        print("\n".join(selectors))
+        full_modules = load_selectors(root)
+    except (OSError, ValueError) as exc:
+        log.warning("ci_scope_full_modules_unavailable error=%s", exc)
+        return _full_decision()
+
+    full_set = set(full_modules)
+    unit_set = set(FULL_UNIT_TESTS)
+    selected_web: set[str] = set()
+    selected_unit: set[str] = set()
+    run_js = False
+    run_editorial = False
+
+    for name in non_doc_paths:
+        if not (root / name).is_file():
+            return _full_decision()
+        if CSS_PATH.fullmatch(name):
+            run_js = True
+            selected_web.add("tests/research_web/test_static_delivery.py")
+            continue
+        if is_js_only_file(name):
+            run_js = True
+            if name.startswith("services/ai_news/"):
+                run_editorial = True
+            continue
+        if name in EXACT_SCOPED_MODULES:
+            selected_web.update(EXACT_SCOPED_MODULES[name])
+            if name.startswith("app/research_web/"):
+                run_js = True
+            if name in {
+                "app/research_web/fingpt_retirement.py",
+                "app/research_web/multiuser/fingpt.py",
+                "app/research_web/multiuser/fingpt_config.py",
+            }:
+                selected_unit.add("tests/unit/test_fingpt_legacy_cutover.py")
+            continue
+        if TEST_PATH.fullmatch(name) and name in full_set:
+            selected_web.add(name)
+            continue
+        if UNIT_TEST_PATH.fullmatch(name) and name in unit_set:
+            selected_unit.add(name)
+            continue
+        domain_matches = _match_domain_prefix(name, full_modules)
+        if domain_matches:
+            selected_web.update(domain_matches)
+            if name.startswith("app/research_web/"):
+                run_js = True
+            if name.startswith("app/research_web/discovery/"):
+                run_editorial = True
+            continue
+        return _full_decision()
+
+    if (not selected_web and not selected_unit) or len(selected_web) > MAX_SCOPED_MODULES:
+        return _full_decision()
+    if any(not (root / mod).is_file() for mod in (*selected_web, *selected_unit)):
+        return _full_decision()
+
+    sorted_web = sorted(selected_web)
+    sorted_unit = sorted(selected_unit)
+    fetch_fixtures = bool(FIXTURE_COMMIT_MODULES & selected_web)
+    return ScopeDecision(
+        mode="scoped",
+        lanes=FULL_LANES[:1],
+        targeted_tests=sorted_web,
+        unit_tests=sorted_unit,
+        run_js=run_js,
+        run_editorial=run_editorial,
+        fetch_fixtures=fetch_fixtures,
+    )
+
+
+def _write_github_output(decision: ScopeDecision, output_path: Path) -> None:
+    payload = asdict(decision)
+    with output_path.open("a", encoding="utf-8") as handle:
+        handle.write(f"mode={decision.mode}\n")
+        handle.write(f"lanes={json.dumps(list(decision.lanes), separators=(',', ':'))}\n")
+        handle.write(
+            f"targeted_tests={json.dumps(payload['targeted_tests'], separators=(',', ':'))}\n"
+        )
+        handle.write(f"unit_tests={json.dumps(payload['unit_tests'], separators=(',', ':'))}\n")
+        handle.write(f"run_js={str(decision.run_js).lower()}\n")
+        handle.write(f"run_editorial={str(decision.run_editorial).lower()}\n")
+        handle.write(f"fetch_fixtures={str(decision.fetch_fixtures).lower()}\n")
+
+
+def _write_selectors_from_env(env_var: str) -> int:
+    try:
+        raw = os.environ[env_var]
+        selectors = json.loads(raw)
+        if not isinstance(selectors, list):
+            raise TypeError(f"{env_var} must be a JSON list")
+        for item in selectors:
+            if not isinstance(item, str) or not (
+                TEST_PATH.fullmatch(item) or UNIT_TEST_PATH.fullmatch(item)
+            ):
+                raise ValueError(f"Invalid selector: {item!r}")
+            if not Path(item).is_file():
+                raise ValueError(f"Missing selector file: {item}")
+        if selectors:
+            print("\n".join(selectors))
         return 0
-    except (KeyError, ValueError) as exc:
-        log.error("ci_targeted_selectors_invalid error=%s", exc)
+    except (KeyError, ValueError, TypeError) as exc:
+        log.error("ci_selectors_invalid env_var=%s error=%s", env_var, exc)
         return 1
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--write-github-output", action="store_true")
+    group.add_argument("--write-selectors", action="store_true")
+    group.add_argument("--write-unit-selectors", action="store_true")
+    parser.add_argument("--repo-root", type=Path, default=Path("."))
+    args = parser.parse_args(argv)
+
+    if args.write_selectors:
+        return _write_selectors_from_env("RWB_CI_TARGETED_TESTS")
+    if args.write_unit_selectors:
+        return _write_selectors_from_env("RWB_CI_UNIT_TESTS")
+
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    files = (
+        changed_pr_files(os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", ""))
+        if event == "pull_request"
+        else []
+    )
+    decision = classify_scope(files, event, root=args.repo_root)
+    print(
+        f"Research Web verification mode: {decision.mode} "
+        f"(lanes={list(decision.lanes)}, web={len(decision.targeted_tests)}, unit={len(decision.unit_tests)})"
+    )
+    output_env = os.environ.get("GITHUB_OUTPUT")
+    if not output_env:
+        log.error("ci_scope_missing_github_output")
+        return 1
+    _write_github_output(decision, Path(output_env))
+    return 0
 
 
 if __name__ == "__main__":
