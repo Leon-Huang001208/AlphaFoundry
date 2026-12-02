@@ -379,7 +379,7 @@ function ConversationSecondarySidebar(props: ConversationSidebarProps) {
             {props.workspaces.length ? (
               <>
                 <label htmlFor="workspace-select">新会话工作空间</label>
-                <select id="workspace-select" defaultValue={props.selectedWorkspace}>
+                <select id="workspace-select" value={props.selectedWorkspace} onChange={() => {}}>
                   <option value="">默认工作空间</option>
                   {props.workspaces.map((w) => (
                     <option key={w.id} value={w.id}>{w.name}</option>

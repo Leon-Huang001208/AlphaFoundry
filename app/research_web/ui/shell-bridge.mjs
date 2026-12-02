@@ -4,6 +4,7 @@ import {
   recentNavigationSessions,
 } from './conversation-navigation.mjs';
 import { isRunning, sessionHash } from './core.mjs';
+import { escapeHTML as e } from './markdown.mjs';
 import { moduleKey, moduleTitle, secondaryEntries } from './module-navigation.mjs';
 import { researchSessionPage } from './qa-navigation.mjs';
 import { renderWorkflowPlan } from './capabilities.mjs';
@@ -128,6 +129,7 @@ export function topbarModel({
   searchOpen = false,
   nativeSearch = null,
   contextOpen = false,
+  nativeFinGPTEntry = false,
 } = {}) {
   let runtimeStatus = null;
   if (runtime && (!runtime.connected || runtime.credential_configured === false)) {
@@ -162,6 +164,7 @@ export function topbarModel({
     searchQuery: String(search || ''),
     breadcrumb: moduleLabel ? { moduleLabel, sectionLabel } : null,
     hasContextControl,
+    hasSidebarControl: !nativeFinGPTEntry,
     contextOpen: Boolean(contextOpen),
     runtimeStatus,
     searchResults: searchResultsModel(search, sessions, skills, { native: nativeSearch }),
@@ -405,7 +408,7 @@ export function contextPanelModel({
 }
 
 export function renderLegacyShell({ className, topbar, rail, sidebar, page, context, overlays }) {
-  return `<div class="${className}">${topbar}<div class="navigation-column">${renderPrimaryRail(rail)}${sidebar}</div><main id="main" tabindex="-1"><div class="page-content">${page}</div></main>${context}</div>${overlays}`;
+  return `<div class="${e(className)}">${topbar}<div class="navigation-column">${renderPrimaryRail(rail)}${sidebar}</div><main id="main" tabindex="-1"><div class="page-content">${page}</div></main>${context}</div>${overlays}`;
 }
 
 export { moduleKey, primaryRailModel };

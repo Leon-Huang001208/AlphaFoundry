@@ -25,6 +25,15 @@ export function focusSidebarControl(document, narrow = false, open = false) {
   document.querySelector(selector)?.focus?.({ preventScroll: true });
 }
 
+export function focusContextControl(document, preferredTrigger = null) {
+  if (preferredTrigger?.isConnected && preferredTrigger.getClientRects?.().length && !preferredTrigger.closest?.('[inert]')) {
+    preferredTrigger.focus({ preventScroll: true });
+    return;
+  }
+  const candidates = document.querySelectorAll('.topbar-context-button, .session-toolbar .context-toggle');
+  [...candidates].find(node => node.getClientRects?.().length && !node.closest?.('[inert]'))?.focus?.({ preventScroll: true });
+}
+
 export function renderResearchAttention(detail) {
   const restriction = detail?.history_warning ? `<p class="notice warning" role="status">历史受限：${e(detail.history_warning)}</p>` : '';
   const abnormal = (items) => (Array.isArray(items) ? items : []).filter(item => item?.error || ['failed', 'error'].includes(item?.status)).length;
@@ -100,10 +109,21 @@ export function primaryRailModel({ route = null, page, section = '', capabilityV
   };
 }
 
-export function renderPrimaryRail(options) {
-  const { links, page, accountTrigger, searchIcon, progressIcon, settingsIcon } = primaryRailModel(options);
-  const moduleLinks = links.map(({ href, title, glyph, active }) =>
-    `<a href="${href}" class="rail-link ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${e(title)}"><span class="rail-icon" aria-hidden="true">${glyph}</span><span class="rail-label">${e(title)}</span></a>`).join('');
+export function renderPrimaryRail(options = {}) {
+  const hasPrecomputed = Array.isArray(options?.links) && !options.route;
+  const model = hasPrecomputed ? options : primaryRailModel(options);
+  const links = Array.isArray(model.links) ? model.links : [];
+  const page = model.page || '';
+  const searchIcon = model.searchIcon || icon('search');
+  const progressIcon = model.progressIcon || icon('milestones');
+  const settingsIcon = model.settingsIcon || icon('settings');
+  const accountTrigger = model.accountTrigger || (model.account ? renderAccountTrigger(model.account) : '');
+  const moduleLinks = links.map((link) => {
+    const title = link.title || link.label || '';
+    const glyph = link.glyph || icon(link.glyphName || 'document');
+    const active = Boolean(link.active);
+    return `<a href="${e(link.href || '#')}" class="rail-link ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''} title="${e(title)}"><span class="rail-icon" aria-hidden="true">${glyph}</span><span class="rail-label">${e(title)}</span></a>`;
+  }).join('');
   const progress = `<a class="rail-link rail-progress ${page === 'progress' ? 'active' : ''}" href="#/progress" title="研发进展" ${page === 'progress' ? 'aria-current="page"' : ''}><span class="rail-icon" aria-hidden="true">${progressIcon}</span><span class="rail-label">研发进展</span></a>`;
   const footer = progress + (accountTrigger || `<a class="rail-link rail-settings ${page === 'settings' ? 'active' : ''}" href="#/settings/general" title="设置" ${page === 'settings' ? 'aria-current="page"' : ''}><span class="rail-icon" aria-hidden="true">${settingsIcon}</span><span class="rail-label">设置</span></a>`);
   return `<nav class="primary-rail" aria-label="产品主导航"><a class="rail-brand" href="#/market" aria-label="Research Workbench 首页">${renderBrandMark()}<span class="brand-name">Research Workbench</span></a><button class="icon-button rail-mobile-close" data-toggle-sidebar aria-label="关闭导航">×</button><button class="search-trigger" data-toggle-search aria-label="搜索会话与能力">${searchIcon}<span>搜索</span></button><div class="primary-nav">${moduleLinks}</div><div class="navigation-footer">${footer}</div></nav>`;

@@ -957,17 +957,19 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 
 2026-11-26 紧急修复：`focus-trap.mjs` 与导入曾在合并顺序下缺失，导致 master 上 `trapTabFocus` 未定义。已补回模块、导入与测试；发现抽屉的 Tab 焦点陷阱恢复为与能力预览、MCP 对话框同一实现。
 
-### React 工作台壳层与设置（2026-11-30）
+### React 工作台壳层与设置（2026-12-02）
 
-壳层构建使用 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。`ui/app.mjs` 挂载 `createWorkbench()`。React 管理工作台布局、一级导航与通用设置外观卡片。二级导航、对话、行情、能力中心、报告和账号等继续走已有路由与事件委托，通过插槽渲染。壳层模块加载失败时记录 `workbench_shell_unavailable`，并显示兼容壳层。
+壳层构建使用 `app/research_web/ui_frontend/`（React 19.2.0 + TypeScript 5.9.3 + Vite 7.2.4）源码目录与 `app/research_web/shell_assets.py` 校验模块，构建产物 `shell.js`、`shell.css`、`THIRD_PARTY_LICENSES.md` 与 `build.json` 输出至 `app/research_web/ui/shell-dist/`（不入源码仓库，由安装器与镜像构建生成）。`ui/app.mjs` 挂载 `createWorkbench()`。React 管理工作台布局、一级导航与完整 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）。二级导航、对话、行情、能力中心、报告和账号等继续走已有路由与事件委托，通过插槽与独立 DOM 挂载宿主渲染。壳层模块加载失败时记录 `workbench_shell_unavailable`，并显示兼容壳层。
 
-通用设置提供主题、玻璃质感、动效与界面密度。Tabbit 设置增强暂缓，沿用当前本机集成入口。
+通用设置提供主题（跟随系统/浅色/深色）、玻璃质感（磨砂/通透/不透明）、动效、界面密度、对比度、字号缩放与主导航栏模式，并支持一键恢复默认外观及 `/api/server/discovery-tracking-status` 环境诊断（单机 `404` 降级为单机运行模式）。模型连接页面显式展示 `GET /api/research/runtime` 诊断与多连接表单；数据源中心补齐 `ext_finance_mcp` 凭据配置；本机集成提升展示 `GET/PUT /api/research/runtime/tabbit`（Tabbit CLI）配置与重启提示；新增「渠道与偏好」页签（`#/settings/channels`）集中管理 `GET/PUT /api/research/delivery-channels` 外发交付渠道与 `GET/PUT /api/research/assets/chart-preferences` 账号级资产图表默认偏好。
 
 #### 第一阶段后续项
 
+尚待后端或产品确认的扩展项（交付渠道删除与测试发送、浏览器外观跨设备同步、运行与发现写操作、`ext_finance_mcp` 在线校验、历史 `app/web/` 退场计划）统一维护于 [第一阶段待确认事项清单](research-web-ui-phase1-pending.md)。
+
 | 项目 | 待确认事项 |
 | --- | --- |
-| 报告交付渠道 | 如需在设置中集中编辑，请确认账号与渠道的管理权限以及配置接口。现有入口随报告流程提供。 |
-| 图表偏好 | 如需跨设备同步密度和默认指标，请确认账号级持久化及同步规则。 |
-| 运行与发现 | 现有状态入口供查看。如需增加修改动作，请确认权限、写接口和审计范围。 |
+| 报告交付渠道 | 设置页已提供 `GET/PUT /api/research/delivery-channels` 列表、创建、编辑与启停；HTTP `DELETE` 与测试发送接口待确认。 |
+| 图表与外观偏好 | 资产图表偏好已通过 `/api/research/assets/chart-preferences` 按账号持久化；浏览器本地 6 维外观偏好是否跨设备同步待确认。 |
+| 运行与发现 | 当前提供 `GET /api/research/runtime` 与 `GET /api/server/discovery-tracking-status` 只读诊断；如需增加写操作，请确认权限与审计范围。 |
 | 历史工作台 | `app/web` 的模板与现役资源仍服务兼容 API、桌面 sidecar 或回归测试。确认各消费者迁移安排后评估整页退场。 |

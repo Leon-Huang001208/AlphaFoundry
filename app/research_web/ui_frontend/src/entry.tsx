@@ -28,6 +28,21 @@ export type {
 } from './SecondarySidebar';
 export { CONTEXT_TABS, ContextPanel } from './ContextPanel';
 export type { ContextPanelProps, ContextTabId } from './ContextPanel';
+export { SettingsWorkbench } from './SettingsWorkbench';
+export type {
+  AppearanceChoice,
+  ChartChipSettings,
+  ChartPreferencesData,
+  DeliveryChannelItem,
+  DeliveryChannelSavePayload,
+  DiscoveryTrackingDiagnostic,
+  RuntimeDiagnosticData,
+  SettingsSectionId,
+  SettingsSectionMeta,
+  SettingsWorkbenchProps,
+  TabbitInstanceInfo,
+  TabbitStatusData,
+} from './SettingsWorkbench';
 export { ShellIcon, hasShellIcon } from './icons';
 
 export {

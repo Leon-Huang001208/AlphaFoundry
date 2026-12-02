@@ -1,0 +1,1782 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  Badge,
+  Button,
+  Field,
+  GlassCard,
+  GlassSurface,
+  SecretInput,
+  SegmentedControl,
+  Select,
+  StateView,
+  StatusBanner,
+  ToggleSwitch,
+} from './components';
+
+export type SettingsSectionId =
+  | 'general'
+  | 'users'
+  | 'model'
+  | 'data'
+  | 'local'
+  | 'channels'
+  | 'hot'
+  | 'docs';
+
+export interface SettingsSectionMeta {
+  id: SettingsSectionId;
+  label: string;
+  eyebrow: string;
+  description: string;
+  adminOnly?: boolean;
+  refreshable?: boolean;
+}
+
+export interface AppearanceChoice {
+  name: 'glass' | 'motion' | 'density';
+  label: string;
+  choices: ReadonlyArray<readonly [string, string]>;
+}
+
+export interface DiscoveryTrackingDiagnostic {
+  status: string;
+  mode: 'loading' | 'standalone' | 'multiuser' | 'restricted' | 'error';
+  httpStatus?: number | null;
+  detail?: string;
+}
+
+export interface DeliveryChannelItem {
+  id: string;
+  name: string;
+  kind: 'webhook' | 'smtp' | 'feishu' | 'wecom' | 'dingtalk';
+  enabled: boolean;
+  configured?: boolean;
+}
+
+export interface DeliveryChannelSavePayload {
+  id?: string;
+  name: string;
+  kind: 'webhook' | 'smtp' | 'feishu' | 'wecom' | 'dingtalk';
+  enabled: boolean;
+  endpoint?: string;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_username?: string | null;
+  sender?: string;
+  recipients?: string[];
+  secret?: string;
+}
+
+export interface ChartChipSettings {
+  algorithm: 'triangle' | 'uniform';
+  decay: number;
+  peakUpperPct: number;
+  peakLowerPct: number;
+  showPeak: boolean;
+  ageShort: number;
+  ageMiddle: number;
+  ageLong: number;
+  visibleAges: string[];
+  overlayEnabled: boolean;
+  overlayDays: number;
+}
+
+export interface ChartPreferencesData {
+  panels: string[];
+  favorites: string[];
+  indicator_settings: Record<string, Record<string, number>>;
+  chip_settings: ChartChipSettings;
+  revision?: number;
+}
+
+export interface TabbitInstanceInfo {
+  id: string;
+  name?: string;
+  online?: boolean;
+}
+
+export interface TabbitStatusData {
+  status?: string;
+  plugin_version?: string;
+  browser_version?: string;
+  online_instances?: number;
+  selected_instance?: string | null;
+  instance_id?: string | null;
+  browser_enabled?: boolean;
+  web_fetch_enabled?: boolean;
+  restart_required?: boolean;
+  saved_config?: { browser_enabled?: boolean; web_fetch_enabled?: boolean; instance_id?: string | null };
+  applied_config?: { browser_enabled?: boolean; web_fetch_enabled?: boolean; instance_id?: string | null };
+  instances?: TabbitInstanceInfo[];
+}
+
+export interface RuntimeDiagnosticData {
+  connected?: boolean;
+  version?: string;
+  execution_engine?: string;
+  execution_mode?: string;
+  owned_runtime?: boolean;
+  provider?: string;
+  model?: string;
+  credential_configured?: boolean;
+  credential_storage?: string;
+  configuration_saved?: boolean;
+  configuration_uncertain?: boolean;
+  runtime_applied?: boolean;
+  last_model_test?: { status?: string; code?: string } | null;
+  web_access?: boolean | { enabled?: boolean; mode?: string } | null;
+  research_bot?: { configuration?: string; status?: string } | null;
+  message?: string;
+}
+
+export interface SettingsWorkbenchProps {
+  section: SettingsSectionId;
+  sections: SettingsSectionMeta[];
+  account: { username?: string; role?: string; primary?: boolean } | null;
+  busy: boolean;
+  appearanceFields: AppearanceChoice[];
+  runtime: RuntimeDiagnosticData | null;
+  runtimeLabel: string;
+  tabbit: TabbitStatusData | null;
+  tabbitError?: string;
+  localCategory: string;
+  connectionsHtml: string;
+  localIntegrationsHtml: string;
+  hotHtml: string;
+  discoveryTracking: DiscoveryTrackingDiagnostic;
+  onRefreshDiscoveryTracking?: () => void;
+  deliveryChannels: {
+    items: DeliveryChannelItem[];
+    loading: boolean;
+    saving: boolean;
+    error: string;
+    errorStatus?: number | null;
+    errorCode?: string;
+  };
+  onSaveDeliveryChannel?: (payload: DeliveryChannelSavePayload) => Promise<{ ok: boolean; error?: string }>;
+  chartPreferences: {
+    data: ChartPreferencesData | null;
+    loading: boolean;
+    saving: boolean;
+    error: string;
+  };
+  onSaveChartPreferences?: (payload: ChartPreferencesData) => Promise<{ ok: boolean; error?: string }>;
+}
+
+const THEME_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ['system', '跟随系统'],
+  ['light', '浅色'],
+  ['dark', '深色'],
+];
+
+const FONT_SCALE_OPTIONS = [
+  { value: 'compact', label: '紧凑' },
+  { value: 'default', label: '标准' },
+  { value: 'large', label: '大号' },
+] as const;
+
+const RAIL_MODE_OPTIONS = [
+  { value: 'standard', label: '标准导航栏' },
+  { value: 'compact', label: '紧凑导航栏' },
+] as const;
+
+const CHANNEL_KIND_OPTIONS: ReadonlyArray<readonly [DeliveryChannelItem['kind'], string]> = [
+  ['webhook', '签名 Webhook'],
+  ['smtp', 'SMTP 邮件'],
+  ['feishu', '飞书机器人'],
+  ['wecom', '企业微信机器人'],
+  ['dingtalk', '钉钉机器人'],
+];
+
+const INDICATOR_DEFS: ReadonlyArray<{
+  id: string;
+  name: string;
+  fields: ReadonlyArray<{ key: string; label: string; min: number; max: number; step: number; integer: boolean; def: number }>;
+}> = [
+  { id: 'volume', name: '成交量', fields: [{ key: 'short', label: '短期', min: 1, max: 250, step: 1, integer: true, def: 5 }, { key: 'long', label: '长期', min: 1, max: 250, step: 1, integer: true, def: 10 }] },
+  { id: 'macd', name: 'MACD', fields: [{ key: 'fast', label: '快线', min: 1, max: 250, step: 1, integer: true, def: 12 }, { key: 'slow', label: '慢线', min: 2, max: 250, step: 1, integer: true, def: 26 }, { key: 'signal', label: '信号线', min: 1, max: 250, step: 1, integer: true, def: 9 }] },
+  { id: 'kdj', name: 'KDJ', fields: [{ key: 'period', label: '周期', min: 1, max: 250, step: 1, integer: true, def: 9 }, { key: 'k', label: 'K', min: 1, max: 250, step: 1, integer: true, def: 3 }, { key: 'd', label: 'D', min: 1, max: 250, step: 1, integer: true, def: 3 }] },
+  { id: 'rsi', name: 'RSI', fields: [{ key: 'period', label: '周期', min: 1, max: 250, step: 1, integer: true, def: 14 }] },
+  { id: 'boll', name: 'BOLL', fields: [{ key: 'period', label: '周期', min: 2, max: 250, step: 1, integer: true, def: 20 }, { key: 'deviation', label: '倍数', min: 0.1, max: 10, step: 0.1, integer: false, def: 2 }] },
+  { id: 'wr', name: 'W&R', fields: [{ key: 'long', label: '长期', min: 2, max: 250, step: 1, integer: true, def: 10 }, { key: 'short', label: '短期', min: 1, max: 249, step: 1, integer: true, def: 6 }] },
+  { id: 'sar', name: 'SAR', fields: [{ key: 'step', label: '步长', min: 0.001, max: 1, step: 0.001, integer: false, def: 0.02 }, { key: 'maximum', label: '极值', min: 0.001, max: 1, step: 0.001, integer: false, def: 0.2 }] },
+  { id: 'dmi', name: 'DMI', fields: [{ key: 'period', label: '周期', min: 2, max: 250, step: 1, integer: true, def: 14 }, { key: 'adx', label: 'ADX', min: 1, max: 250, step: 1, integer: true, def: 6 }] },
+  { id: 'cci', name: 'CCI', fields: [{ key: 'period', label: '周期', min: 2, max: 250, step: 1, integer: true, def: 14 }] },
+  { id: 'bias', name: 'BIAS', fields: [{ key: 'short', label: '短', min: 1, max: 248, step: 1, integer: true, def: 6 }, { key: 'middle', label: '中', min: 2, max: 249, step: 1, integer: true, def: 12 }, { key: 'long', label: '长', min: 3, max: 250, step: 1, integer: true, def: 24 }] },
+  { id: 'roc', name: 'ROC', fields: [{ key: 'period', label: '周期', min: 1, max: 250, step: 1, integer: true, def: 12 }, { key: 'average', label: '均线', min: 1, max: 250, step: 1, integer: true, def: 6 }] },
+  { id: 'obv', name: 'OBV', fields: [{ key: 'average', label: '均线', min: 1, max: 250, step: 1, integer: true, def: 30 }] },
+  { id: 'vr', name: 'VR', fields: [{ key: 'period', label: '周期', min: 1, max: 250, step: 1, integer: true, def: 26 }, { key: 'average', label: '均线', min: 1, max: 250, step: 1, integer: true, def: 6 }] },
+  { id: 'emv', name: 'EMV', fields: [{ key: 'period', label: '周期', min: 1, max: 250, step: 1, integer: true, def: 14 }, { key: 'average', label: '均线', min: 1, max: 250, step: 1, integer: true, def: 9 }] },
+  { id: 'atr', name: 'ATR', fields: [{ key: 'period', label: '周期', min: 1, max: 250, step: 1, integer: true, def: 14 }] },
+];
+
+const DEFAULT_PANELS = ['volume'];
+const DEFAULT_FAVORITES = ['volume', 'macd', 'kdj', 'rsi', 'boll', 'wr', 'sar'];
+
+const DEFAULT_CHIP_SETTINGS: ChartChipSettings = {
+  algorithm: 'triangle',
+  decay: 1,
+  peakUpperPct: 10,
+  peakLowerPct: 10,
+  showPeak: true,
+  ageShort: 2,
+  ageMiddle: 10,
+  ageLong: 100,
+  visibleAges: ['long', 'middle', 'short', 'ultra'],
+  overlayEnabled: false,
+  overlayDays: 100,
+};
+
+const CHIP_AGE_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ['long', '长线筹码'],
+  ['middle', '中线筹码'],
+  ['short', '短线筹码'],
+  ['ultra', '超短筹码'],
+];
+
+function defaultIndicatorSettingsMap(): Record<string, Record<string, number>> {
+  const result: Record<string, Record<string, number>> = {};
+  for (const def of INDICATOR_DEFS) {
+    const entry: Record<string, number> = {};
+    for (const field of def.fields) entry[field.key] = field.def;
+    result[def.id] = entry;
+  }
+  return result;
+}
+
+function normalizeChartPreferencesDraft(input: ChartPreferencesData | null): ChartPreferencesData {
+  const defaults = defaultIndicatorSettingsMap();
+  const rawIndicators = input?.indicator_settings || {};
+  const indicator_settings: Record<string, Record<string, number>> = {};
+  for (const def of INDICATOR_DEFS) {
+    indicator_settings[def.id] = { ...defaults[def.id], ...(rawIndicators[def.id] || {}) };
+  }
+  const chip = input?.chip_settings || DEFAULT_CHIP_SETTINGS;
+  return {
+    panels: Array.isArray(input?.panels) ? [...input.panels] : [...DEFAULT_PANELS],
+    favorites: Array.isArray(input?.favorites) ? [...input.favorites] : [...DEFAULT_FAVORITES],
+    indicator_settings,
+    chip_settings: {
+      ...DEFAULT_CHIP_SETTINGS,
+      ...chip,
+      visibleAges: Array.isArray(chip.visibleAges) ? [...chip.visibleAges] : [...DEFAULT_CHIP_SETTINGS.visibleAges],
+    },
+  };
+}
+
+interface AppearanceApiShape {
+  controller?: { preference?: string; resolved?: string; setPreference?: (v: string) => string };
+  appearance?: {
+    get?: (k: string) => string;
+    set?: (k: string, v: string) => string;
+    reset?: () => Record<string, string>;
+    snapshot?: () => Record<string, string>;
+  };
+  resetDefaults?: () => void;
+}
+
+function readAppearanceState() {
+  const api = (globalThis as { __RWB_APPEARANCE__?: AppearanceApiShape }).__RWB_APPEARANCE__;
+  const ds = typeof document !== 'undefined' ? document.documentElement?.dataset : undefined;
+  const snap = api?.appearance?.snapshot?.() || {};
+  return {
+    themePreference: api?.controller?.preference || ds?.themePreference || 'system',
+    glass: snap.glass || ds?.glass || 'frosted',
+    motion: snap.motion || ds?.motion || 'system',
+    density: snap.density || ds?.density || 'comfortable',
+    contrast: snap.contrast || ds?.contrast || 'standard',
+    fontScale: snap.fontScale || ds?.fontScale || 'default',
+    railMode: snap.railMode || ds?.railMode || 'standard',
+  };
+}
+
+function ReplaceWithIslandHost({
+  attrName,
+  tag = 'div',
+  loadingText = '',
+}: {
+  attrName: string;
+  tag?: 'div' | 'section';
+  loadingText?: string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    if (host.children.length === 0) {
+      const marker = document.createElement(tag);
+      marker.setAttribute(attrName, '');
+      if (loadingText) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.setAttribute('role', 'status');
+        p.textContent = loadingText;
+        marker.appendChild(p);
+      }
+      host.appendChild(marker);
+    }
+  }, [attrName, tag, loadingText]);
+  return <div ref={hostRef} className="rwb-island-host" />;
+}
+
+function HtmlIslandHost({ html, className = 'rwb-html-island' }: { html: string; className?: string }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const lastHtml = useRef<string>('');
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    if (lastHtml.current !== html || host.children.length === 0) {
+      host.innerHTML = html;
+      lastHtml.current = html;
+    }
+  }, [html]);
+  return <div ref={hostRef} className={className} />;
+}
+
+function GeneralSettingsTab({
+  appearanceFields,
+  discoveryTracking,
+  onRefreshDiscoveryTracking,
+}: {
+  appearanceFields: AppearanceChoice[];
+  discoveryTracking: DiscoveryTrackingDiagnostic;
+  onRefreshDiscoveryTracking?: () => void;
+}) {
+  const [appearance, setAppearance] = useState(readAppearanceState);
+  const [resetMessage, setResetMessage] = useState('');
+
+  useEffect(() => {
+    const sync = () => setAppearance(readAppearanceState());
+    sync();
+    window.addEventListener('rwb-appearance-change', sync);
+    return () => window.removeEventListener('rwb-appearance-change', sync);
+  }, []);
+
+  const api = (globalThis as { __RWB_APPEARANCE__?: AppearanceApiShape }).__RWB_APPEARANCE__;
+
+  const updateTheme = (value: string) => {
+    setResetMessage('');
+    api?.controller?.setPreference?.(value);
+    setAppearance(readAppearanceState());
+  };
+
+  const updateDimension = (name: string, value: string) => {
+    setResetMessage('');
+    api?.appearance?.set?.(name, value);
+    setAppearance(readAppearanceState());
+  };
+
+  const handleReset = () => {
+    if (api?.resetDefaults) {
+      api.resetDefaults();
+    } else {
+      api?.controller?.setPreference?.('system');
+      api?.appearance?.reset?.();
+    }
+    setAppearance(readAppearanceState());
+    setResetMessage('已恢复默认外观设置（跟随系统主题与标准磨砂参数）。');
+  };
+
+  const discoveryTone =
+    discoveryTracking.mode === 'multiuser'
+      ? 'success'
+      : discoveryTracking.mode === 'restricted' || discoveryTracking.mode === 'error'
+        ? 'warning'
+        : 'neutral';
+  const discoveryBadge =
+    discoveryTracking.mode === 'loading'
+      ? '检测中'
+      : discoveryTracking.mode === 'standalone'
+        ? '单机运行模式'
+        : discoveryTracking.mode === 'multiuser'
+          ? discoveryTracking.status === 'resident_owned'
+            ? '主实例托管'
+            : discoveryTracking.status || '多用户已连接'
+          : discoveryTracking.mode === 'restricted'
+            ? '权限受限'
+            : '状态未知';
+
+  return (
+    <div className="rwb-settings-stack">
+      <div className="workbench-appearance">
+        <GlassCard
+          title="外观"
+          subtitle="偏好仅保存在此浏览器。"
+          className="settings-card appearance-settings"
+          elevated
+          footer={
+            <Button variant="ghost" size="sm" data-appearance-reset="" onClick={handleReset}>
+              恢复默认外观
+            </Button>
+          }
+        >
+          {resetMessage ? (
+            <StatusBanner
+              tone="success"
+              className="rwb-settings-banner"
+              onDismiss={() => setResetMessage('')}
+            >
+              {resetMessage}
+            </StatusBanner>
+          ) : null}
+          <fieldset className="appearance-picker">
+            <legend>主题</legend>
+            <div className="appearance-options">
+              {THEME_OPTIONS.map(([value, label]) => (
+                <label className="appearance-option" key={value}>
+                  <input
+                    type="radio"
+                    name="appearance-theme"
+                    value={value}
+                    data-theme-option=""
+                    checked={appearance.themePreference === value}
+                    onChange={() => updateTheme(value)}
+                  />
+                  <span className={`theme-preview ${value}`} aria-hidden="true">
+                    <i />
+                    <b />
+                    <em />
+                  </span>
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="appearance-preferences">
+            {appearanceFields.map(({ name, label, choices }) => (
+              <Field key={name} id={`appearance-${name}`} label={label}>
+                {(attributes) => (
+                  <Select
+                    {...attributes}
+                    data-appearance-option={name}
+                    value={appearance[name]}
+                    onChange={(event) => updateDimension(name, event.target.value)}
+                  >
+                    {choices.map(([value, title]) => (
+                      <option key={value} value={value}>
+                        {title}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            ))}
+          </div>
+
+          <div className="rwb-ux-controls">
+            <SegmentedControl
+              label="字体缩放"
+              size="sm"
+              options={FONT_SCALE_OPTIONS}
+              value={appearance.fontScale}
+              onChange={(value) => updateDimension('fontScale', value)}
+            />
+            <SegmentedControl
+              label="主导航栏模式"
+              size="sm"
+              options={RAIL_MODE_OPTIONS}
+              value={appearance.railMode}
+              onChange={(value) => updateDimension('railMode', value)}
+            />
+            <div className="rwb-ux-toggles">
+              <ToggleSwitch
+                id="ux-contrast-toggle"
+                label="高对比度模式"
+                description="增强边框描边、次要文本与磨砂底色对比度。"
+                checked={appearance.contrast === 'high'}
+                onChange={(event) =>
+                  updateDimension('contrast', event.target.checked ? 'high' : 'standard')
+                }
+              />
+              <ToggleSwitch
+                id="ux-motion-toggle"
+                label="减少界面动效"
+                description="停用弹性与过渡动画，配合系统减少动效设置。"
+                checked={appearance.motion === 'reduced'}
+                onChange={(event) =>
+                  updateDimension('motion', event.target.checked ? 'reduced' : 'system')
+                }
+              />
+            </div>
+          </div>
+        </GlassCard>
+      </div>
+
+      <GlassCard
+        title="运行环境与发现追踪诊断"
+        subtitle="读取 /api/server/discovery-tracking-status 确认当前托管模式与发现追踪同步状态。"
+        className="settings-card rwb-discovery-diagnostics"
+        actions={
+          <div className="rwb-card-actions">
+            <Badge tone={discoveryTone} data-discovery-status-badge="">
+              {discoveryBadge}
+            </Badge>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-discovery-tracking-refresh=""
+              pending={discoveryTracking.mode === 'loading'}
+              onClick={() => onRefreshDiscoveryTracking?.()}
+            >
+              刷新诊断
+            </Button>
+          </div>
+        }
+      >
+        <dl className="rwb-diagnostics-grid">
+          <div>
+            <dt>运行模式</dt>
+            <dd>{discoveryTracking.mode === 'multiuser' ? '多用户网关模式' : '单机运行模式'}</dd>
+          </div>
+          <div>
+            <dt>发现追踪状态</dt>
+            <dd>{discoveryTracking.status || 'standalone'}</dd>
+          </div>
+          <div>
+            <dt>说明</dt>
+            <dd>{discoveryTracking.detail || '当前处于单机本地运行模式，未挂载多用户发现追踪接口。'}</dd>
+          </div>
+        </dl>
+      </GlassCard>
+    </div>
+  );
+}
+
+function ModelSettingsTab({
+  runtime,
+  runtimeLabel,
+  busy,
+}: {
+  runtime: RuntimeDiagnosticData | null;
+  runtimeLabel: string;
+  busy: boolean;
+}) {
+  const credentialStorageMap: Record<string, string> = {
+    system_keychain: '系统 Keychain',
+    docker_encrypted: '本实例加密存储',
+    docker_encrypted_file: '加密文件存储',
+    not_required: '无需凭据',
+  };
+  const testStatus = runtime?.last_model_test;
+  const testText =
+    testStatus?.status === 'passed'
+      ? '通过（已收到最终文本）'
+      : testStatus
+        ? `失败：${testStatus.code || 'model_generation_failed'}`
+        : '尚未测试';
+  const webAccessText =
+    typeof runtime?.web_access === 'boolean'
+      ? runtime.web_access
+        ? '允许'
+        : '已禁止'
+      : runtime?.web_access && typeof runtime.web_access === 'object'
+        ? runtime.web_access.enabled === false
+          ? '已禁止'
+          : runtime.web_access.mode || '已配置'
+        : '未知';
+  const researchBotText =
+    runtime?.research_bot?.configuration || runtime?.research_bot?.status || '默认';
+
+  return (
+    <div className="rwb-settings-stack">
+      <GlassCard
+        title="Research Runtime 诊断"
+        subtitle="实时展示研究执行引擎、模型连接、凭据存储与能力开关。"
+        className="settings-card rwb-runtime-diagnostics"
+        elevated
+        actions={
+          <div className="rwb-card-actions">
+            <Badge tone={runtime?.connected ? 'success' : 'warning'} data-runtime-connected-badge="">
+              {runtimeLabel || (runtime?.connected ? '已连接' : '未连接或待确认')}
+            </Badge>
+            <Button size="sm" variant="secondary" data-refresh="" pending={busy}>
+              刷新状态
+            </Button>
+          </div>
+        }
+      >
+        {!runtime ? (
+          <StateView variant="loading" title="正在读取 Runtime 状态…" />
+        ) : (
+          <>
+            {runtime.configuration_uncertain ? (
+              <StatusBanner tone="warning" className="rwb-settings-banner">
+                凭据提交结果未知，请重新录入或明确清除后再继续。
+              </StatusBanner>
+            ) : null}
+            {runtime.owned_runtime === false ? (
+              <StatusBanner tone="info" className="rwb-settings-banner">
+                当前运行时为只读外部实例，连接修改已被锁定。
+              </StatusBanner>
+            ) : null}
+            <dl className="rwb-runtime-grid">
+              <div>
+                <dt>连接状态</dt>
+                <dd>{runtime.connected ? '已连接' : '未连接'}</dd>
+              </div>
+              <div>
+                <dt>版本</dt>
+                <dd>{runtime.version || '未知'}</dd>
+              </div>
+              <div>
+                <dt>执行引擎</dt>
+                <dd>{runtime.execution_engine || 'dsh'}</dd>
+              </div>
+              <div>
+                <dt>执行模式</dt>
+                <dd>{runtime.execution_mode || 'local'}</dd>
+              </div>
+              <div>
+                <dt>运行时归属</dt>
+                <dd>{runtime.owned_runtime === false ? '外部只读' : '本实例托管'}</dd>
+              </div>
+              <div>
+                <dt>当前服务商</dt>
+                <dd>{runtime.provider || '未配置'}</dd>
+              </div>
+              <div>
+                <dt>当前模型</dt>
+                <dd>{runtime.model || '未选择'}</dd>
+              </div>
+              <div>
+                <dt>凭据配置</dt>
+                <dd>
+                  {runtime.credential_configured === true
+                    ? '已配置'
+                    : runtime.credential_configured === false
+                      ? '未配置'
+                      : '未知'}
+                </dd>
+              </div>
+              <div>
+                <dt>凭据存储</dt>
+                <dd>{credentialStorageMap[runtime.credential_storage || ''] || runtime.credential_storage || '未知'}</dd>
+              </div>
+              <div>
+                <dt>配置保存</dt>
+                <dd>
+                  {runtime.configuration_saved === true
+                    ? '已保存'
+                    : runtime.configuration_saved === false
+                      ? '尚未保存'
+                      : '未知'}
+                </dd>
+              </div>
+              <div>
+                <dt>运行时应用</dt>
+                <dd>{runtime.runtime_applied === true ? '已应用于新会话' : '待新会话应用'}</dd>
+              </div>
+              <div>
+                <dt>最近生成测试</dt>
+                <dd>{testText}</dd>
+              </div>
+              <div>
+                <dt>联网访问</dt>
+                <dd>{webAccessText}</dd>
+              </div>
+              <div>
+                <dt>Research Bot</dt>
+                <dd>{researchBotText}</dd>
+              </div>
+            </dl>
+          </>
+        )}
+      </GlassCard>
+
+      <ReplaceWithIslandHost
+        attrName="data-model-profiles-root"
+        tag="section"
+        loadingText="正在读取模型连接…"
+      />
+    </div>
+  );
+}
+
+function TabbitCliCard({
+  tabbit,
+  error,
+  busy,
+}: {
+  tabbit: TabbitStatusData | null;
+  error?: string;
+  busy: boolean;
+}) {
+  const labels: Record<string, string> = {
+    ready: '已就绪',
+    disabled: '已关闭',
+    launcher_missing: '缺少 CLI',
+    browser_offline: '浏览器离线',
+    unsupported_version: '版本过低',
+    instance_selection_required: '请选择实例',
+    error: '诊断失败',
+  };
+  const status = tabbit?.status || 'error';
+  const instances = Array.isArray(tabbit?.instances) ? tabbit.instances : [];
+  const saved = tabbit?.saved_config || {
+    browser_enabled: tabbit?.browser_enabled !== false,
+    web_fetch_enabled: tabbit?.web_fetch_enabled === true,
+    instance_id: tabbit?.selected_instance || tabbit?.instance_id || '',
+  };
+  const applied = tabbit?.applied_config || saved;
+
+  const [browserEnabled, setBrowserEnabled] = useState(Boolean(saved.browser_enabled));
+  const [webFetchEnabled, setWebFetchEnabled] = useState(Boolean(saved.web_fetch_enabled));
+  const [instanceId, setInstanceId] = useState(String(tabbit?.selected_instance || tabbit?.instance_id || ''));
+
+  useEffect(() => {
+    setBrowserEnabled(Boolean(saved.browser_enabled));
+    setWebFetchEnabled(Boolean(saved.web_fetch_enabled));
+    setInstanceId(String(tabbit?.selected_instance || tabbit?.instance_id || ''));
+  }, [saved.browser_enabled, saved.web_fetch_enabled, tabbit?.selected_instance, tabbit?.instance_id]);
+
+  const isTenantForbidden = Boolean(error && /403|租户|tenant|server_capability_disabled/i.test(error));
+
+  return (
+    <GlassCard
+      title="Tabbit CLI"
+      subtitle={`dsh-tabbit ${tabbit?.plugin_version || '0.3.4'} · 浏览器 ${tabbit?.browser_version || '未检测到'} · 在线实例 ${tabbit?.online_instances ?? 0}`}
+      className="settings-card tabbit-settings"
+      elevated
+      actions={
+        <Badge tone={status === 'ready' ? 'success' : 'danger'}>
+          {labels[status] || labels.error}
+        </Badge>
+      }
+    >
+      {isTenantForbidden ? (
+        <StatusBanner tone="warning" className="rwb-settings-banner">
+          多用户租户模式下已禁用本机 Tabbit CLI 浏览器配置（403）。
+        </StatusBanner>
+      ) : (
+        <>
+          <div className="rwb-tabbit-badges">
+            <Badge tone={saved.browser_enabled ? 'success' : 'neutral'}>
+              已保存 · 浏览器自动化：{saved.browser_enabled ? '开启' : '关闭'}
+            </Badge>
+            <Badge tone={saved.web_fetch_enabled ? 'info' : 'neutral'}>
+              已保存 · web_fetch：{saved.web_fetch_enabled ? '开启' : '关闭'}
+            </Badge>
+            <Badge tone={applied.browser_enabled ? 'success' : 'neutral'}>
+              Runtime 已应用 · 浏览器：{applied.browser_enabled ? '开启' : '关闭'}
+            </Badge>
+            <Badge tone={applied.web_fetch_enabled ? 'info' : 'neutral'}>
+              Runtime 已应用 · web_fetch：{applied.web_fetch_enabled ? '开启' : '关闭'}
+            </Badge>
+          </div>
+
+          {tabbit?.restart_required ? (
+            <StatusBanner tone="warning" className="rwb-settings-banner">
+              配置已保存，需在研究任务空闲后重启 Runtime 才会应用。
+            </StatusBanner>
+          ) : null}
+
+          <form id="tabbit-settings-form" className="rwb-tabbit-form">
+            <ToggleSwitch
+              name="browser_enabled"
+              label="浏览器自动化"
+              description="允许 Agent 按任务使用 tabbit_browser；默认开启。"
+              checked={browserEnabled}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setBrowserEnabled(next);
+                if (!next) setWebFetchEnabled(false);
+              }}
+            />
+            <ToggleSwitch
+              name="web_fetch_enabled"
+              label="Tabbit 接管 web_fetch"
+              description="使用真实浏览器登录态获取网页；默认关闭，开启时浏览器自动化必须同时开启。"
+              checked={webFetchEnabled}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setWebFetchEnabled(next);
+                if (next) setBrowserEnabled(true);
+              }}
+            />
+            {instances.length > 1 ? (
+              <Field id="tabbit-instance-select" label="运行实例" required>
+                {(attrs) => (
+                  <Select
+                    {...attrs}
+                    name="instance_id"
+                    required
+                    value={instanceId}
+                    onChange={(event) => setInstanceId(event.target.value)}
+                  >
+                    <option value="">请选择实例</option>
+                    {instances.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {`${item.name || item.id} · ${item.online ? '在线' : '离线'} · ${item.id}`}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            ) : (
+              <input type="hidden" name="instance_id" value={instanceId} />
+            )}
+            <div className="button-row">
+              <Button variant="primary" type="submit" disabled={busy}>
+                保存 Tabbit 配置
+              </Button>
+              <Button variant="secondary" data-tabbit-refresh="" disabled={busy}>
+                刷新诊断
+              </Button>
+            </div>
+          </form>
+
+          <p className="small muted">
+            Research Workbench 不会下载或升级 Tabbit。缺少 CLI、浏览器离线或版本低于 1.9.0 时，请按{' '}
+            <a
+              href="https://github.com/Tabbit-Browser/dsh-tabbit#readme"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              官方安装说明 ↗
+            </a>{' '}
+            手动处理并重启 Tabbit。
+          </p>
+          <p className="small muted">
+            只读调用依赖调用方的 <code>read_only: true</code> 声明，并非对 Playwright 代码的静态证明；写操作会逐次请求原生审批。
+          </p>
+        </>
+      )}
+    </GlassCard>
+  );
+}
+
+function validateSafeEndpoint(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '请填写交付地址';
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return '交付地址不是合法 URL';
+  }
+  if (parsed.username || parsed.password || parsed.hash) {
+    return '交付地址不允许包含账号密码或 # 片段';
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  const isLoopback = host === '127.0.0.1' || host === '::1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    return '交付地址必须使用 HTTPS 或字面 loopback IP（127.0.0.1 / [::1]）';
+  }
+  return '';
+}
+
+function validatePlainMailbox(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || /[\s<>(),;:"'\\]/.test(trimmed)) return false;
+  const parts = trimmed.split('@');
+  return parts.length === 2 && parts[0].length > 0 && parts[1].includes('.');
+}
+
+function ChannelsAndPreferencesTab({
+  deliveryChannels,
+  onSaveDeliveryChannel,
+  chartPreferences,
+  onSaveChartPreferences,
+}: {
+  deliveryChannels: SettingsWorkbenchProps['deliveryChannels'];
+  onSaveDeliveryChannel?: SettingsWorkbenchProps['onSaveDeliveryChannel'];
+  chartPreferences: SettingsWorkbenchProps['chartPreferences'];
+  onSaveChartPreferences?: SettingsWorkbenchProps['onSaveChartPreferences'];
+}) {
+  // Delivery channel form state
+  const [editingId, setEditingId] = useState<string>('');
+  const [channelName, setChannelName] = useState('');
+  const [channelKind, setChannelKind] = useState<DeliveryChannelItem['kind']>('webhook');
+  const [channelEnabled, setChannelEnabled] = useState(true);
+  const [endpoint, setEndpoint] = useState('');
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState('587');
+  const [smtpUsername, setSmtpUsername] = useState('');
+  const [sender, setSender] = useState('');
+  const [recipients, setRecipients] = useState('');
+  const [secret, setSecret] = useState('');
+  const [channelFeedback, setChannelFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [channelFieldErrors, setChannelFieldErrors] = useState<Record<string, string>>({});
+
+  const resetChannelEditor = () => {
+    setEditingId('');
+    setChannelName('');
+    setChannelKind('webhook');
+    setChannelEnabled(true);
+    setEndpoint('');
+    setSmtpHost('');
+    setSmtpPort('587');
+    setSmtpUsername('');
+    setSender('');
+    setRecipients('');
+    setSecret('');
+    setChannelFieldErrors({});
+  };
+
+  const startEditChannel = (item: DeliveryChannelItem) => {
+    setEditingId(item.id);
+    setChannelName(item.name);
+    setChannelKind(item.kind);
+    setChannelEnabled(Boolean(item.enabled));
+    setSecret('');
+    setChannelFieldErrors({});
+    setChannelFeedback(null);
+  };
+
+  const handleChannelSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const submittedSecret = secret;
+    // Always clear secret state immediately on submit.
+    setSecret('');
+    setChannelFeedback(null);
+
+    const errors: Record<string, string> = {};
+    const trimmedName = channelName.trim();
+    if (!trimmedName) errors.name = '请填写渠道名称';
+
+    if (channelKind === 'smtp') {
+      const host = smtpHost.trim();
+      const port = Number(smtpPort);
+      const senderEmail = sender.trim();
+      const recipientList = recipients
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean);
+      if (!host || host.includes('/') || host.includes('@')) errors.smtp_host = '请填写有效的 SMTP 主机名';
+      if (!Number.isInteger(port) || port < 1 || port > 65535) errors.smtp_port = '端口须为 1–65535 整数';
+      if (smtpUsername.trim() && !validatePlainMailbox(smtpUsername)) errors.smtp_username = 'SMTP 用户名须为纯邮箱地址';
+      if (!validatePlainMailbox(senderEmail)) errors.sender = '请填写有效的纯发件人邮箱';
+      if (!recipientList.length || recipientList.length > 32 || recipientList.some((r) => !validatePlainMailbox(r))) {
+        errors.recipients = '请填写 1–32 个逗号分隔的有效纯邮箱地址';
+      }
+      if (Object.keys(errors).length) {
+        setChannelFieldErrors(errors);
+        return;
+      }
+      const payload: DeliveryChannelSavePayload = {
+        ...(editingId ? { id: editingId } : {}),
+        name: trimmedName,
+        kind: 'smtp',
+        enabled: channelEnabled,
+        smtp_host: host,
+        smtp_port: port,
+        smtp_username: smtpUsername.trim() || null,
+        sender: senderEmail,
+        recipients: recipientList,
+        ...(submittedSecret ? { secret: submittedSecret } : {}),
+      };
+      setChannelFieldErrors({});
+      const result = await onSaveDeliveryChannel?.(payload);
+      if (result?.ok) {
+        setChannelFeedback({ tone: 'success', text: editingId ? '外发渠道已更新并保存到系统凭据库。' : '外发渠道已创建并保存到系统凭据库。' });
+        resetChannelEditor();
+      } else {
+        setChannelFeedback({ tone: 'danger', text: result?.error || '保存外发渠道失败，请核对参数。' });
+      }
+      return;
+    }
+
+    const endpointError = validateSafeEndpoint(endpoint);
+    if (endpointError) errors.endpoint = endpointError;
+    if (channelKind === 'webhook' && !editingId && !submittedSecret) {
+      errors.secret = '新建签名 Webhook 必须提供签名秘密';
+    }
+    if (Object.keys(errors).length) {
+      setChannelFieldErrors(errors);
+      return;
+    }
+    const payload: DeliveryChannelSavePayload = {
+      ...(editingId ? { id: editingId } : {}),
+      name: trimmedName,
+      kind: channelKind,
+      enabled: channelEnabled,
+      endpoint: endpoint.trim(),
+      ...(submittedSecret ? { secret: submittedSecret } : {}),
+    };
+    setChannelFieldErrors({});
+    const result = await onSaveDeliveryChannel?.(payload);
+    if (result?.ok) {
+      setChannelFeedback({ tone: 'success', text: editingId ? '外发渠道已更新并保存到系统凭据库。' : '外发渠道已创建并保存到系统凭据库。' });
+      resetChannelEditor();
+    } else {
+      setChannelFeedback({ tone: 'danger', text: result?.error || '保存外发渠道失败，请核对参数。' });
+    }
+  };
+
+  // Asset chart preferences state
+  const [chartDraft, setChartDraft] = useState<ChartPreferencesData>(() =>
+    normalizeChartPreferencesDraft(chartPreferences.data),
+  );
+  const [chartFeedback, setChartFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (chartPreferences.data) {
+      setChartDraft(normalizeChartPreferencesDraft(chartPreferences.data));
+    }
+  }, [chartPreferences.data]);
+
+  const toggleChartIndicator = (listKey: 'panels' | 'favorites', id: string) => {
+    setChartFeedback(null);
+    setChartDraft((prev) => {
+      const exists = prev[listKey].includes(id);
+      const next = exists ? prev[listKey].filter((item) => item !== id) : [...prev[listKey], id];
+      return { ...prev, [listKey]: next };
+    });
+  };
+
+  const updateIndicatorParam = (id: string, key: string, raw: string) => {
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    setChartFeedback(null);
+    setChartDraft((prev) => ({
+      ...prev,
+      indicator_settings: {
+        ...prev.indicator_settings,
+        [id]: { ...(prev.indicator_settings[id] || {}), [key]: parsed },
+      },
+    }));
+  };
+
+  const validateChartDraft = (draft: ChartPreferencesData): string => {
+    const ind = draft.indicator_settings;
+    if (ind.volume.short >= ind.volume.long) return '成交量短期周期必须小于长期周期';
+    if (ind.wr.short >= ind.wr.long) return 'W&R 短期周期必须小于长期周期';
+    if (ind.macd.fast >= ind.macd.slow) return 'MACD 快线周期必须小于慢线周期';
+    if (!(ind.bias.short < ind.bias.middle && ind.bias.middle < ind.bias.long)) {
+      return 'BIAS 周期必须满足 短 < 中 < 长';
+    }
+    if (ind.sar.step > ind.sar.maximum) return 'SAR 步长不能超过极值';
+    const c = draft.chip_settings;
+    if (!(c.ageShort < c.ageMiddle && c.ageMiddle < c.ageLong)) {
+      return '筹码峰时间分段必须满足 短线 < 中线 < 长线';
+    }
+    if (c.decay < 0 || c.decay > 10) return '筹码衰减系数必须在 0–10 之间';
+    if (c.overlayDays < 1 || c.overlayDays > 10000 || !Number.isInteger(c.overlayDays)) {
+      return '叠加天数必须为 1–10000 整数';
+    }
+    return '';
+  };
+
+  const handleSaveChartPrefs = async (event: FormEvent) => {
+    event.preventDefault();
+    const error = validateChartDraft(chartDraft);
+    if (error) {
+      setChartFeedback({ tone: 'danger', text: error });
+      return;
+    }
+    setChartFeedback(null);
+    const payload: ChartPreferencesData = {
+      panels: chartDraft.panels,
+      favorites: chartDraft.favorites,
+      indicator_settings: chartDraft.indicator_settings,
+      chip_settings: chartDraft.chip_settings,
+    };
+    const result = await onSaveChartPreferences?.(payload);
+    if (result?.ok) {
+      setChartFeedback({ tone: 'success', text: '账号级资产图表默认偏好已保存并完成回读。' });
+    } else {
+      setChartFeedback({ tone: 'danger', text: result?.error || '保存资产图表偏好失败。' });
+    }
+  };
+
+  const isAutomationDisabled = deliveryChannels.errorStatus === 404 || deliveryChannels.errorCode === 'automation_disabled';
+  const isTenantBlocked = deliveryChannels.errorStatus === 403 || deliveryChannels.errorCode === 'server_capability_disabled';
+
+  return (
+    <div className="rwb-settings-stack">
+      <GlassCard
+        title="外发交付渠道"
+        subtitle="支持列出、新建、编辑与启停 Webhook / SMTP / 飞书 / 企微 / 钉钉渠道；凭据仅存入系统凭据库。"
+        className="settings-card rwb-delivery-channels-card"
+        elevated
+        actions={
+          <div className="rwb-card-actions">
+            <Badge tone="info">{deliveryChannels.items.length} 个渠道</Badge>
+            <Button size="sm" variant="secondary" data-refresh="" pending={deliveryChannels.loading}>
+              刷新列表
+            </Button>
+          </div>
+        }
+      >
+        <StatusBanner tone="info" className="rwb-settings-banner">
+          能力边界说明：当前后端提供列表查询与新增/修改/启停（GET/PUT /api/research/delivery-channels）；HTTP 删除渠道（DELETE）与测试发送接口待用户确认后接入。
+        </StatusBanner>
+
+        {isAutomationDisabled ? (
+          <StateView variant="empty" title="自动化外发渠道已禁用">
+            当前服务未启用自动化功能（RESEARCH_AUTOMATIONS_ENABLED=0），暂不开放渠道配置。
+          </StateView>
+        ) : isTenantBlocked ? (
+          <StatusBanner tone="warning" className="rwb-settings-banner">
+            多用户租户模式暂不允许独立修改外发交付渠道（403），请联系管理员或使用主实例。
+          </StatusBanner>
+        ) : (
+          <>
+            {deliveryChannels.error ? (
+              <StatusBanner tone="danger" className="rwb-settings-banner">
+                {deliveryChannels.error}
+              </StatusBanner>
+            ) : null}
+            {channelFeedback ? (
+              <StatusBanner
+                tone={channelFeedback.tone}
+                className="rwb-settings-banner"
+                onDismiss={() => setChannelFeedback(null)}
+              >
+                {channelFeedback.text}
+              </StatusBanner>
+            ) : null}
+
+            {deliveryChannels.items.length ? (
+              <div className="rwb-channel-list" role="list" aria-label="已配置交付渠道">
+                {deliveryChannels.items.map((item) => (
+                  <GlassSurface
+                    key={item.id}
+                    elevation="base"
+                    interactive
+                    className="rwb-channel-item"
+                    role="listitem"
+                  >
+                    <div className="rwb-channel-meta">
+                      <strong>{item.name}</strong>
+                      <span className="small muted">
+                        {item.kind} · {item.id} · 系统凭据库
+                      </span>
+                    </div>
+                    <div className="rwb-card-actions">
+                      <Badge tone={item.enabled ? 'success' : 'neutral'}>
+                        {item.enabled ? '已启用' : '已停用'}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-channel-edit={item.id}
+                        onClick={() => startEditChannel(item)}
+                      >
+                        编辑
+                      </Button>
+                    </div>
+                  </GlassSurface>
+                ))}
+              </div>
+            ) : (
+              <StateView variant="empty" title="尚未配置外发交付渠道">
+                下方可直接新增签名 Webhook、SMTP 或即时通讯机器人渠道。
+              </StateView>
+            )}
+
+            <form
+              className="rwb-channel-form"
+              data-settings-delivery-channel-form=""
+              onSubmit={handleChannelSubmit}
+            >
+              <div className="rwb-form-header">
+                <h3>{editingId ? `编辑渠道（${editingId}）` : '新建交付渠道'}</h3>
+                {editingId ? (
+                  <Button size="sm" variant="ghost" onClick={resetChannelEditor}>
+                    取消编辑
+                  </Button>
+                ) : null}
+              </div>
+
+              {editingId ? (
+                <p className="small muted">
+                  编辑已有渠道时，为避免泄露系统凭据库中的配置，请重新确认传输地址或 SMTP 参数；秘密字段留空即可保留原秘密。
+                </p>
+              ) : null}
+
+              <div className="rwb-form-grid">
+                <Field id="dc-name" label="渠道名称" required error={channelFieldErrors.name}>
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="name"
+                      maxLength={160}
+                      required
+                      value={channelName}
+                      onChange={(e) => setChannelName(e.target.value)}
+                      placeholder="例如 每日研报飞书群"
+                    />
+                  )}
+                </Field>
+                <Field id="dc-kind" label="传输类型">
+                  {(attrs) => (
+                    <Select
+                      {...attrs}
+                      name="kind"
+                      value={channelKind}
+                      onChange={(e) => {
+                        setChannelKind(e.target.value as DeliveryChannelItem['kind']);
+                        setChannelFieldErrors({});
+                      }}
+                    >
+                      {CHANNEL_KIND_OPTIONS.map(([val, text]) => (
+                        <option key={val} value={val}>
+                          {text}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              </div>
+
+              <ToggleSwitch
+                id="dc-enabled"
+                label="启用此交付渠道"
+                description="停用后，关联自动化任务将跳过此渠道。"
+                checked={channelEnabled}
+                onChange={(e) => setChannelEnabled(e.target.checked)}
+              />
+
+              {channelKind === 'smtp' ? (
+                <div className="rwb-form-grid">
+                  <Field id="dc-smtp-host" label="SMTP Host" required error={channelFieldErrors.smtp_host}>
+                    {(attrs) => (
+                      <input
+                        {...attrs}
+                        name="smtp_host"
+                        value={smtpHost}
+                        onChange={(e) => setSmtpHost(e.target.value)}
+                        placeholder="smtp.example.com"
+                      />
+                    )}
+                  </Field>
+                  <Field id="dc-smtp-port" label="SMTP Port" required error={channelFieldErrors.smtp_port}>
+                    {(attrs) => (
+                      <input
+                        {...attrs}
+                        name="smtp_port"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={smtpPort}
+                        onChange={(e) => setSmtpPort(e.target.value)}
+                      />
+                    )}
+                  </Field>
+                  <Field id="dc-smtp-user" label="SMTP 用户名（可选）" error={channelFieldErrors.smtp_username}>
+                    {(attrs) => (
+                      <input
+                        {...attrs}
+                        name="smtp_username"
+                        value={smtpUsername}
+                        onChange={(e) => setSmtpUsername(e.target.value)}
+                        placeholder="bot@example.com"
+                      />
+                    )}
+                  </Field>
+                  <Field id="dc-sender" label="发件人邮箱" required error={channelFieldErrors.sender}>
+                    {(attrs) => (
+                      <input
+                        {...attrs}
+                        name="sender"
+                        type="email"
+                        value={sender}
+                        onChange={(e) => setSender(e.target.value)}
+                        placeholder="reports@example.com"
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    id="dc-recipients"
+                    label="收件人（逗号分隔，最多 32 个）"
+                    required
+                    error={channelFieldErrors.recipients}
+                  >
+                    {(attrs) => (
+                      <input
+                        {...attrs}
+                        name="recipients"
+                        value={recipients}
+                        onChange={(e) => setRecipients(e.target.value)}
+                        placeholder="a@example.com, b@example.com"
+                      />
+                    )}
+                  </Field>
+                </div>
+              ) : (
+                <Field
+                  id="dc-endpoint"
+                  label="Webhook / 机器人地址"
+                  description="仅接受 https:// 或字面 loopback IP（http://127.0.0.1 / [::1]）。"
+                  required
+                  error={channelFieldErrors.endpoint}
+                >
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="endpoint"
+                      type="url"
+                      value={endpoint}
+                      onChange={(e) => setEndpoint(e.target.value)}
+                      placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                    />
+                  )}
+                </Field>
+              )}
+
+              <Field
+                id="dc-secret"
+                label="密码 / 签名秘密"
+                description={
+                  editingId
+                    ? '留空保留原秘密；输入新值则覆盖。提交后立即清空输入框。'
+                    : channelKind === 'webhook'
+                      ? '签名 Webhook 必须填写签名秘密；提交后立即清空。'
+                      : '可选填密码或签名密钥；提交后立即清空。'
+                }
+                required={channelKind === 'webhook' && !editingId}
+                error={channelFieldErrors.secret}
+              >
+                {(attrs) => (
+                  <SecretInput
+                    {...attrs}
+                    name="secret"
+                    value={secret}
+                    onChange={(e) => setSecret(e.target.value)}
+                    placeholder="仅本次提交写入系统凭据库"
+                  />
+                )}
+              </Field>
+
+              <div className="button-row">
+                <Button variant="primary" type="submit" pending={deliveryChannels.saving}>
+                  {editingId ? '更新渠道' : '创建渠道'}
+                </Button>
+              </div>
+            </form>
+          </>
+        )}
+      </GlassCard>
+
+      <GlassCard
+        title="资产图表默认偏好（账号级）"
+        subtitle="与浏览器本地外观设置不同，此处配置通过 /api/research/assets/chart-preferences 保存在当前账号服务端。"
+        className="settings-card rwb-chart-preferences-card"
+        elevated
+        actions={
+          <div className="rwb-card-actions">
+            <Badge tone="info">账号级服务端保存</Badge>
+            {chartPreferences.data?.revision !== undefined ? (
+              <Badge tone="neutral">版本 r{chartPreferences.data.revision}</Badge>
+            ) : null}
+          </div>
+        }
+      >
+        {chartPreferences.error ? (
+          <StatusBanner tone="danger" className="rwb-settings-banner">
+            {chartPreferences.error}
+          </StatusBanner>
+        ) : null}
+        {chartFeedback ? (
+          <StatusBanner
+            tone={chartFeedback.tone}
+            className="rwb-settings-banner"
+            onDismiss={() => setChartFeedback(null)}
+          >
+            {chartFeedback.text}
+          </StatusBanner>
+        ) : null}
+
+        {chartPreferences.loading && !chartPreferences.data ? (
+          <StateView variant="loading" title="正在读取资产图表偏好…" />
+        ) : (
+          <form
+            className="rwb-chart-prefs-form"
+            data-chart-preferences-form=""
+            onSubmit={handleSaveChartPrefs}
+          >
+            <fieldset className="rwb-fieldset">
+              <legend>默认展开指标面板（panels）</legend>
+              <div className="rwb-chip-select-grid">
+                {INDICATOR_DEFS.map((def) => {
+                  const checked = chartDraft.panels.includes(def.id);
+                  return (
+                    <label key={def.id} className="rwb-checkbox-chip">
+                      <input
+                        type="checkbox"
+                        data-chart-panel={def.id}
+                        checked={checked}
+                        onChange={() => toggleChartIndicator('panels', def.id)}
+                      />
+                      <span>{def.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset className="rwb-fieldset">
+              <legend>常用收藏指标（favorites）</legend>
+              <div className="rwb-chip-select-grid">
+                {INDICATOR_DEFS.map((def) => {
+                  const checked = chartDraft.favorites.includes(def.id);
+                  return (
+                    <label key={def.id} className="rwb-checkbox-chip">
+                      <input
+                        type="checkbox"
+                        data-chart-favorite={def.id}
+                        checked={checked}
+                        onChange={() => toggleChartIndicator('favorites', def.id)}
+                      />
+                      <span>{def.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <details className="rwb-indicator-details">
+              <summary>指标计算参数默认值（15 项指标）</summary>
+              <div className="rwb-indicator-grid">
+                {INDICATOR_DEFS.map((def) => (
+                  <div key={def.id} className="rwb-indicator-card">
+                    <strong>{def.name}</strong>
+                    <div className="rwb-indicator-fields">
+                      {def.fields.map((field) => (
+                        <label key={field.key} className="rwb-mini-field">
+                          <span>{field.label}</span>
+                          <input
+                            type="number"
+                            data-indicator-param={`${def.id}.${field.key}`}
+                            min={field.min}
+                            max={field.max}
+                            step={field.step}
+                            value={chartDraft.indicator_settings[def.id]?.[field.key] ?? field.def}
+                            onChange={(e) => updateIndicatorParam(def.id, field.key, e.target.value)}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+
+            <fieldset className="rwb-fieldset">
+              <legend>筹码分布估算参数（chip_settings）</legend>
+              <div className="rwb-form-grid">
+                <Field id="chip-algo" label="分布核算法">
+                  {(attrs) => (
+                    <Select
+                      {...attrs}
+                      name="chip_algorithm"
+                      value={chartDraft.chip_settings.algorithm}
+                      onChange={(e) =>
+                        setChartDraft((prev) => ({
+                          ...prev,
+                          chip_settings: {
+                            ...prev.chip_settings,
+                            algorithm: e.target.value as 'triangle' | 'uniform',
+                          },
+                        }))
+                      }
+                    >
+                      <option value="triangle">三角分布（triangle）</option>
+                      <option value="uniform">均匀分布（uniform）</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field id="chip-decay" label="换手衰减系数（0–10）">
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="chip_decay"
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={0.1}
+                      value={chartDraft.chip_settings.decay}
+                      onChange={(e) =>
+                        setChartDraft((prev) => ({
+                          ...prev,
+                          chip_settings: { ...prev.chip_settings, decay: Number(e.target.value) },
+                        }))
+                      }
+                    />
+                  )}
+                </Field>
+                <Field id="chip-overlay-days" label="主图筹码叠加回溯天数">
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="chip_overlay_days"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      step={1}
+                      value={chartDraft.chip_settings.overlayDays}
+                      onChange={(e) =>
+                        setChartDraft((prev) => ({
+                          ...prev,
+                          chip_settings: {
+                            ...prev.chip_settings,
+                            overlayDays: Number(e.target.value),
+                          },
+                        }))
+                      }
+                    />
+                  )}
+                </Field>
+                <Field id="chip-age-short" label="短线筹码天数上限">
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="chip_age_short"
+                      type="number"
+                      min={1}
+                      max={9998}
+                      step={1}
+                      value={chartDraft.chip_settings.ageShort}
+                      onChange={(e) =>
+                        setChartDraft((prev) => ({
+                          ...prev,
+                          chip_settings: { ...prev.chip_settings, ageShort: Number(e.target.value) },
+                        }))
+                      }
+                    />
+                  )}
+                </Field>
+                <Field id="chip-age-middle" label="中线筹码天数上限">
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="chip_age_middle"
+                      type="number"
+                      min={2}
+                      max={9999}
+                      step={1}
+                      value={chartDraft.chip_settings.ageMiddle}
+                      onChange={(e) =>
+                        setChartDraft((prev) => ({
+                          ...prev,
+                          chip_settings: { ...prev.chip_settings, ageMiddle: Number(e.target.value) },
+                        }))
+                      }
+                    />
+                  )}
+                </Field>
+                <Field id="chip-age-long" label="长线筹码天数上限">
+                  {(attrs) => (
+                    <input
+                      {...attrs}
+                      name="chip_age_long"
+                      type="number"
+                      min={3}
+                      max={10000}
+                      step={1}
+                      value={chartDraft.chip_settings.ageLong}
+                      onChange={(e) =>
+                        setChartDraft((prev) => ({
+                          ...prev,
+                          chip_settings: { ...prev.chip_settings, ageLong: Number(e.target.value) },
+                        }))
+                      }
+                    />
+                  )}
+                </Field>
+              </div>
+              <div className="rwb-ux-toggles">
+                <ToggleSwitch
+                  id="chip-show-peak"
+                  label="显示筹码主峰价格线"
+                  checked={chartDraft.chip_settings.showPeak}
+                  onChange={(e) =>
+                    setChartDraft((prev) => ({
+                      ...prev,
+                      chip_settings: { ...prev.chip_settings, showPeak: e.target.checked },
+                    }))
+                  }
+                />
+                <ToggleSwitch
+                  id="chip-overlay-enabled"
+                  label="默认在 K 线主图叠加筹码分布"
+                  checked={chartDraft.chip_settings.overlayEnabled}
+                  onChange={(e) =>
+                    setChartDraft((prev) => ({
+                      ...prev,
+                      chip_settings: { ...prev.chip_settings, overlayEnabled: e.target.checked },
+                    }))
+                  }
+                />
+              </div>
+              <div className="rwb-chip-select-grid">
+                {CHIP_AGE_LABELS.map(([ageId, ageLabel]) => (
+                  <label key={ageId} className="rwb-checkbox-chip">
+                    <input
+                      type="checkbox"
+                      data-chip-age={ageId}
+                      checked={chartDraft.chip_settings.visibleAges.includes(ageId)}
+                      onChange={() =>
+                        setChartDraft((prev) => {
+                          const exists = prev.chip_settings.visibleAges.includes(ageId);
+                          const nextAges = exists
+                            ? prev.chip_settings.visibleAges.filter((a) => a !== ageId)
+                            : [...prev.chip_settings.visibleAges, ageId];
+                          return {
+                            ...prev,
+                            chip_settings: { ...prev.chip_settings, visibleAges: nextAges },
+                          };
+                        })
+                      }
+                    />
+                    <span>{ageLabel}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="button-row">
+              <Button variant="primary" type="submit" pending={chartPreferences.saving}>
+                保存图表偏好
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  setChartDraft(normalizeChartPreferencesDraft(null));
+                  setChartFeedback(null);
+                }}
+              >
+                恢复默认指标与筹码参数
+              </Button>
+            </div>
+          </form>
+        )}
+      </GlassCard>
+    </div>
+  );
+}
+
+export function SettingsWorkbench({
+  section,
+  sections,
+  account,
+  busy,
+  appearanceFields,
+  runtime,
+  runtimeLabel,
+  tabbit,
+  tabbitError,
+  localCategory,
+  connectionsHtml,
+  localIntegrationsHtml,
+  hotHtml,
+  discoveryTracking,
+  onRefreshDiscoveryTracking,
+  deliveryChannels,
+  onSaveDeliveryChannel,
+  chartPreferences,
+  onSaveChartPreferences,
+}: SettingsWorkbenchProps) {
+  const visibleSections = sections.filter((item) => !item.adminOnly || account?.role === 'admin');
+  const activeMeta = visibleSections.find((item) => item.id === section) || visibleSections[0];
+  const activeId = activeMeta?.id || 'general';
+  const showTabbit = !localCategory || ['all', 'browsers'].includes(localCategory);
+
+  return (
+    <div className="settings-layout">
+      <nav className="settings-navigation" aria-label="设置分类">
+        <span className="settings-navigation-label">设置</span>
+        {visibleSections.map((item) => {
+          const isActive = item.id === activeId;
+          return (
+            <a
+              key={item.id}
+              href={`#/settings/${item.id}`}
+              className={`settings-navigation-link ${isActive ? 'active' : ''}`.trim()}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              {item.label}
+            </a>
+          );
+        })}
+      </nav>
+
+      <section className="settings-page" data-settings-section={activeId}>
+        {activeId !== 'model' && activeMeta ? (
+          <header className="settings-page-header">
+            <div>
+              <p className="eyebrow">{activeMeta.eyebrow}</p>
+              <h1>{activeMeta.label}</h1>
+              <p className="muted">{activeMeta.description}</p>
+            </div>
+            {activeMeta.refreshable ? (
+              <Button variant="secondary" data-refresh="" pending={busy}>
+                {['data', 'local'].includes(activeMeta.id) ? '重新检测全部' : '刷新状态'}
+              </Button>
+            ) : null}
+          </header>
+        ) : null}
+
+        {activeId === 'general' ? (
+          <GeneralSettingsTab
+            appearanceFields={appearanceFields}
+            discoveryTracking={discoveryTracking}
+            onRefreshDiscoveryTracking={onRefreshDiscoveryTracking}
+          />
+        ) : null}
+
+        {activeId === 'users' ? (
+          <div data-account-management-slot="" className="rwb-island-host" />
+        ) : null}
+
+        {activeId === 'model' ? (
+          <ModelSettingsTab runtime={runtime} runtimeLabel={runtimeLabel} busy={busy} />
+        ) : null}
+
+        {activeId === 'data' ? (
+          <div className="rwb-settings-stack">
+            <ReplaceWithIslandHost attrName="data-research-warehouse-root" />
+            <ReplaceWithIslandHost attrName="data-research-knowledge-root" />
+            <HtmlIslandHost html={connectionsHtml} />
+          </div>
+        ) : null}
+
+        {activeId === 'local' ? (
+          <div className="rwb-settings-stack">
+            <HtmlIslandHost html={localIntegrationsHtml} />
+            {showTabbit ? <TabbitCliCard tabbit={tabbit} error={tabbitError} busy={busy} /> : null}
+          </div>
+        ) : null}
+
+        {activeId === 'channels' ? (
+          <ChannelsAndPreferencesTab
+            deliveryChannels={deliveryChannels}
+            onSaveDeliveryChannel={onSaveDeliveryChannel}
+            chartPreferences={chartPreferences}
+            onSaveChartPreferences={onSaveChartPreferences}
+          />
+        ) : null}
+
+        {activeId === 'hot' ? <HtmlIslandHost html={hotHtml} /> : null}
+
+        {activeId === 'docs' ? (
+          <GlassCard
+            title="文档中心"
+            subtitle="快速开始、任务指南、接口参考和架构说明。"
+            className="settings-card"
+            elevated
+          >
+            <p className="muted">
+              当前工作台已完成核心壳层、磨砂玻璃设计系统与设置工作台组件化；尚待确认的后端扩展项见文档{' '}
+              <code>docs/research-web-ui-phase1-pending.md</code>。
+            </p>
+            <div className="button-row">
+              <a
+                className="rwb-button"
+                data-variant="primary"
+                href="/api/research/documentation/index.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                打开 RWB 文档 ↗
+              </a>
+            </div>
+          </GlassCard>
+        ) : null}
+      </section>
+    </div>
+  );
+}

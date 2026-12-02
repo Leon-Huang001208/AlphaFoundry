@@ -5,6 +5,7 @@ import { Field, GlassCard, Select } from './components';
 import { ContextPanel, type ContextPanelProps } from './ContextPanel';
 import { PrimaryRail, type PrimaryRailProps } from './PrimaryRail';
 import { SecondarySidebar, type SecondarySidebarProps } from './SecondarySidebar';
+import { SettingsWorkbench, type SettingsWorkbenchProps } from './SettingsWorkbench';
 import { Topbar, type SearchResultsModel, type TopbarProps } from './Topbar';
 
 type AppearanceField = { name: string; label: string; choices: [string, string][] };
@@ -20,6 +21,8 @@ export interface WorkbenchProps {
   overlays: string;
   preserveFinGPT: boolean;
   appearance: { picker: string; fields: AppearanceField[] } | null;
+  settings?: SettingsWorkbenchProps | null;
+  noticesHtml?: string;
 }
 
 const EMPTY_SEARCH_RESULTS: SearchResultsModel = {
@@ -110,26 +113,31 @@ function Workbench({
   overlays,
   preserveFinGPT,
   appearance,
+  settings = null,
+  noticesHtml = '',
 }: WorkbenchProps) {
   const content = useRef<HTMLDivElement>(null);
   const lastPainted = useRef<{ node: HTMLDivElement; page: string } | null>(null);
-  // The detached host lets React own the settings card while the existing settings
-  // router continues to place it among the backend-backed sections.
+  // The detached host lets React own the settings card when legacy markup mounts it.
   const appearanceHost = useRef<HTMLElement | null>(null);
   if (!appearanceHost.current) {
     appearanceHost.current = document.createElement('div');
     appearanceHost.current.className = 'workbench-appearance';
   }
-  const settings = appearanceHost.current;
+  const settingsHost = appearanceHost.current;
   useLayoutEffect(() => {
+    if (settings) {
+      lastPainted.current = null;
+      return;
+    }
     const node = content.current;
     if (!node || (preserveFinGPT && node.querySelector('.fingpt-native-frame'))) return;
     if (lastPainted.current?.node !== node || lastPainted.current.page !== page) {
       node.innerHTML = page;
       lastPainted.current = { node, page };
     }
-    if (appearance) node.querySelector('[data-workbench-appearance]')?.replaceWith(settings);
-  }, [page, preserveFinGPT, appearance, settings]);
+    if (appearance) node.querySelector('[data-workbench-appearance]')?.replaceWith(settingsHost);
+  }, [page, preserveFinGPT, appearance, settingsHost, settings]);
 
   const topbarProps = normalizeTopbar(topbar);
   const sidebarProps = normalizeSidebar(sidebar);
@@ -144,7 +152,14 @@ function Workbench({
           {sidebarProps ? <SecondarySidebar {...sidebarProps} /> : null}
         </div>
         <main id="main" tabIndex={-1}>
-          <div className="page-content" ref={content} />
+          {settings ? (
+            <div className="page-content" key="rwb-settings-page">
+              {noticesHtml ? <LegacyMarkup markup={noticesHtml} /> : null}
+              <SettingsWorkbench {...settings} />
+            </div>
+          ) : (
+            <div className="page-content" ref={content} key="rwb-legacy-page" />
+          )}
         </main>
         {contextProps ? <ContextPanel {...contextProps} /> : null}
       </div>
@@ -157,7 +172,7 @@ function Workbench({
         />
       ) : null}
       {overlays ? <LegacyMarkup markup={overlays} /> : null}
-      {appearance && createPortal(<AppearanceSettings {...appearance} />, settings)}
+      {!settings && appearance && createPortal(<AppearanceSettings {...appearance} />, settingsHost)}
     </>
   );
 }

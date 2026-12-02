@@ -24,6 +24,7 @@ export function settingsRefreshCatalogs(section) {
   if (section === 'model') return ['runtime', 'models'];
   if (section === 'data') return ['connections', 'integrations'];
   if (section === 'local') return ['localIntegrations', 'tabbit'];
+  if (section === 'channels') return ['deliveryChannels'];
   return [];
 }
 
@@ -132,6 +133,7 @@ function renderSettingsBody(options) {
       busy,
     });
   }
+  if (section === 'channels') return '<section class="settings-card"><h2>渠道与偏好</h2><p class="muted">集中管理外发交付渠道与账号级资产图表默认偏好。</p></section>';
   if (section === 'docs') return renderDocumentationSettings();
   return options.reactAppearance ? '<div data-workbench-appearance></div>' : renderGeneralSettings();
 }

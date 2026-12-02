@@ -43,6 +43,7 @@ export interface TopbarProps {
   searchQuery: string;
   breadcrumb?: { moduleLabel: string; sectionLabel?: string } | null;
   hasContextControl?: boolean;
+  hasSidebarControl?: boolean;
   contextOpen?: boolean;
   runtimeStatus: { label: string; tone: 'warning' | 'danger'; title: string } | null;
   searchResults: SearchResultsModel;
@@ -54,6 +55,7 @@ export function Topbar({
   searchQuery,
   breadcrumb = null,
   hasContextControl = false,
+  hasSidebarControl = true,
   contextOpen = false,
   runtimeStatus,
   searchResults,
@@ -81,26 +83,30 @@ export function Topbar({
 
   return (
     <header className={`topbar rwb-topbar ${searchOpen ? 'search-open' : ''}`.trim()}>
-      <button
-        type="button"
-        className="icon-button sidebar-reopen"
-        data-toggle-sidebar=""
-        aria-label="展开二级导航"
-        aria-controls="module-secondary-navigation"
-        aria-expanded="false"
-      >
-        <ShellIcon name="sidebar" />
-      </button>
-      <button
-        type="button"
-        className="icon-button menu-toggle"
-        data-toggle-sidebar=""
-        aria-label="打开二级导航"
-        aria-controls="module-secondary-navigation"
-        aria-expanded={secondaryOpen}
-      >
-        <ShellIcon name="sidebar" />
-      </button>
+      {hasSidebarControl ? (
+        <>
+          <button
+            type="button"
+            className="icon-button sidebar-reopen"
+            data-toggle-sidebar=""
+            aria-label="展开二级导航"
+            aria-controls="module-secondary-navigation"
+            aria-expanded="false"
+          >
+            <ShellIcon name="sidebar" />
+          </button>
+          <button
+            type="button"
+            className="icon-button menu-toggle"
+            data-toggle-sidebar=""
+            aria-label="打开二级导航"
+            aria-controls="module-secondary-navigation"
+            aria-expanded={secondaryOpen}
+          >
+            <ShellIcon name="sidebar" />
+          </button>
+        </>
+      ) : null}
 
       {breadcrumb?.moduleLabel ? (
         <nav className="topbar-breadcrumb" aria-label="当前位置">

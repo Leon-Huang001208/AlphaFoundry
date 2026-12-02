@@ -33,7 +33,7 @@ import { renderReportWorkspace } from './report-workspace.mjs';
 import { createReportOperations } from './report-operations.mjs';
 import { researchRecipes, renderResearchRecipes } from './research-report.mjs';
 import { renderComposer, renderQuickSkills, removeTabbitMentionQuery, slashKey, skillMatches, tabbitKey, tabbitMentionQuery } from './composer.mjs';
-import { catalogLabel, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, primaryRailModel, renderAppearancePicker, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
+import { catalogLabel, focusContextControl, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, primaryRailModel, renderAppearancePicker, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
 import { contextPanelModel, sidebarModel, topbarModel } from './shell-bridge.mjs';
 
 import { createCapabilityController } from './capability-controller.mjs';
@@ -63,9 +63,9 @@ import { createProgressWorkspace } from './progress.mjs';
 import { createResearchBots } from './research-bots.mjs';
 
 import { canUseReportWorkflows } from './weekly-production.mjs';
-import { buildConfigurationPayload, createExecutionEvidenceExpiry, createLocalIntegrationPollingGuard, createOfficeConsentQueue, invalidateLocalIntegrationSnapshot, nextLocalStatusExpiry, mergeIntegrationStatuses } from './connections.mjs';
+import { buildConfigurationPayload, createExecutionEvidenceExpiry, createLocalIntegrationPollingGuard, createOfficeConsentQueue, invalidateLocalIntegrationSnapshot, nextLocalStatusExpiry, mergeIntegrationStatuses, renderConnectionCenter, renderLocalIntegrationConsole } from './connections.mjs';
 import { createModelSettings } from './model-settings.mjs';
-import { appearanceFields, modelConfigurationPayload, syncModelForm, renderSettingsPage, resolveSettingsSection, settingsConnectionId, settingsRefreshCatalogs } from './settings.mjs';
+import { appearanceFields, modelConfigurationPayload, syncModelForm, renderSettingsPage, resolveSettingsSection, settingsConnectionId, settingsRefreshCatalogs, settingsSections } from './settings.mjs';
 import { renderFrameworks } from './frameworks.mjs';
 import { renderEmbeddedBot } from './frameworks/embedded.mjs';
 import { createEmbedBridge, createFrameworkLoadGuard, isNativeFramework } from './frameworks/embed-bridge.mjs';
@@ -129,6 +129,7 @@ function buildTopbarModel() {
     searchOpen,
     nativeSearch: state.route.page === 'claw' ? nativeSessionSearch.state : null,
     contextOpen: window.matchMedia('(max-width: 1050px)').matches ? contextOpen : !contextCollapsed,
+    nativeFinGPTEntry: isNativeFinGPTEntry(state.route),
   });
 }
 
@@ -189,6 +190,10 @@ let reportWorkflowDetail = null; let reportWorkflowBusy = false;
 let reportPageLoading = false; let reportPageError = ''; let reportReadGeneration = 0;
 let automationFormOpen = false; let automationBusy = false;
 let selectedConnectionConfiguration = null; let migrationOpen = false; let connectionDetailOpen = true; let connectionProbeBusy = false; let localIntegrationProbeBusy = false; let localVerificationTarget = ''; let localCategory = 'all'; let officeConsentConfirmation = ''; let localStatusExpiryTimer = null;
+let lastContextTrigger = null;
+let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '' };
+let deliveryChannelsSettingsState = { items: [], loading: false, saving: false, error: '', errorStatus: null, errorCode: '' };
+let chartPreferencesState = { data: null, loading: false, saving: false, error: '' };
 const executionEvidenceExpiry = createExecutionEvidenceExpiry({ getSources: () => catalog.connections.sources, isActive: () => Boolean(root.querySelector('[data-connection-workbench]')), onExpire: () => render() });
 let frameworkState = { status: 'idle', catalog: null, data: null, slug: '', error: '' };
 let frameworkBot = { open: false, mode: 'explain', sessionId: '', detail: null, draft: '', busy: false, error: '', errorCode: '' };
@@ -499,7 +504,7 @@ function landing() {
 }
 
 function qaPage() {
-  return renderQAPage({ state, contextExpanded: window.matchMedia('(max-width: 1050px)').matches ? contextOpen : !contextCollapsed, composer, renderResearchAttention });
+  return renderQAPage({ state, contextExpanded: false, composer, renderResearchAttention });
 }
 
 function paintQA() {
@@ -519,7 +524,178 @@ function researchPage() {
   const sourceLabels = { required: '能力必需', 'user-selected': '用户选择', recommended: '能力推荐', 'model-supplemented': '模型补选' };
   const methodSummary = (detail.methods || []).length ? `<p class="small muted" data-method-adoption>采用方法：${detail.methods.map(item => `${e(item.title || item.method_id)} · ${e(sourceLabels[item.source] || item.source)}`).join('；')}</p>` : '';
   const methodWarning = detail.method_trace_incomplete ? notice('部分推荐或模型补选方法缺少调用证据；本次结果已降级标记 method_trace_incomplete。', 'warning') : '';
-  return `<div class="conversation-scroll" data-conversation-scroll="${e(detail.id)}"><header class="session-toolbar" aria-label="会话状态与资料"><div class="session-meta">${detail.model ? `<span>${e(detail.model)}</span>` : ''}</div><div class="button-row">${detail.mode !== 'claw' ? `<button class="button small" data-upgrade ${state.busy || isRunning(detail.status) ? 'disabled' : ''}>升级为 Claw ↗</button>` : ''}<button class="button small context-toggle" data-toggle-context aria-expanded="${window.matchMedia('(max-width: 1050px)').matches ? contextOpen : !contextCollapsed}">活动与文件</button></div></header>${notice(state.streamError, 'warning')}${renderCreationArtifacts(detail, state.busy || isRunning(detail.status))}${detail.capability ? `<p class="small muted">所选能力版本：${e(detail.capability.id)} · v${e(detail.capability.version)}（选择记录，不代表每个工具已执行）</p>` : ''}${methodSummary}${methodWarning}${renderResearchAttention(detail)}${renderSpecialistPanel(detail, state.busy || state.stopping)}${packResults(detail)}${canvas}${detail.mode === 'claw' ? (cards.unpositionedDrafts.length || cards.unpositionedRuns.length ? '<p class="muted small">以下日程记录缺少唯一原生调用位置，未推断其回答顺序。</p>' : '') + renderAutomationDrafts(cards.unpositionedDrafts,clawActions.draftEdits,clawActions.workspace.busy) + (cards.unpositionedRuns.length ? renderClawRunCards(cards.unpositionedRuns) : '') : ''}</div><div class="composer-dock">${composer()}</div>`;}
+  return `<div class="conversation-scroll" data-conversation-scroll="${e(detail.id)}"><header class="session-toolbar" aria-label="会话状态与资料"><div class="session-meta">${detail.model ? `<span>${e(detail.model)}</span>` : ''}</div><div class="button-row">${detail.mode !== 'claw' ? `<button class="button small" data-upgrade ${state.busy || isRunning(detail.status) ? 'disabled' : ''}>升级为 Claw ↗</button>` : ''}<button class="button small context-toggle" data-toggle-context aria-expanded="false">活动与文件</button></div></header>${notice(state.streamError, 'warning')}${renderCreationArtifacts(detail, state.busy || isRunning(detail.status))}${detail.capability ? `<p class="small muted">所选能力版本：${e(detail.capability.id)} · v${e(detail.capability.version)}（选择记录，不代表每个工具已执行）</p>` : ''}${methodSummary}${methodWarning}${renderResearchAttention(detail)}${renderSpecialistPanel(detail, state.busy || state.stopping)}${packResults(detail)}${canvas}${detail.mode === 'claw' ? (cards.unpositionedDrafts.length || cards.unpositionedRuns.length ? '<p class="muted small">以下日程记录缺少唯一原生调用位置，未推断其回答顺序。</p>' : '') + renderAutomationDrafts(cards.unpositionedDrafts,clawActions.draftEdits,clawActions.workspace.busy) + (cards.unpositionedRuns.length ? renderClawRunCards(cards.unpositionedRuns) : '') : ''}</div><div class="composer-dock">${composer()}</div>`;
+}
+
+async function loadDiscoveryTrackingStatus() {
+  discoveryTrackingState = { ...discoveryTrackingState, mode: 'loading' };
+  if (state.route.page === 'settings') render();
+  try {
+    const response = await fetch('/api/server/discovery-tracking-status', { credentials: 'same-origin', cache: 'no-store' });
+    if (response.status === 404) {
+      discoveryTrackingState = {
+        status: 'standalone',
+        mode: 'standalone',
+        httpStatus: 404,
+        detail: '当前处于单机运行模式（未挂载多用户发现追踪网关）。',
+      };
+    } else if (response.status === 401 || response.status === 403) {
+      discoveryTrackingState = {
+        status: 'restricted',
+        mode: 'restricted',
+        httpStatus: response.status,
+        detail: '需要管理员权限或已认证网关会话以读取发现追踪状态。',
+      };
+    } else if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      discoveryTrackingState = {
+        status: String(data?.status || (data?.running ? 'running' : data?.enabled === false ? 'disabled' : 'ready')),
+        mode: 'multiuser',
+        httpStatus: response.status,
+        detail: String(data?.detail || data?.message || '多用户网关发现追踪状态已连接。'),
+      };
+    } else {
+      discoveryTrackingState = {
+        status: `http_${response.status}`,
+        mode: 'error',
+        httpStatus: response.status,
+        detail: `发现追踪状态查询返回 HTTP ${response.status}。`,
+      };
+    }
+  } catch (error) {
+    discoveryTrackingState = {
+      status: 'error',
+      mode: 'error',
+      httpStatus: null,
+      detail: error?.message || '发现追踪状态读取失败。',
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function loadSettingsDeliveryChannels() {
+  deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, loading: true, error: '', errorStatus: null, errorCode: '' };
+  if (state.route.page === 'settings') render();
+  try {
+    const res = await api.deliveryChannels();
+    const items = Array.isArray(res?.items) ? res.items : [];
+    catalog.deliveryChannels = items;
+    deliveryChannelsSettingsState = { items, loading: false, saving: false, error: '', errorStatus: null, errorCode: '' };
+  } catch (error) {
+    deliveryChannelsSettingsState = {
+      items: [],
+      loading: false,
+      saving: false,
+      error: error?.message || '读取交付渠道失败。',
+      errorStatus: error?.status ?? null,
+      errorCode: error?.code || '',
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function saveSettingsDeliveryChannel(payload) {
+  deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: true, error: '', errorStatus: null, errorCode: '' };
+  if (state.route.page === 'settings') render();
+  try {
+    await api.saveDeliveryChannel(payload);
+    await loadSettingsDeliveryChannels();
+    return { ok: true };
+  } catch (error) {
+    deliveryChannelsSettingsState = {
+      ...deliveryChannelsSettingsState,
+      saving: false,
+      error: error?.message || '保存交付渠道失败。',
+      errorStatus: error?.status ?? null,
+      errorCode: error?.code || '',
+    };
+    if (state.route.page === 'settings') render();
+    return { ok: false, error: error?.message || '保存交付渠道失败。' };
+  }
+}
+
+async function loadSettingsChartPreferences() {
+  chartPreferencesState = { ...chartPreferencesState, loading: true, error: '' };
+  if (state.route.page === 'settings') render();
+  try {
+    const data = await api.assetChartPreferences();
+    chartPreferencesState = { data, loading: false, saving: false, error: '' };
+  } catch (error) {
+    chartPreferencesState = {
+      data: chartPreferencesState.data,
+      loading: false,
+      saving: false,
+      error: error?.message || '读取资产图表默认偏好失败。',
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function saveSettingsChartPreferences(payload) {
+  chartPreferencesState = { ...chartPreferencesState, saving: true, error: '' };
+  if (state.route.page === 'settings') render();
+  try {
+    const cleanBody = {
+      panels: Array.isArray(payload?.panels) ? payload.panels : [],
+      favorites: Array.isArray(payload?.favorites) ? payload.favorites : [],
+      indicator_settings: payload?.indicator_settings || {},
+      chip_settings: payload?.chip_settings || {},
+    };
+    const data = await api.saveAssetChartPreferences(cleanBody);
+    chartPreferencesState = { data, loading: false, saving: false, error: '' };
+    if (state.route.page === 'settings') render();
+    return { ok: true };
+  } catch (error) {
+    chartPreferencesState = {
+      ...chartPreferencesState,
+      saving: false,
+      error: error?.message || '保存资产图表默认偏好失败。',
+    };
+    if (state.route.page === 'settings') render();
+    return { ok: false, error: error?.message || '保存资产图表默认偏好失败。' };
+  }
+}
+
+function buildSettingsModel() {
+  const section = currentSettingsSection();
+  const busy = state.busy || connectionProbeBusy || localIntegrationProbeBusy || Boolean(localVerificationTarget);
+  const selectedId = currentSettingsConnectionId();
+  return {
+    section,
+    sections: settingsSections,
+    account: globalThis.__RWB_ACCOUNT__ || null,
+    busy,
+    appearanceFields,
+    runtime: catalog.runtime,
+    runtimeLabel: runtimeLabel(catalog),
+    tabbit: catalog.tabbit,
+    tabbitError: catalog.errors?.tabbit || '',
+    localCategory,
+    connectionsHtml: section === 'data' ? renderConnectionCenter({
+      connections: catalog.connections,
+      selectedId,
+      configuration: selectedConnectionConfiguration,
+      migrationOpen,
+      detailOpen: connectionDetailOpen,
+      scope: 'data',
+      busy,
+    }) : '',
+    localIntegrationsHtml: section === 'local' ? renderLocalIntegrationConsole(catalog.localIntegrations, {
+      busy,
+      verificationTarget: localVerificationTarget,
+      category: localCategory,
+      officeConsentConfirmation,
+      integrationSummary: catalog.localIntegrations?.integration_status?.summary,
+    }) : '',
+    hotHtml: section === 'hot' ? renderHotWorkspace(hotController.state, { settings: true }) : '',
+    discoveryTracking: discoveryTrackingState,
+    onRefreshDiscoveryTracking: () => void loadDiscoveryTrackingStatus(),
+    deliveryChannels: deliveryChannelsSettingsState,
+    onSaveDeliveryChannel: saveSettingsDeliveryChannel,
+    chartPreferences: chartPreferencesState,
+    onSaveChartPreferences: saveSettingsChartPreferences,
+  };
+}
 
 function settingsPage() {
   return renderSettingsPage({
@@ -733,6 +909,7 @@ function render() {
     if (name === 'artifacts') return false;
     if (name === 'assetWorkspace') return state.route.page === 'assets' && state.route.section === 'assets';
     if (name === 'etfPaper') return eventResearch.showsEtfErrors();
+    if (name === 'deliveryChannels' && state.route.page === 'settings') return false;
     if (name === 'workbenchQueries') return isDataWorkspaceRoute(state.route) && !['assets', 'etf-paper'].includes(state.route.section);
     return true;
   });
@@ -745,13 +922,13 @@ function render() {
       route: nativeFinGPT() && state.route.page === 'fingpt' ? { ...state.route, page: 'qa' } : state.route,
       account: globalThis.__RWB_ACCOUNT__, runtime: catalog.runtime, qaEnabled: qaActive(),
     };
-    const page = notice(state.error) + visibleErrors.map(([name, error]) => notice(`${catalogLabel(name)}：${error}`)).join('')
-      + notice(success, 'success') + mainPage();
+    const noticesHtml = notice(state.error) + visibleErrors.map(([name, error]) => notice(`${catalogLabel(name)}：${error}`)).join('')
+      + notice(success, 'success');
+    const isSettingsPage = Boolean(workbench && state.route.page === 'settings');
+    const page = isSettingsPage ? '' : noticesHtml + mainPage();
     const overlays = sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
     const preserveFinGPT = isNativeFinGPTEntry(state.route);
     if (workbench) {
-      const appearance = state.route.page === 'settings' && currentSettingsSection() === 'general'
-        ? { picker: renderAppearancePicker(), fields: appearanceFields } : null;
       workbench.paint({
         className,
         topbar: buildTopbarModel(),
@@ -759,10 +936,12 @@ function render() {
         sidebar: buildSidebarModel(),
         page,
         context: hasContext || contextOpen ? contextPanelModel(contextPanelOptions()) : null,
-        backdropOpen: Boolean(sidebarOpen || contextOpen),
+        backdropOpen: Boolean((sidebarOpen && !preserveFinGPT) || contextOpen),
         overlays,
         preserveFinGPT,
-        appearance,
+        appearance: null,
+        settings: isSettingsPage ? buildSettingsModel() : null,
+        noticesHtml: isSettingsPage ? noticesHtml : '',
       });
       return;
     }
@@ -773,7 +952,7 @@ function render() {
     });
     const secondary = sidebar();
     const context = hasContext || contextOpen ? contextPanel() : '';
-    const backdrop = sidebarOpen || contextOpen ? '<button class="mobile-backdrop" data-close-drawers aria-label="关闭面板"></button>' : '';
+    const backdrop = (sidebarOpen && !preserveFinGPT) || contextOpen ? '<button class="mobile-backdrop" data-close-drawers aria-label="关闭面板"></button>' : '';
     const markup = `<div class="${className}">${topbar}<div class="navigation-column">${renderPrimaryRail(rail)}${secondary}</div><main id="main" tabindex="-1"><div class="page-content">${page}</div></main>${context}</div>${backdrop}${overlays}`;
     paintFinGPTShell(root, markup, preserveFinGPT);
   });
@@ -796,6 +975,10 @@ function render() {
   const freshAihotArchive = root.querySelector('.aihot-archive-scroll');
   if (freshAihotArchive) freshAihotArchive.scrollTop = aihotArchiveScroll;
   window.ResearchWebTheme?.syncControls();
+  const contextExpanded = window.matchMedia('(max-width: 1050px)').matches ? contextOpen : !contextCollapsed;
+  root.querySelectorAll('.session-toolbar [data-toggle-context]').forEach((node) => {
+    node.setAttribute('aria-expanded', contextExpanded ? 'true' : 'false');
+  });
   const freshDocumentForm = root.querySelector('#document-edit-form');
   if (persistentAssetTerminal) root.querySelector('[data-asset-chart-slot]')?.replaceWith(persistentAssetTerminal);
   for (const [selector, form] of assetForms) root.querySelector(selector)?.replaceWith(form);
@@ -1286,14 +1469,16 @@ async function showRoute() {
     connectionDetailOpen = true;
     selectedConnectionConfiguration = null;
     let section = currentSettingsSection();
-    const catalogs = settingsRefreshCatalogs(section);
+    const catalogs = section === 'channels' ? [] : settingsRefreshCatalogs(section);
     if (catalogs.length) await loadCatalog(catalogs);
     const resolvedSection = currentSettingsSection();
     if (resolvedSection !== section) {
       section = resolvedSection;
-      const resolvedCatalogs = settingsRefreshCatalogs(section);
+      const resolvedCatalogs = section === 'channels' ? [] : settingsRefreshCatalogs(section);
       if (resolvedCatalogs.length) await loadCatalog(resolvedCatalogs);
     }
+    if (section === 'general') void loadDiscoveryTrackingStatus();
+    if (section === 'channels') void Promise.all([loadSettingsDeliveryChannels(), loadSettingsChartPreferences()]);
     if (section === 'data') {
       const selectedId = currentSettingsConnectionId();
       if (selectedId) await loadConnectionConfiguration(selectedId);
@@ -1492,6 +1677,10 @@ root.addEventListener('compositionend', event => {
 
 root.addEventListener('keydown', (event) => {
   if (sidebarOpen) { trapSecondaryFocus(event, root); if (event.defaultPrevented) return; }
+  if (contextOpen) {
+    const mobileContext = root.querySelector('.context-panel.mobile-open');
+    if (mobileContext && trapTabFocus(event, mobileContext)) return;
+  }
   if (scenarioController.state.open && scenarioController.key(event)) return;
   if (event.target.closest?.('.discovery-page')) {
     if (event.isComposing || event.keyCode === 229) return;
@@ -1675,11 +1864,13 @@ root.addEventListener('keydown', (event) => {
     const wasSearchOpen = searchOpen; nativeSessionSearch.close();
     const focusSession = sessionActions.resetOnEscape();
     const wasSidebarOpen = sidebarOpen;
+    const wasContextOpen = contextOpen;
     sidebarOpen = false; contextOpen = false; slashOpen = false; tabbitOpen = false; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false;
     render();
     if (wasSearchOpen) document.querySelector(window.matchMedia('(max-width: 1050px)').matches ? '.topbar .menu-toggle' : '.primary-rail .search-trigger')?.focus({ preventScroll: true });
     if (focusSession) document.querySelector(`[data-session-menu="${focusSession}"]`)?.focus({ preventScroll: true });
     else if (wasSidebarOpen) focusSidebarControl(document, window.matchMedia('(max-width: 1050px)').matches);
+    else if (wasContextOpen) focusContextControl(document, lastContextTrigger);
   }
 });
 
@@ -2521,9 +2712,12 @@ root.addEventListener('click', async (event) => {
           localIntegrationProbeBusy = false;
           render();
         }
+      } else if (section === 'channels') {
+        await Promise.all([loadSettingsDeliveryChannels(), loadSettingsChartPreferences()]);
       } else {
         const catalogs = settingsRefreshCatalogs(section);
         if (catalogs.length) await loadCatalog(catalogs);
+        if (section === 'general') await loadDiscoveryTrackingStatus();
       }
       if (section === 'data') {
         const selectedId = currentSettingsConnectionId();
@@ -2572,6 +2766,7 @@ root.addEventListener('click', async (event) => {
   if (await clawActions.handleClick(data)) return;
   if ('reloadSession' in data) await showRoute();
   if ('toggleSidebar' in data) {
+    if (isNativeFinGPTEntry(state.route)) return;
     const narrow = window.matchMedia('(max-width: 1050px)').matches;
     if (narrow) sidebarOpen = !sidebarOpen;
     else sidebarCollapsed = !sidebarCollapsed;
@@ -2579,7 +2774,27 @@ root.addEventListener('click', async (event) => {
     else if (!narrow) modulePreferences.set(moduleKey(state.route), sidebarCollapsed);
     contextOpen = false; render(); focusSidebarControl(document, narrow, narrow ? sidebarOpen : !sidebarCollapsed);
   }
-  if ('toggleContext' in data) { if (window.matchMedia('(max-width: 1050px)').matches) contextOpen = !contextOpen; else contextCollapsed = !contextCollapsed; sidebarOpen = false; render(); }
+  if ('toggleContext' in data) {
+    const narrow = window.matchMedia('(max-width: 1050px)').matches;
+    const fromInsideContext = Boolean(event.target?.closest?.('.context-panel'));
+    const nextOpen = narrow ? !contextOpen : contextCollapsed;
+    if (!fromInsideContext && nextOpen) {
+      lastContextTrigger = event.target?.closest?.('[data-toggle-context]') || document.activeElement;
+    }
+    if (narrow) contextOpen = !contextOpen;
+    else contextCollapsed = !contextCollapsed;
+    sidebarOpen = false;
+    render();
+    if (narrow) {
+      if (contextOpen) {
+        (root.querySelector('.context-panel.mobile-open .context-close') || root.querySelector('.context-panel.mobile-open'))?.focus({ preventScroll: true });
+      } else {
+        focusContextControl(document, lastContextTrigger);
+      }
+    } else if (fromInsideContext && contextCollapsed) {
+      focusContextControl(document, lastContextTrigger);
+    }
+  }
   if ('collapseSidebar' in data) {
     const narrow = window.matchMedia('(max-width: 1050px)').matches;
     if (narrow) sidebarOpen = false;
@@ -2602,7 +2817,13 @@ root.addEventListener('click', async (event) => {
   }
   if ('reportStage' in data && state.detail?.research_report?.sections?.some(section => section.id === data.reportStage)) { researchStage = data.reportStage; contextTab = 'notes'; render(); }
   if ('contextTab' in data) { researchStage = null; contextTab = data.contextTab; contextOpen = window.matchMedia('(max-width: 1050px)').matches; contextCollapsed = false; render(); }
-  if ('closeDrawers' in data) { const wasSidebarOpen = sidebarOpen; sidebarOpen = false; contextOpen = false; render(); if (wasSidebarOpen) focusSidebarControl(document, window.matchMedia('(max-width: 1050px)').matches); }
+  if ('closeDrawers' in data) {
+    const wasSidebarOpen = sidebarOpen;
+    const wasContextOpen = contextOpen;
+    sidebarOpen = false; contextOpen = false; render();
+    if (wasSidebarOpen) focusSidebarControl(document, window.matchMedia('(max-width: 1050px)').matches);
+    else if (wasContextOpen) focusContextControl(document, lastContextTrigger);
+  }
   if ('upload' in data) document.querySelector('#file-input')?.click();
   if ('slashSearch' in data) { if (legacyComposerMenu) legacyComposerMenu.open = false; slashOpen = !slashOpen; tabbitOpen = false; tabbitCandidates = []; tabbitRequest += 1; slashIndex = 0; render(); document.querySelector('#prompt')?.focus(); }
   if ('removeAttachment' in data) controller.removeAttachment(data.removeAttachment);
