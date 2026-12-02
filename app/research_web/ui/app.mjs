@@ -41,7 +41,7 @@ import { capabilityWorkspaceKindKey, renderCapabilityPage } from './capability-w
 import { renderClawNavigation, renderClawProject, renderAutomationDrafts, automationDraftBody, renderClawConnections, clawNavigationCurrent, renderClawSchedules, renderClawRunCards, positionClawAutomationCards, clawCases, captureAutomationDraftEdits } from './claw-workspace.mjs';
 import { mcpEnvironmentPayload, mcpInstallSelection, mcpMarketplaceTabKey, emptyMCPInstallation, mcpInstallationFor, mcpInstallationState } from './mcp-marketplace.mjs';
 import { readEditor, moveStepWithFeedback, newWorkflowStep } from './capability-editor.mjs';
-import { readWorkbenchQuery, renderWorkbench } from './workbench.mjs';
+import { readWorkbenchQuery, renderWorkbench, startWorkbenchQuery } from './workbench.mjs';
 import { readAssetObservation, updateAssetSummary, updateAssetTopic } from './asset-workspace.mjs';
 import { assetHref, assetTopicKey, selectAssetObservation } from './asset-navigation.mjs';
 import { createAssetWorkspaceController } from './asset-controller.mjs';
@@ -696,7 +696,7 @@ async function clawAction(action) {
 
 function workbenchPage() {
   if(state.route.section==='hot')return renderHotWorkspace(hotController.state);
-  return renderWorkbench({ section: state.route.section || 'assets', catalog: catalog.dataCatalog, queries: workbenchQueries, queryDraft: workbenchDrafts.get(state.route.section), busy: workbenchBusy, assetState: { ...assetState, research:assetResearch.state, route: state.route, news: assetNews.state, chart: assetChart.getState() }, etfState });
+  return renderWorkbench({ section: state.route.section || 'assets', catalog: catalog.dataCatalog, queries: workbenchQueries, queryDraft: state.route.section === 'indexes' ? { index_data: workbenchDrafts.get('index_data'), market_bars: workbenchDrafts.get('market_bars') } : workbenchDrafts.get(state.route.section), busy: workbenchBusy, assetState: { ...assetState, research:assetResearch.state, route: state.route, news: assetNews.state, chart: assetChart.getState() }, etfState });
 }
 
 function operationsPage() {
@@ -1569,6 +1569,19 @@ function workbenchOwner() {
   return () => ticket === pageGeneration && isDataWorkspaceRoute(state.route) && state.route.section === section;
 }
 
+async function loadIndexPreview(record, current) {
+  if (record?.section !== 'indexes' || !record.dataset?.dataset_id || !(record.dataset.row_count > 0)) return;
+  try {
+    const result = await api.datasetRows(record.session_id, record.dataset.dataset_id, 0, 30);
+    if (!current()) return;
+    if (!Array.isArray(result?.items)) throw new Error('invalid_snapshot_rows');
+    record.previewRows = result.items;
+  } catch (error) {
+    if (current()) record.previewError = true;
+    safeLog('index_snapshot_preview_failed', { code: error.code || 'request_failed' });
+  }
+}
+
 async function loadWorkbench() {
   if (!isDataWorkspaceRoute(state.route)) return;
   if (isDossierRoute(state.route)) { await dossierController.activate(state.route); return; }
@@ -1587,6 +1600,7 @@ async function loadWorkbench() {
     } catch (error) { if (current()) catalog.errors.etfPaper = error.message; safeLog('etf_paper_load_failed'); }
     if (current()) render(); return;
   }
+  if (section === 'bonds') return;
   if (section === 'assets') {
     delete catalog.errors.artifacts;
     await Promise.all([loadCatalog(['dataCatalog']), loadAssetWorkspace(current), assetNews.activate(state.route)]);
@@ -1599,7 +1613,13 @@ async function loadWorkbench() {
       try {
         const data = await api.dataQueries(section);
         if (!current()) return;
-        workbenchQueries = Array.isArray(data.items) ? data.items : [];
+        const records = Array.isArray(data.items) ? data.items : [];
+        if (section === 'indexes') {
+          const latest = records.reduce((current, item) => !current || item.created_at > current.created_at ? item : current, null);
+          await loadIndexPreview(latest, current);
+          if (!current()) return;
+        }
+        workbenchQueries = records;
         delete catalog.errors.workbenchQueries;
       } catch (error) {
         safeLog('business_query_index_failed', { section, code: error.code || 'request_failed' });
@@ -2583,11 +2603,10 @@ root.addEventListener('submit', async (event) => {
     const current = workbenchOwner();
     const section = state.route.section;
     const query = readWorkbenchQuery(event.target);
-    workbenchDrafts.set(section, query);
+    workbenchDrafts.set(section === 'indexes' ? query.capability : section, query);
     workbenchBusy = true; state.error = ''; render();
     try {
-      const previous = workbenchQueries.filter(item => item.section === section).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0];
-      let record = await api.startDataQuery({ session_id: previous?.session_id || null, section, query }, crypto.randomUUID());
+      let record = await startWorkbenchQuery(api, section, query, workbenchQueries, current);
       if (!current()) return;
       workbenchQueries = [...workbenchQueries.filter(item => item.id !== record.id), record]; render();
       for (let attempt = 0; attempt < 80 && record.status === 'running' && current(); attempt++) {
@@ -2597,7 +2616,11 @@ root.addEventListener('submit', async (event) => {
         if (!current()) return;
         workbenchQueries = [...workbenchQueries.filter(item => item.id !== record.id), record]; render();
       }
-      if (record.status === 'completed') success = '真实数据快照已生成，可交给 FinGPT 或 Claw。';
+      if (section === 'indexes' && record.status === 'completed') {
+        await loadIndexPreview(record, current);
+        if (!current()) return;
+        if (['complete', 'snapshot', 'partial'].includes(record.dataset?.status) && record.dataset.row_count > 0) success = '指数快照已生成。';
+      } else if (record.status === 'completed') success = '真实数据快照已生成，可交给 FinGPT 或 Claw。';
       else if (record.status === 'failed') state.error = `查询失败：${record.failure_code || '未知错误'}`;
     } catch (error) { if (current()) state.error = error.message; safeLog('business_query_failed', { section, code: error.code || 'request_failed' }); }
     finally { if (current()) { workbenchBusy = false; render(); } }

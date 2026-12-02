@@ -2,316 +2,178 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "项目迭代 · 图文证据与同步门禁",
+    "title": "迭代变更与验收",
+    "locale": "zh-CN",
+    "output": "outputs/research-web-architecture/08-iteration-docs.html",
     "quality_profile": "showcase",
+    "repository": {
+      "url": "git@github.com:Leon-Huang001208/ResearchWorkbench.git",
+      "revision": "7a65a7723aa6ff651d1cdcc83b716d6e430ce4fc",
+      "link_mode": "local-only"
+    },
     "legend": {
       "entries": {
         "frontend": {
-          "label": "迭代材料"
+          "label": "变更与产物"
         },
         "backend": {
-          "label": "校验程序"
-        },
-        "database": {
-          "label": "可复核产物"
-        },
-        "external": {
-          "label": "持续集成"
+          "label": "检查与结果"
         }
       }
     }
-  },
-  "layout": {
-    "mode": "grid",
-    "origin": [
-      40,
-      70
-    ],
-    "cols": 4,
-    "cellW": 200,
-    "cellH": 86,
-    "gapX": 115,
-    "gapY": 135
   },
   "components": [
     {
       "id": "change",
       "type": "frontend",
-      "label": "代码与迭代变更",
-      "sublabel": "Git base · staged · 工作区",
-      "row": 0,
-      "col": 0,
+      "label": "候选变更",
+      "sublabel": "与基线比对",
+      "pos": [
+        40,
+        65
+      ],
       "size": [
-        200,
-        86
+        190,
+        84
+      ],
+      "sources": [
+        {
+          "path": "scripts/check_research_architecture.mjs",
+          "line": 66,
+          "end_line": 74
+        }
       ]
     },
     {
-      "id": "mapping",
-      "type": "database",
-      "label": "架构对应清单",
-      "sublabel": "源码 · API · 文档 · 图 · 测试",
-      "row": 0,
-      "col": 1,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "markdown",
-      "type": "frontend",
-      "label": "更新模块说明",
-      "sublabel": "Markdown · 结构变更理由",
-      "row": 0,
-      "col": 2,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "graph",
-      "type": "frontend",
-      "label": "Archify 图源",
-      "sublabel": "结构变化才同步重绘",
-      "row": 0,
-      "col": 3,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "tests",
+      "id": "scope",
       "type": "backend",
-      "label": "正反向回归",
-      "sublabel": "过期图文 · 断链 · 未登记接口",
-      "row": 1,
-      "col": 0,
+      "label": "判定影响",
+      "sublabel": "检查范围与文档影响",
+      "pos": [
+        345,
+        65
+      ],
       "size": [
         200,
-        86
+        84
+      ],
+      "sources": [
+        {
+          "path": "scripts/check_research_architecture.mjs",
+          "line": 227,
+          "end_line": 251
+        },
+        {
+          "path": "docs/AGENT_WORKFLOW.md",
+          "line": 594,
+          "end_line": 602
+        }
       ]
     },
     {
       "id": "gate",
       "type": "backend",
-      "label": "离线一致性检查",
-      "sublabel": "Node checker · 无全局依赖",
-      "row": 1,
-      "col": 1,
+      "label": "执行所需检查",
+      "sublabel": "本机预检 · PR 检查",
+      "pos": [
+        670,
+        65
+      ],
       "size": [
         200,
-        86
+        84
+      ],
+      "sources": [
+        {
+          "path": "docs/AGENT_WORKFLOW.md",
+          "line": 594,
+          "end_line": 602
+        },
+        {
+          "path": ".github/workflows/project-constraints.yml",
+          "line": 46,
+          "end_line": 68
+        }
       ]
     },
     {
-      "id": "evidence",
-      "type": "database",
-      "label": "哈希与视觉证据",
-      "sublabel": "showcase · 四视口 · 人工核对",
-      "row": 1,
-      "col": 2,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "html",
-      "type": "database",
-      "label": "生成 HTML",
-      "sublabel": "固定十图 · deliver 回执",
-      "row": 1,
-      "col": 3,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "temp-retirement",
+      "id": "result",
       "type": "backend",
-      "label": "测试根即时回收",
-      "sublabel": "PASS · inode · 无占用",
-      "row": 2,
-      "col": 0,
+      "label": "核对验收结果",
+      "sublabel": "所选检查全部成功才通过",
+      "pos": [
+        995,
+        65
+      ],
       "size": [
-        200,
-        86
+        210,
+        84
+      ],
+      "sources": [
+        {
+          "path": "docs/AGENT_WORKFLOW.md",
+          "line": 598,
+          "end_line": 602
+        },
+        {
+          "path": ".agents/project-constraints.mjs",
+          "line": 251,
+          "end_line": 255
+        }
       ]
     },
     {
-      "id": "ci",
-      "type": "external",
-      "label": "本地与 CI 约束",
-      "sublabel": "同一规则 · 错误阻止交付",
-      "row": 2,
-      "col": 1,
+      "id": "documentation",
+      "type": "frontend",
+      "label": "更新受影响文档",
+      "sublabel": "同步有变化的图或接口文档",
+      "pos": [
+        495,
+        268
+      ],
       "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "selected-evidence",
-      "type": "database",
-      "label": "选择性证据归档",
-      "sublabel": "完整清单 · 128 MiB 门",
-      "row": 2,
-      "col": 2,
-      "size": [
-        200,
-        86
-      ]
-    },
-    {
-      "id": "entry",
-      "type": "backend",
-      "label": "产品文档入口",
-      "sublabel": "固定文件名 · 隔离 CSP",
-      "row": 2,
-      "col": 3,
-      "size": [
-        200,
-        86
+        225,
+        84
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/research-web/06-documentation-contract.md",
+          "line": 110,
+          "end_line": 118
+        }
       ]
     }
   ],
   "connections": [
     {
-      "id": "source-map",
+      "id": "change-scope",
       "from": "change",
-      "to": "mapping",
-      "label": "定位影响"
+      "to": "scope",
+      "label": "核对改动"
     },
     {
-      "id": "map-docs",
-      "from": "mapping",
-      "to": "markdown",
-      "label": "作者更新"
-    },
-    {
-      "id": "docs-graph",
-      "from": "markdown",
-      "to": "graph",
-      "label": "有结构变化"
-    },
-    {
-      "id": "source-tests",
-      "from": "change",
-      "to": "tests",
-      "label": "实际回归",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 24
-    },
-    {
-      "id": "map-gate",
-      "from": "mapping",
+      "id": "scope-gate",
+      "from": "scope",
       "to": "gate",
-      "label": "覆盖与接口",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 24
+      "label": "按影响选取"
     },
     {
-      "id": "tests-gate",
-      "from": "tests",
-      "to": "gate",
-      "label": "负向用例"
-    },
-    {
-      "id": "tests-temp-retirement",
-      "from": "tests",
-      "to": "temp-retirement",
-      "label": "封存后回收",
-      "labelDy": 24
-    },
-    {
-      "id": "temp-retirement-ci",
-      "from": "temp-retirement",
-      "to": "ci",
-      "label": "回收回执"
-    },
-    {
-      "id": "graph-html",
-      "from": "graph",
-      "to": "html",
-      "label": "生成并校验",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 24
-    },
-    {
-      "id": "html-visual",
-      "from": "html",
-      "to": "evidence",
-      "label": "截图与检查"
-    },
-    {
-      "id": "visual-gate",
-      "from": "evidence",
-      "to": "gate",
-      "label": "比对字节"
-    },
-    {
-      "id": "evidence-selection",
-      "from": "evidence",
-      "to": "selected-evidence",
-      "label": "来源哈希",
-      "labelDy": 24
-    },
-    {
-      "id": "selection-ci",
-      "from": "selected-evidence",
-      "to": "ci",
-      "label": "保留清单"
-    },
-    {
-      "id": "gate-ci",
+      "id": "gate-result",
       "from": "gate",
-      "to": "ci",
-      "label": "退出码与报告",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 24
+      "to": "result",
+      "label": "提交检查结果"
     },
     {
-      "id": "html-entry",
-      "from": "html",
-      "to": "entry",
-      "label": "受限只读",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "labelDy": 24
-    }
-  ],
-  "cards": [
-    {
-      "dot": "cyan",
-      "title": "每次迭代都核对",
-      "items": [
-        "结构未变仍更新说明和具体原因，不制造无意义图改动",
-        "新源码、API、测试与节点关系必须有真实对应"
-      ]
+      "id": "scope-docs",
+      "from": "scope",
+      "to": "documentation",
+      "label": "文档契约受影响"
     },
     {
-      "dot": "amber",
-      "title": "失败不放行",
-      "items": [
-        "仅改源码、图源与旧HTML不一致、断链均返回错误",
-        "CI核对既有产物，不依赖开发机Archify安装"
-      ]
-    },
-    {
-      "dot": "rose",
-      "title": "证据不能替代语义",
-      "items": [
-        "9项showcase与四视口成功仍需人工阅读截图",
-        "图文门禁通过不代表模型内容或产品旅程已验收"
-      ]
+      "id": "docs-gate",
+      "from": "documentation",
+      "to": "gate",
+      "label": "纳入一致性检查"
     }
   ]
 }

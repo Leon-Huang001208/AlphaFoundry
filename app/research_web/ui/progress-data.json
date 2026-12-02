@@ -1,7 +1,26 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-11-30",
+  "asOf": "2026-12-01",
   "features": [
+    {
+      "id": "asset-observation-by-class",
+      "module": "资产观察",
+      "title": "个股、指数、基金与债券分类",
+      "summary": "按资产类型进入观察，沪深个股概览复用统一快照合同。",
+      "scope": "指数查询报价和历史日线，基金保留净值和披露数据。债券显示待接入。",
+      "next": "对个股日线、指数日线与基金查询修复执行候选和常驻验收。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
+      "updated": "2026-12-01",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "债券查询与大宗商品行情待独立接入；真实厂商、常驻部署及其他平台另验。",
+      "evidence": []
+    },
     {
       "id": "categorized-research-skills",
       "module": "研究与报告",

@@ -1,14 +1,34 @@
-## 要完成什么
+<a id="要完成什么"></a>
 
-查看当前实例的数据能力和来源，判断某个来源是否真的可用于本次任务。这个任务只读目录，不执行供应商取数或模型调用。
+选数据源时，先确认当前账号能调用它，再核对它能否提供这次研究所需的市场、数据集和时间范围。下面的步骤只查看目录。
 
-## 前置条件
+<a id="前置条件"></a>
+<a id="预期结果"></a>
 
-已登录 RWB。目录中的可用性属于当前账号和配置；换账号或修改来源配置后，需要重新检查。
+## 在能力中心查看来源状态
 
-## 最小可运行示例
+1. 登录 Research Web，打开「能力中心 → 连接器 → 全部连接器」。
+2. 在「DataHub 数据源」下找到要检查的来源，打开「查看详情」。
+3. 查看「当前可调用」和「已登记数据集」。例如，准备研究 A 股历史行情时，要确认对应行情数据集已经适配，且来源覆盖目标市场。查询前再查它支持的日频、日期跨度和复权方式。
 
-在 **Research Web 主界面** 打开浏览器开发者工具的 Console，执行以下代码。不要在隔离文档页面的 Console 中执行，文档页不允许网络连接。
+| 看到的状态 | 下一步 |
+| --- | --- |
+| 当前可调用 | 核对数据集和口径，查询后检查实际返回范围。 |
+| 待配置或缺少依赖 | 在详情中核对需要的配置与依赖，请管理员或有权限的人补齐。 |
+| 尚未获准 | 确认当前账号，核对是否有本次用途所需的授权。 |
+| 未检测 | 查看最近健康状态。需要检测时先确认来源是否可能计费。 |
+
+来源状态随账号、配置和依赖变化。完整字段见[数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)。
+
+## 从目录走向查询与快照
+
+按所需数据集和口径选好来源，再提交查询。研究台异步查询会返回 `id`，请保留它以便查询进度。看到 `completed` 后，再检查结果里的 `actual_range`、`missing`、`limitations`、单位和来源。若请求一个月只返回其中两周，记录实际日期和缺口原因。结果会保存为[冻结快照](../../../outputs/research-web-architecture/glossary.html#数据与来源)，便于后来复查。
+
+<a id="最小可运行示例"></a>
+
+## 用 HTTP API 读取同一份目录
+
+登录后可以从客户端调用 `GET /api/research/data/catalog`。如果用浏览器测试，请在 Research Web 主界面的开发者工具 Console 执行。
 
 ```javascript
 const response = await fetch("/api/research/data/catalog");
@@ -21,34 +41,18 @@ console.table(catalog.sources.map(source => ({
 })));
 ```
 
-## 预期结果
-
-返回目录包含 sources。每个来源的 readiness 解释它的代码、配置、依赖、授权和可调用状态。重点看 callable、allowed、integration_state 和 limitations，而不是只看名称。
-
-- callable 为 true：当前配置下具备调用条件，仍需检查本次数据质量。
-- blocked_config / blocked_dependency：先完成配置或依赖；不要改用未声明的来源。
-- untested：尚无健康验证记录，不等于可用，也不等于故障。
-
-字段的完整定义见[数据目录与字段口径](../../../outputs/research-web-architecture/reference-data.html)。API 参数见 [DataHub 参考](../../../outputs/research-web-architecture/reference-api-datahub.html)。
-
-## 从目录走向查询与快照
-
-选择具体 capability、显式来源与业务参数后，再提交受支持的查询。研究台异步查询应保存返回记录的 id
-（后续接口路径中的 query_id），读取状态，完成后检查冻结数据集。
-
-任务 completed 只说明执行结束；还应检查数据状态、missing、limitations、实际覆盖范围和来源。既有快照与本次重新取数是不同操作。
+每个 `sources` 条目的 `readiness` 包含 `callable`、`allowed` 和 `integration_state`。结合条目的 `limitations` 判断是否适合本次任务。
 
 ## 常见错误
 
-- 401：主界面会话过期，先重新登录。
-- 有条目但没有实现绑定：目录只描述覆盖计划，不能提交未支持的组合。
-- 日期、频率或复权超界：按该来源的 semantics 调整，不猜测支持范围。
-- 空数据：保留空结果与原因，不补成 0，不自动认为来源没有相关事件。
+- `401` 时回到 Research Web 重新登录。
+- 目录有条目但没有已实现的绑定时，查看详情中的已登记数据集。若当前组合尚未适配，改选明确支持所需口径的来源。
+- 日期、频率或复权超出范围时，按来源声明的口径调整参数。
+- 查询为空时，检查实际范围和缺失原因，保留空结果。见[常见问题排查](../../../outputs/research-web-architecture/troubleshooting.html#空结果缺失与部分覆盖)。
 
 ## 相关参考
 
-- [数据源清单（来源、访问条件与核验记录）](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md)
-
-- [数据字段与金融语义](../../../outputs/research-web-architecture/reference-data.html)
-- [API：DataHub 与交接](../../../outputs/research-web-architecture/reference-api-datahub.html)
-- [API：资产观察](../../../outputs/research-web-architecture/reference-api-assets.html)
+- [数据源清单](../../../outputs/research-web-architecture/reference-data-sources.html)
+- [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)
+- [HTTP API · DataHub 与交接](../../../outputs/research-web-architecture/reference-api-datahub.html)
+- [HTTP API · 资产观察](../../../outputs/research-web-architecture/reference-api-assets.html)

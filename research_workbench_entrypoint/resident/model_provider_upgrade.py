@@ -36,6 +36,7 @@ from . import gateway_upgrade as g
 from .admission import MaintenanceBusy, file_lock
 from .evidence import GitHubEvidence, UpdateBlocked, read_json
 from .gateway_fence import BirthFence
+from .maintenance_evidence import ReviewedGitHubEvidence
 
 log = logging.getLogger(__name__)
 PREVIOUS = "5df8e17e04f1b588f7e742423d81fb8e0ba34cb2"
@@ -4113,7 +4114,10 @@ def build_release_wheel(project: Path, source: Path, output: Path) -> dict:
                     needed.update(
                         f"app/research_web/ui/{name}-dist/{asset}"
                         for asset in (
-                            f"{name}.js", f"{name}.css", "THIRD_PARTY_LICENSES.md", "build.json"
+                            f"{name}.js",
+                            f"{name}.css",
+                            "THIRD_PARTY_LICENSES.md",
+                            "build.json",
                         )
                     )
                 if any(files.count(name) != 1 for name in needed) or archive.testzip() is not None:
@@ -4123,7 +4127,9 @@ def build_release_wheel(project: Path, source: Path, output: Path) -> dict:
                     raise ValueError("frontend source leaked into runtime wheel")
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
             code = (
-                "resident_frontend_wheel_invalid" if "shell" in bundles else "resident_qa_wheel_invalid"
+                "resident_frontend_wheel_invalid"
+                if "shell" in bundles
+                else "resident_qa_wheel_invalid"
             )
             log.error("%s error_type=%s", code, type(exc).__name__)
             raise UpdateBlocked(code) from exc
@@ -4458,7 +4464,8 @@ def operate(
             verify_serve(config["private_origin"], mode)
             verify_retention(home)
             supervisor_hash = verify_supervisor(home, config)
-            github = GitHubEvidence(
+            evidence_reader = ReviewedGitHubEvidence if dynamic else GitHubEvidence
+            github = evidence_reader(
                 Path(config["gh"]),
                 config["repository"],
                 Path(

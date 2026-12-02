@@ -25,7 +25,7 @@ from .store import StoreError
 log = get_logger(__name__)
 router = APIRouter(prefix="/api/research")
 
-Section = Literal["market", "assets", "funds", "industry", "documents", "reports"]
+Section = Literal["market", "assets", "indexes", "funds", "industry", "documents", "reports"]
 MAX_CONTEXT_BYTES = 64 * 1024
 
 
@@ -426,6 +426,7 @@ async def data_context(body: DataContext, request: Request):
     status_code=202,
     responses={
         202: {"model": DeskQueryRecord, "description": "已受理；数据未就绪"},
+        404: {"model": ErrorEnvelope, "description": "引用的查询会话已不可用；未受理"},
         409: {"model": ErrorEnvelope, "description": "幂等键与参数冲突"},
         422: {"model": ErrorEnvelope, "description": "请求体校验失败"},
     },
@@ -455,7 +456,17 @@ async def start_query(
             created = await service.create("fingpt", f"研究台 · {body.section}")
             session_id = created["id"]
         else:
-            service.store.session(session_id)
+            try:
+                service.store.session(session_id)
+            except StoreError as exc:
+                if exc.code not in {"invalid_resource", "session_deleted"}:
+                    raise
+                log.info("research_desk_query_session_unavailable", section=body.section)
+                raise StoreError(
+                    "上次查询会话已不可用，请使用新的查询会话",
+                    "workbench_session_unavailable",
+                    404,
+                ) from None
         query_id = str(uuid4())
         record = {
             "id": query_id,

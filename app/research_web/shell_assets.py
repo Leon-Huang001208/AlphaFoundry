@@ -39,7 +39,7 @@ def shell_file_digest(path: Path) -> str:
 
 def shell_source_files(source: Path) -> list[Path]:
     _plain_path(source, stat.S_ISDIR)
-    files = []
+    files: list[Path] = []
     for root, folders, names in os.walk(source):
         folders[:] = sorted(
             name for name in folders if name != "node_modules" and not name.startswith(".")
@@ -115,7 +115,7 @@ def shell_assets_root(app_root: Path) -> Path | None:
         wheel = distribution("research-workbench").locate_file("app/research_web/ui/shell-dist")
     except PackageNotFoundError:
         return None
-    wheel_assets = Path(wheel)
+    wheel_assets = wheel if isinstance(wheel, Path) else Path(str(wheel))
     return wheel_assets if _valid_build(wheel_assets, expected_source) else None
 
 

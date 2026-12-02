@@ -109,7 +109,8 @@ export function parseRoute(hash = '') {
       route.hotEventId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(params.get('event') || '') ? params.get('event') : null;
     }
   }
-  if (page === 'assets') route.section = !extraSegments.length && sectionSegment === 'funds' ? 'funds' : 'assets';
+  if (page === 'assets') route.section = !extraSegments.length && ['indexes', 'funds', 'bonds'].includes(sectionSegment) ? sectionSegment : 'assets';
+  if (route.section === 'indexes' && page === 'assets') route.asset = cleanAsset(params.get('asset'));
   if (['assets', 'workbench'].includes(page) && route.section === 'assets') {
     route.asset = cleanAsset(params.get('asset'));
     route.assetType = ASSET_TYPES.includes(params.get('asset_type')) ? params.get('asset_type') : 'stock';

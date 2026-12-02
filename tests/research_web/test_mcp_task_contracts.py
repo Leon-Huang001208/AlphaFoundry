@@ -298,7 +298,7 @@ class BusinessContractTests(unittest.TestCase):
 
         server = MCPServer("test")
         register_tools(server, None, None, SimpleNamespace(task_query=task_query))
-        self.assertEqual(len(TASK_TOOL_ARGUMENTS), 19)
+        self.assertEqual(set(TASK_TOOL_ARGUMENTS), set(TASKS))
         self.assertTrue(all("request_id" in args for args in TASK_TOOL_ARGUMENTS.values()))
         self.assertEqual(
             {domain_of(name) for name in TASKS},
@@ -527,72 +527,123 @@ class ProviderContractTests(unittest.TestCase):
             )
             validate_supported_query(q)
 
-    def test_activity_rejects_missing_window_and_unimplemented_dataset(self):
-        base = {"request_id": "activity", "asset": "600519.SH"}
-        for dataset in ["fund_flow", "margin_trading", "block_trade"]:
-            with self.subTest(dataset=dataset), self.assertRaises(ValueError):
-                business_query("get_stock_activity", {**base, "dataset": dataset})
+    def test_activity_tools_require_a_window(self):
+        base = {"request_id": "activity", "asset": "002242.SZ"}
+        for name in ["get_stock_fund_flow", "get_stock_margin_trading"]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                business_query(name, base)
 
     def test_shareholder_count_cannot_be_replaced_by_top_ten_holdings(self):
-        base = {"request_id": "holders", "asset": "600519.SH"}
-        _, count = business_query("get_stock_activity", {**base, "dataset": "holder_count"})
-        _, top10 = business_query("get_stock_activity", {**base, "dataset": "holder_data"})
+        base = {"request_id": "holders", "asset": "002242.SZ"}
+        _, count = business_query("get_stock_equity_holders", {**base, "dataset": "latest_count"})
+        _, top10 = business_query(
+            "get_stock_equity_holders", {**base, "dataset": "latest_top10_summary"}
+        )
         self.assertEqual((count.source, count.parameters["dataset"]), ("wind", "holder_data"))
         self.assertEqual((top10.source, top10.parameters["dataset"]), ("tinysoft", "holder_data"))
+
+    def test_stock_view_parameters_follow_selected_dataset(self):
+        stock = {"asset": "600519.SH"}
+        cases = [
+            ("get_stock_kline", stock),
+            (
+                "get_stock_kline",
+                {**stock, "start_date": "2025-01-01", "end_date": "2025-01-03", "adjustment": None},
+            ),
+            ("get_stock_quote", {"assets": [stock["asset"]], "fields": None}),
+            ("get_stock_financials", {**stock, "dataset": "summary", "period": None}),
+            (
+                "get_stock_financials",
+                {**stock, "dataset": "financial_highlights", "periods": ["2024-12-31"]},
+            ),
+            ("get_stock_kline", {**stock, "view": "sina_recent", "start_date": "2025-01-01"}),
+            ("get_stock_kline", {**stock, "view": "tencent_qfq_recent", "count": 5}),
+            (
+                "get_stock_quote",
+                {"assets": [stock["asset"]], "view": "sina_source", "fields": ["price"]},
+            ),
+            ("get_stock_quote", {"assets": [stock["asset"], "002242.SZ"], "view": "sina_source"}),
+            (
+                "get_stock_financials",
+                {**stock, "dataset": "financial_highlights", "period": "annual"},
+            ),
+            ("get_stock_financials", {**stock, "dataset": "summary", "page": 1}),
+            ("get_stock_equity_holders", {**stock, "dataset": "latest_count", "page": 1}),
+        ]
+        for name, args in cases:
+            with self.subTest(name=name, args=args), self.assertRaises(ValueError):
+                business_query(name, {"request_id": "invalid-view", **args})
 
     def test_a_share_tools_route_to_fixed_datasets_and_reject_unrelated_options(self):
         stock = {"asset": "002242.SZ"}
         cases = [
             (
-                "get_stock_market_sample",
-                {"dataset": "market_page"},
+                "get_stock_market_snapshot",
+                {},
                 "ext_sina",
                 "cn-stock-market-page",
                 {"page": 1},
             ),
             (
-                "get_stock_market_sample",
-                {"dataset": "daily_sample", **stock},
+                "get_stock_kline",
+                {"view": "sina_recent", **stock},
                 "ext_sina",
                 "cn-stock-daily-sample",
                 {"symbol": "sz002242", "count": 20},
             ),
             (
-                "get_stock_market_sample",
-                {"dataset": "tencent_daily", **stock},
+                "get_stock_kline",
+                {"view": "tencent_qfq_recent", **stock},
                 "ext_tencent",
                 "cn-stock-qfq-daily",
                 {"symbol": "sz002242"},
             ),
             (
-                "get_stock_market_sample",
-                {"dataset": "sina_quote", **stock},
+                "get_stock_quote",
+                {"view": "sina_source", "assets": [stock["asset"]]},
                 "ext_sina",
                 "cn-stock-quote",
                 {"symbol": "sz002242"},
             ),
             (
-                "get_stock_market_sample",
-                {"dataset": "limit_up", "date": "2026-11-30"},
+                "get_stock_limit_up_pool",
+                {"date": "2026-11-30"},
                 "ext_eastmoney",
                 "stock-limit-up-pool",
                 {"date": "20261130"},
             ),
+            *[
+                (
+                    "get_stock_company_profile",
+                    {"dataset": dataset, **stock},
+                    "ext_eastmoney",
+                    f"stock-company-{dataset}",
+                    {"symbol": "SZ002242"},
+                )
+                for dataset in ("profile", "operations")
+            ],
             (
-                "get_stock_research_data",
-                {"dataset": "operations", **stock},
+                "get_stock_financials",
+                {"dataset": "financial_highlights", **stock},
                 "ext_eastmoney",
-                "stock-company-operations",
-                {"symbol": "SZ002242"},
+                "stock-financial-highlights",
+                {"code": "002242", "page": 1},
             ),
             (
-                "get_stock_research_data",
-                {"dataset": "billboard", "page": 2, **stock},
+                "get_stock_equity_holders",
+                {"dataset": "historical_top10_free_float", "page": 2, **stock},
+                "ext_eastmoney",
+                "stock-free-float-holders",
+                {"code": "002242", "page": 2},
+            ),
+            (
+                "get_stock_billboard",
+                {"page": 2, **stock},
                 "ext_eastmoney",
                 "stock-billboard",
                 {"code": "002242", "page": 2},
             ),
-            ("get_industry_snapshot", {}, "ext_sina", "cn-stock-industry-raw", {}),
+            ("get_industry_classification_snapshot", {}, "ext_sina", "cn-stock-industry-raw", {}),
             (
                 "get_stock_disclosure",
                 {"dataset": "list", **stock},
@@ -616,11 +667,11 @@ class ProviderContractTests(unittest.TestCase):
             self.assertEqual(json.loads(query.parameters["arguments_json"]), {"params": params})
             self.assertFalse(query.allow_fallback)
         for name, args in [
-            ("get_stock_market_sample", {"dataset": "market_page", **stock}),
-            ("get_stock_market_sample", {"dataset": "limit_up", "date": "20261130"}),
-            ("get_stock_market_sample", {"dataset": "daily_sample"}),
-            ("get_stock_research_data", {"dataset": "profile", "page": 2, **stock}),
-            ("get_industry_snapshot", {"source": "ext_eastmoney"}),
+            ("get_stock_market_snapshot", stock),
+            ("get_stock_limit_up_pool", {"date": "20261130"}),
+            ("get_stock_kline", {"view": "sina_recent"}),
+            ("get_stock_company_profile", {"dataset": "profile", "page": 2, **stock}),
+            ("get_industry_classification_snapshot", {"source": "ext_eastmoney"}),
             (
                 "get_stock_disclosure",
                 {"dataset": "body", "article_id": "AN202611251832034504", "page": 2},
@@ -630,9 +681,9 @@ class ProviderContractTests(unittest.TestCase):
                 business_query(name, {"request_id": "a-share", **args})
 
     def test_holder_count_history_routes_to_fixed_eastmoney_report(self):
-        base = {"request_id": "history", "asset": "002242.SZ", "dataset": "holder_count_history"}
+        base = {"request_id": "history", "asset": "002242.SZ", "dataset": "count_history"}
         for args, page in [(base, 1), ({**base, "page": 2}, 2)]:
-            _, query = business_query("get_stock_activity", args)
+            _, query = business_query("get_stock_equity_holders", args)
             self.assertEqual((query.capability, query.source), ("external_data", "ext_eastmoney"))
             self.assertFalse(query.allow_fallback)
             self.assertEqual(query.parameters["dataset"], "stock-holder-count-history")
@@ -643,10 +694,10 @@ class ProviderContractTests(unittest.TestCase):
         for invalid in (
             {**base, "start_date": "2026-09-01"},
             {**base, "asset": "920001.BJ"},
-            {**base, "dataset": "holder_count", "page": 2},
+            {**base, "dataset": "latest_count", "page": 2},
         ):
             with self.assertRaises(ValueError):
-                business_query("get_stock_activity", invalid)
+                business_query("get_stock_equity_holders", invalid)
 
     def test_index_does_not_advertise_unsupported_historical_dates_or_stocks(self):
         for args in [{"index": "000300.SH", "date": "2025-12-31"}, {"index": "600519.SH"}]:

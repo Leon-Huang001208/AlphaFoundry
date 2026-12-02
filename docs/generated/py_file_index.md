@@ -4887,6 +4887,8 @@ Functions:
   - Run a fixed SDK call without the host's possibly-stale system proxy.
 - `_fund_flow_failure_code`
   - Classify SDK HTTP failures without persisting messages, URLs or proxy settings.
+- `_sina_index_daily`
+  - Keep the recent public feed separate from full-history SDK responses.
 - `_invoke_sdk`
 - `_fetch_probe_payload`
 - `_probe_remote`
@@ -9825,9 +9827,12 @@ Classes:
 - `StockKline`
 - `StockQuote`
 - `StockFinancials`
-- `StockActivity`
-- `StockMarketSample`
-- `StockResearchData`
+- `StockMarketSnapshot`
+- `StockLimitUpPool`
+- `StockAssetPage`
+- `StockCompanyProfile`
+- `StockEquityHolders`
+- `StockActivityWindow`
 - `StockDisclosure`
 - `FundDetail`
 - `IndexQuote`
@@ -26353,6 +26358,31 @@ Functions:
 - `main`
 
 
+## `scripts/ci_scope.py`
+
+Module docstring:
+> Resolve the Research Web PR contract scope and validate targeted pytest selectors.
+
+Imports:
+- `__future__`
+- `argparse`
+- `collections.abc`
+- `json`
+- `logging`
+- `os`
+- `pathlib`
+- `re`
+- `scripts.select_ci_pytest_shard`
+- `subprocess`
+
+Functions:
+- `changed_pr_files`
+- `is_supporting_doc`
+- `select_targeted_tests`
+- `classify_scope`
+- `main`
+
+
 ## `scripts/cleanup_dedup_orphans.py`
 
 Module docstring:
@@ -26706,6 +26736,7 @@ Module docstring:
 
 Imports:
 - `__future__`
+- `base64`
 - `documentation_markdown`
 - `html`
 - `json`
@@ -26714,12 +26745,18 @@ Imports:
 - `re`
 - `sys`
 - `urllib.parse`
+- `zlib`
 
 Functions:
+- `render_skill_entry`
+- `split_skill_reference`
+  - Render category indexes and searchable details from the checked reference source.
 - `split_mcp_reference`
   - Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages.
 - `plain`
 - `read`
+- `design_guide`
+- `data_sources`
 - `build`
 
 
@@ -26963,6 +27000,7 @@ Imports:
 - `scripts.documentation_ci_scope`
 
 Functions:
+- `_within_scope`
 - `selected`
 
 
@@ -27320,7 +27358,7 @@ Functions:
 ## `scripts/run_ci_pytest_partitions.py`
 
 Module docstring:
-> Run an existing pytest selection in two exact, isolated CI partitions.
+> Run an existing pytest selection in exact, isolated CI partitions.
 
 Imports:
 - `__future__`
@@ -27350,6 +27388,7 @@ Classes:
   - methods: __post_init__, pytest_collectreport, pytest_collection_modifyitems, pytest_runtest_logreport
 
 Functions:
+- `resolve_default_workers`
 - `_safe_exception_class`
 - `_failure_taxonomy`
 - `_validate_failure_taxonomy`
@@ -27361,7 +27400,7 @@ Functions:
   - Round-robin the real collection order to balance even large single modules.
 - `_plan_sha256`
 - `validate_partition_manifest`
-  - Require exact ordered collection equality and a disjoint two-way union.
+  - Require exact ordered collection equality and a complete disjoint union.
 - `create_task_root`
   - Create a fresh, owner-checked task directory under its allowed temp parent.
 - `validate_task_root`
@@ -27516,6 +27555,32 @@ Functions:
 - `main`
 
 
+## `scripts/select_ci_pytest_shard.py`
+
+Module docstring:
+> Deterministic weighted LPT sharding for Research Web CI pytest suites.
+
+Imports:
+- `__future__`
+- `argparse`
+- `ast`
+- `collections.abc`
+- `heapq`
+- `json`
+- `logging`
+- `math`
+- `pathlib`
+- `re`
+
+Functions:
+- `load_selectors`
+- `_is_unittest_testcase`
+- `extract_ast_selectors`
+- `weighted_selectors`
+- `assign_shards_lpt`
+- `main`
+
+
 ## `scripts/setup_price_cache.py`
 
 Module docstring:
@@ -27646,6 +27711,7 @@ Classes:
   - Raised when evidence paths, ownership, identity, or content are unsafe.
 
 Functions:
+- `source_allowlist_for_workers`
 - `_validate_failure_taxonomy`
 - `_secret_scan`
 - `_directory_flags`
@@ -27762,6 +27828,7 @@ Imports:
 - `logging`
 - `os`
 - `pathlib`
+- `posixpath`
 - `re`
 - `shutil`
 - `signal`
@@ -27786,6 +27853,9 @@ Functions:
 - `_load`
 - `_owner`
 - `_evidence`
+- `_subtest_totals_match`
+- `_collected_node_ids`
+- `_junit_cases_match`
 - `_junit_passed`
 - `_batch_result`
 - `_has_open_files`
@@ -27799,6 +27869,9 @@ Functions:
 - `_capacity_reason`
 - `_checkout_identity`
 - `_terminate_owned`
+- `pytest_collection_finish`
+  - Enforce the managed batch size after pytest expands selectors.
+- `_run_pytest`
 - `run_batch`
 - `_retire_root_under_lock`
 - `retire_root`

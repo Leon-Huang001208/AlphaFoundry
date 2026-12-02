@@ -940,9 +940,14 @@ class DataHub:
                 raise
 
         def health_key(resolution):
+            # AKShare uses different upstream endpoints for stock, index and ETF bars.
+            capability = query.capability
+            asset_type = query.parameters.get("asset_type")
+            if capability == "market_bars" and asset_type in ("index", "etf"):
+                capability = f"{capability}:{asset_type}"
             return (
                 resolution.provider_id,
-                query.capability,
+                capability,
                 self.source_configuration_digest(resolution.provider_id),
             )
 
@@ -1100,14 +1105,20 @@ class DataHub:
         remaining = min(TOTAL_DEADLINE, deadline - time.monotonic())
         if remaining <= 0:
             raise StoreError("资料查询预算已耗尽", "data_query_deadline", 504)
-        outcome = await execute(
-            resolve=candidate,
-            fetch=fetch,
-            source_id=lambda value: value.provider_id,
-            allow_fallback=query.source == "auto" or query.allow_fallback,
-            accept_partial=query.purpose == "display" and query.quality == "allow_stale",
-            budget=remaining,
-        )
+        try:
+            outcome = await execute(
+                resolve=candidate,
+                fetch=fetch,
+                source_id=lambda value: value.provider_id,
+                allow_fallback=query.source == "auto" or query.allow_fallback,
+                accept_partial=query.purpose == "display" and query.quality == "allow_stale",
+                budget=remaining,
+            )
+        except providers.ProviderError as exc:
+            if str(exc) != "data_no_authorized_candidate":
+                raise
+            log.warning("datahub_execution_sources_unavailable", capability=query.capability)
+            raise StoreError("当前没有可用的数据来源", "data_capability_unavailable", 503) from None
         if failure_code(outcome[0]) == "deadline" and time.monotonic() >= deadline:
             from .worker_activity import drain_sources
 

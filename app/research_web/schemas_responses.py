@@ -47,7 +47,9 @@ class DeskQueryRecord(_Doc):
 
     id: str
     status: Literal["running", "completed", "failed", "cancelled"] | str
-    section: Literal["market", "assets", "funds", "industry", "documents", "reports"] | str
+    section: (
+        Literal["market", "assets", "indexes", "funds", "industry", "documents", "reports"] | str
+    )
     session_id: str
     capability: str
     source: str

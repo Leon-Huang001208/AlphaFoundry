@@ -1,4 +1,4 @@
-import { PRIMARY_NAVIGATION, QA_NAVIGATION, settingsSections, intelTabs, assetTabs, marketTabs } from './navigation-catalog.mjs';
+import { PRIMARY_NAVIGATION, QA_NAVIGATION, settingsSections, intelTabs, assetTabs, activeAssetTab, marketTabs } from './navigation-catalog.mjs';
 import { escapeHTML as e } from './markdown.mjs';
 import { icon, hasIcon } from './icons.mjs';
 import { safeLog } from './core.mjs';
@@ -33,7 +33,7 @@ export function secondaryEntries(route = {}, { account = null, canManageNews = t
     selected = settingsSection || route.settingsSection || 'general';
   } else if (key === 'assets') {
     rows = assetTabs.map(row => [...row]);
-    selected = route.assetView === 'dossiers' ? 'dossiers' : route.section === 'funds' ? 'funds' : 'assets';
+    selected = activeAssetTab(route);
   } else if (key === 'intel') {
     rows = [['discovery','今日发现'],['hot','本地热点与事件'],['signals','机会与风险'],['search','主题检索'],...intelTabs.map(([id,label])=>[id,id==='overview'?'外部事件总览':id==='research-reports'?'外部研报':label])].map(([id,label])=>[id,label,`#/intel/${id}`]);
     selected = route.intelTab || (route.section === 'hot' ? 'hot' : 'search');
