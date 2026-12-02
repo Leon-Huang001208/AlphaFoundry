@@ -618,10 +618,13 @@ def _is_transient_public_probe_only(payload: dict[str, Any]) -> bool:
     sources = witness.get("sources")
     if not isinstance(checks, dict) or not isinstance(sources, dict):
         return False
-    if checks.get("sdk_aggregate") is not True:
+    transient_checks = {"sdk_aggregate", "datahub_tasks"}
+    has_datahub_task = checks.get("datahub_tasks") is True
+    has_sdk_probe = checks.get("sdk_aggregate") is True
+    if not (has_datahub_task or has_sdk_probe):
         return False
     for name, val in checks.items():
-        if name != "sdk_aggregate" and val is not False:
+        if name not in transient_checks and val is not False:
             return False
     public_running = False
     for src_name, row in sources.items():
@@ -636,7 +639,7 @@ def _is_transient_public_probe_only(payload: dict[str, Any]) -> bool:
             if src_name not in {"baostock", "akshare", "openbb"}:
                 return False
             public_running = True
-    return public_running
+    return has_datahub_task or public_running
 
 
 def _is_resident_busy_detail(home: Path, web_port: int, runtime_port: int) -> tuple[bool, bool]:
@@ -1388,7 +1391,7 @@ def _acquire_cutover_idle(
         or (wait_timeout if wait_timeout is not None else DEFAULT_WAIT_TIMEOUT)
     )
     deadline = time.monotonic() + timeout_val
-    probe_deadline = time.monotonic() + 14.0
+    probe_deadline = time.monotonic() + 45.0
     while True:
         with file_lock(resident_root, "admission.lock", exclusive=True):
             busy, transient_probe = _is_resident_busy_detail(home, web_port, runtime_port)

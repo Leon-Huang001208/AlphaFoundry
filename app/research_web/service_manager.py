@@ -3035,6 +3035,40 @@ class WebServiceManager:
                 pass
         return bool(service_cfg and self._project_release_revision() == expected_revision)
 
+    @staticmethod
+    def _is_transient_startup_probe(payload: dict[str, Any]) -> bool:
+        if payload.get("active") is not True:
+            return False
+        witness = payload.get("activity_witness")
+        if not isinstance(witness, dict):
+            return False
+        checks = witness.get("checks")
+        sources = witness.get("sources")
+        if not isinstance(checks, dict) or not isinstance(sources, dict):
+            return False
+        transient_checks = {"sdk_aggregate", "datahub_tasks"}
+        has_datahub_task = checks.get("datahub_tasks") is True
+        has_sdk_probe = checks.get("sdk_aggregate") is True
+        if not (has_datahub_task or has_sdk_probe):
+            return False
+        for name, val in checks.items():
+            if name not in transient_checks and val is not False:
+                return False
+        public_running = False
+        for src_name, row in sources.items():
+            if not isinstance(row, dict):
+                return False
+            if row.get("cleanup_unconfirmed") is not False:
+                return False
+            running = row.get("running")
+            if running is None:
+                return False
+            if running is True:
+                if src_name not in {"baostock", "akshare", "openbb"}:
+                    return False
+                public_running = True
+        return has_datahub_task or public_running
+
     def _web_research_active_read_only(self, probe: ServiceProbe) -> bool:
         index_path = self.data_root / "index.json"
         try:
@@ -3085,11 +3119,17 @@ class WebServiceManager:
             ):
                 return True
         if probe.port_state == "listening" and (self.run_root / "web.json").is_file():
-            try:
-                status = self._json_request(self.web_port, "GET", "/api/research/resident")
-                if status.get("active") is not False:
+            deadline = time.monotonic() + 45.0
+            while True:
+                try:
+                    status = self._json_request(self.web_port, "GET", "/api/research/resident")
+                except ServiceManagerError:
                     return True
-            except ServiceManagerError:
+                if status.get("active") is False:
+                    break
+                if self._is_transient_startup_probe(status) and time.monotonic() < deadline:
+                    time.sleep(0.5)
+                    continue
                 return True
         return False
 

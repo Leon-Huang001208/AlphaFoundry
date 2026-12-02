@@ -1357,3 +1357,90 @@ def test_deploy_is_resident_busy_detail_dangling_current_and_restore_dsh_commit(
         home, slot, "a" * 40, journal_fallback, {}, 48088, 43081, 48089
     )
     assert dsh_source_default == home / "runtime" / "dsh" / deploy.DSH_COMMIT
+
+
+def test_transient_datahub_startup_probe_classification_and_web_restart_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    transient_datahub = {
+        "active": True,
+        "activity_witness": {
+            "schema": "resident-activity-v1",
+            "checks": {
+                "research_tasks": False,
+                "automation_runs": False,
+                "history_jobs": False,
+                "sdk_aggregate": False,
+                "datahub_tasks": True,
+            },
+            "sources": {
+                "tinysoft": {"running": False, "cleanup_unconfirmed": False},
+                "wind": {"running": False, "cleanup_unconfirmed": False},
+                "baostock": {"running": False, "cleanup_unconfirmed": False},
+            },
+        },
+    }
+    assert deploy._is_transient_public_probe_only(transient_datahub) is True
+    assert WebServiceManager._is_transient_startup_probe(transient_datahub) is True
+
+    # Non-public source or real research/automation activity must NEVER be treated as transient
+    wind_busy = {
+        "active": True,
+        "activity_witness": {
+            "schema": "resident-activity-v1",
+            "checks": {"sdk_aggregate": True, "datahub_tasks": True},
+            "sources": {"wind": {"running": True, "cleanup_unconfirmed": False}},
+        },
+    }
+    assert deploy._is_transient_public_probe_only(wind_busy) is False
+    assert WebServiceManager._is_transient_startup_probe(wind_busy) is False
+
+    research_busy = {
+        "active": True,
+        "activity_witness": {
+            "schema": "resident-activity-v1",
+            "checks": {"research_tasks": True, "datahub_tasks": True},
+            "sources": {},
+        },
+    }
+    assert deploy._is_transient_public_probe_only(research_busy) is False
+    assert WebServiceManager._is_transient_startup_probe(research_busy) is False
+
+    # _web_research_active_read_only waits briefly when startup datahub_tasks settles to False
+    home = tmp_path / "mgr_wait_home"
+    data_root = home / "research-web"
+    for d in (home, data_root, home / "run", home / "resident", home / "install", home / "logs"):
+        d.mkdir(mode=0o700, parents=True)
+    (home / "run/web.json").write_text("{}", encoding="utf-8")
+    py = tmp_path / "py"
+    node = tmp_path / "node"
+    py.touch()
+    node.touch()
+    mgr = WebServiceManager(
+        project_root=tmp_path,
+        data_root=data_root,
+        python=str(py),
+        node=str(node),
+        web_port=48088,
+        runtime_port=43081,
+    )
+    listening_probe = ServiceProbe(
+        role="web",
+        port=48088,
+        state="ready",
+        process="running",
+        ownership="owned",
+        port_state="listening",
+        protocol="http_health",
+        ready=True,
+        pid=202,
+        issues=(),
+    )
+    responses = iter([transient_datahub, {"active": False}])
+    monkeypatch.setattr(mgr, "_json_request", lambda *_a, **_kw: next(responses))
+    monkeypatch.setattr("app.research_web.service_manager.time.sleep", lambda _s: None)
+    assert mgr._web_research_active_read_only(listening_probe) is False
+
+    # Non-transient busy fails closed immediately
+    monkeypatch.setattr(mgr, "_json_request", lambda *_a, **_kw: research_busy)
+    assert mgr._web_research_active_read_only(listening_probe) is True
