@@ -1251,6 +1251,14 @@ async def fetch(
             result.status = "snapshot"
             result.limitations = ["目录信息不代表实时取数验证。"]
             return result
+        if source_id == "ext_golddata_intel":
+            from .providers_intel import fetch as intel_fetch
+
+            return await intel_fetch(query, transport=transport)
+        if source_id == "ext_official_schedule":
+            from .providers_event_sources import fetch as event_fetch
+
+            return await event_fetch(query, transport=transport)
         if source_id not in EXTERNAL_SOURCES:
             raise ProviderError("external_source_required")
         args = arguments(query.parameters.get("arguments_json"))

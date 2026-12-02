@@ -326,12 +326,12 @@ Research Web 使用用户私有目录保存运行状态与数据：
 - **Asset Observation（资产观察）**：按需查看资产相关数据。
 - **Research Workbench（研究台）**：市场、资产、基金、行业与文档的工作台入口。
 - **Capability Center（能力中心）**支持技能分类和当前可用筛选，包含国内、国外投资大师视角。连接器与插件各有独立入口。[技能分类与使用](docs/manual/pages/reference-skills.md)
-- **研究情报**：事件、研报、赛道资讯、快讯与社交内容的原生只读页面；使用 Golddata 现成接口，支持原文阅读与 A 股代码查询。
+- **研究情报**：事件、研报、赛道资讯、快讯与社交内容的原生只读页面；经统一 DataHub（`providers_intel.py` / `ext_golddata_intel`）与 `datahub-client.mjs` 调用 `/api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/*` 获取，支持原文阅读与 A 股代码查询。
 - **Research Frameworks（研究框架）**：独立的研究框架与快照驱动分析。
 - **Operations and Usage（运行与用量）**：只读聚合模型用量、Agent、工具、DataHub、服务健康与存储情况。
 - **Settings（设置）**：通用、模型服务、数据源、本机集成与架构文档。
 
-DataHub 是 Research Web 进程内的数据目录、白名单路由、Provider 适配和会话快照层；它不是第二个研究引擎或全局行情数据库。页面展示的来源状态会区分“已登记”“已配置”“依赖就绪”和“当前可调用”，避免把可发现能力误当作已验证的数据连接。
+DataHub 是 Research Web 进程内的数据目录、七域（52 个业务工具 + 7 个 `rwb_*` 公共工具）统一工具执行、白名单路由、Provider 适配（20 项能力 / 72 个数据源）和会话快照层；它不是第二个研究引擎或全局行情数据库。页面展示的来源状态会区分“已登记”“已配置”“依赖就绪”和“当前可调用”，避免把可发现能力误当作已验证的数据连接；商业凭据或原生依赖缺失时保持 fail-closed。
 
 ## 开发与平台验收
 

@@ -1,4 +1,5 @@
 import { safeLog } from './core.mjs';
+import { executeDataTool } from './datahub-client.mjs';
 import { escapeHTML as e } from './markdown.mjs';
 
 const CATEGORIES = { economic: '经济数据', ipo: '新股发行', notify: '交易提醒', report: '财报发行', inst: '机构交易' };
@@ -32,7 +33,12 @@ const COLUMNS = {
   report: [TIME_NAME, ['session', '盘前/盘后'], ['fiscalPeriod', '财报期']],
   inst: [['institution', '机构'], ['direction', '方向'], ['transaction', '交易事项'], ['symbol', '交易股票']],
 };
-const ENDPOINT = '/market/financial-calendar';
+const OFFICIAL_SOURCES = [
+  { id: 'fed_fomc', label: 'Federal Reserve FOMC', url: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' },
+  { id: 'bls_cpi', label: 'BLS CPI', url: 'https://www.bls.gov/schedule/news_release/cpi.htm' },
+  { id: 'bls_jobs', label: 'BLS Employment Situation', url: 'https://www.bls.gov/schedule/news_release/empsit.htm' },
+];
+const PAGE_SIZE = 20;
 const BEIJING_DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
 const BEIJING_TIME = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });
 const DAY = 86400000;
@@ -195,8 +201,9 @@ export function createFinancialCalendarController({
   const state = { mode: 'week', category: 'economic', market: 'all', subtype: '', holdingType: 'all', filterSet: 'all',
     date: '', today: '', summary: null, events: null, summaryLoading: false, eventsLoading: false,
     summaryError: '', eventsError: '', pageLoading: new Set(), pageErrors: new Map() };
-  const requests = new Map(), pages = new Map();
-  let owner, active = false;
+  const requests = new Map(), pages = new Map(), snapshots = new Map();
+  const sourceStates = new Map(OFFICIAL_SOURCES.map(src => [src.id, { capture: null, status: 'unavailable' }]));
+  let owner, active = false, snapshotCounter = 0;
   const account = () => String(getAccount());
   const current = () => active && owner === account();
   const notify = () => { if (current()) onChange(); };
@@ -209,6 +216,7 @@ export function createFinancialCalendarController({
     active = false;
     for (const key of requests.keys()) stop(key);
     clearPages();
+    snapshots.clear();
     Object.assign(state, { summary: null, events: null, summaryLoading: false, eventsLoading: false, summaryError: '', eventsError: '' });
   }
   function start(key) {
@@ -227,41 +235,120 @@ export function createFinancialCalendarController({
     }
     return true;
   }
-  function params(view, range) {
-    const query = new URLSearchParams({ view, ...range });
-    if (view === 'summary') return query;
-    query.set('category', state.category);
-    if (state.category !== 'economic') query.set('market', state.market);
-    if (state.subtype) query.set('subtype', state.subtype);
-    if (state.category === 'inst') {
-      query.set('holding_type', state.holdingType);
-      query.set('filter_set', state.filterSet);
-    }
-    return query;
+  function overallStatus(readings) {
+    if (!readings.length) return 'not_connected';
+    const statuses = new Set(readings.map(entry => entry.status));
+    if (statuses.has('stale')) return 'stale';
+    return statuses.has('partial') ? 'partial' : 'unavailable';
   }
-  async function get(query, signal) {
-    const result = await api.request(`${ENDPOINT}?${query}`, { signal });
-    const validDays = Array.isArray(result?.days) && result.days.every(day => isDate(day?.date)
-      && (query.get('view') === 'summary' || (Array.isArray(day.items) && day.items.every(row => typeof row?.id === 'string'))));
-    if (!validDays || !Array.isArray(result?.sources) || !result.sources.every(source => typeof source?.id === 'string')) {
-      throw new TypeError('calendar response is invalid');
+  function projectSchedule(view, range, readings, token = null, page = 0) {
+    const status = overallStatus(readings);
+    const grouped = new Map();
+    for (const entry of readings) {
+      const capture = entry.capture;
+      if (!capture) continue;
+      for (const item of capture.items) {
+        if (item.date >= range.start && item.date <= range.end) {
+          let list = grouped.get(item.date);
+          if (!list) { list = []; grouped.set(item.date, list); }
+          list.push({ item, capture });
+        }
+      }
     }
-    return result;
+    const days = calendarDays(range).map(date => {
+      const matched = grouped.get(date) || [];
+      if (view === 'summary') {
+        return { date, status, counts: { economic: matched.length || null, ipo: null, notify: null, report: null } };
+      }
+      matched.sort((a, b) => (a.item.title || '').localeCompare(b.item.title || '') || (a.item.id || '').localeCompare(b.item.id || ''));
+      const offset = page * PAGE_SIZE, endIdx = (page + 1) * PAGE_SIZE;
+      const items = matched.slice(offset, endIdx).map(({ item, capture }) => ({
+        id: item.id,
+        date: item.date,
+        title: item.title,
+        date_precision: 'day',
+        source_id: capture.source_id,
+        source_url: OFFICIAL_SOURCES.find(s => s.id === capture.source_id)?.url || '',
+        observed_at: capture.observed_at,
+        ...(item.end_date && item.end_date !== item.date ? { end_date: item.end_date } : {}),
+      }));
+      return { date, status, items, total: matched.length || null, has_more: endIdx < matched.length };
+    });
+    const sources = readings.length ? OFFICIAL_SOURCES.map((meta, idx) => ({
+      id: meta.id,
+      label: meta.label,
+      url: meta.url,
+      observed_at: readings[idx]?.capture?.observed_at || null,
+      status: readings[idx]?.status || 'unavailable',
+    })) : [];
+    return { snapshot_id: token, days, sources };
+  }
+  async function fetchOfficialReadings(signal, { refresh = false } = {}) {
+    const settled = await Promise.allSettled(OFFICIAL_SOURCES.map(src =>
+      executeDataTool(api, 'get_economic_calendar', { scope: 'official_schedule', source_id: src.id }, { scope: 'calendar', refresh, signal }),
+    ));
+    if (signal.aborted) throw new DOMException('读取已取消', 'AbortError');
+    for (const outcome of settled) {
+      if (outcome.status === 'rejected' && (outcome.reason?.status === 401 || outcome.reason?.status === 403)) {
+        throw outcome.reason;
+      }
+    }
+    if (settled.every(outcome => outcome.status === 'rejected')) {
+      throw settled[0].reason;
+    }
+    const readings = [];
+    for (let i = 0; i < OFFICIAL_SOURCES.length; i += 1) {
+      const src = OFFICIAL_SOURCES[i], outcome = settled[i];
+      if (outcome.status === 'fulfilled' && outcome.value && typeof outcome.value === 'object' && outcome.value.data_success !== false) {
+        const res = outcome.value;
+        const rows = Array.isArray(res.rows) ? res.rows : [];
+        const items = rows.filter(row => row && typeof row === 'object' && (row.date || row.occurrence_start)).map(row => ({
+          id: String(row.id || `${src.id}:${row.external_id || row.title || ''}`),
+          date: String(row.date || row.occurrence_start),
+          title: String(row.title || '名称未提供'),
+          end_date: (row.end_date || row.occurrence_end) ? String(row.end_date || row.occurrence_end) : null,
+        }));
+        const observedAt = String(res.provider_metadata?.observed_at || res.retrieved_at || res.as_of || '');
+        const entry = { capture: { source_id: src.id, observed_at: observedAt, items }, status: 'partial' };
+        sourceStates.set(src.id, entry);
+        readings.push(entry);
+      } else {
+        const prev = sourceStates.get(src.id)?.capture || null;
+        const entry = { capture: prev, status: prev ? 'stale' : 'unavailable' };
+        sourceStates.set(src.id, entry);
+        readings.push(entry);
+      }
+    }
+    return readings;
   }
   async function read(view) {
     if (!current()) return;
     if (view === 'events') clearPages();
     const loading = `${view}Loading`, errorKey = `${view}Error`;
+    const range = ranges(state.date, state.mode)[view];
+    if (view === 'events' && state.category !== 'economic') {
+      stop(view);
+      state[view] = projectSchedule('events', range, [], null);
+      state[loading] = false; state[errorKey] = '';
+      notify();
+      return;
+    }
     const abort = start(view);
     state[view] = null; state[loading] = true; state[errorKey] = '';
-    const query = params(view, ranges(state.date, state.mode)[view]);
     notify();
     try {
-      const result = await get(query, abort.signal);
-      if (stillCurrent(view, abort)) state[view] = result;
+      const readings = await fetchOfficialReadings(abort.signal);
+      if (!stillCurrent(view, abort)) return;
+      let token = null;
+      if (view === 'events' && readings.some(entry => entry.capture)) {
+        token = `calendar-${++snapshotCounter}`;
+        snapshots.set(token, { start: range.start, end: range.end, category: state.category, readings });
+        if (snapshots.size > 32) snapshots.delete(snapshots.keys().next().value);
+      }
+      state[view] = projectSchedule(view, range, readings, token);
     } catch (error) {
       if (!stillCurrent(view, abort) || error?.name === 'AbortError') return;
-      logger('financial_calendar_read_failed', { status: error?.status || 'failed', method: 'GET' });
+      logger('financial_calendar_read_failed', { status: error?.status || 'failed', method: 'POST' });
       if (!accessChanged(error)) state[errorKey] = view === 'summary' ? '日历计数读取失败。' : '事件列表读取失败。';
     } finally {
       if (stillCurrent(view, abort)) { requests.delete(view); state[loading] = false; notify(); }
@@ -321,32 +408,20 @@ export function createFinancialCalendarController({
     const snapshot = state.events?.snapshot_id;
     const day = state.events?.days.find(item => item.date === date);
     if (!day?.has_more || !snapshot || state.pageErrors.get(date)?.reload) return;
-    const page = (pages.get(date) || 0) + 1;
-    const query = params('events', { start: date, end: date });
-    query.set('page', page); query.set('snapshot_id', snapshot);
-    const abort = start(date);
-    state.pageErrors.delete(date); state.pageLoading.add(date); notify();
-    try {
-      const response = await get(query, abort.signal);
-      if (!stillCurrent(date, abort)) return;
-      if (response.snapshot_id !== snapshot || response.days.length !== 1 || response.days[0].date !== date || !Array.isArray(response.days[0].items)) {
-        throw new TypeError('calendar snapshot response is invalid');
-      }
-      const next = response.days[0];
-      const merged = new Map(day.items.map(row => [row.id, row]));
-      for (const row of next.items) if (!merged.has(row.id)) merged.set(row.id, row);
-      const items = [...merged.values()];
-      state.events = { ...state.events, days: state.events.days.map(item => item.date === date ? { ...next, items } : item) };
-      pages.set(date, page);
-    } catch (error) {
-      if (!stillCurrent(date, abort) || error?.name === 'AbortError') return;
-      logger('financial_calendar_page_failed', { status: error?.status || 'failed', method: 'GET' });
-      if (!accessChanged(error)) state.pageErrors.set(date, error?.status === 409
-        ? { reload: true, message: '分页快照已失效，请重新读取。' }
-        : { message: '下一页读取失败，已保留当前列表。' });
-    } finally {
-      if (stillCurrent(date, abort)) { requests.delete(date); state.pageLoading.delete(date); notify(); }
+    const cached = snapshots.get(snapshot);
+    if (!cached || cached.category !== state.category || date < cached.start || date > cached.end) {
+      state.pageErrors.set(date, { reload: true, message: '分页快照已失效，请重新读取。' });
+      notify();
+      return;
     }
+    const page = (pages.get(date) || 0) + 1;
+    const next = projectSchedule('events', { start: date, end: date }, cached.readings, snapshot, page).days[0];
+    const merged = new Map(day.items.map(row => [row.id, row]));
+    for (const row of next.items) if (!merged.has(row.id)) merged.set(row.id, row);
+    const items = [...merged.values()];
+    state.events = { ...state.events, days: state.events.days.map(item => item.date === date ? { ...next, items } : item) };
+    pages.set(date, page);
+    notify();
   }
   function handleClick(event) {
     const target = event.target?.closest?.('[data-financial-calendar-action]');

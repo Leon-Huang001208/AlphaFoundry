@@ -424,3 +424,87 @@ def parse_tencent_chart(payload, index_id, *, now=None):
         raise
     except (KeyError, IndexError, TypeError, ValueError, OverflowError) as exc:
         raise GlobalIndexError("invalid_tencent_schema") from exc
+
+
+async def fetch(query, *, transport: httpx.AsyncBaseTransport | None = None):
+    """DataHub BusinessQuery entry for global-v1 nine-index snapshots and bars."""
+    from .providers import ProviderError, Result
+
+    result = Result(provider_id="global_indices", source_url="https://gu.qq.com/")
+    try:
+        async with asyncio.timeout(60):
+            async with httpx.AsyncClient(
+                transport=transport,
+                timeout=httpx.Timeout(10, connect=5),
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                payload = await fetch_global_indices(client, asyncio.Semaphore(3))
+        rows = payload["rows"]
+        if query.capability == "market_bars":
+            target = query.parameters.get("asset")
+            matched = next(
+                (
+                    row
+                    for row in rows
+                    if target in {row.get("asset"), row.get("code"), row.get("index_id")}
+                ),
+                None,
+            )
+            if matched is None:
+                raise ProviderError("invalid_asset")
+            start_date = query.parameters.get("start_date")
+            end_date = query.parameters.get("end_date")
+            bars = [
+                bar
+                for bar in matched.get("daily_bars", [])
+                if (not start_date or bar["date"] >= start_date)
+                and (not end_date or bar["date"] <= end_date)
+            ]
+            result.rows = bars
+            result.provider_total = len(bars)
+            result.pagination_complete = True
+            result.status = "complete" if bars else "empty"
+            result.as_of = matched.get("as_of")
+            result.metadata = {"index": matched.get("index_id"), "source": matched.get("source")}
+        else:
+            requested = query.parameters.get("index")
+            if isinstance(requested, str) and requested:
+                rows = [
+                    row
+                    for row in rows
+                    if requested in {row.get("asset"), row.get("code"), row.get("index_id")}
+                ]
+            result.rows = rows
+            result.provider_total = payload.get("provider_total")
+            result.pagination_complete = bool(payload.get("pagination_complete"))
+            result.status = (
+                "complete" if payload.get("complete") else ("partial" if rows else "empty")
+            )
+            result.as_of = payload.get("as_of")
+            result.limitations = list(payload.get("limitations", []))
+            result.metadata = {
+                "summary": payload.get("summary", {}),
+                "missing": payload.get("missing", {}),
+                "index_set": payload.get("index_set"),
+                "catalog_version": payload.get("catalog_version"),
+                "complete": payload.get("complete"),
+                "started_at": payload.get("started_at"),
+                "retrieved_at": payload.get("retrieved_at"),
+                "quality_accepted": True,
+            }
+        raw_bytes = json.dumps(payload, ensure_ascii=False, default=str).encode()
+        result.raw = [raw_bytes]
+        result.raw_bytes = len(raw_bytes)
+        result.pages_fetched = len(rows)
+        result.fields = {
+            key: {"unit": None, "currency": None} for row in result.rows for key in row
+        }
+    except asyncio.CancelledError:
+        raise
+    except (ProviderError, TimeoutError, httpx.HTTPError, ValueError) as exc:
+        code = str(exc) if isinstance(exc, ProviderError) else "market_network_error"
+        result.status = "failed"
+        result.limitations = [code]
+        log.warning("datahub_global_indices_failed", code=code)
+    return result

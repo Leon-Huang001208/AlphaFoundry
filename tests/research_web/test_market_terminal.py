@@ -317,10 +317,8 @@ def test_http_preview_commit_read_and_request_limits(tmp_path):
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.get("/api/research/market/analysis?horizon=swing")
-            assert response.status_code == 200 and not service.root.exists()
-            assert (
-                await client.get("/api/research/market/analysis?horizon=forever")
-            ).status_code == 422
+            assert response.status_code == 404 and not service.root.exists()
+            assert service.analysis("swing")["horizon"]["id"] == "swing"
             preview = await client.post("/api/research/market/portfolios/preview", json=portfolio())
             assert preview.status_code == 200
             assert (await client.get("/api/research/market/portfolios")).json()["items"] == []

@@ -458,18 +458,20 @@ async def exercise_default_host(tmp_path, monkeypatch, backend):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
-            assert (await client.get("/api/research/market")).status_code == 200
+            witness = await client.get("/api/research/market")
+            assert witness.status_code == 200
+            assert set(witness.json()) == {"market_state", "inflight"}
             assert provider.calls == 0
-            posted = await client.post(
-                "/api/research/market/refresh", json={"sections": ["indices"]}
-            )
-            assert posted.status_code == 202
-            job = posted.json()
+            assert (
+                await client.post("/api/research/market/refresh", json={"sections": ["indices"]})
+            ).status_code == 404
+            job = await host.market.refresh(["indices"])
             async with asyncio.timeout(5):
                 while host.market.request(job["request_id"])["status"] in {"pending", "running"}:
                     await asyncio.sleep(0)
             visible = (await client.get("/api/research/market")).json()
-            assert visible["sections"]["indices"]["warehouse"]["persisted"] is True
+            assert visible["inflight"] == []
+            assert host.market.overview()["sections"]["indices"]["warehouse"]["persisted"] is True
             cached = await host.market.market_reader.indices(provider, refresh=False)
             assert cached["warehouse"]["hit"] is True
             assert provider.calls == 1

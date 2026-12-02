@@ -3,24 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-import csv
-import io
 import math
 import re
-import zipfile
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
-
 from core.observability import get_logger
 
+from ...store import StoreError
 from ..sources import (
     clamp,
+    datahub_json,
+    datahub_list,
     fred_series_map,
-    get_bytes,
-    get_json,
     latest_change,
     source_record,
     utc_now,
@@ -37,10 +32,6 @@ CBOE = "https://cdn.cboe.com/api/global/delayed_quotes/options/GLD.json"
 CFTC_PAGE = "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
 FRED_IDS = ("DFII10", "DTWEXBGS", "T5YIFR", "EXPINF10YR", "GVZCLS")
 WEIGHTS = {"fundamental": 35, "flow": 30, "trading": 20, "derivatives": 15}
-
-
-def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=30, follow_redirects=True)
 
 
 def _direction(change: float, epsilon: float = 0.02) -> str:
@@ -74,10 +65,10 @@ class GoldCollector:
     def __init__(
         self,
         store: GoldSnapshotStore,
-        client_factory: Callable[[], httpx.AsyncClient] = _client,
+        datahub=None,
     ) -> None:
         self.store = store
-        self.client_factory = client_factory
+        self.datahub = datahub
         self.lock = asyncio.Lock()
 
     def _replace_factor(self, value: dict, factor: dict) -> None:
@@ -156,12 +147,11 @@ class GoldCollector:
     async def collect_macro(self) -> None:
         async with self.lock:
             try:
-                async with self.client_factory() as client:
-                    series, wgc_etf, spdr = await asyncio.gather(
-                        fred_series_map(client, FRED_IDS),
-                        get_json(client, WGC_ETF),
-                        get_json(client, SPDR),
-                    )
+                series, wgc_etf, spdr = await asyncio.gather(
+                    fred_series_map(self.datahub, FRED_IDS),
+                    datahub_json(self.datahub, "ext_wgc", "etf-flows"),
+                    datahub_json(self.datahub, "ext_spdr", "gld"),
+                )
                 rows: list[list[dict[str, Any]]] = [series[item] for item in FRED_IDS]
                 real, dollar, inflation5, inflation10, gvz = (series[item] for item in FRED_IDS)
                 monthly = wgc_etf["chartData"]["data"]["Monthly"]["series"]["tonnes"]
@@ -316,7 +306,7 @@ class GoldCollector:
                 )
                 self._finish(value)
                 log.info("gold_macro_collected", as_of=latest_gold["date"])
-            except (httpx.HTTPError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+            except (StoreError, ValueError, KeyError, TypeError) as exc:
                 self._mark_failure(
                     ("market_context", "pricing_drivers", "cycle_macro"), "gold_macro_failed"
                 )
@@ -325,12 +315,11 @@ class GoldCollector:
     async def collect_goldhub(self) -> None:
         async with self.lock:
             try:
-                async with self.client_factory() as client:
-                    supply, etf, spdr = await asyncio.gather(
-                        get_json(client, WGC_SUPPLY),
-                        get_json(client, WGC_ETF),
-                        get_json(client, SPDR),
-                    )
+                supply, etf, spdr = await asyncio.gather(
+                    datahub_json(self.datahub, "ext_wgc", "supply"),
+                    datahub_json(self.datahub, "ext_wgc", "etf-flows"),
+                    datahub_json(self.datahub, "ext_spdr", "gld"),
+                )
                 chart = supply["chartData"]
                 demand = chart["Demand_Annually"]
                 wanted = {
@@ -429,15 +418,14 @@ class GoldCollector:
                 )
                 self._finish(value)
                 log.info("gold_goldhub_collected", as_of=observed)
-            except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
+            except (StoreError, ValueError, KeyError, TypeError, IndexError) as exc:
                 self._mark_failure(("supply_demand",), "gold_goldhub_failed")
                 log.warning("gold_goldhub_collect_failed", error_type=type(exc).__name__)
 
     async def collect_options(self) -> None:
         async with self.lock:
             try:
-                async with self.client_factory() as client:
-                    payload = await get_json(client, CBOE)
+                payload = await datahub_json(self.datahub, "ext_cboe", "gld-options")
                 data = payload["data"]
                 spot = float(data["current_price"])
                 pattern = re.compile(r"^GLD(\d{6})([CP])(\d{8})$")
@@ -527,42 +515,61 @@ class GoldCollector:
                 )
                 self._finish(value)
                 log.info("gold_options_collected", as_of=observed[:10])
-            except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
+            except (StoreError, ValueError, KeyError, TypeError, IndexError) as exc:
                 self._mark_failure(("options",), "gold_options_failed")
                 log.warning("gold_options_collect_failed", error_type=type(exc).__name__)
 
     async def collect_cftc(self) -> None:
         async with self.lock:
             try:
-                year = datetime.now(UTC).year
-                urls = [
-                    f"https://www.cftc.gov/files/dea/history/fut_disagg_txt_{item}.zip"
-                    for item in range(year - 4, year + 1)
+                raw_rows = await datahub_list(
+                    self.datahub,
+                    "ext_cftc",
+                    "cot",
+                    {
+                        "query": {
+                            "cftc_contract_market_code": "088691",
+                            "$order": "report_date_as_yyyy_mm_dd ASC",
+                            "$limit": "1000",
+                        }
+                    },
+                )
+                rows = [
+                    row
+                    for row in raw_rows
+                    if str(
+                        row.get("cftc_contract_market_code")
+                        or row.get("CFTC_Contract_Market_Code")
+                        or ""
+                    ).strip()
+                    == "088691"
                 ]
-                async with self.client_factory() as client:
-                    archives = await asyncio.gather(*(get_bytes(client, url) for url in urls))
-                rows = []
-                for payload in archives:
-                    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-                        name = next(
-                            item for item in archive.namelist() if item.lower().endswith(".txt")
-                        )
-                        reader = csv.DictReader(
-                            io.TextIOWrapper(archive.open(name), encoding="utf-8-sig")
-                        )
-                        for row in reader:
-                            if str(row.get("CFTC_Contract_Market_Code", "")).strip() == "088691":
-                                rows.append(row)
-                rows.sort(key=lambda item: str(item["Report_Date_as_YYYY-MM-DD"]))
+
+                def _row_date(item: dict) -> str:
+                    return str(
+                        item.get("report_date_as_yyyy_mm_dd")
+                        or item.get("Report_Date_as_YYYY-MM-DD")
+                        or ""
+                    )[:10]
+
+                rows.sort(key=_row_date)
                 nets = [
-                    float(item["M_Money_Positions_Long_All"])
-                    - float(item["M_Money_Positions_Short_All"])
+                    float(
+                        item.get("m_money_positions_long_all")
+                        if item.get("m_money_positions_long_all") is not None
+                        else item["M_Money_Positions_Long_All"]
+                    )
+                    - float(
+                        item.get("m_money_positions_short_all")
+                        if item.get("m_money_positions_short_all") is not None
+                        else item["M_Money_Positions_Short_All"]
+                    )
                     for item in rows
                 ]
                 latest = nets[-1]
                 percentile = sum(item <= latest for item in nets) / len(nets) * 100
                 now = utc_now()
-                observed = str(rows[-1]["Report_Date_as_YYYY-MM-DD"])
+                observed = _row_date(rows[-1])
                 value = self.store.read().model_dump(mode="json")
                 retained = [
                     item
@@ -622,13 +629,12 @@ class GoldCollector:
                 self._finish(value)
                 log.info("gold_cftc_collected", as_of=observed)
             except (
-                httpx.HTTPError,
+                StoreError,
                 ValueError,
                 KeyError,
                 TypeError,
                 IndexError,
                 StopIteration,
-                zipfile.BadZipFile,
             ) as exc:
                 value = self.store.read().model_dump(mode="json")
                 options = value["options"]

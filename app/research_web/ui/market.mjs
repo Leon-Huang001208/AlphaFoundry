@@ -1,5 +1,6 @@
 import { escapeHTML as e } from './markdown.mjs';
 import { safeLog } from './core.mjs';
+import { executeDataTool, systemExportUrl } from './datahub-client.mjs';
 import { assetHref } from './asset-navigation.mjs';
 import { terminalIndices, decisionStrip, indexCollection, evidencePanels, portfolioPanel, createTerminalController } from './market-terminal.mjs';
 
@@ -151,7 +152,8 @@ function quoteTable(state) {
   const exportParams = new URLSearchParams(params); exportParams.delete('offset'); exportParams.delete('limit');
   const total = Number(result.total || 0), page = Math.floor(filters.offset / filters.limit) + 1, pages = Math.max(1, Math.ceil(total / filters.limit));
   const members = filters.board_id ? state.snapshot?.sections?.[`members:${filters.board_id}`] : null;
-  const selector = `<form class="market-filters" data-market-search><label>市场<select name="exchange" data-market-filter="exchange">${options(EXCHANGES, filters.exchange)}</select></label><label>板块<select name="board" data-market-filter="board">${options(BOARDS, filters.board)}</select></label><label class="market-search"><span>代码 / 名称</span><input id="market-search" type="search" name="search" data-market-search-draft aria-label="搜索股票代码或名称" value="${e(state.draftSearch ?? filters.search)}" maxlength="80" placeholder="搜索股票代码或名称" autocomplete="off"></label><button type="submit" class="button secondary small">搜索</button><a class="button secondary small" href="/api/research/market/quotes/export?${e(exportParams.toString())}" ${canExport ? 'download' : 'aria-disabled="true" data-market-disabled title="取得完整快照后可导出"'}>导出 CSV</a><details class="market-column-menu" ${state.columnMenuOpen ? 'open' : ''}><summary class="button secondary small" data-market-action="columns">显示列</summary><fieldset><legend class="sr-only">行情列</legend>${MARKET_COLUMNS.filter(([key]) => !['code', 'name'].includes(key)).map(([key, label]) => `<label><input type="checkbox" data-market-column-toggle="${key}" ${(state.columns || DEFAULT_COLUMNS).includes(key) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset></details></form>`;
+  const exportHref = result.export_url || section.export_url || (snapshotID ? systemExportUrl('market', snapshotID) : '#');
+  const selector = `<form class="market-filters" data-market-search><label>市场<select name="exchange" data-market-filter="exchange">${options(EXCHANGES, filters.exchange)}</select></label><label>板块<select name="board" data-market-filter="board">${options(BOARDS, filters.board)}</select></label><label class="market-search"><span>代码 / 名称</span><input id="market-search" type="search" name="search" data-market-search-draft aria-label="搜索股票代码或名称" value="${e(state.draftSearch ?? filters.search)}" maxlength="80" placeholder="搜索股票代码或名称" autocomplete="off"></label><button type="submit" class="button secondary small">搜索</button><a class="button secondary small" href="${e(exportHref)}" ${canExport ? 'download' : 'aria-disabled="true" data-market-disabled title="取得完整快照后可导出"'}>导出 CSV</a><details class="market-column-menu" ${state.columnMenuOpen ? 'open' : ''}><summary class="button secondary small" data-market-action="columns">显示列</summary><fieldset><legend class="sr-only">行情列</legend>${MARKET_COLUMNS.filter(([key]) => !['code', 'name'].includes(key)).map(([key, label]) => `<label><input type="checkbox" data-market-column-toggle="${key}" ${(state.columns || DEFAULT_COLUMNS).includes(key) ? 'checked' : ''}>${label}</label>`).join('')}</fieldset></details></form>`;
   const membership = filters.board_id ? `<div class="market-board-filter"><span>成分股：${e(state.boardName || filters.board_id)} · ${e(marketNumber(total, 0))} 只已匹配</span><button type="button" class="text-button" data-market-action="clear-board">清除板块筛选</button></div>${members ? metadata(members) : '<p class="market-caption">板块成员尚未取得；来源成分与全市场证券池的匹配覆盖待确认。</p>'}` : '';
   const table = array(result.items).length ? `<div class="market-table-wrap"><table class="market-table"><thead><tr>${columns.map(([key, label, unit]) => `<th scope="col" class="market-col-${key}" aria-sort="${filters.sort === key ? filters.direction === 'asc' ? 'ascending' : 'descending' : 'none'}"><button type="button" data-market-action="sort" data-sort="${key}">${e(label)}${filters.sort === key ? filters.direction === 'asc' ? ' ↑' : ' ↓' : ''}${unit ? `<small>${e(unit)}</small>` : ''}</button></th>`).join('')}</tr></thead><tbody>${array(result.items).map(row => `<tr>${columns.map(([key]) => `<td data-market-column="${key}" class="market-col-${key} ${['price', 'change', 'change_pct'].includes(key) ? `market-${marketSign(row.change_pct)}` : ''}">${fieldValue(row, key)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : empty(state.loading || state.tableLoading ? '正在读取行情表…' : filters.search || filters.board_id ? '当前条件没有匹配股票。' : '尚无股票行情快照，请刷新。');
   const pagination = `<footer class="market-pagination"><span>共 ${e(marketNumber(total, 0))} 只 · ${page} / ${pages} 页${state.tableLoading ? ' · 读取中' : ''}</span><label>每页<select data-market-filter="limit">${[25, 50, 100, 200].map(size => `<option value="${size}" ${filters.limit === size ? 'selected' : ''}>${size}</option>`).join('')}</select></label><button type="button" class="button secondary small" data-market-action="prev" ${filters.offset <= 0 || state.tableLoading ? 'disabled' : ''}>上一页</button><button type="button" class="button secondary small" data-market-action="next" ${filters.offset + filters.limit >= total || state.tableLoading ? 'disabled' : ''}>下一页</button></footer>`;
@@ -184,34 +186,106 @@ export function createMarketController({ api, onChange = () => {}, onNavigate = 
   if (storage === undefined) { try { storage = globalThis.localStorage; } catch { safeLog('market_preferences_unavailable', { status: 'failed' }); } }
   try { const saved = JSON.parse(storage?.getItem(preferenceKey) || 'null'); if (Array.isArray(saved)) state.columns = DEFAULT_COLUMNS.filter(key => ['code', 'name'].includes(key) || saved.includes(key)); } catch { safeLog('market_preferences_read_failed', { status: 'failed' }); }
   let generation = 0, tableGeneration = 0, boardSelectionGeneration = 0, initialIndexAttempted = false, boardAbort, active = false, disposed = false, route = {}, abort = new AbortController();
-  const timers = new Set(), readers = new Set(), refreshes = new Map();
+  const timers = new Set(), refreshes = new Map();
   const controller = { state, api, document: documentRef };
   const terminalController = createTerminalController({ state, api, changed: () => changed(), storage, visible: () => visible() });
   const visible = () => active && !disposed && !documentRef?.hidden;
   const trading = () => ['open', 'auction'].includes(state.snapshot?.market_state?.state);
   const changed = () => { if (!disposed) onChange(); };
   function stopTimers() { for (const timer of timers) clearTimer(timer); timers.clear(); }
-  function release() {
-    for (const id of readers) void api.request(`/market/refresh/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => safeLog('market_reader_release_failed', { status: 'failed', method: 'DELETE' }));
-    readers.clear();
-  }
-  function cancel(leave = true) { terminalController.cancel(leave); generation++; tableGeneration++; boardSelectionGeneration++; boardAbort?.abort(); boardAbort = null; stopTimers(); abort.abort(); abort = new AbortController(); release(); refreshes.clear(); state.loading = false; state.refreshing = false; state.tableLoading = false; if (leave) active = false; }
+  function cancel(leave = true) { terminalController.cancel(leave); generation++; tableGeneration++; boardSelectionGeneration++; boardAbort?.abort(); boardAbort = null; stopTimers(); abort.abort(); abort = new AbortController(); refreshes.clear(); state.loading = false; state.refreshing = false; state.tableLoading = false; if (leave) active = false; }
   function later(fn, ms) { let timer; timer = setTimer(() => { timers.delete(timer); void fn(); }, ms); timers.add(timer); }
-  async function delay(ms, signal) {
-    if (signal.aborted) throw new DOMException('读取已取消', 'AbortError');
-    return new Promise((resolve, reject) => {
-      const timer = setTimer(() => { signal.removeEventListener('abort', cancelled); resolve(); }, ms);
-      function cancelled() { clearTimer(timer); reject(new DOMException('读取已取消', 'AbortError')); }
-      signal.addEventListener('abort', cancelled, { once: true });
-    });
-  }
   function sectionsForView() { return state.view === 'sectors' ? [state.kind, 'flows', 'calendar'] : state.view === 'quotes' ? ['quotes', 'calendar'] : BASE_SECTIONS; }
+  function projectSectionFromTool(sectionKey, res) {
+    const meta = object(res?.provider_metadata);
+    const rows = array(res?.rows);
+    const complete = meta.complete ?? (res?.status === 'complete');
+    const paginationComplete = res?.manifest?.pagination_complete ?? meta.pagination_complete ?? complete;
+    const snapshotId = res?.dataset_id || res?.query_id || null;
+    return {
+      section: sectionKey,
+      snapshot_id: snapshotId,
+      export_url: res?.export_url || null,
+      rows,
+      row_count: res?.row_count ?? rows.length,
+      provider_total: res?.manifest?.provider_total ?? meta.provider_total ?? rows.length,
+      summary: object(meta.summary),
+      missing: object(meta.missing),
+      limitations: array(res?.limitations),
+      as_of: res?.as_of || null,
+      retrieved_at: meta.retrieved_at || res?.retrieved_at || null,
+      started_at: meta.started_at || null,
+      provider: res?.provider || res?.source || null,
+      complete: Boolean(complete),
+      pagination_complete: Boolean(paginationComplete),
+      stale: res?.data_success === false || Boolean(meta.stale),
+      ...(res?.data_success === false ? { error: { code: 'market_fetch_failed', message: array(res?.limitations)[0] || '部分市场采集失败，请查看区块来源与缺口。' } } : {}),
+      ...(meta.index_set ? { index_set: meta.index_set } : {}),
+      ...(meta.quote_trade_date ? { quote_trade_date: meta.quote_trade_date } : {}),
+      ...(meta.temporal_complete !== undefined ? { temporal_complete: meta.temporal_complete } : {}),
+    };
+  }
+  function projectQuotesTable() {
+    const filters = { ...DEFAULT_FILTERS, ...state.filters };
+    const section = state.snapshot?.sections?.quotes || {};
+    let rows = array(section.rows);
+    if (filters.board_id) {
+      const membership = state.snapshot?.sections?.[`members:${filters.board_id}`];
+      if (membership && Array.isArray(membership.rows)) {
+        const allowedAssets = new Set(membership.rows.map(r => r.asset || r.code).filter(Boolean));
+        rows = rows.filter(row => allowedAssets.has(row.asset) || allowedAssets.has(row.code));
+      }
+    }
+    if (filters.exchange && filters.exchange !== 'all') rows = rows.filter(row => row.exchange === filters.exchange);
+    if (filters.board && filters.board !== 'all') rows = rows.filter(row => row.board === filters.board);
+    const needle = String(filters.search || '').trim().toLocaleLowerCase();
+    if (needle) {
+      rows = rows.filter(row => `${row.asset || ''} ${row.code || ''} ${row.name || ''}`.toLocaleLowerCase().includes(needle));
+    }
+    const sortKey = DEFAULT_COLUMNS.includes(filters.sort) ? filters.sort : 'change_pct';
+    const numericSort = !['code', 'name'].includes(sortKey);
+    const validRows = [], missingRows = [];
+    for (const row of rows) {
+      const value = row?.[sortKey];
+      if (numericSort) {
+        const n = finite(value);
+        if (n === null) missingRows.push(row);
+        else validRows.push(row);
+      } else {
+        if (value === null || value === undefined || value === '') missingRows.push(row);
+        else validRows.push(row);
+      }
+    }
+    const dir = filters.direction === 'asc' ? 1 : -1;
+    validRows.sort((a, b) => numericSort
+      ? (Number(a[sortKey]) - Number(b[sortKey])) * dir
+      : String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')) * dir);
+    const sorted = [...validRows, ...missingRows];
+    const offset = Math.max(0, Number(filters.offset) || 0);
+    const limit = Math.max(1, Number(filters.limit) || 50);
+    return {
+      items: sorted.slice(offset, offset + limit),
+      total: sorted.length,
+      snapshot_id: section.snapshot_id || null,
+      export_url: section.export_url || null,
+    };
+  }
+  function toolCallForSection(section, extra = {}) {
+    const kind = ['industry', 'concept'].includes(extra.kind) ? extra.kind : state.kind;
+    const period = Object.hasOwn(PERIODS, extra.period) ? extra.period : state.period;
+    const indexSet = extra.index_set || 'terminal-v2';
+    if (section === 'quotes') return { key: 'quotes', tool: 'get_stock_quote', args: { exchange: 'ALL' } };
+    if (section === 'indices') return { key: indexSet === 'core-v1' ? 'indices' : `indices:${indexSet}`, tool: 'get_index_price_indicators', args: { index_set: indexSet, refresh: Boolean(extra.refresh) } };
+    if (section === 'industry' || section === 'concept') return { key: section, tool: 'get_index_basicinfo', args: { kind: section } };
+    if (section === 'flows') return { key: `flows:${kind}:${period}`, tool: 'get_index_technicals', args: { kind, period } };
+    if (section === 'members') return { key: `members:${extra.board_id}`, tool: 'get_index_basicinfo', args: { kind, board_id: extra.board_id } };
+    const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(new Date());
+    return { key: 'calendar', tool: 'get_trading_calendar', args: { market: 'CN', start_date: `${year}-01-01`, end_date: `${year}-12-31` } };
+  }
   function upgradeInitialIndices(ticket = generation) {
     if (ticket !== generation || !visible() || state.paused || state.loading || state.view !== 'overview' || state.catalog?.default_set !== 'terminal-v2' || initialIndexAttempted) return;
     const sections = state.snapshot?.sections;
     if (!sections?.indices?.snapshot_id || sections['indices:terminal-v2']?.snapshot_id) return;
-    // A single POST owns the upgrade. Local GET readers never fetch upstream;
-    // failed/partial attempts retain their visible gap until an explicit refresh.
     safeLog('market_terminal_initial_upgrade', { status: 'started', method: 'POST' });
     void refresh(['indices']).then(schedule);
   }
@@ -243,20 +317,31 @@ export function createMarketController({ api, onChange = () => {}, onNavigate = 
   async function loadSnapshot(ticket, signal, isCurrent = () => true) {
     const result = await api.request('/market', { signal });
     if (ticket !== generation || !visible() || !isCurrent()) return false;
-    state.snapshot = result; changed(); return true;
+    state.snapshot = {
+      ...(state.snapshot || {}),
+      ...result,
+      sections: { ...(state.snapshot?.sections || {}), ...(result?.sections || {}) },
+    };
+    changed();
+    return true;
   }
   async function loadQuotes() {
     if (!visible() || state.view !== 'quotes') return;
     const ticket = generation, tableTicket = ++tableGeneration;
     state.tableLoading = true; changed();
-    const snapshotID = state.snapshot?.sections?.quotes?.snapshot_id;
     try {
-      const result = await api.request(`/market/quotes?${marketQuoteParams(state.filters, snapshotID)}`, { signal: abort.signal });
-      if (ticket !== generation || tableTicket !== tableGeneration || !visible()) return;
-      state.quotes = result;
+      if (!state.snapshot?.sections?.quotes?.snapshot_id) {
+        const res = await executeDataTool(api, 'get_stock_quote', { exchange: 'ALL' }, { scope: 'market', refresh: false, signal: abort.signal });
+        if (ticket !== generation || tableTicket !== tableGeneration || !visible()) return;
+        state.snapshot = {
+          ...(state.snapshot || { market_state: { state: 'unknown' }, inflight: [] }),
+          sections: { ...(state.snapshot?.sections || {}), quotes: projectSectionFromTool('quotes', res) },
+        };
+      }
+      state.quotes = projectQuotesTable();
     } catch (error) {
       if (ticket !== generation || tableTicket !== tableGeneration || error.name === 'AbortError') return;
-      state.error = error.message || '行情表读取失败。'; safeLog('market_quotes_failed', { status: 'failed', method: 'GET' });
+      state.error = error.message || '行情表读取失败。'; safeLog('market_quotes_failed', { status: 'failed', method: 'POST' });
     } finally { if (ticket === generation && tableTicket === tableGeneration) { state.tableLoading = false; changed(); } }
   }
   async function refresh(sections = sectionsForView(), extra = {}, context = {}) {
@@ -266,33 +351,49 @@ export function createMarketController({ api, onChange = () => {}, onNavigate = 
     if (refreshes.has(key)) return refreshes.get(key);
     const ticket = generation, signal = context.signal ? AbortSignal.any([abort.signal, context.signal]) : abort.signal;
     const isCurrent = () => ticket === generation && visible() && !signal.aborted && (!context.isCurrent || context.isCurrent());
+    const forceRefresh = context.forceRefresh !== false;
     const work = (async () => {
       state.refreshing = true; state.error = ''; state.notice = ''; changed();
-      let id, terminal = false;
       try {
-        let result = await api.request('/market/refresh', { method: 'POST', body: { sections, kind: state.kind, period: state.period, index_set: 'terminal-v2', ...extra }, signal });
-        id = result.request_id;
-        if (!isCurrent()) { if (id) void api.request(`/market/refresh/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => safeLog('market_reader_release_failed', { status: 'failed' })); return false; }
-        if (!id) throw new Error('刷新任务缺少编号，请核对服务状态。');
-        readers.add(id);
-        for (let attempt = 0; !['completed', 'failed', 'cancelled'].includes(result.status); attempt++) {
-          if (attempt >= 160) throw new Error('市场采集尚未完成，请查看来源状态后重试。');
-          await delay(750, signal);
-          result = await api.request(`/market/refresh/${encodeURIComponent(id)}`, { signal });
-          if (!isCurrent()) return false;
-        }
-        if (result.status === 'failed') state.error = result.error?.message || (typeof result.error === 'string' ? result.error : '') || '部分市场采集失败，请查看区块来源与缺口。';
-        if (result.status === 'cancelled') state.notice = '本次采集已取消。';
-        terminal = true;
-        if (await loadSnapshot(ticket, signal, isCurrent)) { await loadQuotes(); if (isCurrent()) void terminalController.analysis(); }
-        safeLog('market_refresh_finished', { status: result.status, method: 'POST' });
-        return isCurrent() && result.status === 'completed';
+        const calls = sections.map(section => toolCallForSection(section, { ...extra, refresh: forceRefresh }));
+        const results = await Promise.all(calls.map(item =>
+          executeDataTool(api, item.tool, item.args, { scope: 'market', refresh: forceRefresh, signal }),
+        ));
+        if (!isCurrent()) return false;
+        const nextSections = { ...(state.snapshot?.sections || {}) };
+        let hadFailure = false;
+        let failureMessage = '';
+        results.forEach((res, idx) => {
+          const item = calls[idx];
+          const projected = projectSectionFromTool(item.key, res);
+          if (res?.data_success === false || res?.status === 'failed') {
+            hadFailure = true;
+            failureMessage = failureMessage || projected.error?.message || '部分市场采集失败，请查看区块来源与缺口。';
+            if (nextSections[item.key]?.snapshot_id) {
+              nextSections[item.key] = { ...nextSections[item.key], stale: true, error: projected.error };
+            } else {
+              nextSections[item.key] = projected;
+            }
+          } else {
+            nextSections[item.key] = projected;
+            if (item.key === 'indices:terminal-v2' && !nextSections.indices) nextSections.indices = projected;
+          }
+        });
+        state.snapshot = {
+          ...(state.snapshot || { market_state: { state: 'unknown' }, inflight: [] }),
+          sections: nextSections,
+        };
+        if (hadFailure) state.error = failureMessage;
+        if (state.view === 'quotes') state.quotes = projectQuotesTable();
+        if (isCurrent()) void terminalController.analysis();
+        changed();
+        safeLog('market_refresh_finished', { status: hadFailure ? 'failed' : 'completed', method: 'POST' });
+        return isCurrent() && !hadFailure;
       } catch (error) {
         if (!isCurrent() || error.name === 'AbortError') return false;
         state.error = error.message || '市场刷新失败，已保留原快照。'; safeLog('market_refresh_failed', { status: 'failed', method: 'POST' });
+        return false;
       } finally {
-        if (id && !terminal && readers.has(id)) void api.request(`/market/refresh/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => safeLog('market_reader_release_failed', { status: 'failed', method: 'DELETE' }));
-        if (id) readers.delete(id);
         if (ticket === generation) { refreshes.delete(key); state.refreshing = refreshes.size > 0; changed(); }
       }
     })();
@@ -308,11 +409,13 @@ export function createMarketController({ api, onChange = () => {}, onNavigate = 
     void terminalController.activate().then(() => upgradeInitialIndices(ticket));
     try {
       if (!await loadSnapshot(ticket, abort.signal)) return;
+      const missing = sectionsForView().filter(key => !(key === 'indices' ? terminalIndices(state) : state.snapshot?.sections?.[key === 'flows' ? `flows:${state.kind}:${state.period}` : key])?.snapshot_id);
+      if (missing.length) await refresh(missing, {}, { forceRefresh: false });
       await loadQuotes();
       if (ticket !== generation) return;
-      const missing = sectionsForView().some(key => !(key === 'indices' ? terminalIndices(state) : state.snapshot?.sections?.[key === 'flows' ? `flows:${state.kind}:${state.period}` : key])?.snapshot_id);
-      if (missing) await refresh();
-      if (ticket === generation && state.filters.board_id && !state.snapshot?.sections?.[`members:${state.filters.board_id}`]?.snapshot_id) await refresh(['members'], { board_id: state.filters.board_id });
+      if (state.filters.board_id && !state.snapshot?.sections?.[`members:${state.filters.board_id}`]?.snapshot_id) {
+        await refresh(['members'], { board_id: state.filters.board_id }, { forceRefresh: false });
+      }
     } catch (error) {
       if (ticket !== generation || error.name === 'AbortError') return;
       state.error = error.message || '市场快照读取失败。'; safeLog('market_load_failed', { status: 'failed', method: 'GET' });

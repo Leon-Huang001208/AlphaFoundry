@@ -4379,7 +4379,7 @@ Imports:
 
 Classes:
 - `DataHub`
-  - methods: __init__, _storage, authenticate, _latest_probes, admission_catalog, catalog, _record_execution_health, _latest_execution_health, _fetch_with_execution_health, connection_center, directory_fingerprint, asset_directory, _asset_directory, source_configuration_digest, catalog_capability, catalog_source, start_probe, _probe, _mark_probe_terminal, _prune_probes, probe, run_probe, restore_probe_statuses, detail, summaries, copy_for_upgrade, copy_selected, list, rows, short, _authorize_query, _can_plan_wind_gaps, _warehouse_read, _execute_business, query, _wait_query, collect_report_weekly, _report_weekly_run_context, register_report_weekly_inputs, _query, cancel, close
+  - methods: __init__, _storage, authenticate, _latest_probes, admission_catalog, catalog, _record_execution_health, _latest_execution_health, _fetch_with_execution_health, connection_center, directory_fingerprint, asset_directory, _asset_directory, source_configuration_digest, catalog_capability, catalog_source, start_probe, _probe, _mark_probe_terminal, _prune_probes, probe, run_probe, restore_probe_statuses, detail, summaries, copy_for_upgrade, copy_selected, list, rows, short, _authorize_query, _can_plan_wind_gaps, _warehouse_read, _execute_business, execute_tool, query_system, _cached_system_index_snapshot, query, _wait_query, collect_report_weekly, _report_weekly_run_context, register_report_weekly_inputs, _query, cancel, close
 
 Functions:
 - `_trim_sample_strings`
@@ -4450,6 +4450,7 @@ Imports:
 - `providers_wind`
 - `providers_wind_api`
 - `store`
+- `zoneinfo`
 
 Classes:
 - `Resolution`
@@ -4592,8 +4593,7 @@ Classes:
   - methods: valid_value
 - `TableOrder`
 - `TableQueryParameters`
-- `Query`
-  - methods: valid_business_query, fingerprint
+- `ToolExecutionRequest`
 - `InternalCancel`
 - `BusinessQuery`
   - Stable DSH-facing request; provider selection stays inside DataHub.
@@ -4786,6 +4786,7 @@ Functions:
   - Provider omits closing td: stop before any following nested table cell.
 - `supplement_rows`
 - `supplement`
+- `_fetch_cls`
 - `fetch`
 - `probe`
   - Minimal public read used only after an explicit per-source probe request.
@@ -4900,6 +4901,26 @@ Functions:
 - `probe`
 
 
+## `app/research_web/datahub/providers_analytics.py`
+
+Module docstring:
+> Fail-closed DataHub provider for risk_metrics and structured analytics fallbacks.
+
+Imports:
+- `__future__`
+- `contracts`
+- `core.observability`
+- `httpx`
+- `json`
+- `providers`
+- `typing`
+
+Functions:
+- `_analytics_alpha_prompt`
+- `fetch`
+  - Execute analytics_data / risk_metrics via configured adapters or fail closed.
+
+
 ## `app/research_web/datahub/providers_baostock.py`
 
 Module docstring:
@@ -5010,6 +5031,26 @@ Functions:
 - `fetch`
 
 
+## `app/research_web/datahub/providers_bond.py`
+
+Module docstring:
+> Fail-closed DataHub provider for bond_data capability.
+
+Imports:
+- `__future__`
+- `contracts`
+- `core.observability`
+- `httpx`
+- `json`
+- `providers`
+- `typing`
+
+Functions:
+- `_bond_alpha_prompt`
+- `fetch`
+  - Execute bond_data strictly via configured adapters; never fabricate vendor bond data.
+
+
 ## `app/research_web/datahub/providers_cjpy.py`
 
 Module docstring:
@@ -5100,6 +5141,31 @@ Functions:
 - `_chip_turnover`
   - Only one metadata-verified vendor factor, at at most 32 exact trading dates.
 - `structured_query`
+
+
+## `app/research_web/datahub/providers_event_sources.py`
+
+Module docstring:
+> DataHub bounded provider for official schedules and public event sources.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `contracts`
+- `core.observability`
+- `datetime`
+- `hashlib`
+- `httpx`
+- `json`
+- `providers`
+- `typing`
+
+Functions:
+- `fetch_raw`
+  - Download bounded raw bytes for one cataloged official/public event source.
+- `_parse_arguments`
+- `fetch`
+  - Fetch and parse one official schedule or event source into a DataHub Result.
 
 
 ## `app/research_web/datahub/providers_external.py`
@@ -5225,6 +5291,36 @@ Functions:
 - `fetch`
 
 
+## `app/research_web/datahub/providers_fund.py`
+
+Module docstring:
+> Native BusinessQuery fund provider (Eastmoney public fund + fail-closed gaps).
+
+Imports:
+- `__future__`
+- `asyncio`
+- `contracts`
+- `core.observability`
+- `datetime`
+- `hashlib`
+- `httpx`
+- `json`
+- `providers`
+- `re`
+- `zoneinfo`
+
+Functions:
+- `_original_text`
+- `_profile_cell_text`
+- `_nav_observation`
+- `_fund_nav`
+- `_supplement_rows`
+- `_supplement`
+- `_validate_fund_parameters`
+- `fetch`
+  - Execute BusinessQuery(capability='fund_data') cleanly via Eastmoney Fund or fail closed.
+
+
 ## `app/research_web/datahub/providers_global_indices.py`
 
 Module docstring:
@@ -5260,6 +5356,33 @@ Functions:
 - `_tencent_number`
 - `parse_tencent_chart`
   - Validate Tencent's envelope and native identity before shared OHLC checks.
+- `fetch`
+  - DataHub BusinessQuery entry for global-v1 nine-index snapshots and bars.
+
+
+## `app/research_web/datahub/providers_intel.py`
+
+Module docstring:
+> DataHub bounded provider for Golddata / Vibe-Research intelligence endpoints.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `contracts`
+- `core.observability`
+- `datetime`
+- `httpx`
+- `json`
+- `providers`
+- `re`
+- `typing`
+- `urllib.parse`
+
+Functions:
+- `_parse_arguments`
+- `_build_request`
+- `fetch`
+  - Bounded read of Golddata Intel API preserving /radar cache_stale semantics.
 
 
 ## `app/research_web/datahub/providers_kapsarc.py`
@@ -5333,6 +5456,8 @@ Functions:
   - Parse only the vendor's data assignment and its fixed optional alias.
 - `parse_index_daily`
   - Closed prior sessions only; never treat today's partial daily bar as final.
+- `fetch`
+  - DataHub BusinessQuery entry wrapping MarketProvider and global indices.
 
 
 ## `app/research_web/datahub/providers_market_calendar.py`
@@ -5346,6 +5471,8 @@ Imports:
 - `datetime`
 - `event_timeline`
 - `hashlib`
+- `providers`
+- `providers_event_sources`
 - `store`
 
 Classes:
@@ -5867,12 +5994,16 @@ Imports:
 - `contracts`
 - `fastapi`
 - `fastapi.responses`
+- `json`
 - `market_store`
 - `mcp_facade.read_policy`
+- `mcp_facade.task_contracts`
 - `pydantic`
 - `scenario_handoffs`
+- `snapshots`
 - `store`
 - `typing`
+- `uuid`
 
 Classes:
 - `MySQLConfigurationUpdate`
@@ -5884,6 +6015,7 @@ Classes:
 - `SourceReadRequest`
 - `SourceCancelRequest`
 - `OwnedLatestClsNews`
+- `InternalToolQuery`
 - `PackCompletionRequest`
 - `MethodCompletionRequest`
 
@@ -5903,6 +6035,12 @@ Functions:
 - `source_detail`
 - `start_probe`
 - `probe`
+- `_default_system_scope`
+- `data_tools`
+- `data_tool_detail`
+- `execute_data_tool`
+- `system_dataset_file`
+- `system_dataset_export`
 - `datasets`
 - `detail`
 - `rows`
@@ -5982,11 +6120,12 @@ Imports:
 - `re`
 - `security`
 - `store`
+- `threading`
 - `uuid`
 
 Classes:
 - `Snapshots`
-  - methods: __init__, _private, _public, receipt, ids, detail, read, publish, _publish_files, admit_hot_script, publish_hot, publish_discovery, copy_for_upgrade, copy_selected
+  - methods: __init__, _is_system, _private, _public, receipt, ids, detail, read, read_system_raw, publish, _prune_system_scope, _publish_files, admit_hot_script, publish_hot, publish_discovery, copy_for_upgrade, copy_selected
 
 Functions:
 - `sha`
@@ -6238,11 +6377,16 @@ Imports:
 - `core.observability`
 - `datetime`
 - `fastapi`
+- `json`
 - `models`
 - `sources`
+- `store`
+- `typing`
 - `uuid`
 
 Functions:
+- `_intel_args`
+- `make_datahub_reader`
 - `build_feed`
 
 
@@ -6305,10 +6449,10 @@ Imports:
 - `fastapi`
 - `handoff`
 - `hashlib`
-- `intel_routes`
 - `models`
 - `projection`
 - `re`
+- `reading`
 - `sources`
 - `store`
 - `time`
@@ -7262,13 +7406,13 @@ Imports:
 - `datetime`
 - `exchange_calendars`
 - `html.parser`
-- `httpx`
 - `io`
 - `json`
 - `re`
 - `relevance`
 - `storage`
 - `store`
+- `typing`
 - `urllib.parse`
 - `zipfile`
 
@@ -7283,7 +7427,6 @@ Classes:
 Functions:
 - `_bls_calendar`
 - `endpoint`
-- `_download`
 - `fetch`
 - `_event`
 - `_calendar`
@@ -7392,11 +7535,9 @@ Module docstring:
 Imports:
 - `__future__`
 - `asyncio`
-- `collections.abc`
 - `contracts`
 - `core.observability`
 - `datetime`
-- `httpx`
 - `sources`
 - `store`
 - `typing`
@@ -7406,7 +7547,6 @@ Classes:
   - methods: __init__, _finish, _mark_failure, collect_core, collect_fiscal
 
 Functions:
-- `_client`
 - `_nearest`
 - `_series`
 - `_metric`
@@ -7607,26 +7747,20 @@ Module docstring:
 Imports:
 - `__future__`
 - `asyncio`
-- `collections.abc`
 - `contracts`
 - `core.observability`
-- `csv`
 - `datetime`
-- `httpx`
-- `io`
 - `math`
 - `re`
 - `sources`
 - `store`
 - `typing`
-- `zipfile`
 
 Classes:
 - `GoldCollector`
   - methods: __init__, _replace_factor, _finish, _mark_failure, collect_macro, collect_goldhub, collect_options, collect_cftc
 
 Functions:
-- `_client`
 - `_direction`
 - `_factor`
 - `_first_number`
@@ -7819,7 +7953,7 @@ Classes:
 ## `app/research_web/frameworks/sources.py`
 
 Module docstring:
-> Bounded public-source helpers used by framework-owned collectors.
+> Bounded DataHub-backed public-source helpers used by framework-owned collectors.
 
 Imports:
 - `__future__`
@@ -7827,9 +7961,10 @@ Imports:
 - `collections.abc`
 - `csv`
 - `datetime`
-- `httpx`
 - `io`
+- `json`
 - `math`
+- `typing`
 - `zipfile`
 
 Functions:
@@ -7837,12 +7972,13 @@ Functions:
 - `clamp`
 - `latest_change`
 - `zscore`
-- `get_bytes`
-- `get_json`
-- `get_list`
+- `datahub_bytes`
+- `datahub_json`
+- `datahub_list`
+- `parse_fred_csv`
 - `fred_series`
 - `fred_series_map`
-  - Fetch FRED series with bounded concurrency to avoid remote resets.
+  - Fetch FRED series through DataHub with bounded concurrency.
 - `source_record`
 
 
@@ -8141,38 +8277,6 @@ Functions:
 - `start_probe_batch`
 - `probe_batch`
 - `update_auto_probe_consent`
-
-
-## `app/research_web/intel_routes.py`
-
-Module docstring:
-> Read-only intelligence radar adapter for the fixed public Golddata service.
-
-Imports:
-- `asyncio`
-- `core.observability`
-- `fastapi`
-- `httpx`
-- `json`
-- `qa_acceptance`
-- `typing`
-- `urllib.parse`
-
-Functions:
-- `_failure`
-- `read_upstream`
-  - Fetch bounded JSON without forwarding local credentials or redirects.
-- `overview`
-- `story_focus`
-- `breakfast_focus`
-- `event_detail`
-- `reports`
-- `report_detail`
-- `radar`
-- `wsc`
-- `social`
-- `news`
-- `announcements`
 
 
 ## `app/research_web/knowledge_backend/__init__.py`
@@ -8815,7 +8919,7 @@ Imports:
 - `fastapi.responses`
 - `fastapi.staticfiles`
 - `frameworks.base`
-- ... 46 more
+- ... 45 more
 
 Classes:
 - `NewSession`
@@ -8925,6 +9029,7 @@ Imports:
 - `datahub.providers_market_calendar`
 - `datetime`
 - `event_timeline`
+- `json`
 - `market_service`
 - `pydantic`
 - `re`
@@ -8940,7 +9045,7 @@ Classes:
 - `EventSnapshot`
 - `MarketFinancialCalendar`
   - Read only fixed public sources; snapshots never cross Host instances.
-  - methods: __init__, _unavailable, _fetch, _refresh, _refresh_done, _readings, _event, _status, _project, read, close
+  - methods: __init__, _fetch_via_datahub, _unavailable, _fetch, _refresh, _refresh_done, _readings, _event, _status, _project, read, close
 
 
 ## `app/research_web/market_indices.py`
@@ -8996,36 +9101,20 @@ Functions:
 ## `app/research_web/market_routes.py`
 
 Module docstring:
-> Sessionless market reads and explicitly admitted refresh operations.
+> Read-only market collector status witness and portfolio decision routes.
 
 Imports:
 - `__future__`
 - `core.observability`
 - `fastapi`
 - `json`
-- `market_financial_calendar`
 - `market_portfolio`
 - `market_service`
-- `pydantic`
 - `starlette.responses`
-- `typing`
-
-Classes:
-- `RefreshRequest`
-- `QuoteFilters`
-- `QuotePage`
 
 Functions:
 - `_failure`
 - `overview`
-- `financial_calendar`
-- `refresh`
-- `refresh_status`
-- `cancel`
-- `export_quotes`
-- `quotes`
-- `index_catalog`
-- `analysis`
 - `portfolios`
 - `portfolio_readiness`
 - `_import_body`
@@ -9131,7 +9220,7 @@ Imports:
 - `datahub.providers_global_indices`
 - `datetime`
 - `engine`
-- `httpx`
+- `inspect`
 - `itertools`
 - `json`
 - `market_indices`
@@ -9146,11 +9235,11 @@ Imports:
 Functions:
 - `source_url`
 - `_parse_eastmoney`
+- `_parse_datahub_bars`
 - `_closed_bars`
 - `_axis`
 - `_empty`
 - `_observation`
-- `_fetch`
 - `_collect_one`
 - `collect`
 - `_metadata`
@@ -9324,7 +9413,7 @@ Classes:
   - methods: __init__
 - `MarketService`
   - Cache public market reads inside one authenticated user's data root.
-  - methods: __init__, activity_witness, _interval, _key, _path, _directory, _load, _valid_key, _valid_snapshot, _complete_snapshot, _record, _persist, _previous_amount, _quote_history, _flow_history, _project, overview, analysis, portfolios, market_state, _validate_board, _trim_requests, refresh, _await_draining, _finish_reader, _collect, _trim_auxiliary, _resolve_members, request, cancel, _quote_snapshot, _filtered, quotes, export_quotes, close
+  - methods: __init__, activity_witness, _interval, _key, _path, _directory, _load, _valid_key, _valid_snapshot, _complete_snapshot, _record, _persist, _previous_amount, _quote_history, _flow_history, _project, witness_overview, overview, analysis, portfolios, market_state, _validate_board, _trim_requests, refresh, _await_draining, _finish_reader, _collect_via_datahub, _collect, _trim_auxiliary, _resolve_members, request, cancel, _quote_snapshot, _filtered, quotes, export_quotes, close
 
 Functions:
 - `_iso`
@@ -9824,24 +9913,49 @@ Imports:
 
 Classes:
 - `TaskArguments`
+- `SearchPoolTool`
+  - methods: require_question_or_filter
+- `PriceIndicators`
+  - methods: require_target_and_indicators
+- `DomainNLOrStructured`
+  - methods: require_question_or_target
+- `IndexStructuredOrNL`
+  - methods: require_question_or_target
 - `StockKline`
+  - methods: validate_kline_target
 - `StockQuote`
+  - methods: validate_quote_target
 - `StockFinancials`
 - `StockMarketSnapshot`
 - `StockLimitUpPool`
 - `StockAssetPage`
 - `StockCompanyProfile`
 - `StockEquityHolders`
+  - methods: require_question_or_structured
 - `StockActivityWindow`
 - `StockDisclosure`
 - `FundDetail`
+- `FundKline`
+  - methods: validate_fund_kline
+- `FundQuote`
+  - methods: validate_fund_quote
 - `IndexQuote`
+  - methods: validate_index_quote
 - `IndexKline`
+  - methods: validate_index_kline
 - `EconomicSeries`
+- `EconomicData`
+  - methods: require_economic_target
 - `FinancialNews`
+- `CompanyAnnouncements`
+  - methods: require_query_or_asset
+- `IntelFeed`
+- `FinancialData`
+  - methods: require_valid_analytics_target
 - `StockDocuments`
 - `StockNews`
 - `EconomicCalendar`
+  - methods: validate_calendar_scope
 - `SearchAssets`
 - `TradingCalendar`
 - `TaskContract`
@@ -9849,6 +9963,9 @@ Classes:
   - methods: domain, __iter__, __getitem__, __len__
 
 Functions:
+- `_single_windcode`
+- `_normalize_date`
+- `_normalize_period`
 - `us_stock_symbol`
   - Return bare US ticker when asset uses explicit ``.US`` suffix, else None.
 - `stock_identity`
@@ -9859,6 +9976,11 @@ Functions:
 - `domain_metadata`
   - Per-tool discovery metadata without changing the tool's input JSON Schema.
 - `_stock_external_query`
+- `_alpha_query_for`
+- `_target_from`
+- `_indexes_list`
+- `_nl_or_structured_params`
+- `_economic_series_query`
 - `business_query`
 
 
@@ -15554,10 +15676,12 @@ Imports:
 - `asyncio`
 - `core.observability`
 - `datahub.contracts`
+- `datahub.snapshots`
 - `fastapi`
 - `fastapi.responses`
 - `hashlib`
 - `json`
+- `mcp_facade.task_contracts`
 - `os`
 - `pathlib`
 - `pydantic`
@@ -15570,6 +15694,8 @@ Imports:
 
 Classes:
 - `DeskQuery`
+- `DeskToolQuery`
+- `SystemToolQuery`
 - `DataContext`
 - `Handoff`
 - `SelectedSource`
@@ -26720,6 +26846,7 @@ Functions:
 - `render_skill_entry`
 - `split_skill_reference`
   - Render category indexes and searchable details from the checked reference source.
+- `_mcp_tool_meta_bar`
 - `split_mcp_reference`
   - Split docs/manual/pages/reference-mcp.md into overview, domain, and tool subpages.
 - `plain`

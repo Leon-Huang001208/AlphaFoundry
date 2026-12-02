@@ -10,7 +10,11 @@ function harness(request, saved = null, options = {}) {
   const controller = createTerminalController({ state, api, changed() { renders.push(portfolioPanel(state)); options.changed?.(); }, visible: options.visible || (() => true), storage: { getItem: () => saved, setItem: (...args) => writes.push(args) } });
   return { state, controller, calls, writes, renders };
 }
-function base(path) { return Promise.resolve(path.includes('catalog') ? catalog : path.includes('portfolios') ? { items: [] } : { axes: {}, validation: { status: 'insufficient_evidence' } }); }
+function base(path) {
+  if (path === '/data/tools/get_index_price_indicators/execute') return Promise.resolve({ data_success: true, status: 'complete', payload: catalog, rows: catalog.items });
+  if (path.includes('portfolios')) return Promise.resolve({ items: [] });
+  return Promise.resolve({ axes: {}, validation: { status: 'insufficient_evidence' } });
+}
 function validDraft() { return { ...newPortfolioDraft(), as_of: '2026-10-22', cash: '0', holdings: [{ asset: '000001.sz', quantity: '100', cost: '10' }] }; }
 
 for (const [label, target] of [
@@ -30,7 +34,7 @@ for (const [label, target] of [
     h.state.portfolioPreview = { confirmation_token: 'old-preview' }; armed = true;
     assert.doesNotThrow(() => h.controller.input(target));
     assert.equal(editRenders, 1); assert.equal(h.state.portfolioPreview, null);
-    assert.equal(h.calls.some(call => call.options?.method === 'POST'), false);
+    assert.equal(h.calls.some(call => call.path.startsWith('/market/portfolios') && call.options?.method === 'POST'), false);
   });
 }
 
@@ -71,10 +75,22 @@ test('valid descriptive scores render while total and allocation remain pending'
 });
 
 test('horizon response fencing discards an older analysis after a later selection', async () => {
-  const deferred = new Map(), h = harness(path => path.includes('analysis') ? new Promise(resolve => deferred.set(path.split('=')[1], resolve)) : base(path));
+  const deferred = [];
+  let toolCalls = 0;
+  const h = harness(path => {
+    if (path === '/data/tools/get_index_price_indicators/execute') {
+      toolCalls++;
+      if (toolCalls === 2) return Promise.resolve({ data_success: true, status: 'complete', payload: catalog, rows: catalog.items });
+      return new Promise(resolve => deferred.push(resolve));
+    }
+    return base(path);
+  });
   const activation = h.controller.activate();
   h.controller.click({ marketAction: 'horizon', horizon: 'allocation' });
-  deferred.get('allocation')({ id: 'new' }); await tick(); deferred.get('intraday')({ id: 'old' }); await activation;
+  deferred[1]({ data_success: true, status: 'complete', payload: { id: 'new', axes: {}, validation: { status: 'insufficient_evidence' } } });
+  await tick();
+  deferred[0]({ data_success: true, status: 'complete', payload: { id: 'old', axes: {}, validation: { status: 'insufficient_evidence' } } });
+  await activation;
   assert.equal(h.state.horizon, 'allocation'); assert.equal(h.state.analysis.id, 'new');
 });
 
@@ -88,19 +104,19 @@ test('risk profile requires explicit bounds and cost is optional with zero prese
 
 test('late portfolio preview cannot authorize confirmation after the draft changes', async () => {
   let finish;
-  const h = harness((path, options) => options?.method === 'POST' ? new Promise(resolve => { finish = resolve; }) : base(path));
+  const h = harness((path, options) => path.startsWith('/market/portfolios') && options?.method === 'POST' ? new Promise(resolve => { finish = resolve; }) : base(path));
   await h.controller.activate(); h.state.portfolioDraft = validDraft();
   const work = h.controller.preview(); await tick();
   h.controller.input({ dataset: { marketHolding: 'quantity', row: '0' }, value: '200' });
   finish({ confirmation_token: 'old', snapshot: { quantity: 100 } }); await work;
   assert.equal(h.state.portfolioPreview, null); await h.controller.confirm();
-  assert.equal(h.calls.filter(call => call.options?.method === 'POST').length, 1);
+  assert.equal(h.calls.filter(call => call.path.startsWith('/market/portfolios') && call.options?.method === 'POST').length, 1);
 });
 
 test('CSV import previews raw text then requires a separate explicit confirmation', async () => {
-  const h = harness((path, options) => options?.method === 'POST' ? Promise.resolve(path.endsWith('preview') ? { confirmation_token: 'token', snapshot: { cash: 0 } } : { snapshot_id: 'saved', as_of: '2026-10-22' }) : base(path));
+  const h = harness((path, options) => path.startsWith('/market/portfolios') && options?.method === 'POST' ? Promise.resolve(path.endsWith('preview') ? { confirmation_token: 'token', snapshot: { cash: 0 } } : { snapshot_id: 'saved', as_of: '2026-10-22' }) : base(path));
   await h.controller.activate(); h.state.portfolioDraft = { ...validDraft(), source: 'csv', csv_text: 'asset,quantity\n000001.SZ,100' };
-  await h.controller.preview(); assert.equal(h.calls.filter(call => call.options?.method === 'POST').length, 1);
+  await h.controller.preview(); assert.equal(h.calls.filter(call => call.path.startsWith('/market/portfolios') && call.options?.method === 'POST').length, 1);
   const previewCall = h.calls.find(call => call.path.endsWith('preview')); assert.equal(previewCall.options.body.csv_text, h.state.portfolioDraft.csv_text); assert.equal(previewCall.options.body.holdings, undefined);
   assert.doesNotMatch(portfolioPanel(h.state), /confirmation_token|>token</);
   await h.controller.confirm(); assert.deepEqual(h.calls.at(-1).options.body, { confirmation_token: 'token' }); assert.equal(h.state.portfolios.items[0].snapshot_id, 'saved');
@@ -113,7 +129,8 @@ test('cancelling activation suppresses late catalog and portfolio responses', as
 });
 
 test('raw API errors are visible and file reads cannot replace a later user edit', async () => {
-  const h = harness(path => path.includes('analysis') ? Promise.reject(new Error('provider_cache_invalid')) : base(path)); await h.controller.activate();
+  let toolCalls = 0;
+  const h = harness(path => path === '/data/tools/get_index_price_indicators/execute' && ++toolCalls === 1 ? Promise.reject(new Error('provider_cache_invalid')) : base(path)); await h.controller.activate();
   assert.match(evidencePanels(h.state), /provider_cache_invalid/);
   let finish; const work = h.controller.file({ files: [{ size: 10, text: () => new Promise(resolve => { finish = resolve; }) }] });
   h.controller.input({ dataset: { marketPortfolio: 'csv_text' }, value: 'new text' }); finish('old text'); await work;
@@ -130,17 +147,17 @@ test('account changes reset private drafts and fence responses from the previous
     globalThis.__RWB_USER_ID__ = 'account-b'; await h.controller.activate();
     assert.equal(h.state.portfolioDraft.cash, ''); assert.equal(h.state.portfolioDraft.holdings[0].asset, '');
     h.controller.click({ marketAction: 'pins-reset' }); assert.match(h.writes.at(-1)[0], /account-b/);
-    let finish;
-    // Simulate an in-flight read through the public analysis path, then switch without activating.
-    const delayed = harness(path => path.includes('analysis') ? new Promise(resolve => { finish = resolve; }) : base(path));
-    const active = delayed.controller.activate(); globalThis.__RWB_USER_ID__ = 'account-c'; finish({ private_marker: 'b' }); await active;
+    let finish; let toolCalls = 0;
+    // Simulate an in-flight read through the DataHub tool path, then switch without activating.
+    const delayed = harness(path => path === '/data/tools/get_index_price_indicators/execute' && ++toolCalls === 1 ? new Promise(resolve => { finish = resolve; }) : base(path));
+    const active = delayed.controller.activate(); globalThis.__RWB_USER_ID__ = 'account-c'; finish({ data_success: true, status: 'complete', payload: { private_marker: 'b', axes: {} } }); await active;
     assert.equal(delayed.state.analysis, undefined);
   } finally { if (previous === undefined) delete globalThis.__RWB_USER_ID__; else globalThis.__RWB_USER_ID__ = previous; }
 });
 
 test('editing a pending preview immediately renders an enabled button and preserves the entered value', async () => {
   let finish;
-  const h = harness((path, options) => options?.method === 'POST' ? new Promise(resolve => { finish = resolve; }) : base(path));
+  const h = harness((path, options) => path.startsWith('/market/portfolios') && options?.method === 'POST' ? new Promise(resolve => { finish = resolve; }) : base(path));
   await h.controller.activate(); h.state.portfolioDraft = validDraft();
   const work = h.controller.preview(); assert.match(h.renders.at(-1), /<button type="submit" disabled>处理中/);
   h.controller.input({ dataset: { marketHolding: 'quantity', row: '0' }, value: '200' });
@@ -164,7 +181,7 @@ test('inactive, hidden and changed-account controllers never send private drafts
       if (action === 'account') globalThis.__RWB_USER_ID__ = 'private-account-b';
       await h.controller.confirm(); await h.controller.preview();
       await h.controller.file({ files: [{ size: 1, async text() { fileReads++; return 'private'; } }] });
-      assert.equal(h.calls.filter(call => call.options?.method === 'POST').length, 0, action);
+      assert.equal(h.calls.filter(call => call.path.startsWith('/market/portfolios') && call.options?.method === 'POST').length, 0, action);
       assert.equal(fileReads, 0, action);
     }
   } finally { if (previous === undefined) delete globalThis.__RWB_USER_ID__; else globalThis.__RWB_USER_ID__ = previous; }
@@ -174,9 +191,9 @@ test('send-time guard rechecks lifecycle after the busy render before a POST or 
   let block = false, visible = true, fileReads = 0;
   const h = harness(base, null, { visible: () => visible, changed: () => { if (block) visible = false; } });
   await h.controller.activate(); h.state.portfolioDraft = validDraft(); block = true;
-  await h.controller.preview(); assert.equal(h.calls.filter(call => call.options?.method === 'POST').length, 0);
+  await h.controller.preview(); assert.equal(h.calls.filter(call => call.path.startsWith('/market/portfolios') && call.options?.method === 'POST').length, 0);
   visible = true; h.state.portfolioBusy = false; h.state.portfolioPreview = { confirmation_token: 'old' };
-  await h.controller.confirm(); assert.equal(h.calls.filter(call => call.options?.method === 'POST').length, 0);
+  await h.controller.confirm(); assert.equal(h.calls.filter(call => call.path.startsWith('/market/portfolios') && call.options?.method === 'POST').length, 0);
   visible = true;
   await h.controller.file({ files: [{ size: 1, async text() { fileReads++; return 'private'; } }] });
   assert.equal(fileReads, 0);
@@ -279,4 +296,23 @@ test('confirm and route reload preserve nested saved portfolio identity and then
   assert.match(portfolioPanel(h.state), /2026-10-22 · CNY · 手工录入/);
   h.controller.cancel(); await h.controller.activate();
   const html = portfolioPanel(h.state); assert.match(html, /2026-10-22 · CNY · 手工录入/); assert.match(html, /market-portfolio-snapshot-saved-nested/); assert.match(html, />2,000<\/strong>/);
+});
+
+test('HTTP 200 failed tool envelope sets analysisError and catalogError while not_loaded keeps cold mount clean', async () => {
+  const cold = harness(path => path === '/data/tools/get_index_price_indicators/execute'
+    ? Promise.resolve({ data_success: false, status: 'not_loaded', rows: [] })
+    : base(path));
+  await cold.controller.activate();
+  assert.equal(cold.state.analysisError, '');
+  assert.equal(cold.state.catalogError, '');
+  assert.deepEqual(cold.state.catalog?.items, []);
+
+  const failed = harness(path => path === '/data/tools/get_index_price_indicators/execute'
+    ? Promise.resolve({ data_success: false, status: 'failed', limitations: ['指数数据源超时'], rows: [] })
+    : base(path));
+  await failed.controller.activate();
+  assert.equal(failed.state.analysisError, '指数数据源超时');
+  assert.equal(failed.state.catalogError, '指数数据源超时');
+  assert.match(evidencePanels(failed.state), /指数数据源超时/);
+  assert.match(indexCollection(failed.state), /指数数据源超时/);
 });

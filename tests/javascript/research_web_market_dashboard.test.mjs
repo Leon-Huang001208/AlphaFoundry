@@ -12,7 +12,7 @@ const row = { index_id: 'SSE', market: 'CN', name: '上证综指', price: 4000, 
 const result = { version: 'market-six-axis-v1', index_id: 'SSE', as_of: '2026-11-04', research_score: 72, effective_score: null, total_score: null, formal_score_enabled: false, production_enabled: false, activation_status: 'NOT_ACTIVATED', axes: { trend: { score: 85, status: 'available' } } };
 function mockAPI(overrides = {}) {
   const calls = [];
-  return { calls, async request(path, options = {}) { calls.push({ path, options }); if (overrides[path]) return overrides[path](options); if (path === '/market') return { sections: { 'indices:global-v1': { rows: [row], stale: true } } }; if (['/market-scores/profiles','/market-scores/initial-evidence','/events/coverage'].includes(path)) return { items: [] }; if (path.startsWith('/market-scores/runs?')) return { historical_only: true, items: [{ id: 'saved', payload: { request: { index_id: 'SSE' }, result: { research_score: 99 } } }] }; if (path === '/market-scores/runs/saved') return { id: 'saved', current_eligibility: result, payload: { result: { research_score: 99 } } }; if (path.startsWith('/events/timeline?')) return { items: [], next_cursor: null }; throw new Error(`unexpected ${path}`); } };
+  return { calls, async request(path, options = {}) { calls.push({ path, options }); if (overrides[path]) return overrides[path](options); if (path === '/data/tools/get_index_price_indicators/execute') return { data_success: true, status: 'complete', rows: [row], provider: 'global_indices', as_of: '2026-11-06T12:00:00Z', retrieved_at: '2026-11-06T12:00:00Z', provider_metadata: { stale: true, complete: true } }; if (['/market-scores/profiles','/market-scores/initial-evidence','/events/coverage'].includes(path)) return { items: [] }; if (path.startsWith('/market-scores/runs?')) return { historical_only: true, items: [{ id: 'saved', payload: { request: { index_id: 'SSE' }, result: { research_score: 99 } } }] }; if (path === '/market-scores/runs/saved') return { id: 'saved', current_eligibility: result, payload: { result: { research_score: 99 } } }; if (path.startsWith('/events/timeline?')) return { items: [], next_cursor: null }; throw new Error(`unexpected ${path}`); } };
 }
 const click = dataset => ({ preventDefault() {}, target: { closest: () => ({ dataset }) } });
 
@@ -26,11 +26,14 @@ test('bare/root route and brand open market; explicit FinGPT, unknown and legacy
   assert.match(renderPrimaryRail({ page: 'market' }), /rail-brand" href="#\/market"/);
 });
 
-test('mount reads cached global snapshot, profiles, current run eligibility and paginated timeline without POST or timer', async () => {
+test('mount reads cached global snapshot, profiles, current run eligibility and paginated timeline without force refresh or timer', async () => {
   const api = mockAPI(); let timers = 0;
   const dashboard = createMarketDashboard({ api, now, setTimer() { timers++; } });
   await dashboard.activate();
-  assert.equal(api.calls.filter(call => call.options.method && call.options.method !== 'GET').length, 0);
+  assert.equal(api.calls.filter(call => call.options.body?.refresh === true).length, 0);
+  const readExec = api.calls.find(call => call.path === '/data/tools/get_index_price_indicators/execute');
+  assert.deepEqual(readExec.options.body.arguments, { index_set: 'global-v1', refresh: false });
+  assert.equal(readExec.options.body.refresh, false);
   assert.equal(timers, 0);
   assert.ok(api.calls.some(call => call.path === '/market-scores/runs/saved'));
   assert.ok(!api.calls.some(call => /^\/market-scores(?:\?|$)/.test(call.path)));
@@ -46,16 +49,18 @@ test('mount reads cached global snapshot, profiles, current run eligibility and 
   dashboard.cancel();
 });
 
-test('refresh is explicit, keeps global index identity and follows existing reader polling/release contract', async () => {
-  const api = mockAPI({ '/market/refresh': () => ({ request_id: 'global-reader', status: 'completed' }) });
+test('refresh is explicit, keeps global index identity and passes refresh=true with idempotency key', async () => {
+  const api = mockAPI();
   const dashboard = createMarketDashboard({ api, now }); await dashboard.activate(); await dashboard.refresh();
-  const write = api.calls.find(call => call.path === '/market/refresh');
-  assert.deepEqual(write.options.body, { sections: ['indices'], index_set: 'global-v1' });
-  assert.equal(write.options.userAction, true);
-  assert.equal(typeof write.options.key, 'string'); assert.ok(write.options.key.length >= 8);
-  assert.equal(api.calls.filter(call => call.path === '/market').length, 2);
+  const writes = api.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute' && call.options.body?.refresh === true);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].options.body.arguments, { index_set: 'global-v1', refresh: true });
+  assert.equal(writes[0].options.body.scope, 'market');
+  assert.equal(writes[0].options.userAction, true);
+  assert.equal(typeof writes[0].options.key, 'string'); assert.ok(writes[0].options.key.length >= 8);
+  assert.equal(api.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute').length, 2);
   dashboard.state.replay = '2026-11-04'; await dashboard.refresh();
-  assert.equal(api.calls.filter(call => call.path === '/market/refresh').length, 1);
+  assert.equal(api.calls.filter(call => call.path === '/data/tools/get_index_price_indicators/execute' && call.options.body?.refresh === true).length, 1);
   dashboard.cancel();
 });
 
@@ -79,11 +84,11 @@ test('replay truncates genuine closed bars and replaces all future quote fields;
 
 test('late responses cannot repopulate a left route or another account', async () => {
   let resolve; let identity = 'first';
-  const api = mockAPI({ '/market': () => new Promise(done => { resolve = done; }) });
+  const api = mockAPI({ '/data/tools/get_index_price_indicators/execute': () => new Promise(done => { resolve = done; }) });
   const dashboard = createMarketDashboard({ api, now, getIdentity: () => identity });
-  const opening = dashboard.activate(); dashboard.cancel(); resolve({ sections: { secret: {} } }); await opening;
+  const opening = dashboard.activate(); dashboard.cancel(); resolve({ data_success: true, status: 'complete', rows: [{ index_id: 'SECRET' }] }); await opening;
   assert.equal(dashboard.state.snapshot, null);
-  identity = 'second'; api.request = async path => path === '/market' ? { sections: {} } : { items: [] };
+  identity = 'second'; api.request = async path => path === '/data/tools/get_index_price_indicators/execute' ? { data_success: true, status: 'complete', rows: [] } : { items: [] };
   await dashboard.activate(); assert.deepEqual(dashboard.state.scores, {}); dashboard.cancel();
 });
 
@@ -204,14 +209,19 @@ test('refresh transport sends stable idempotency header; unknown response is nev
   const requests = []; let unknown = true;
   const api = createAPI({ logger() {}, fetcher: async (url, options) => {
     requests.push({ url, options });
-    if (url.endsWith('/market/refresh')) { if (unknown) throw new Error('network outcome unknown'); return new Response(JSON.stringify({ request_id: 'idempotent-reader', status: 'completed' }), { status: 200 }); }
-    return new Response(JSON.stringify(url.endsWith('/market') ? { sections: {} } : { items: [] }), { status: 200 });
+    if (url.endsWith('/data/tools/get_index_price_indicators/execute')) {
+      const body = JSON.parse(options?.body || '{}');
+      if (body.refresh) { if (unknown) throw new Error('network outcome unknown'); }
+      return new Response(JSON.stringify({ data_success: true, status: 'complete', rows: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ items: [] }), { status: 200 });
   } });
   let keys = 0; const dashboard = createMarketDashboard({ api, now, makeKey: () => `stable-refresh-key-${++keys}` });
   await dashboard.activate(); await dashboard.refresh();
-  assert.equal(requests.filter(call => call.url.endsWith('/market/refresh')).length, 1);
+  const isForceWrite = call => call.url.endsWith('/data/tools/get_index_price_indicators/execute') && JSON.parse(call.options.body || '{}').refresh === true;
+  assert.equal(requests.filter(isForceWrite).length, 1);
   unknown = false; await dashboard.refresh();
-  const writes = requests.filter(call => call.url.endsWith('/market/refresh'));
+  const writes = requests.filter(isForceWrite);
   assert.equal(writes[0].options.headers['Idempotency-Key'], 'stable-refresh-key-1');
   assert.equal(writes[1].options.headers['Idempotency-Key'], 'stable-refresh-key-1');
   assert.equal(writes[1].options.headers['X-Research-User-Action'], '?1');
@@ -266,17 +276,24 @@ test('filter first-page pending invalidates old cursor and rejects more until th
 });
 
 test('confirmed reader cancellation retires its idempotency intent before returning to refresh', async () => {
-  const api = mockAPI(), original = api.request.bind(api), keys = []; let polling = false;
+  const api = mockAPI(), original = api.request.bind(api), keys = []; let resolveFirst; let firstSignal;
   api.request = async (path, options = {}) => {
-    if (path === '/market/refresh') { keys.push(options.key); return { request_id: `reader-${keys.length}`, status: keys.length === 1 ? 'running' : 'completed' }; }
-    if (path === '/market/refresh/reader-1' && options.method === 'DELETE') return { status: 'cancelled', request_id: 'reader-1' };
+    if (path === '/data/tools/get_index_price_indicators/execute' && options.body?.refresh) {
+      keys.push(options.key);
+      if (keys.length === 1) {
+        firstSignal = options.signal;
+        return new Promise(resolve => { resolveFirst = resolve; });
+      }
+      return { data_success: true, status: 'complete', rows: [row] };
+    }
     return original(path, options);
   };
   let generated = 0;
-  const dashboard = createMarketDashboard({ api, now, makeKey: () => `cancellation-key-${++generated}`, setTimer() { polling = true; return 1; }, clearTimer() {} });
+  const dashboard = createMarketDashboard({ api, now, makeKey: () => `cancellation-key-${++generated}` });
   await dashboard.activate(); const first = dashboard.refresh();
-  for (let i = 0; i < 10 && !polling; i++) await Promise.resolve();
-  assert.equal(polling, true); dashboard.cancel(); await first;
+  for (let i = 0; i < 10 && !firstSignal; i++) await Promise.resolve();
+  assert.ok(firstSignal); dashboard.cancel(); assert.equal(firstSignal.aborted, true);
+  resolveFirst?.({ data_success: true, status: 'complete', rows: [] }); await first;
   await dashboard.activate(); await dashboard.refresh();
   assert.deepEqual(keys, ['cancellation-key-1', 'cancellation-key-2']); dashboard.cancel();
 });

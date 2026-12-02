@@ -2,7 +2,9 @@
 
 import asyncio
 import copy
+import json
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -10,11 +12,81 @@ from fastapi import HTTPException
 from core.observability import get_logger
 
 from ..client import RuntimeFailure
+from ..store import StoreError
 from . import news
 from .models import DiscoveryError
 from .sources import SOURCE, SOURCE_LABEL, SOURCE_POLICY, objects, projection, stamp, theme
 
 log = get_logger(__name__)
+
+
+def _intel_args(path: str, params: dict | None = None) -> dict[str, Any]:
+    clean_params = dict(params or {})
+    if path == "/intelligence":
+        raw_impact = str(clean_params.get("impact") or "medium_high")
+        impact = (
+            "high"
+            if raw_impact == "high"
+            else "medium_high" if raw_impact in {"medium", "medium_high"} else "all"
+        )
+        return {"feed": "overview", "impact": impact}
+    if path == "/radar":
+        return {"feed": "radar"}
+    if path.startswith("/intelligence/events/"):
+        return {"feed": "event_detail", "event_id": path.removeprefix("/intelligence/events/")}
+    if path == "/intelligence/story-focus":
+        return {"feed": "story_focus"}
+    if path == "/intelligence/breakfast-focus":
+        return {"feed": "breakfast_focus"}
+    if path == "/report-records":
+        return {
+            "feed": "reports",
+            "limit": int(clean_params.get("limit", 20)),
+            "offset": int(clean_params.get("offset", 0)),
+        }
+    if path.startswith("/report-records/"):
+        return {"feed": "report_detail", "report_id": path.removeprefix("/report-records/")}
+    if path == "/wsc/live":
+        args: dict[str, Any] = {"feed": "wsc"}
+        if clean_params.get("cursor"):
+            args["cursor"] = clean_params["cursor"]
+        return args
+    if path == "/social/accounts":
+        return {"feed": "social"}
+    if path == "/news":
+        return {"feed": "news", "code": clean_params.get("code")}
+    if path == "/announcements":
+        return {"feed": "announcements", "code": clean_params.get("code")}
+    raise RuntimeFailure("intel_path_unsupported", 422, f"不支持的情报路径: {path}")
+
+
+def make_datahub_reader(datahub, *, scope_key: str = "discovery"):
+    async def read(path: str, params: dict | None = None):
+        args = _intel_args(path, params)
+        try:
+            result = await datahub.query_system(scope_key, "get_intel_feed", args, refresh=True)
+        except StoreError as exc:
+            raise RuntimeFailure(exc.code, exc.status, exc.message) from exc
+        if not result.get("data_success"):
+            codes = result.get("limitations") or []
+            code = str(codes[0]) if codes else "intel_upstream_unavailable"
+            raise RuntimeFailure(code, 502, "情报读取暂不可用")
+        metadata = result.get("provider_metadata") or {}
+        payload = metadata.get("payload")
+        if payload is None:
+            dataset_id = result.get("dataset_id")
+            if isinstance(dataset_id, str) and dataset_id:
+                try:
+                    raw_rows = datahub.snapshots.read(scope_key, dataset_id, "rows.json")
+                    rows = json.loads(raw_rows)
+                    payload = rows[0] if isinstance(rows, list) and len(rows) == 1 else rows
+                except (StoreError, ValueError, TypeError):
+                    payload = None
+        if payload is None:
+            raise RuntimeFailure("intel_payload_empty", 502, "情报数据为空")
+        return payload
+
+    return read
 
 
 async def build_feed(reader, previous, horizon, acquired, event_limit=60):

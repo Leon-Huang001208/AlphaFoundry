@@ -7,22 +7,20 @@ grant that provider a DataHub factor binding or a historical availability receip
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import math
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
 from statistics import pstdev
 from threading import BoundedSemaphore
 from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
-import httpx
-
 from core.observability import get_logger
 
 from ..datahub.providers_global_indices import (
     CHART_BASE,
-    MAX_BYTES,
     TENCENT_BASE,
     TENCENT_SYMBOLS,
     parse_chart,
@@ -68,6 +66,8 @@ def source_url(index_id, provider):
         return (
             TENCENT_BASE + "?param=" + quote(TENCENT_SYMBOLS[index_id] + ",day,,,100,qfq", safe=",")
         )
+    if provider == "global_indices" and index_id in INDICES:
+        return "https://gu.qq.com/"
     raise ValueError("source_identity_unknown")
 
 
@@ -102,9 +102,35 @@ def _parse_eastmoney(payload, now):
     return bars
 
 
+def _parse_datahub_bars(payload, index_id, now):
+    raw_bars = payload.get("bars")
+    if not isinstance(raw_bars, list):
+        raise TypeError("source_history_shape")
+    zone = ZoneInfo(profile_for(index_id)["timezone"])
+    today = now.astimezone(zone).date()
+    bars, previous = [], None
+    for item in raw_bars:
+        if not isinstance(item, dict) or not isinstance(item.get("date"), str):
+            raise TypeError("source_history_shape")
+        day = item["date"]
+        parsed = date.fromisoformat(day)
+        if parsed.isoformat() != day or (previous and parsed <= previous) or parsed > today:
+            raise ValueError("source_date_invalid")
+        previous = parsed
+        raw_close = item.get("close")
+        close = float(raw_close) if raw_close is not None else None
+        if close is not None and (not math.isfinite(close) or close <= 0):
+            raise ValueError("source_ohlc_invalid")
+        if parsed < today:
+            bars.append({"date": day, "close": close})
+    return bars
+
+
 def _closed_bars(index_id, provider, raw, known_at):
     source_url(index_id, provider)
     data = json.loads(raw)
+    if isinstance(data, dict) and isinstance(data.get("bars"), list):
+        return _parse_datahub_bars(data, index_id, known_at)
     if provider == "eastmoney":
         return _parse_eastmoney(data, known_at)
     if provider == "yahoo":
@@ -215,65 +241,75 @@ def _observation(index_id, provider, raw, known_at, reference=None, observed_mar
     return row
 
 
-async def _fetch(client, url):
-    async with asyncio.timeout(10):
-        async with client.stream("GET", url) as response:
-            response.raise_for_status()
-            raw = bytearray()
-            async for chunk in response.aiter_bytes():
-                raw.extend(chunk)
-                if len(raw) > MAX_BYTES:
-                    raise ValueError("response_limit")
-    return bytes(raw)
-
-
-async def _collect_one(client, index_id):
+async def _collect_one(datahub, index_id):
     attempts = []
-    for provider in (LONG_SOURCES[index_id], "tencent"):
+    if datahub is None:
+        row = _empty(index_id, "SOURCE_UNAVAILABLE", "price_sources_unavailable")
+        return index_id, None, None, row, attempts
+    end_date = datetime.now(UTC).date().isoformat()
+    start_date = (datetime.now(UTC).date() - timedelta(days=730)).isoformat()
+    url = source_url(index_id, "global_indices")
+    try:
+        result = await datahub.query_system(
+            "market_scoring",
+            "get_index_kline",
+            {
+                "index": index_id,
+                "start_date": start_date,
+                "end_date": end_date,
+                "frequency": "daily",
+                "adjustment": "none",
+            },
+            refresh=True,
+        )
+        if not result.get("data_success"):
+            raise ValueError("source_unavailable_or_invalid")
+        dataset_id = result.get("dataset_id")
+        rows = (
+            json.loads(datahub.snapshots.read("market_scoring", dataset_id, "rows.json"))
+            if isinstance(dataset_id, str) and dataset_id
+            else list(result.get("sample") or [])
+        )
+        meta = result.get("provider_metadata") or {}
+        source_label = meta.get("source") or result.get("provider") or "global_indices"
+        provider = (
+            source_label if source_label in {"eastmoney", "yahoo", "tencent"} else "global_indices"
+        )
         url = source_url(index_id, provider)
-        try:
-            raw = await _fetch(client, url)
-            observed = datetime.now(UTC)
-            row = _observation(index_id, provider, raw, observed)
-            if row["axes"]["trend"]["value"] is None and provider != "tencent":
-                attempts.append({"provider": provider, "url": url, "status": "INSUFFICIENT_SAMPLE"})
-                continue
-        except (
-            httpx.HTTPError,
-            TimeoutError,
-            ValueError,
-            KeyError,
-            TypeError,
-            AttributeError,
-        ) as exc:
-            code = (
-                "source_http_unavailable"
-                if isinstance(exc, httpx.HTTPStatusError)
-                else "source_unavailable_or_invalid"
-            )
-            attempts.append(
-                {"provider": provider, "url": url, "status": "SOURCE_UNAVAILABLE", "reason": code}
-            )
-            log.warning(
-                "market_daily_source_failed", index_id=index_id, provider=provider, code=code
-            )
-            continue
+        raw = json.dumps({"bars": rows}, ensure_ascii=False).encode()
+        observed = datetime.now(UTC)
+        row = _observation(index_id, provider, raw, observed)
         attempts.append({"provider": provider, "url": url, "status": "OBSERVED"})
         return index_id, provider, raw, row, attempts
-    row = _empty(index_id, "SOURCE_UNAVAILABLE", "price_sources_unavailable")
-    return index_id, None, None, row, attempts
+    except (
+        StoreError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as exc:
+        code = getattr(exc, "code", None) or "source_unavailable_or_invalid"
+        attempts.append(
+            {
+                "provider": "global_indices",
+                "url": url,
+                "status": "SOURCE_UNAVAILABLE",
+                "reason": code,
+            }
+        )
+        log.warning(
+            "market_daily_source_failed",
+            index_id=index_id,
+            provider="global_indices",
+            code=code,
+        )
+        row = _empty(index_id, "SOURCE_UNAVAILABLE", "price_sources_unavailable")
+        return index_id, None, None, row, attempts
 
 
-async def collect():
-    async with httpx.AsyncClient(
-        timeout=8,
-        follow_redirects=False,
-        headers={
-            "User-Agent": "Mozilla/5.0 ResearchWorkbench personal reference",
-            "Referer": "https://quote.eastmoney.com/",
-        },
-    ) as client:
-        return await asyncio.gather(*(_collect_one(client, index_id) for index_id in INDICES))
+async def collect(datahub=None):
+    return await asyncio.gather(*(_collect_one(datahub, index_id) for index_id in INDICES))
 
 
 def _metadata(index_id, observed_market_date):
@@ -488,7 +524,10 @@ async def collect_initial(research, key, *, preview=False):
                     return await run_in_threadpool(
                         _project, research.event_timeline, cached[0]["payload"]
                     )
-            captures = await collect()
+            if "datahub" in inspect.signature(collect).parameters:
+                captures = await collect(getattr(research, "datahub", None))
+            else:
+                captures = await collect()
             if preview:
                 return {
                     "items": [{**row, "attempts": attempts} for _, _, _, row, attempts in captures],

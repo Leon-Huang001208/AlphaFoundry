@@ -262,10 +262,14 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
     for (const file of group.tests) read(file);
     for (const file of group.documents) {read(file);textFiles.add(file);}
     for (const id of group.diagrams) if (!map.diagrams.some(diagram=>diagram.id===id)) issue('diagram_inventory',MAP_PATH,`Unknown group diagram: ${id}`);
-    const registeredTests = baseGroups.find(previous => previous?.id === group.id)?.tests;
+    const baseGroup = baseGroups.find(previous => previous?.id === group.id);
+    const registeredTests = baseGroup?.tests;
     const isRegisteredTest = file => testPath.test(file) && group.tests.includes(file) &&
       Array.isArray(registeredTests) && registeredTests.includes(file);
-    if (!checkedFiles.some(file => matches(file, group.sources) && !isRegisteredTest(file))) continue;
+    const groupPatterns = Array.isArray(baseGroup?.sources)
+      ? [...new Set([...group.sources, ...baseGroup.sources])]
+      : group.sources;
+    if (!checkedFiles.some(file => matches(file, groupPatterns) && !isRegisteredTest(file))) continue;
     const ownerReview = reviewReceiptDirectory && !changed.has(MAP_PATH) && group.documents.some(document => {
       if (!gitFiles.includes(document) || !document.endsWith('.md')) return false;
       const before = readBase(document);
@@ -304,8 +308,10 @@ export function checkResearchArchitecture({projectRoot,changedFiles=[],base}) {
   }
   let researchFiles=[];
   try {researchFiles=walk(root,'app/research_web');} catch {issue('reference_missing','app/research_web','Research source tree unavailable');}
+  const gitFileSet = new Set(gitFiles);
   for (const file of new Set([...researchFiles,...checkedFiles.filter(file=>file.startsWith('app/research_web/'))])) {
     if (!SOURCE_EXTENSIONS.test(file)) continue;
+    if (gitFileSet.has(file) && !fs.lstatSync(path.join(root, file), {throwIfNoEntry: false})) continue;
     if (!groups.some(group=>matches(file,group.sources))) issue('source_unmapped',file,'Research source is not assigned to a documentation group');
   }
 

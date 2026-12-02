@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from app.research_web.datahub import DataHub
 from app.research_web.datahub.broker import Resolution
-from app.research_web.datahub.contracts import BusinessQuery, Query
+from app.research_web.datahub.contracts import BusinessQuery
 from app.research_web.datahub.providers import ProviderError, Result
 from app.research_web.datahub.storage_activity import StorageRunner
 from app.research_web.store import Store, StoreError
@@ -176,21 +176,20 @@ class ExecutionHealthTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(self.hub._latest_execution_health(), {})
 
-    async def test_translated_legacy_provider_query_uses_original_business_capability(self):
+    async def test_translated_business_provider_query_uses_original_business_capability(self):
         business = BusinessQuery(
             capability="fund_data",
             source="eastmoney_fund",
             parameters={"dataset": "nav", "code": "000001"},
         )
-        translated = Query(source="fund_nav", code="000001")
 
         async def provider(request, **kwargs):
-            self.assertIsInstance(request, Query)
+            self.assertIsInstance(request, BusinessQuery)
             return Result(rows=[{"nav": 1}], status="complete")
 
         with patch("app.research_web.datahub.providers.fetch", provider):
             await self.hub._execute_business(
-                self.sid, "translated", business, Resolution("eastmoney_fund", translated, [])
+                self.sid, "translated", business, Resolution("eastmoney_fund", business, [])
             )
         evidence = self.hub._latest_execution_health()["eastmoney_fund"][0]
         self.assertEqual(evidence["capability"], "fund_data")

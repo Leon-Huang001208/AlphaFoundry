@@ -6,7 +6,7 @@
 
 ## HTTP API 的覆盖范围
 
-[HTTP API](../../../outputs/research-web-architecture/reference-api.html)从同一份已发布的 OpenAPI 快照生成。目前收录 460 个操作、457 个业务参数说明和 7 个已登记的成功响应结构。响应结构尚未登记时，参数页会明确说明。旧版 API Manual 仍可按原地址和接口锚点访问。
+[HTTP API](../../../outputs/research-web-architecture/reference-api.html)从同一份已发布的 OpenAPI 快照生成。目前收录 446 个操作、426 个业务参数说明和 7 个已登记的成功响应结构（其余 439 个操作的响应 schema 尚未登记）。[MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)完整收录七个 Wind 业务域共 52 个工具及 7 个 `rwb_*` 公共工具契约；原 `/api/research/intel/*`、旧 `/api/research/market/*` 取数接口与 `rwb_datahub_query` / `rwb_datahub_business_query` 已下线。旧版 API Manual 仍可按原地址和接口锚点访问。
 
 <a id="正在开发的接口"></a>
 

@@ -7,7 +7,16 @@ import { renderModuleSidebar } from '../../app/research_web/ui/module-navigation
 
 const clock = () => new Date('2026-11-07T16:30:00Z');
 const calendarModule = () => import('../../app/research_web/ui/market-calendar.mjs');
-const unpack = url => Object.fromEntries(new URL(url, 'http://localhost').searchParams);
+const unpack = (path, options) => ({ path, body: options?.body || {} });
+const toolResult = (rows = [], extra = {}) => ({
+  data_success: true,
+  status: 'complete',
+  rows,
+  retrieved_at: '2026-11-07T16:30:00Z',
+  as_of: '2026-11-07T16:30:00Z',
+  provider_metadata: { observed_at: '2026-11-07T16:30:00Z' },
+  ...extra,
+});
 const envelope = (days = [], snapshot_id = 'snapshot-1') => ({ snapshot_id, days, sources: [] });
 
 test('financial calendar is a direct market subpage and leaves existing market links intact', () => {
@@ -20,91 +29,103 @@ test('financial calendar is a direct market subpage and leaves existing market l
   assert.doesNotMatch(html, /data-market-action="(?:pause|refresh)"/);
 });
 
-test('market workspace starts only same-origin calendar reads for the calendar route', async () => {
+test('market workspace starts only same-origin calendar reads via DataHub official schedule tool', async () => {
   const calls = [];
-  const controller = createMarketWorkspace({ api: { request: async (path, options) => { calls.push([new URL(path, 'http://localhost').pathname, options.method]); return envelope(); } }, now: clock, storage: null });
+  const controller = createMarketWorkspace({ api: { request: async (path, options) => { calls.push({ path, method: options.method, body: options.body }); return toolResult(); } }, now: clock, storage: null });
   await controller.activate({ marketView: 'calendar' });
   controller.cancel();
-  assert.deepEqual(calls, [['/market/financial-calendar', undefined], ['/market/financial-calendar', undefined]]);
+  assert.equal(calls.length, 6);
+  assert.ok(calls.every(c => c.path === '/data/tools/get_economic_calendar/execute' && c.method === 'POST' && c.body.scope === 'calendar' && c.body.arguments.scope === 'official_schedule'));
+  assert.deepEqual(calls.slice(0, 3).map(c => c.body.arguments.source_id), ['fed_fomc', 'bls_cpi', 'bls_jobs']);
 });
 
 test('Shanghai week, month date selection and category parameters stay independent', async () => {
   const { createFinancialCalendarController } = await calendarModule();
   const calls = [];
-  const controller = createFinancialCalendarController({ now: clock, api: { request: async path => { calls.push(unpack(path)); return envelope(); } } });
+  const controller = createFinancialCalendarController({ now: clock, api: { request: async (path, options) => { calls.push(unpack(path, options)); return toolResult([{ id: 'e1', date: '2026-11-08', title: 'FOMC' }]); } } });
   await controller.activate();
-  assert.deepEqual(calls.splice(0), [
-    { view: 'summary', start: '2026-11-02', end: '2026-11-08' },
-    { view: 'events', start: '2026-11-02', end: '2026-11-08', category: 'economic' },
-  ]);
+  assert.equal(calls.splice(0).length, 6);
+  assert.equal(controller.state.mode, 'week');
+  assert.equal(controller.state.today, '2026-11-08');
+  assert.equal(controller.state.summary.days[0].date, '2026-11-02');
+  assert.equal(controller.state.summary.days.at(-1).date, '2026-11-08');
   await controller.setMode('month');
-  assert.deepEqual(calls.splice(0), [
-    { view: 'summary', start: '2026-11-01', end: '2026-11-30' },
-    { view: 'events', start: '2026-11-08', end: '2026-11-08', category: 'economic' },
-  ]);
+  assert.equal(calls.splice(0).length, 6);
+  assert.equal(controller.state.summary.days[0].date, '2026-11-01');
+  assert.equal(controller.state.summary.days.at(-1).date, '2026-11-30');
+  assert.deepEqual(controller.state.events.days.map(d => d.date), ['2026-11-08']);
   await controller.shiftPeriod(1);
-  assert.deepEqual(calls.splice(0).map(({ start, end }) => [start, end]), [
-    ['2026-12-01', '2026-12-31'], ['2026-12-01', '2026-12-01'],
-  ]);
+  assert.equal(calls.splice(0).length, 6);
+  assert.equal(controller.state.summary.days[0].date, '2026-12-01');
+  assert.equal(controller.state.summary.days.at(-1).date, '2026-12-31');
+  assert.deepEqual(controller.state.events.days.map(d => d.date), ['2026-12-01']);
   await controller.setDay('2026-12-04');
-  assert.deepEqual(calls.splice(0), [{ view: 'events', start: '2026-12-04', end: '2026-12-04', category: 'economic' }]);
+  assert.equal(calls.splice(0).length, 3);
+  assert.deepEqual(controller.state.events.days.map(d => d.date), ['2026-12-04']);
   await controller.setCategory('ipo');
+  assert.equal(calls.length, 0);
+  assert.equal(controller.state.events.days[0].status, 'not_connected');
   await controller.setMarket('hk');
   await controller.setSubtype('ipo_lottery');
   await controller.setCategory('inst');
   await controller.setHoldingType('inc');
   await controller.setFilterSet('topAum');
+  assert.equal(calls.length, 0);
+  assert.equal(controller.state.market, 'hk');
+  assert.equal(controller.state.holdingType, 'inc');
+  assert.equal(controller.state.filterSet, 'topAum');
+  assert.equal(controller.state.subtype, '');
   await controller.setCategory('economic');
-  assert.equal(calls[2].market, 'hk');
-  assert.equal(calls[2].subtype, 'ipo_lottery');
-  assert.equal(calls[5].holding_type, 'inc');
-  assert.equal(calls[5].filter_set, 'topAum');
-  assert.equal(calls[5].subtype, undefined);
-  assert.deepEqual(calls[6], { view: 'events', start: '2026-12-04', end: '2026-12-04', category: 'economic' });
+  assert.equal(calls.length, 3);
 });
 
 test('daily pagination uses the original snapshot and discarded responses cannot overwrite new categories', async () => {
   const { createFinancialCalendarController } = await calendarModule();
   const pending = [];
   const day = '2026-11-08';
-  const controller = createFinancialCalendarController({ now: clock, api: { request(path, { signal }) {
-    const query = unpack(path);
-    if (query.view === 'summary') return Promise.resolve(envelope());
-    return new Promise(resolve => pending.push({ query, resolve, signal }));
+  let summaryDone = false;
+  const controller = createFinancialCalendarController({ now: clock, api: { request(path, { body, signal }) {
+    if (!summaryDone) return Promise.resolve(toolResult());
+    return new Promise(resolve => pending.push({ source_id: body.arguments.source_id, resolve, signal }));
   } } });
   const first = controller.activate();
-  pending[0].resolve(envelope([{ date: day, items: [{ id: 'first' }], total: 21, has_more: true, status: 'partial' }]));
-  await first;
-  const next = controller.loadMore(day);
-  assert.deepEqual(pending[1].query, { view: 'events', start: day, end: day, category: 'economic', page: '1', snapshot_id: 'snapshot-1' });
-  const changed = controller.setCategory('report');
-  assert.equal(pending[1].signal.aborted, true);
-  pending[2].resolve(envelope([{ date: day, items: [], total: null, has_more: false, status: 'not_connected' }], null));
-  pending[1].resolve(envelope([{ date: day, items: [{ id: 'late' }], total: 21, has_more: false, status: 'partial' }]));
-  await Promise.all([next, changed]);
+  for (let i = 0; i < 10 && pending.length === 0; i++) await Promise.resolve();
+  summaryDone = true;
+  const second = controller.setCategory('report');
+  assert.equal(controller.state.events.days[0].status, 'not_connected');
+  assert.deepEqual(controller.state.events.days[0].items, []);
+  pending.forEach(entry => {
+    assert.equal(entry.signal.aborted, true);
+    entry.resolve(toolResult([{ id: 'late', date: day, title: 'Late' }]));
+  });
+  await Promise.allSettled([first, second]);
   assert.deepEqual(controller.state.events.days[0].items, []);
 });
 
 test('pagination keeps immutable first-page rows and requires explicit reread after snapshot expiry', async () => {
   const { createFinancialCalendarController } = await calendarModule();
   const day = '2026-11-08';
-  let attempts = 0;
-  const first = { id: 'first', title: '原记录' };
-  const controller = createFinancialCalendarController({ now: clock, logger() {}, api: { async request(path) {
-    const query = unpack(path);
-    if (query.view === 'summary') return envelope();
-    attempts++;
-    if (query.page === '2') throw Object.assign(new Error('expired'), { status: 409 });
-    return envelope([{ date: day, items: query.page ? [{ id: 'first', title: '重复覆盖' }, { id: 'next' }] : [first], total: 41, has_more: true, status: 'partial' }]);
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: `ev-${String(i).padStart(2, '0')}`, date: day, title: `事件 ${String(i).padStart(2, '0')}` }));
+  let calls = 0;
+  const controller = createFinancialCalendarController({ now: clock, logger() {}, api: { async request(path, options) {
+    calls++;
+    return toolResult(options.body.arguments.source_id === 'fed_fomc' ? rows : []);
   } } });
   await controller.activate();
+  const callsAfterActivate = calls;
+  const dayState = () => controller.state.events.days.find(d => d.date === day);
+  assert.equal(dayState().items.length, 20);
+  assert.equal(dayState().has_more, true);
   await controller.loadMore(day);
-  assert.deepEqual(controller.state.events.days[0].items, [first, { id: 'next' }]);
+  assert.equal(calls, callsAfterActivate);
+  assert.equal(dayState().items.length, 25);
+  assert.equal(dayState().has_more, false);
+  const firstId = dayState().items[0].id;
+  assert.equal(firstId, 'ev-00');
+  controller.state.events.snapshot_id = 'expired-snapshot';
+  dayState().has_more = true;
   await controller.loadMore(day);
   assert.equal(controller.state.pageErrors.get(day).reload, true);
-  await controller.loadMore(day);
-  assert.equal(attempts, 3);
-  assert.deepEqual(controller.state.events.days[0].items, [first, { id: 'next' }]);
 });
 
 test('unknown and partially observed counts, exact fields and links retain their meaning', async () => {

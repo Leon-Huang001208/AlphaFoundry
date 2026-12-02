@@ -63,6 +63,7 @@ body{font-size:16px;line-height:1.65}.top{min-height:80px;padding:16px 32px;gap:
 @media(max-width:760px){.top{min-height:110px;flex-wrap:wrap;padding:12px 16px;gap:12px}.version{font-size:11px}.menu{margin:0 0 0 auto;order:2}.theme-control{order:3}.search-box{flex-basis:100%;order:4;max-width:none;margin:0}.search-results{min-width:0}.layout{display:block}.sidebar,.home-page .sidebar{top:110px;height:calc(100vh - 110px);padding:20px;display:none}.sidebar.open,.home-page .sidebar.open{display:block}.home-page main,main{padding:24px 20px 48px}.home-page .layout{margin:0}.home-page h1,h1{font-size:30px}h2{font-size:23px}.brand{font-size:15px}.theme-control select{max-width:96px}.brand img{width:21px}.home-page .catalogue{margin-top:22px}}
 .catalogue h2{font-size:18px;margin:20px 0 10px}.catalogue li{line-height:1.7}h2 code,h3 code{font-size:inherit;background:none;padding:0}h2,h3,[id]{scroll-margin-top:104px}
 @media(max-width:760px){.version{display:none}h2,h3,[id]{scroll-margin-top:128px}}
+.mcp-domain-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:20px 0 28px}.mcp-domain-card{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-decoration:none;color:var(--fg)}.mcp-domain-card:hover{border-color:var(--link)}.mcp-domain-card strong{display:block;font-size:15px;margin-bottom:4px;color:var(--link)}.mcp-domain-card small{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}.mcp-meta-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px;font-size:13px;color:var(--muted)}.mcp-meta-bar a{text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:2px 8px;background:var(--panel)}.mcp-badge{display:inline-block;font:600 11px/1.4 ui-monospace,monospace;padding:2px 8px;border-radius:3px;border:1px solid var(--line);background:var(--panel);color:var(--muted)}.mcp-badge--live{color:#1a7f37;border-color:#1a7f3755;background:#1a7f3712}.mcp-badge--adapter{color:var(--link);border-color:#0969a055;background:var(--active)}.mcp-badge--cred{color:#9a6700;border-color:#9a670055;background:#9a670012}@media(prefers-color-scheme:dark){.mcp-badge--live{color:#56d364}.mcp-badge--cred{color:#e3b341}}:root[data-theme=dark] .mcp-badge--live{color:#56d364}:root[data-theme=dark] .mcp-badge--cred{color:#e3b341}
 """
 
 # Global section menus sit above the section-specific sidebar and article TOC.
@@ -374,9 +375,78 @@ MCP_DOMAIN_SPECS = (
     ("stock_data", "stock", "stock_data · 股票数据"),
     ("fund_data", "fund", "fund_data · 基金数据"),
     ("index_data", "index", "index_data · 指数与板块"),
+    ("bond_data", "bond", "bond_data · 债券数据"),
     ("financial_docs", "docs", "financial_docs · 公告、资讯与研报"),
-    ("economic_data", "economic", "economic_data · 宏观数据"),
+    ("economic_data", "economic", "economic_data · 宏观与行业数据"),
+    ("analytics_data", "analytics", "analytics_data · 通用结构化取数"),
 )
+
+MCP_TOOL_BADGES = {
+    "get_stock_kline": ("mcp-badge--live", "公开+多源实测 · 支持日/分钟K"),
+    "get_stock_quote": ("mcp-badge--live", "公开+多源实测 · 快照/分时"),
+    "get_stock_financials": ("mcp-badge--live", "公开+多源实测 · 财务/OpenBB"),
+    "get_stock_market_snapshot": ("mcp-badge--live", "公开实测 · 新浪全市场"),
+    "get_stock_limit_up_pool": ("mcp-badge--live", "公开实测 · 东财涨停池"),
+    "get_stock_billboard": ("mcp-badge--live", "公开实测 · 东财龙虎榜"),
+    "get_stock_company_profile": ("mcp-badge--live", "公开实测 · 东财 F10"),
+    "get_stock_equity_holders": ("mcp-badge--live", "公开+多源实测 · 股东数据"),
+    "get_stock_fund_flow": ("mcp-badge--adapter", "适配器已实现 · AKShare/Wind"),
+    "get_stock_margin_trading": ("mcp-badge--cred", "需天软/Wind 凭据"),
+    "search_assets": ("mcp-badge--adapter", "适配器已实现 · A股身份检索"),
+    "get_trading_calendar": ("mcp-badge--adapter", "适配器已实现 · CN 交易日历"),
+    "search_stocks": ("mcp-badge--adapter", "适配器已实现 · 股票池/NL需配置"),
+    "get_stock_price_indicators": ("mcp-badge--adapter", "适配器已实现 · 截面行情指标"),
+    "get_stock_basicinfo": ("mcp-badge--adapter", "适配器已实现 · 档案/NL需配置"),
+    "get_stock_fundamentals": ("mcp-badge--adapter", "适配器已实现 · 财务/NL需配置"),
+    "get_stock_events": ("mcp-badge--adapter", "适配器已实现 · 股票事件"),
+    "get_stock_technicals": ("mcp-badge--adapter", "适配器已实现 · 资金与技术面"),
+    "get_risk_metrics": ("mcp-badge--cred", "需已配置风险适配器"),
+    "get_fund_detail": ("mcp-badge--live", "公开实测 · 东财基金"),
+    "get_fund_kline": ("mcp-badge--adapter", "适配器已实现 · 净值/K线"),
+    "get_fund_quote": ("mcp-badge--adapter", "适配器已实现 · 估值/报价"),
+    "get_fund_info": ("mcp-badge--adapter", "适配器已实现 · 基金档案"),
+    "get_fund_financials": ("mcp-badge--adapter", "适配器已实现 · 净值财务"),
+    "get_fund_holdings": ("mcp-badge--adapter", "适配器已实现 · 披露持仓"),
+    "search_funds": ("mcp-badge--cred", "需已配置基金筛选源"),
+    "get_fund_price_indicators": ("mcp-badge--cred", "需已配置基金指标源"),
+    "get_fund_performance": ("mcp-badge--cred", "需已配置基金业绩源"),
+    "get_fund_holders": ("mcp-badge--cred", "需已配置持有人源"),
+    "get_fund_company_info": ("mcp-badge--cred", "需已配置基金公司源"),
+    "get_index_price_indicators": ("mcp-badge--live", "公开实测 · core-v1/terminal-v2/global-v1"),
+    "get_index_kline": ("mcp-badge--live", "公开实测 · A股+global-v1"),
+    "get_index_quote": ("mcp-badge--adapter", "适配器已实现 · A股+global-v1"),
+    "get_index_basicinfo": ("mcp-badge--live", "公开实测 · 板块列表/成分"),
+    "get_index_fundamentals": ("mcp-badge--cred", "需已配置指数估值源"),
+    "get_index_technicals": ("mcp-badge--live", "公开实测 · 板块资金流"),
+    "get_industry_classification_snapshot": ("mcp-badge--live", "公开实测 · 新浪行业分组"),
+    "get_bond_basicinfo": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_bond_issuer_info": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_bond_market_data": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_bond_financial_data": ("mcp-badge--cred", "需已配置债券供应商"),
+    "get_company_announcements": ("mcp-badge--cred", "需金融 MCP 凭据"),
+    "get_financial_news": ("mcp-badge--live", "公开实测 · 财联社电报"),
+    "get_stock_disclosure": ("mcp-badge--live", "公开实测 · 东财公告列表/正文"),
+    "search_announcements": ("mcp-badge--cred", "需金融 MCP 凭据 · 岗底斯公告"),
+    "get_stock_news": ("mcp-badge--live", "公开实测 · Golddata 资讯"),
+    "search_research_reports": ("mcp-badge--cred", "需金融 MCP 凭据 · 岗底斯研报"),
+    "get_intel_feed": ("mcp-badge--adapter", "适配器已实现 · ext_golddata_intel"),
+    "get_economic_data": ("mcp-badge--adapter", "适配器已实现 · 宏观序列/EDB需配置"),
+    "get_economic_series": ("mcp-badge--live", "公开实测 · 中美宏观/FRED/NYFed/TGA"),
+    "get_economic_calendar": ("mcp-badge--live", "公开实测 · ForexFactory/官方日程"),
+    "get_financial_data": ("mcp-badge--cred", "只读参数化 · 需MySQL或外部源配置"),
+}
+
+
+def _mcp_tool_meta_bar(domain_slug, domain_title, tool_name):
+    badge_cls, badge_label = MCP_TOOL_BADGES.get(tool_name, ("mcp-badge--adapter", "适配器已实现"))
+    return (
+        '<div class="mcp-meta-bar">'
+        f'<span class="mcp-badge {badge_cls}">{html.escape(badge_label)}</span>'
+        f'<a href="{domain_slug}.html">{html.escape(domain_title)}</a>'
+        '<a href="reference-api-datahub.html">HTTP 统一执行接口</a>'
+        '<a href="reference-data-sources.html">数据源清单</a>'
+        "</div>"
+    )
 
 
 def split_mcp_reference(markdown, parent):
@@ -429,11 +499,20 @@ def split_mcp_reference(markdown, parent):
                         (parent["slug"], parent["title"]),
                         (domain_slug, domain_title),
                     ],
-                    "body": render(tool_body_md),
+                    "body": _mcp_tool_meta_bar(domain_slug, domain_title, tool_name)
+                    + render(tool_body_md),
                 }
             )
         domains.append(
             {"id": domain_id, "slug": domain_slug, "title": domain_title, "tools": tools}
+        )
+        domain_bar = (
+            '<div class="mcp-meta-bar">'
+            '<span class="mcp-badge mcp-badge--adapter">available</span>'
+            f'<span class="mcp-badge">{len(tools)} 个工具</span>'
+            '<a href="reference-mcp.html">返回七域总览</a>'
+            '<a href="reference-data-sources.html">核对数据源状态</a>'
+            "</div>"
         )
         subpages.insert(
             len(subpages) - len(tools),
@@ -443,14 +522,22 @@ def split_mcp_reference(markdown, parent):
                 "group": "参考手册",
                 "summary": f"{domain_title} 业务域工具索引与入口。",
                 "parent_crumbs": [(parent["slug"], parent["title"])],
-                "body": render(domain_intro),
+                "body": domain_bar + render(domain_intro),
             },
         )
 
+    cards_html = "".join(
+        f'<a class="mcp-domain-card" href="{domain["slug"]}.html">'
+        f'<strong>{html.escape(domain["title"])}</strong>'
+        f'<small>{len(domain["tools"])} 个工具 · 点击查看参数、返回口径与数据源</small></a>'
+        for domain in domains
+    )
     summary_rows = [
         "## Wind 七域业务工具总览",
         "",
         "点击任意业务域进入域索引页，或直接点击工具名进入该工具的文档。",
+        "",
+        f'<div class="mcp-domain-grid">{cards_html}</div>',
         "",
         "| 业务域 | 工具数 | 已注册工具 |",
         "| --- | --- | --- |",
@@ -528,11 +615,15 @@ def data_sources(root):
         path = posixpath.normpath(posixpath.join("docs", unquote(url.path)))
         if path.startswith(("../", "/")) or not (root / path).is_file():
             raise ValueError(f"Invalid data source reference: {url.path}")
-        href = urlunsplit((
-            "https", "github.com",
-            "/Leon-Huang001208/ResearchWorkbench/blob/master/" + quote(path),
-            url.query, url.fragment,
-        ))
+        href = urlunsplit(
+            (
+                "https",
+                "github.com",
+                "/Leon-Huang001208/ResearchWorkbench/blob/master/" + quote(path),
+                url.query,
+                url.fragment,
+            )
+        )
         return f'href="{html.escape(href, quote=True)}"'
 
     markdown = read(root, "docs/DATA_SOURCES.md").split("\n", 1)[1]
@@ -544,7 +635,9 @@ def build(root, legacy):
     api = json.loads(read(root, "docs/manual/api-reference.json"))
     pages = navigation["pages"]
     section_pages = pages.copy()
-    architecture_map = json.loads(read(root, "docs/architecture/research-web/architecture-map.json"))
+    architecture_map = json.loads(
+        read(root, "docs/architecture/research-web/architecture-map.json")
+    )
     architecture_links = [("architecture", "完整架构阅读页")]
     for diagram in architecture_map["diagrams"]:
         graph = json.loads(read(root, diagram["source"]))
@@ -605,7 +698,7 @@ def build(root, legacy):
         + "</ul>"
     )
     manual_body += "".join(render(domain["markdown"]) for domain in api["domains"])
-    manual_body += '<a id="gaps"></a><h2 id="缺口清单">缺口清单</h2><p>当前记录 457 个业务参数说明与 7 个成功响应结构；其余 453 个操作的响应结构尚未登记。</p>'
+    manual_body += '<a id="gaps"></a><h2 id="缺口清单">缺口清单</h2><p>当前记录 426 个业务参数说明与 7 个成功响应结构；其余 439 个操作的响应结构尚未登记。</p>'
     pages.append(
         {
             "slug": "api-manual",
@@ -710,14 +803,18 @@ def build(root, legacy):
                     + "</a>"
                 )
                 if item["slug"] == "reference-api":
-                    api_open = " open" if slug.startswith("reference-api") or slug == "api-manual" else ""
+                    api_open = (
+                        " open" if slug.startswith("reference-api") or slug == "api-manual" else ""
+                    )
                     sidebar += (
                         f'<details class="nav-branch"{api_open}>'
                         f"<summary>{link_html}{CHEVRON_SVG}</summary>"
                         '<div class="nav-children">'
                     )
                     for domain in api["domains"]:
-                        sidebar += navigation_child("reference-api-" + domain["slug"], domain["title"], slug)
+                        sidebar += navigation_child(
+                            "reference-api-" + domain["slug"], domain["title"], slug
+                        )
                     sidebar += navigation_child("api-manual", "HTTP API · 单页兼容版", slug)
                     sidebar += navigation_child("api-atlas", "接口与源码索引（API Atlas）", slug)
                     sidebar += "</div></details>"
@@ -787,7 +884,6 @@ def build(root, legacy):
                             )
                         sidebar += "</div></details>"
                     for anchor, label in (
-                        ("bond_data-与-analytics_data保留域", "bond / analytics · 保留域"),
                         ("后续工具与数据源接入规划roadmap", "接入规划 · Roadmap"),
                         ("异步任务控制与目录配套工具", "任务控制 · status/cancel"),
                         ("只读冻结档案共享工具rwbread-场景", "只读档案共享 · rwb.read"),
@@ -898,8 +994,7 @@ def build(root, legacy):
 
     home = {"slug": "index", "title": "RWB 文档", "group": ""}
     content = (
-        '<p>从一份资料开始研究，或按任务查阅操作步骤、数据口径和接口。</p>'
-        '<ul class="catalogue">'
+        "<p>从一份资料开始研究，或按任务查阅操作步骤、数据口径和接口。</p>" '<ul class="catalogue">'
     )
     for index, group in enumerate(groups):
         content += (
