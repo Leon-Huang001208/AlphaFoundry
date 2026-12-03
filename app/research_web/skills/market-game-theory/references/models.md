@@ -33,4 +33,4 @@
 
 - Nash（1950），多人博弈均衡。[论文](https://doi.org/10.1073/pnas.36.1.48)
 - Osborne 与 Rubinstein（1994），策略式、扩展式与重复博弈。[教材](https://arielrubinstein.tau.ac.il/books/GT.pdf)
-- Baldwin 与 Meese（1979），猪的社会行为受操作性条件作用的实验，是智猪类比的背景资料。[论文](https://doi.org/10.1016/0304-3762(79)90051-3)
+- Baldwin 与 Meese（1979），猪的社会行为受操作性条件作用的实验，是智猪类比的背景资料。[论文](https://doi.org/10.1016/0003-3472(79)90033-2)
