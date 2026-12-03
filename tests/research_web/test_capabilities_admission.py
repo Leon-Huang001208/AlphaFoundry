@@ -77,24 +77,30 @@ def discovery(native, service):
     native.rpc = rpc
 
 
-def test_builtin_investor_skills_publish_and_read_frozen_casebook(api):
+@pytest.mark.parametrize(
+    ("cid", "question", "case_text"),
+    [
+        ("warren-buffett-perspective", "用 Buffett 的方法分析护城河", "喜诗糖果"),
+        ("william-oneil-perspective", "用 CAN SLIM 判断突破", "C10"),
+    ],
+)
+def test_builtin_investor_skills_publish_and_read_frozen_casebook(api, cid, question, case_text):
     client, native, service = api
     rows = client.get("/api/research/capabilities?kind=skill").json()["items"]
     investors = [row for row in rows if row["category"].startswith("投资大师 · ")]
     assert sum(row["category"] == "投资大师 · 国内" for row in investors) == 9
-    assert sum(row["category"] == "投资大师 · 国外" for row in investors) == 23
+    assert sum(row["category"] == "投资大师 · 国外" for row in investors) == 24
     for row in investors:
         assert row["enabled"] and row["version"] == 1 and row["readiness"]["admitted"]
         version = service.capabilities.version_path(row["id"], 1)
         assert (version / "references/casebook.md").stat().st_size > 1000
         assert (version / "references/voice.md").read_text(encoding="utf-8").startswith("# ")
 
-    cid = "warren-buffett-perspective"
     sid = client.post("/api/research/sessions", json={}).json()["id"]
     discovery(native, service)
     response = client.post(
         f"/api/research/sessions/{sid}/messages",
-        json={"text": "用 Buffett 的方法分析护城河", "capability_id": cid, "capability_version": 1},
+        json={"text": question, "capability_id": cid, "capability_version": 1},
         headers={"Idempotency-Key": "investor-perspective"},
     )
     assert response.status_code == 202, response.text
@@ -108,7 +114,9 @@ def test_builtin_investor_skills_publish_and_read_frozen_casebook(api):
     assert scope["admitted"] and resource_path in scope["read_paths"]
     session_root = service.store.directory(sid)
     casebook = session_root / resource_path / "references/casebook.md"
-    assert "喜诗糖果" in casebook.read_text(encoding="utf-8")
+    assert case_text in casebook.read_text(encoding="utf-8")
+    if cid == "william-oneil-perspective":
+        assert "规则口径" in casebook.with_name("primary-evidence.md").read_text(encoding="utf-8")
 
     if sys.platform == "darwin":
         from pathlib import Path
@@ -118,7 +126,7 @@ def test_builtin_investor_skills_publish_and_read_frozen_casebook(api):
         code = (
             "from pathlib import Path\n"
             f"casebook = Path({str(casebook.relative_to(session_root))!r}).read_text(encoding='utf-8')\n"
-            "print(next(line for line in casebook.splitlines() if '喜诗糖果' in line))"
+            f"print(next(line for line in casebook.splitlines() if {case_text!r} in line))"
         )
         result = run_script(
             SandboxConfig(service.store.root, Path(sys.executable)),
@@ -127,7 +135,7 @@ def test_builtin_investor_skills_publish_and_read_frozen_casebook(api):
             read_paths=scope["read_paths"],
         )
         assert result.status == "completed", result
-        assert "喜诗糖果" in result.stdout
+        assert case_text in result.stdout
 
 
 def test_user_selected_method_is_version_locked_and_recorded_without_new_authority(api):
@@ -459,7 +467,7 @@ def test_native_auto_skill_resources_are_snapshotted_before_plain_send(api):
         for row in service.capabilities.list("skill")["items"]
         if row["category"].startswith("投资大师 · ")
     }
-    assert len(investors) == 32
+    assert len(investors) == 33
     assert actual_nonpack == original_nonpack | owned | investors
     for cid in investors:
         assert (root / "resources/capabilities" / cid / "1/references/casebook.md").is_file()

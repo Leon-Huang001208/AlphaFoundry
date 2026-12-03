@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "Bridge market_intraday and suffixed fund_data codes in LocalDataReader, fix reference-mcp.html domain card HTML rendering, and sync PyTorch Documentation Center with local_store and rwb resident deploy without changing top-level architecture boundaries.",
-  "reason": "LocalDataReader changes stay inside app/research_web/local_store/reader.py and documentation changes stay inside scripts/documentation_center.py and docs/manual/pages/; top-level README product boundaries remain accurate."
+  "summary": "Add the William O’Neil CAN SLIM perspective to the built-in skills and documentation center, alongside the upstream LocalDataReader and documentation updates.",
+  "reason": "The existing skill seed, versioned resources and search index support CAN SLIM. The upstream local-store bridge and documentation updates preserve the top-level architecture and the README entry points."
 }
