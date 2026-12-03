@@ -532,13 +532,11 @@ def split_mcp_reference(markdown, parent):
         f'<small>{len(domain["tools"])} 个工具 · 点击查看参数、返回口径与数据源</small></a>'
         for domain in domains
     )
-    summary_rows = [
-        "## Wind 七域业务工具总览",
-        "",
-        "点击任意业务域进入域索引页，或直接点击工具名进入该工具的文档。",
-        "",
-        f'<div class="mcp-domain-grid">{cards_html}</div>',
-        "",
+    intro_and_header_md = (
+        f"{intro}\n\n## Wind 七域业务工具总览\n\n"
+        "点击任意业务域进入域索引页，或直接点击工具名进入该工具的文档。"
+    )
+    table_rows = [
         "| 业务域 | 工具数 | 已注册工具 |",
         "| --- | --- | --- |",
     ]
@@ -546,11 +544,16 @@ def split_mcp_reference(markdown, parent):
         tool_links = "、".join(
             f"[`{tool['name']}`]({tool['slug']}.html)" for tool in domain["tools"]
         )
-        summary_rows.append(
+        table_rows.append(
             f"| [{domain['title']}]({domain['slug']}.html) | {len(domain['tools'])} | {tool_links} |"
         )
-    overview_md = "\n\n".join([intro, "\n".join(summary_rows), *overview_tail])
-    return overview_md, domains, subpages
+    tail_md = "\n\n".join(["\n".join(table_rows), *overview_tail])
+    overview_html = (
+        render(intro_and_header_md)
+        + f'<div class="mcp-domain-grid">{cards_html}</div>'
+        + render(tail_md)
+    )
+    return overview_html, domains, subpages
 
 
 def plain(value):
@@ -653,8 +656,8 @@ def build(root, legacy):
             continue
         raw_md = read(root, f"docs/manual/pages/{page['slug']}.md")
         if page["slug"] == "reference-mcp":
-            overview_md, mcp_domains, mcp_subpages = split_mcp_reference(raw_md, page)
-            page["body"] = render(overview_md).replace(
+            overview_html, mcp_domains, mcp_subpages = split_mcp_reference(raw_md, page)
+            page["body"] = overview_html.replace(
                 'href="../../../outputs/research-web-architecture/', 'href="'
             )
             continue

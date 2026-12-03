@@ -1627,3 +1627,122 @@ def test_gate_repairs_storage_read_digest_ordering_frequency_and_ext_dataset(
     )
     assert rotated_res["sample"][0]["close"] == 8888.0
     assert live_calls == ["akshare"]
+
+
+def test_local_reader_bridges_market_intraday_and_suffixed_fund_code(tmp_path):
+    store = LocalDataStore(tmp_path / "local-store", require_workdisk=False, min_free_bytes=1024)
+    store.initialize()
+    now = datetime(2026, 3, 2, 10, 0, 0, tzinfo=UTC)
+    reader = LocalDataReader(store.root, enabled=True, require_workdisk=False, clock=lambda: now)
+
+    _commit_items(
+        store,
+        "market_quotes_indices.stock_minute.1m.none",
+        "600519.SH",
+        "akshare_minute",
+        [
+            _make_record(
+                dataset_id="market_quotes_indices.stock_minute.1m.none",
+                table_name="bars_minute",
+                source="akshare_minute",
+                upstream_id=f"akshare_minute:600519.SH:{bar_ts}",
+                raw_obj={"bar_ts": bar_ts, "close": close},
+                ingested_at=now.isoformat(),
+                fields={
+                    "symbol": "600519.SH",
+                    "bar_ts": bar_ts,
+                    "trade_date": "2026-03-02",
+                    "cycle": "1m",
+                    "adjustment": "none",
+                    "open": close - 4.0,
+                    "high": close + 1.0,
+                    "low": close - 5.0,
+                    "close": close,
+                    "volume": 1000.0,
+                    "amount": close * 1000.0,
+                },
+            )
+            for bar_ts, close in (
+                ("2026-03-02T09:31:00+08:00", 1504.0),
+                ("2026-03-02T09:35:00+08:00", 1509.0),
+                ("2026-03-02T10:05:00+08:00", 1511.0),
+            )
+        ],
+    )
+
+    intraday_hit = reader.read_for_business_query(
+        BusinessQuery(
+            capability="market_intraday",
+            parameters={
+                "asset": "600519.SH",
+                "asset_type": "stock",
+                "begin": "2026-03-02 09:30:00",
+                "end": "2026-03-02 09:40:00",
+            },
+            purpose="display",
+            quality="allow_stale",
+        )
+    )
+    assert intraday_hit is not None
+    assert intraday_hit.provider_id == "akshare_minute"
+    assert [r["bar_ts"] for r in intraday_hit.rows] == [
+        "2026-03-02T01:31:00+00:00",
+        "2026-03-02T01:35:00+00:00",
+    ]
+
+    # Index intraday has no canonical local minute table -> cleanly returns None
+    index_miss = reader.read_for_business_query(
+        BusinessQuery(
+            capability="market_intraday",
+            parameters={
+                "asset": "000300.SH",
+                "asset_type": "index",
+                "begin": "2026-03-02 09:30:00",
+                "end": "2026-03-02 09:40:00",
+            },
+            purpose="display",
+            quality="allow_stale",
+        )
+    )
+    assert index_miss is None
+
+    # Suffixed fund code (e.g., 510300.SH from get_fund_kline) hits 6-digit fund_records
+    _commit_items(
+        store,
+        "financials_fundamentals.fund_nav",
+        "510300",
+        "eastmoney_fund",
+        [
+            _make_record(
+                dataset_id="financials_fundamentals.fund_nav",
+                table_name="fund_records",
+                source="eastmoney_fund",
+                upstream_id="eastmoney_fund:510300:2026-03-02",
+                raw_obj={"fund_code": "510300", "unit_nav": 4.123},
+                ingested_at=now.isoformat(),
+                fields={
+                    "fund_code": "510300",
+                    "record_type": "nav",
+                    "business_date": "2026-03-02",
+                    "item_key": "unit_nav",
+                    "payload_json": {"fund_code": "510300", "unit_nav": 4.123},
+                },
+            )
+        ],
+    )
+    fund_hit = reader.read_for_business_query(
+        BusinessQuery(
+            capability="fund_data",
+            parameters={
+                "code": "510300.SH",
+                "dataset": "nav",
+                "start_date": "2026-03-02",
+                "end_date": "2026-03-02",
+            },
+            purpose="display",
+            quality="allow_stale",
+        )
+    )
+    assert fund_hit is not None
+    assert fund_hit.provider_id == "eastmoney_fund"
+    assert fund_hit.rows[0]["unit_nav"] == 4.123
