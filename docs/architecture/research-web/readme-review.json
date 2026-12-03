@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "Bridge market_intraday and suffixed fund_data codes in LocalDataReader, fix reference-mcp.html domain card HTML rendering, and sync PyTorch Documentation Center with local_store and rwb resident deploy without changing top-level architecture boundaries.",
-  "reason": "LocalDataReader changes stay inside app/research_web/local_store/reader.py and documentation changes stay inside scripts/documentation_center.py and docs/manual/pages/; top-level README product boundaries remain accurate."
+  "summary": "从既有种子注册八个独立股市分析 Skill，复用能力目录、会话快照和文档参考索引。",
+  "reason": "变更只增加分析指令、参考资料和技能元数据，沿用既有准入和来源授权。"
 }

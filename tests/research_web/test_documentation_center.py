@@ -307,7 +307,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
 
     parent = "reference-skills.html"
     index = (ARTIFACTS / parent).read_text()
-    assert "74 项" in index
+    assert f'{sum(entry["kind"] == "skill" for entry in entries.values())} 项' in index
     assert {
         "内置技能分类",
         "skill-的输入与依赖",

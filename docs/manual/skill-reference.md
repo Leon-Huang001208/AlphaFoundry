@@ -4,6 +4,174 @@
 
 ```json
 {
+  "crowd-psychology-analysis": {
+    "kind": "skill",
+    "name": "群体心理与叙事传播",
+    "category": "市场",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "分析《乌合之众》、信息级联、题材扩散和盘中退潮。",
+    "materials": "观察时间、主题成分、消息与同期行情。",
+    "example": "题材只剩龙头在涨，叙事还在扩散吗？",
+    "output": "传播时间线、广度与集中度、竞争解释和失效条件。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "behavioral-finance-analysis": {
+    "kind": "skill",
+    "name": "行为金融与决策偏差",
+    "category": "研究框架",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "分析锚定、近期偏差、处置效应和过度自信。",
+    "materials": "决策及其时间、当时证据、可用交易或预测记录。",
+    "example": "这次高开会不会让我锚定在原来的看多结论？",
+    "output": "偏差假设、竞争解释、证据强弱和复核条件。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "market-game-theory": {
+    "kind": "skill",
+    "name": "市场博弈论",
+    "category": "研究框架",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用纳什均衡、占优策略、囚徒困境、智猪博弈及其他博弈推演行动。",
+    "materials": "参与者、候选行动、收益与约束证据。",
+    "example": "各家基金拥挤持仓退出会构成囚徒困境吗？",
+    "output": "收益排序或行动树、模型选择、竞争解释和失效条件。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "market-microstructure-analysis": {
+    "kind": "skill",
+    "name": "市场微观结构",
+    "category": "市场",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "研究盘口、竞价、流动性和成交冲击。",
+    "materials": "交易市场、时间窗、分钟线或盘口、当日规则。",
+    "example": "这次放量炸板是重新定价还是流动性突然收缩？",
+    "output": "交易阶段、价差与深度、竞争机制及观察窗口。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "flows-positioning-analysis": {
+    "kind": "skill",
+    "name": "资金流与仓位约束",
+    "category": "市场",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "研究指数调仓、ETF 申赎、去杠杆、回补和对冲压力。",
+    "materials": "资金事件、流向或仓位、口径与披露时间。",
+    "example": "调仓生效日哪类资金可能在尾盘集中交易？",
+    "output": "参与者和触发时间、方向与可估区间、证据缺口。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "expectation-gap-analysis": {
+    "kind": "skill",
+    "name": "预期差与事件定价",
+    "category": "事件与政策",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "研究事前共识、公告新增信息与事件窗口定价。",
+    "materials": "原始披露、同口径事前预期、证券及基准表现。",
+    "example": "财报超预期但指引下修，怎样解释高开回落？",
+    "output": "预期对照、传导、市场反应及复核时点。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "political-policy-analysis": {
+    "kind": "skill",
+    "name": "政治与政策分析",
+    "category": "事件与政策",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "研究选举、立法和监管的权责、执行及市场传导。",
+    "materials": "发布原件、现行规则、市场敞口、明示假设。",
+    "example": "这项补贴从草案到执行，谁真正拿到钱？",
+    "output": "政策变更、节点、传导链及验证条件。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
+  "cross-market-comparison": {
+    "kind": "skill",
+    "name": "跨市场比较",
+    "category": "市场",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "对照 A 股、港股、美股在制度、参与者和信息环境上的差异。",
+    "materials": "配对证券、时间窗、汇率、基准及市场规则。",
+    "example": "同一家公司 A/H 股对同一个政策为何反应不同？",
+    "output": "可比性、对齐收益、竞争解释和验证窗口。",
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+  },
   "document-reading": {
     "kind": "skill",
     "name": "资料解读",
