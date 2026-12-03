@@ -7801,6 +7801,67 @@ Functions:
 - `fail`
 
 
+## `app/research_web/finboard/__init__.py`
+
+Module docstring:
+> Topic dashboard builder powered by ResearchWorkbench DataHub snapshots and local datasets.
+
+Imports:
+- `engine`
+- `providers`
+
+
+## `app/research_web/finboard/engine.py`
+
+Module docstring:
+> Self-contained financial topic dashboard builder with visual and prose quality gates.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `html`
+- `json`
+- `typing`
+
+Classes:
+- `DashboardCard`
+- `DashboardChart`
+- `DashboardSpec`
+- `DashboardAuditResult`
+
+Functions:
+- `audit_dashboard`
+  - Run visual density/attribution (hallmark) and prose clarity (humanizer) gates.
+- `build_dashboard_html`
+  - Render an escaped, standalone HTML dashboard referencing DataHub provenance.
+
+
+## `app/research_web/finboard/providers.py`
+
+Module docstring:
+> DataHub snapshot and local CSV/JSON providers for topic dashboards.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `core.observability`
+- `csv`
+- `dataclasses`
+- `json`
+- `pathlib`
+- `typing`
+
+Classes:
+- `SnapshotPayload`
+- `RwbDataHubProvider`
+  - Consume immutable DataHub snapshot files or call a DataHub executor.
+  - methods: __init__, load_snapshot_dir, execute_tool
+- `LocalDatasetProvider`
+  - Read local CSV or JSON datasets for offline dashboard prototyping.
+  - methods: load_file
+
+
 ## `app/research_web/fingpt_retirement.py`
 
 Module docstring:
@@ -9060,6 +9121,50 @@ Functions:
 - `_budget_parent`
   - Pin nodes, not mutable directory timestamps, while writers wait on lock.
 - `main`
+
+
+## `app/research_web/llm_wiki/__init__.py`
+
+Module docstring:
+> Obsidian-compatible incremental research wiki compiler bridging WeKnora and DataHub.
+
+Imports:
+- `vault`
+
+
+## `app/research_web/llm_wiki/vault.py`
+
+Module docstring:
+> Three-layer Obsidian-compatible research wiki: inbox -> raw -> wiki with strict audit.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `json`
+- `pathlib`
+- `re`
+- `shutil`
+- `typing`
+
+Classes:
+- `VaultAuditReport`
+
+Functions:
+- `_utc_now`
+- `_safe_slug`
+- `init_vault`
+  - Initialize inbox/raw/wiki layers and root control files without overwriting existing files.
+- `_append_log`
+- `ingest_weknora_source`
+  - Copy an immutable original into inbox/ and emit its 1:1 derived raw/ Markdown note.
+- `ingest_datahub_snapshot`
+  - Project an immutable DataHub snapshot into raw/数据快照/ with full provenance.
+- `compile_wiki_page`
+  - Create or incrementally update a wiki page without silently overwriting prior views.
+- `audit_vault`
+  - Read-only consistency audit across inbox/, raw/, and wiki/.
 
 
 ## `app/research_web/local_integrations/__init__.py`
@@ -11565,6 +11670,48 @@ Imports:
 Classes:
 - `ModelProfilesMixin`
   - methods: model_profile_registry, model_profile_identity, assert_session_model_profile, require_model_profiles_idle, model_profile_referenced, _store_model_profiles, list_model_profiles, _sync_profile_flags, save_model_profile, activate_model_profile, archive_model_profile
+
+
+## `app/research_web/model_updater/__init__.py`
+
+Module docstring:
+> Excel financial model updater and Excel relay bridge.
+
+Imports:
+- `updater`
+
+
+## `app/research_web/model_updater/updater.py`
+
+Module docstring:
+> Safe Excel financial model updater with formula protection and Excel relay recalculation.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `hashlib`
+- `httpx`
+- `openpyxl`
+- `pathlib`
+- `typing`
+- `urllib.parse`
+
+Classes:
+- `AssumptionUpdate`
+- `CellChangeRecord`
+- `WorkbookAuditReport`
+- `ExcelRelayClient`
+  - Delegate workbook recalculation (including Wind Excel formulas) to RWB Excel relay.
+  - methods: __init__, recalculate_workbook
+
+Functions:
+- `repair_gbk_filename`
+  - Repair CP437-decoded GBK filenames commonly produced by Windows ZIP archives.
+- `apply_assumption_updates`
+  - Update assumption cells in an Excel workbook while protecting formula cells.
+- `audit_workbook_formulas`
+  - Scan workbook for Excel error tokens, Wind plugin formulas, and optional balance checks.
 
 
 ## `app/research_web/multiuser/__init__.py`

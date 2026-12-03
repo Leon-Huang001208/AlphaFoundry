@@ -124,7 +124,7 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 `ext_gjresearch` 通过固定 HTTPS Streamable HTTP 入口 `https://gjquant.com.cn/gjresearch/mcp` 接入 DataHub（Bearer Token 由本机 OS Keyring 保管，不写入源码、普通配置或日志）。
 2026-12-03 只读探测核实返回 `gjresearch` v1.30.0（3 元工具、83 项授权能力、321 张表 + 2 研报数据集）：
 - **空白域优先主源**：港股个股与指数（23+3 表，代码规范化为 `hk0700`）、中债估值与可转债（30 表，激活 `bond_data`）、期货与期权衍生品/黄金现货（34+4 表，接入第 8 域 `derivatives_data`）、财联社历史新闻 `cls_news`、国内研报检索与全文 Markdown 读取（`read_research_report`）及外资研报摘要检索（样本 `report_read` 正文为空时显式降级为 `partial` 标注）。
-- **边界与约束**：`gjquant` 量化因子库返回 `DATA_ACCESS_DENIED`；历史 PIT 与回测等价未逐表核验，`purpose="backtest"` 或带 `as_of` 请求保持 fail-closed 拒绝。
+- **边界与约束**：2026-12-03 晚间复验 `gjquant` 量化因子库已开通（`data.catalog(kind="factor")` 返回 `queryable: true`，如 `Amount_Mean_20D` 等量价因子，更新至 `2026-12-01`）；历史 PIT 与回测等价未逐表核验，`purpose="backtest"` 或带 `as_of` 请求保持 fail-closed 拒绝。
 
 ### 免密钥海外、科技链与看板公开源收编（2026-12-03 Phase 2）
 

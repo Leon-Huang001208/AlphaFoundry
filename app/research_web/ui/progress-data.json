@@ -3,6 +3,31 @@
   "asOf": "2026-12-03",
   "features": [
     {
+      "id": "productivity-loops-phase3",
+      "module": "研究工作流",
+      "title": "专题看板引擎、研究 Wiki 编译层与 Excel 模型更新闭环（Phase 3）",
+      "summary": "落地三大研究生产力闭环：基于 DataHub 不可变快照的专题看板生成引擎（finboard）、兼容 Obsidian 的三层增量知识编译层（llm_wiki），以及带公式保护和 Excel relay 重算桥接的财务模型更新器（model_updater）；同时接入已开通的 gjquant 因子查询支持。",
+      "scope": "新增 app/research_web/finboard/（12 模板、RwbDataHubProvider、LocalDatasetProvider、视觉/文风双门禁）、app/research_web/llm_wiki/（inbox/raw/wiki 三层、7 投研模板、保留历史分歧与一致性审计）、app/research_web/model_updater/（GBK 文件名修复、公式防覆盖、Wind 公式识别与 ExcelRelayClient）；同步校准 providers_gjresearch.py 支持 gjquant 因子查询。",
+      "next": "完成同候选 GitHub Actions 必需门禁与 macOS 干净安装验收并合入主线，随后按路线图推进 Phase 4（垂类 Skills 改造、方法中心自进化与量化审计门禁）。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "已在 macOS 本地完成定向单元回归及 ruff/black/isort 检查；尚待 GitHub Actions 必需 CI 与 macOS 干净安装验证，未变更常驻服务，Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "数据源清单与 Phase 3 生产力闭环说明",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md"
+        }
+      ]
+    },
+    {
       "id": "public-sources-ninth-domain-phase2",
       "module": "数据与连接",
       "title": "免密钥海外/科技公开源收编与第九域产业链/另类数据（Phase 2）",

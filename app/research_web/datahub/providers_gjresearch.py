@@ -27,6 +27,8 @@ DEFAULT_BATCH_SIZE = 200
 MAX_GJ_BATCH_SIZE = 500
 REQUEST_TIMEOUT_SECONDS = 16
 VERIFY_TIMEOUT_SECONDS = 10
+DEFAULT_CATALOG_VERSION = "1-4535e14c963fb7277be3"
+DEFAULT_QUERY_VERSION = "1"
 
 _HK_CODE_PATTERN = re.compile(r"^(?:hk)?0*([0-9]{1,5})(?:\.HK)?$", re.IGNORECASE)
 _CN_CODE_PATTERN = re.compile(r"^(?:(sh|sz|bj))?([0-9]{6})(?:\.(SH|SZ|BJ))?$", re.IGNORECASE)
@@ -173,7 +175,11 @@ def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, A
         if dataset == "data_catalog":
             return (
                 "capability_execute",
-                {"capability": "data.catalog", "arguments": arguments},
+                {
+                    "capability_id": "data.catalog",
+                    "capability_version": DEFAULT_CATALOG_VERSION,
+                    "arguments": arguments,
+                },
                 {"upstream_tool": "capability_execute", "upstream_capability": "data.catalog"},
             )
         if dataset == "data_query":
@@ -181,7 +187,11 @@ def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, A
             query_args.setdefault("batch_size", bounded_batch)
             return (
                 "capability_execute",
-                {"capability": "data.query", "arguments": query_args},
+                {
+                    "capability_id": "data.query",
+                    "capability_version": DEFAULT_QUERY_VERSION,
+                    "arguments": query_args,
+                },
                 {"upstream_tool": "capability_execute", "upstream_capability": "data.query"},
             )
         raise ProviderError("gjresearch_dataset_unknown")
@@ -350,6 +360,33 @@ def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, A
         )
 
     if cap == "factor_macro":
+        factor_name = params.get("factor")
+        if isinstance(factor_name, str) and factor_name.strip():
+            cap_args = {
+                "query_type": "factor",
+                "factor": factor_name.strip(),
+                "limit": bounded_batch,
+            }
+            if params.get("code") or params.get("asset"):
+                cap_args["code"] = normalize_cn_code(params.get("code") or params.get("asset"))
+            if params.get("start_date"):
+                cap_args["start_date"] = _compact_date(params["start_date"])
+            if params.get("end_date"):
+                cap_args["end_date"] = _compact_date(params["end_date"])
+            return (
+                "capability_execute",
+                {
+                    "capability_id": "data.query",
+                    "capability_version": DEFAULT_QUERY_VERSION,
+                    "arguments": cap_args,
+                },
+                {
+                    "upstream_tool": "capability_execute",
+                    "upstream_capability": "data.query",
+                    "data_source": "gjquant",
+                    "factor": factor_name.strip(),
+                },
+            )
         series = params.get("series") or params.get("metric_ids")
         table = (
             "global_macro_data"
