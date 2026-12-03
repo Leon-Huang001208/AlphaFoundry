@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "Add WorkDisk LocalDataReader, local_store HTTP endpoints, ResearchService APScheduler wiring, and rwb local-data CLI without changing top-level architecture boundaries.",
-  "reason": "LocalDataStore and LocalDataReader operate inside the existing DataHub, ResearchService, and CLI module boundaries; full contract is documented in docs/research-web-local-data-store.md and architecture-map.json."
+  "summary": "从既有种子注册八个独立股市分析 Skill，复用能力目录、会话快照和文档参考索引。",
+  "reason": "变更只增加分析指令、参考资料和技能元数据，沿用既有准入和来源授权。"
 }

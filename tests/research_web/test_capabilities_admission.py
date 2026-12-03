@@ -130,6 +130,44 @@ def test_builtin_investor_skills_publish_and_read_frozen_casebook(api):
         assert "喜诗糖果" in result.stdout
 
 
+def test_market_analysis_skills_publish_independently_and_freeze_game_models(api):
+    client, native, service = api
+    ids = {
+        "crowd-psychology-analysis",
+        "behavioral-finance-analysis",
+        "market-game-theory",
+        "market-microstructure-analysis",
+        "flows-positioning-analysis",
+        "expectation-gap-analysis",
+        "political-policy-analysis",
+        "cross-market-comparison",
+    }
+    rows = client.get("/api/research/capabilities?kind=skill").json()["items"]
+    published = {row["id"]: row for row in rows if row["id"] in ids}
+    assert set(published) == ids
+    for cid, row in published.items():
+        assert row["enabled"] and row["version"] == 1 and row["readiness"]["admitted"]
+        path = service.capabilities.version_path(cid, 1) / "references/evidence-protocol.md"
+        assert path.is_file()
+
+    cid = "market-game-theory"
+    sid = client.post("/api/research/sessions", json={}).json()["id"]
+    discovery(native, service)
+    response = client.post(
+        f"/api/research/sessions/{sid}/messages",
+        json={"text": "基金抢先减仓是否构成囚徒困境？", "capability_id": cid, "capability_version": 1},
+        headers={"Idempotency-Key": "market-game-theory"},
+    )
+    assert response.status_code == 202, response.text
+    selection = service.store.receipt(sid, cid)["capability"]
+    assert selection["native_name"] == cid
+    assert service.native_admission(sid, cid, tool_name="skill", loaded=True)["admitted"]
+    model_card = service.store.directory(sid) / selection["resource_path"] / "references/models.md"
+    content = model_card.read_text(encoding="utf-8")
+    for label in ("纳什均衡", "占优策略", "囚徒困境", "智猪博弈"):
+        assert label in content
+
+
 def test_user_selected_method_is_version_locked_and_recorded_without_new_authority(api):
     client, native, service = api
     sid = client.post("/api/research/sessions", json={}).json()["id"]

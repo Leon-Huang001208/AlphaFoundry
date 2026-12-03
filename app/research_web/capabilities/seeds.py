@@ -720,11 +720,77 @@ def _workflow_package(spec):
     )
 
 
+MARKET_ANALYSIS_SPECS = (
+    {
+        "slug": "crowd-psychology-analysis",
+        "name": "群体心理与叙事传播",
+        "description": "分析《乌合之众》、信息级联、题材扩散和盘中退潮。",
+        "category": "市场",
+    },
+    {
+        "slug": "behavioral-finance-analysis",
+        "name": "行为金融与决策偏差",
+        "description": "分析锚定、近期偏差、处置效应和过度自信。",
+        "category": "研究框架",
+    },
+    {
+        "slug": "market-game-theory",
+        "name": "市场博弈论",
+        "description": "用纳什均衡、占优策略、囚徒困境、智猪博弈及其他博弈推演行动。",
+        "category": "研究框架",
+    },
+    {
+        "slug": "market-microstructure-analysis",
+        "name": "市场微观结构",
+        "description": "研究盘口、竞价、流动性和成交冲击。",
+        "category": "市场",
+    },
+    {
+        "slug": "flows-positioning-analysis",
+        "name": "资金流与仓位约束",
+        "description": "研究指数调仓、ETF 申赎、去杠杆、回补和对冲压力。",
+        "category": "市场",
+    },
+    {
+        "slug": "expectation-gap-analysis",
+        "name": "预期差与事件定价",
+        "description": "研究事前共识、公告新增信息与事件窗口定价。",
+        "category": "事件与政策",
+    },
+    {
+        "slug": "political-policy-analysis",
+        "name": "政治与政策分析",
+        "description": "研究选举、立法和监管的权责、执行及市场传导。",
+        "category": "事件与政策",
+    },
+    {
+        "slug": "cross-market-comparison",
+        "name": "跨市场比较",
+        "description": "对照 A 股、港股、美股在制度、参与者和信息环境上的差异。",
+        "category": "市场",
+    },
+)
+
+
 def seed_packages():
     root = Path(__file__).parents[1] / "skills"
     protocol = root / "_shared" / "evidence-protocol.md"
     return [
         *(_skill_package(root, spec, protocol) for spec in SKILL_SPECS),
+        *(
+            _skill_package(
+                root,
+                {
+                    **spec,
+                    "scenarios": [spec["name"]],
+                    "default_formats": [],
+                    "required_tools": [],
+                    "evidence_protocol": True,
+                },
+                protocol,
+            )
+            for spec in MARKET_ANALYSIS_SPECS
+        ),
         *_investor_packages(root, protocol),
         *(_workflow_package(spec) for spec in WORKFLOW_SPECS),
         *(_method_package(spec) for spec in METHOD_SPECS),
