@@ -136,11 +136,13 @@ export function focusProgressTarget(root, route) {
 export function createProgressWorkspace({ root, route, notify, logger }) {
   const controller = createProgressController({ logger, notify: () => { if (route().page === 'progress') notify(); } });
   root.addEventListener('change', event => {
+    if (event.target?.closest?.('[data-rwb-react-progress]')) return;
     const form = event.target.closest?.('[data-progress-filters]');
     if (route().page !== 'progress' || !form) return;
     window.location.hash = progressHref(route(), { ...Object.fromEntries(new FormData(form)), item: '', month: '' });
   });
   root.addEventListener('click', event => {
+    if (event.target?.closest?.('[data-rwb-react-progress]')) return;
     const link = event.target.closest?.('[data-progress-target]');
     const ordinary = !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (event.button === undefined || event.button === 0);
     if (ordinary && route().page === 'progress' && link?.hash === window.location.hash) { event.preventDefault(); focusProgressTarget(root, route()); }
@@ -151,6 +153,7 @@ export function createProgressWorkspace({ root, route, notify, logger }) {
     if (route().page === 'progress' && index) index.open = !globalThis.matchMedia('(max-width: 780px)').matches;
   });
   return {
+    controller,
     render: () => renderProgress(controller.state, route()),
     async open() {
       const requested = route(); await controller.load();

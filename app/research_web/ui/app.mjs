@@ -29,12 +29,12 @@ import { createSessionSearch } from './session-search.mjs';
 import { downloadAnswer } from './answer-actions.mjs';
 import { empty, isClawWelcome, renderClawWelcome, renderConversation, copyResearchText, renderHistory } from './views.mjs';
 import { icon } from './icons.mjs';
-import { renderReportWorkspace } from './report-workspace.mjs';
+import { renderReportWorkspace, reportHref } from './report-workspace.mjs';
 import { createReportOperations } from './report-operations.mjs';
 import { researchRecipes, renderResearchRecipes } from './research-report.mjs';
 import { renderComposer, renderQuickSkills, removeTabbitMentionQuery, slashKey, skillMatches, tabbitKey, tabbitMentionQuery } from './composer.mjs';
 import { catalogLabel, focusContextControl, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, primaryRailModel, renderAppearancePicker, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
-import { assetWorkspaceModel, contextPanelModel, fingptWorkspaceModel, marketWorkspaceModel, sidebarModel, topbarModel, workspaceNoticesModel } from './shell-bridge.mjs';
+import { assetWorkspaceModel, contextPanelModel, createPhase3ModelBuilders, fingptWorkspaceModel, marketWorkspaceModel, sidebarModel, topbarModel, workspaceNoticesModel } from './shell-bridge.mjs';
 import { marketDashboardViewModel } from './market-dashboard-view.mjs';
 
 import { createCapabilityController } from './capability-controller.mjs';
@@ -51,7 +51,8 @@ import { readAssetObservation } from './asset-workspace.mjs';
 import { assetHref, assetTopicKey } from './asset-navigation.mjs';
 import { renderOperations } from './operations.mjs';
 import { createIntelController, renderIntel } from './intel.mjs';
-import { createEventResearchWorkspace } from './strategy-validation.mjs';
+import { createEventLab, renderEventLab } from './event-lab.mjs';
+import { createStrategyValidation } from './strategy-validation.mjs';
 import { createDiscoveryController, renderDiscovery } from './discovery.mjs';
 import { packResults } from './pack-ui.mjs';
 import { createScenarioController, renderScenarioPanel, scenarioLaunchContext } from './scenarios.mjs';
@@ -73,6 +74,36 @@ import { createEmbedBridge, createFrameworkLoadGuard, isNativeFramework } from '
 const frameworkLoadGuard = createFrameworkLoadGuard();
 const frameworkEmbedBridge = createEmbedBridge({ origin: globalThis.location?.origin || null, logger: safeLog });
 let frameworkEmbedFrame = null;
+let lastBoundFrameworkFrame = null;
+let lastBoundFrameworkSlug = '';
+let lastBoundFrameworkRevision = '';
+const REACT_WORKSPACE_SELECTOR = '[data-rwb-react-intel], [data-rwb-react-simulation], [data-rwb-react-skills], [data-rwb-react-reports], [data-rwb-react-operations], [data-rwb-react-claw-views], [data-rwb-react-progress], [data-rwb-react-account-history], [data-rwb-react-overlays]';
+const inReactPhase3OwnedDom = (target) => Boolean(target?.closest?.(REACT_WORKSPACE_SELECTOR) && !target?.closest?.('[data-plugin-workspace]'));
+const reactOverlays = { rename: null, del: null, purge: null, doc: null };
+function bindFrameworkIframe(el, slug = state.route.frameworkSlug || '', revision = frameworkState.data?.snapshot?.revision || '') {
+  if (!el) {
+    if (!lastBoundFrameworkFrame || !lastBoundFrameworkFrame.isConnected) {
+      lastBoundFrameworkFrame = null;
+      lastBoundFrameworkSlug = '';
+      lastBoundFrameworkRevision = '';
+      frameworkEmbedFrame = null;
+      frameworkEmbedBridge.clear();
+    }
+    return;
+  }
+  const nextSlug = String(slug || '');
+  const nextRev = String(revision || '');
+  if (el === lastBoundFrameworkFrame && el.isConnected && nextSlug === lastBoundFrameworkSlug && nextRev === lastBoundFrameworkRevision) return;
+  lastBoundFrameworkFrame = el;
+  lastBoundFrameworkSlug = nextSlug;
+  lastBoundFrameworkRevision = nextRev;
+  frameworkEmbedFrame = el;
+  frameworkEmbedBridge.clear();
+  if (frameworkState.data) {
+    try { frameworkEmbedBridge.bind(el, frameworkState.data, crypto.randomUUID()); }
+    catch (error) { safeLog('framework_embed_bind_failed', { error: error.name }); }
+  }
+}
 frameworkEmbedBridge.setTheme(document.documentElement?.dataset?.theme || 'light');
 if (globalThis.MutationObserver && document.documentElement) {
   new MutationObserver(() => { frameworkEmbedBridge.setTheme(document.documentElement.dataset.theme); assetBridge.mountIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -272,7 +303,58 @@ const localIntegrationFilter = createLocalIntegrationFilter({
   render: () => render(),
 });
 const intelController = createIntelController({ onChange: () => { if (state.route.page === 'intel') render(); } });
-const eventResearch = createEventResearchWorkspace({ api, getRoute: () => state.route, onChange: render });
+const currentEventResearchView = (route = state.route) => {
+  if (route?.page === 'intel' && route.intelTab === 'timeline') return 'timeline';
+  if (route?.page !== 'simulation') return null;
+  if (route.simulationView === 'events') return 'studies';
+  if (route.simulationView === 'scores' || route.simulationView === 'strategies') return route.simulationView;
+  return null;
+};
+const eventLabController = createEventLab({
+  request: (...args) => api.request(...args),
+  onChange: () => {
+    const view = currentEventResearchView();
+    if (view && view !== 'strategies') render();
+  },
+});
+const strategyController = createStrategyValidation({
+  api,
+  onChange: () => {
+    if (currentEventResearchView() === 'strategies') render();
+  },
+});
+const eventResearch = {
+  eventLab: eventLabController,
+  strategy: strategyController,
+  isActiveRoute: () => Boolean(currentEventResearchView()),
+  owns: event => Boolean(event.target?.closest?.('.strategy-validation') || event.target?.closest?.('.event-lab')),
+  showsEtfErrors: () => state.route.page === 'simulation' && currentEventResearchView() !== 'strategies',
+  render() {
+    const view = currentEventResearchView();
+    if (view === 'strategies') return strategyController.render();
+    return view ? renderEventLab(eventLabController.state) : '';
+  },
+  activate() {
+    const view = currentEventResearchView();
+    if (view === 'strategies') return strategyController.activate();
+    if (view) return eventLabController.activate(view);
+  },
+  deactivate() {
+    eventLabController.deactivate();
+    strategyController.deactivate();
+  },
+  restore(container) {
+    const view = currentEventResearchView();
+    if (view && view !== 'strategies') eventLabController.restore(container);
+  },
+  handleInput(event) {
+    const ctrl = event.target?.closest?.('.strategy-validation') ? strategyController : event.target?.closest?.('.event-lab') ? eventLabController : null;
+    if (!ctrl) return false;
+    void ctrl.handle(event);
+    return true;
+  },
+  handle: event => (event.target?.closest?.('.strategy-validation') ? strategyController : event.target?.closest?.('.event-lab') ? eventLabController : null)?.handle(event) || false,
+};
 const scenarioController = createScenarioController({ api, changed: () => render(), onOpen: async result => { if (controller.openScenarioHandoff(result)) await showRoute(); } });
 const assetResearch = createAssetResearchController({api,changed:()=>paintAssetResearch(),onResearch:context=>scenarioController.open(context)});
 const discoveryController = createDiscoveryController({ api, onChange: () => { if (state.route.page === 'intel' && state.route.intelTab === 'discovery') render(); }, onNavigate: (mode, sessionId) => { if (sessionId && ['fingpt', 'claw'].includes(mode)) location.hash = `#/${mode}?session=${encodeURIComponent(sessionId)}`; } });
@@ -320,10 +402,15 @@ const assetBridge = createAssetPageBridge({
 const isAssetPage = () => assetBridge.isAssetPage();
 function paintAssetResearch() {
   const slot=root.querySelector('[data-asset-research-slot]'); if(!slot || !isAssetPage())return;
+  const html=renderAssetResearch(assetResearch.state);
+  if (slot.dataset.renderedHtml === html && slot.firstElementChild) return;
   const active=document.activeElement, focus=slot.contains(active)?active.id:null;
+  const actionKey=slot.contains(active)&&!focus?active.getAttribute?.('data-asset-research-action'):null;
   const selection=focus && ['INPUT','TEXTAREA'].includes(active.tagName)?{start:active.selectionStart,end:active.selectionEnd}:null;
-  slot.innerHTML=renderAssetResearch(assetResearch.state);
+  slot.innerHTML=html;
+  slot.dataset.renderedHtml=html;
   if(focus){const replacement=document.getElementById(focus);replacement?.focus({preventScroll:true});if(selection?.start!==null && selection?.start!==undefined)replacement?.setSelectionRange?.(selection.start,selection.end);}
+  else if(actionKey){slot.querySelector(`[data-asset-research-action="${actionKey}"]`)?.focus({preventScroll:true});}
 }
 function syncAssetResearch() {
   if(!isAssetPage()){assetResearch.deactivate();return;}
@@ -355,7 +442,7 @@ const sessionActions = createSessionActions({
   setSuccess: value => { success = value; },
   safeLog,
 });
-sessionActions.bindPointerEvents();
+if (!workbench) sessionActions.bindPointerEvents();
 const capabilityActions = createCapabilityActions({
   api,
   controller,
@@ -1115,6 +1202,46 @@ function searchableCapabilityList() {
   return [...catalog.capabilities, ...catalog.tools.map(item => ({ ...item, kind: 'tool' })), ...catalog.reportWorkflows.map(item => ({ ...item, kind: 'report-workflow' })), ...(catalog.dataCatalog.capabilities || []).map(item => ({ ...item, kind: 'data' }))];
 }
 
+function openSessionOverlayDialog(kind, sessionId) {
+  const list = kind === 'purge' ? catalog.deletedSessions : catalog.sessions;
+  const session = list.find(item => item.id === sessionId);
+  if (!session) return;
+  sessionActions.sessionMenu = null;
+  if (kind === 'rename') reactOverlays.rename = { sessionId: session.id, title: session.title || '', busy: false, error: '' };
+  else if (kind === 'delete') reactOverlays.del = { sessionId: session.id, sessionTitle: session.title || '未命名会话', busy: false, error: '' };
+  else if (kind === 'purge') reactOverlays.purge = { sessionId: session.id, sessionTitle: session.title || '未命名会话', busy: false, error: '' };
+  render();
+}
+
+let phase3Builders = null;
+function getPhase3Builders() {
+  if (!phase3Builders) {
+    phase3Builders = createPhase3ModelBuilders({
+      root, document, window, location, history, api, controller, state, catalog,
+      getPageGeneration: () => pageGeneration, getSuccess: () => success, setSuccess: (v) => { success = v; },
+      getHistoryFilter: () => historyFilter, setHistoryFilter: (v) => { historyFilter = v; },
+      getWorkbenchBusy: () => workbenchBusy, setWorkbenchBusy: (v) => { workbenchBusy = v; },
+      getWorkbenchQueries: () => workbenchQueries, setWorkbenchQueries: (v) => { workbenchQueries = v; },
+      workbenchDrafts, workbenchOwner, etfState,
+      getFrameworkState: () => frameworkState, getFrameworkBot: () => frameworkBot, setFrameworkBot: (v) => { frameworkBot = v; },
+      getCloseFrameworkStream: () => closeFrameworkStream, setCloseFrameworkStream: (v) => { closeFrameworkStream = v; },
+      frameworkEmbedBridge, bindFrameworkIframe, loadFrameworkPage, sendFrameworkQuestion, verifyFrameworkQuestion,
+      getAutomationFormOpen: () => automationFormOpen, setAutomationFormOpen: (v) => { automationFormOpen = v; },
+      getAutomationBusy: () => automationBusy,
+      getOperationsRange: () => operationsRange, setOperationsRange: (v) => { operationsRange = v; }, operationsData, loadOperations,
+      getReportWorkflowDetail: () => reportWorkflowDetail, getReportPageLoading: () => reportPageLoading,
+      getReportPageError: () => reportPageError, getReportWorkflowBusy: () => reportWorkflowBusy,
+      reportWorkflowsAllowed, loadReportPage, reportOperations,
+      qaActive, visibleSessions, isDossierRoute, render, showRoute, loadCatalog, loadWorkbench, closeProjectEditor, safeLog,
+      intelController, discoveryController, hotController, dossierController, eventLabController, strategyController,
+      aihotController, capabilityController, capabilityActions, mcpController, automationForms, researchBots,
+      clawActions, progress, pluginWorkspace, sessionActions, conversationNavigation, scenarioController,
+      reactOverlays, openSessionOverlayDialog,
+    });
+  }
+  return phase3Builders;
+}
+
 function render() {
   if (composingInput?.isConnected !== false && composingInput) { renderAfterComposition = true; return; }
   if (assetBridge.topicNavigation === pageGeneration && isAssetPage() && assetBridge.paintAssetWorkspace()) return;
@@ -1123,8 +1250,8 @@ function render() {
   // Keep the user's own dirty DOM form through unrelated catalog renders.
   // Secrets never enter application state or a server-provided refill.
   const modelForm = root.querySelector('#settings-form[data-dirty]:not(.mp-form)');
-  const dirtyHotForms=[...root.querySelectorAll('[data-hot-form][data-hot-dirty]')];
-  const documentForm = root.querySelector('#document-edit-form');
+  const dirtyHotForms = [...root.querySelectorAll('[data-hot-form][data-hot-dirty]')].filter(item => !item.closest?.('[data-rwb-react-intel]'));
+  const documentForm = workbench ? null : root.querySelector('#document-edit-form');
   const assetPage = root.querySelector('[data-asset-identity]');
   const assetIdentity = `${state.route.assetType || assetBridge.state.observation?.asset_type || 'stock'}:${state.route.asset || assetBridge.state.observation?.asset || ''}`;
   const keepAssetForms = isAssetPage() && assetPage?.dataset.assetIdentity === assetIdentity;
@@ -1138,15 +1265,17 @@ function render() {
   const assetMetricsOpen = keepAssetForms && assetPage.querySelector('.asset-wind-metrics')?.classList.contains('is-open');
   const assetDetails = keepAssetForms ? ['.asset-list-drawer', '.asset-personal-details', '.asset-source-summary', '.asset-identity-switch', '.asset-research-menu', ...(assetPage.dataset.assetView === (state.route.assetView || 'overview') ? ['.asset-chart-details', ...(assetPage.dataset.observationId ? ['.asset-query-controls'] : [])] : [])].map(selector => [selector, assetPage.querySelector(selector)?.open]) : [];
   const active = document.activeElement; const focusId = active?.id;
-  const scenarioNumberFocus = active?.tagName === 'INPUT' && active.type === 'number' && active.closest?.('.scenario-panel') ? active : null;
+  const focusFromOverlay = Boolean(active?.closest?.('[data-rwb-react-overlays]'));
+  const scenarioNumberFocus = !workbench && active?.tagName === 'INPUT' && active.type === 'number' && active.closest?.('.scenario-panel') ? active : null;
   const modelPanelFocus = modelSettingsPanel?.element.contains(active) ? {node:active,action:active.dataset?.mpAction,profile:active.dataset?.profile} : null;
   const activeQuestion = active?.closest?.('[data-question-form]');
   const questionFocus = activeQuestion ? { session: activeQuestion.dataset.qSession, id: activeQuestion.dataset.questionForm, index: activeQuestion.dataset.qIndex, legend: active.matches('legend'), name: active.name, value: active.value } : null;
   const focusedSearchResult = active?.dataset?.globalResultKey;
-  disclosureState.capture(root, active);
+  const disclosureScope = { querySelectorAll: (sel) => [...root.querySelectorAll(sel)].filter((el) => !inReactPhase3OwnedDom(el)) };
+  disclosureState.capture(disclosureScope, active);
   const selection = active && ['TEXTAREA', 'INPUT'].includes(active.tagName) && active.type !== 'password' ? { start: active.selectionStart, end: active.selectionEnd } : null;
   const mainScroll = document.querySelector('#main')?.scrollTop || 0;
-  const scenarioBody = root.querySelector('.scenario-panel .d-drawer-body');
+  const scenarioBody = workbench ? null : root.querySelector('.scenario-panel .d-drawer-body');
   const scenarioScroll = { view: scenarioBody?.dataset?.scenarioView, top: scenarioBody?.scrollTop || 0 };
   const aihotArchiveScroll = root.querySelector('.aihot-archive-scroll')?.scrollTop || 0;
   const conversationScroller = root.querySelector('[data-conversation-scroll]');
@@ -1189,13 +1318,51 @@ function render() {
     const isReactMarketPage = Boolean(workbench && state.route.page === 'market');
     const isReactAssetPage = Boolean(
       workbench &&
-        !isDossierRoute() &&
+        !isDossierRoute(state.route) &&
         (state.route.page === 'assets' ||
           (state.route.page === 'workbench' && ['assets', 'indexes', 'funds', 'bonds'].includes(state.route.section))),
     );
-    const isReactManaged = isSettingsPage || isReactFinGPTPage || isReactMarketPage || isReactAssetPage;
+    const isReactIntelPage = Boolean(
+      workbench &&
+        (state.route.page === 'intel' ||
+          state.route.page === 'aihot' ||
+          isDossierRoute(state.route) ||
+          (isDataWorkspaceRoute(state.route) && ['hot', 'market', 'industry', 'documents'].includes(state.route.section))),
+    );
+    const isReactSimulationPage = Boolean(
+      workbench &&
+        (state.route.page === 'frameworks' ||
+          state.route.page === 'simulation' ||
+          (isDataWorkspaceRoute(state.route) && state.route.section === 'etf-paper')),
+    );
+    const isReactSkillsPage = Boolean(workbench && state.route.page === 'skills');
+    const isReactReportsPage = Boolean(workbench && state.route.page === 'reports');
+    const isClawViewsPage = Boolean(
+      workbench &&
+        ((state.route.page === 'fingpt' && state.route.clawView === 'projects') ||
+          (state.route.page === 'claw' && ['projects', 'plans', 'skills'].includes(state.route.clawView))),
+    );
+    const isReactOperationsPage = Boolean(
+      workbench && (state.route.page === 'operations' || state.route.page === 'research-bots' || isClawViewsPage),
+    );
+    const isReactProgressPage = Boolean(workbench && state.route.page === 'progress');
+    const isReactAccountHistoryPage = Boolean(
+      workbench && (state.route.page === 'account' || state.route.page === 'history'),
+    );
+    const isReactManaged =
+      isSettingsPage ||
+      isReactFinGPTPage ||
+      isReactMarketPage ||
+      isReactAssetPage ||
+      isReactIntelPage ||
+      isReactSimulationPage ||
+      isReactSkillsPage ||
+      isReactReportsPage ||
+      isReactOperationsPage ||
+      isReactProgressPage ||
+      isReactAccountHistoryPage;
     const page = isReactManaged ? '' : noticesHtml + mainPage();
-    const overlays = sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
+    const overlays = workbench ? '' : sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
     const accountNamespace = String(globalThis.__RWB_USER_ID__ || state.account?.id || 'single-user');
     const notices = isReactManaged
       ? workspaceNoticesModel({
@@ -1331,6 +1498,22 @@ function render() {
               },
             })
           : null,
+        intel: isReactIntelPage ? getPhase3Builders().buildIntelModel() : null,
+        simulation: isReactSimulationPage ? getPhase3Builders().buildSimulationModel() : null,
+        skills: isReactSkillsPage ? getPhase3Builders().buildSkillsModel() : null,
+        reports: isReactReportsPage ? getPhase3Builders().buildReportsModel() : null,
+        operations: isReactOperationsPage
+          ? getPhase3Builders().buildOperationsModel(
+              state.route.page === 'research-bots'
+                ? 'research-bots'
+                : isClawViewsPage
+                  ? 'claw-views'
+                  : 'operations',
+            )
+          : null,
+        progress: isReactProgressPage ? getPhase3Builders().buildProgressModel() : null,
+        accountHistory: isReactAccountHistoryPage ? getPhase3Builders().buildAccountHistoryModel() : null,
+        overlaysProps: getPhase3Builders().buildOverlaysModel(),
         notices,
         noticesHtml: isSettingsPage ? noticesHtml : '',
       });
@@ -1356,18 +1539,19 @@ function render() {
   }
   if (active?.isConnected && active.closest('[data-qa-app]')) active.focus({ preventScroll: true });
   syncAssetResearch();
-  eventResearch.restore(root);
-  root.querySelector('.app-shell').inert = scenarioController.state.open;
-  if (scenarioController.state.open && !document.activeElement?.closest?.('.scenario-panel')) root.querySelector('#scenario-query')?.focus({ preventScroll: true });
-  const newFrameworkFrame = root.querySelector('iframe[data-native-framework]');
-  executionEvidenceExpiry.sync();
-  frameworkEmbedFrame = newFrameworkFrame;
-  frameworkEmbedBridge.clear();
-  if (newFrameworkFrame) {
-    try { frameworkEmbedBridge.bind(newFrameworkFrame, frameworkState.data, crypto.randomUUID()); }
-    catch (error) { safeLog('framework_embed_bind_failed', { error: error.name }); }
+  if (!root.querySelector('[data-rwb-react-intel], [data-rwb-react-simulation]')) eventResearch.restore(root);
+  if (!workbench) {
+    root.querySelector('.app-shell').inert = scenarioController.state.open;
+    if (scenarioController.state.open && !document.activeElement?.closest?.('.scenario-panel')) root.querySelector('#scenario-query')?.focus({ preventScroll: true });
   }
-  updateFrameworkBotSlot();
+  executionEvidenceExpiry.sync();
+  if (!workbench) {
+    const newFrameworkFrame = root.querySelector('iframe[data-native-framework]');
+    bindFrameworkIframe(newFrameworkFrame, state.route.frameworkSlug, frameworkState.data?.snapshot?.revision);
+    updateFrameworkBotSlot();
+  } else if (!root.querySelector('[data-rwb-react-simulation]')) {
+    bindFrameworkIframe(null);
+  }
   const freshAihotArchive = root.querySelector('.aihot-archive-scroll');
   if (freshAihotArchive) freshAihotArchive.scrollTop = aihotArchiveScroll;
   window.ResearchWebTheme?.syncControls();
@@ -1375,7 +1559,7 @@ function render() {
   root.querySelectorAll('.session-toolbar [data-toggle-context]').forEach((node) => {
     node.setAttribute('aria-expanded', contextExpanded ? 'true' : 'false');
   });
-  const freshDocumentForm = root.querySelector('#document-edit-form');
+  const freshDocumentForm = workbench ? null : root.querySelector('#document-edit-form');
   if (persistentAssetTerminal) root.querySelector('[data-asset-chart-slot]')?.replaceWith(persistentAssetTerminal);
   for (const [selector, form] of assetForms) root.querySelector(selector)?.replaceWith(form);
   for (const [selector, open] of assetDetails) { const details = root.querySelector(selector); if (details && open !== undefined) details.open = open; }
@@ -1413,57 +1597,64 @@ function render() {
     syncModelForm(modelForm, { busy: state.busy });
   }
   for(const form of dirtyHotForms){
-    const fresh=[...root.querySelectorAll('[data-hot-form]')].find(item=>item.dataset.hotFormKey===form.dataset.hotFormKey);
+    const fresh=[...root.querySelectorAll('[data-hot-form]')].find(item=>!item.closest?.('[data-rwb-react-intel]')&&item.dataset.hotFormKey===form.dataset.hotFormKey);
     if(fresh){const blocked=form.dataset.hotForm==='filters'?hotController.state.loading:hotController.state.busy||hotController.state.pending;form.querySelectorAll('button').forEach(button=>{button.disabled=Boolean(blocked);});fresh.replaceWith(form);}
   }
   document.querySelector('#main').scrollTop = mainScroll;
   const freshConversationScroller = root.querySelector('[data-conversation-scroll]');
   if (freshConversationScroller) freshConversationScroller.scrollTop = conversationScrollPositions.get(freshConversationScroller.dataset.conversationScroll) || 0;
   if (root.querySelector('.nav-scroll')) root.querySelector('.nav-scroll').scrollTop = conversationNavigation.state(state.route.page)?.scrollTop || 0;
-  disclosureState.restore(root);
+  disclosureState.restore(disclosureScope);
   accountMenu.sync();
   accountWorkspace.sync();
   pluginWorkspace.sync();
-  const freshScenarioBody = root.querySelector('.scenario-panel .d-drawer-body');
+  const freshScenarioBody = workbench ? null : root.querySelector('.scenario-panel .d-drawer-body');
   const sameScenarioView = typeof scenarioScroll.view === 'string' && freshScenarioBody?.dataset?.scenarioView === scenarioScroll.view;
   if (sameScenarioView && scenarioNumberFocus) {
     const replacement = document.getElementById(scenarioNumberFocus.id);
     if (replacement && replacement.type === 'number' && !replacement.disabled) replacement.replaceWith(scenarioNumberFocus);
   }
-  if (focusId) {
-    const replacement = document.getElementById(focusId);
-    if (replacement && !replacement.disabled) { replacement.focus({ preventScroll: true }); if (selection && selection.start !== null) replacement.setSelectionRange?.(selection.start, selection.end); }
-  }
-  else if (modelPanelFocus && modelSettingsPanel) {
-    const replacement = modelPanelFocus.node.isConnected ? modelPanelFocus.node : [...modelSettingsPanel.element.querySelectorAll('[data-mp-action]')].find(node=>node.dataset.mpAction===modelPanelFocus.action&&node.dataset.profile===modelPanelFocus.profile);
-    if(replacement && !replacement.disabled) replacement.focus({preventScroll:true});
-  }
-  else if (focusedSearchResult && searchOpen) {
-    ([...root.querySelectorAll('[data-global-result-key]')].find(item => item.dataset.globalResultKey === focusedSearchResult) || document.getElementById('global-search'))?.focus({ preventScroll: true });
-  }
-  else if (questionFocus) {
-    const form = [...root.querySelectorAll('[data-question-form]')].find(item => item.dataset.qSession === questionFocus.session && item.dataset.questionForm === questionFocus.id && item.dataset.qIndex === questionFocus.index);
-    const replacement = questionFocus.legend ? form?.querySelector('legend') : [...(form?.querySelectorAll('input') || [])].find(item => item.name === questionFocus.name && item.value === questionFocus.value);
-    replacement?.focus({ preventScroll: true });
+  const paintFocusedElement = document.activeElement && document.activeElement !== document.body && document.activeElement !== active ? document.activeElement : null;
+  if (!focusFromOverlay && !paintFocusedElement) {
+    if (focusId) {
+      const replacement = document.getElementById(focusId);
+      if (replacement && !replacement.disabled) { replacement.focus({ preventScroll: true }); if (selection && selection.start !== null) replacement.setSelectionRange?.(selection.start, selection.end); }
+    }
+    else if (modelPanelFocus && modelSettingsPanel) {
+      const replacement = modelPanelFocus.node.isConnected ? modelPanelFocus.node : [...modelSettingsPanel.element.querySelectorAll('[data-mp-action]')].find(node=>node.dataset.mpAction===modelPanelFocus.action&&node.dataset.profile===modelPanelFocus.profile);
+      if(replacement && !replacement.disabled) replacement.focus({preventScroll:true});
+    }
+    else if (focusedSearchResult && searchOpen) {
+      ([...root.querySelectorAll('[data-global-result-key]')].find(item => item.dataset.globalResultKey === focusedSearchResult) || document.getElementById('global-search'))?.focus({ preventScroll: true });
+    }
+    else if (questionFocus) {
+      const form = [...root.querySelectorAll('[data-question-form]')].find(item => item.dataset.qSession === questionFocus.session && item.dataset.questionForm === questionFocus.id && item.dataset.qIndex === questionFocus.index);
+      const replacement = questionFocus.legend ? form?.querySelector('legend') : [...(form?.querySelectorAll('input') || [])].find(item => item.name === questionFocus.name && item.value === questionFocus.value);
+      replacement?.focus({ preventScroll: true });
+    }
   }
   if (sameScenarioView) freshScenarioBody.scrollTop = scenarioScroll.top;
-  if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { if (!button.closest?.('[data-rwb-react-fingpt]')) button.disabled = true; });
-  const projectDialog = root.querySelector('.nav-project-dialog');
-  const scenarioPanel = scenarioController.state.open ? root.querySelector('.scenario-panel') : null;
-  if (projectDialog) {
-    for (const sibling of root.children || []) sibling.inert = !sibling.contains(projectDialog);
-    if (!projectDialog.contains(document.activeElement) || document.activeElement?.disabled) (projectDialog.querySelector('input:not(:disabled)') || projectDialog).focus({ preventScroll: true });
-  } else if (scenarioController.state.open) {
-    for (const sibling of root.children || []) sibling.inert = scenarioPanel ? !sibling.contains(scenarioPanel) : Boolean(sibling.matches?.('.app-shell, .mobile-backdrop'));
-  } else {
-    for (const sibling of root.children || []) sibling.inert = false;
+  if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { if (!button.closest?.('[data-rwb-react-fingpt]') && !button.closest?.('[data-rwb-react-overlays]')) button.disabled = true; });
+  if (!workbench) {
+    const projectDialog = root.querySelector('.nav-project-dialog');
+    const scenarioPanel = scenarioController.state.open ? root.querySelector('.scenario-panel') : null;
+    if (projectDialog) {
+      for (const sibling of root.children || []) sibling.inert = !sibling.contains(projectDialog);
+      if (!projectDialog.contains(document.activeElement) || document.activeElement?.disabled) (projectDialog.querySelector('input:not(:disabled)') || projectDialog).focus({ preventScroll: true });
+    } else if (scenarioController.state.open) {
+      for (const sibling of root.children || []) sibling.inert = scenarioPanel ? !sibling.contains(scenarioPanel) : Boolean(sibling.matches?.('.app-shell, .mobile-backdrop'));
+    } else {
+      for (const sibling of root.children || []) sibling.inert = false;
+    }
   }
-  const discoveryDialog = root.querySelector('.discovery-page .d-drawer');
-  if (discoveryDialog) {
-    for (const background of root.querySelectorAll('.discovery-page > :not(.d-drawer-backdrop), .navigation-column, .topbar')) background.inert = true;
-    if (!discoveryDialog.contains(document.activeElement) || document.activeElement?.disabled) root.querySelector('#discovery-drawer-title')?.focus({ preventScroll: true });
-  } else {
-    for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
+  if (!root.querySelector('[data-rwb-react-intel]')) {
+    const discoveryDialog = root.querySelector('.discovery-page .d-drawer');
+    if (discoveryDialog) {
+      for (const background of root.querySelectorAll('.discovery-page > :not(.d-drawer-backdrop), .navigation-column, .topbar')) background.inert = true;
+      if (!discoveryDialog.contains(document.activeElement) || document.activeElement?.disabled) root.querySelector('#discovery-drawer-title')?.focus({ preventScroll: true });
+    } else {
+      for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
+    }
   }
   assetBridge.mountIndicators(Boolean(persistentAssetTerminal));
   assetBridge.mountSearchSlot();
@@ -1549,6 +1740,10 @@ function scheduleLocalStatusRefresh() {
 }
 
 function updateFrameworkBotSlot() {
+  if (workbench && root.querySelector('[data-rwb-react-simulation]')) {
+    render();
+    return;
+  }
   const slot = root.querySelector('[data-framework-bot-slot]');
   if (!slot || !frameworkState.data?.snapshot) return;
   slot.innerHTML = renderEmbeddedBot(frameworkState.data.snapshot, { ...frameworkBot, bridgeReady: frameworkEmbedBridge.ready(state.route.frameworkSlug, frameworkState.data.snapshot.revision) });
@@ -1870,7 +2065,7 @@ async function showRoute() {
   if (!requestedMarket) mcpController.invalidateRequests();
   composerMenu = closedComposerMenu();
   clearTimeout(reportRefreshTimer);
-  const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); conversationNavigation.closeEditors(); if (scenarioController.state.open) scenarioController.close({ silent: true }); answerFeedback.clear(); copiedTransient = '';
+  const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); reactOverlays.rename = null; reactOverlays.del = null; reactOverlays.purge = null; conversationNavigation.closeEditors(); if (scenarioController.state.open) scenarioController.close({ silent: true }); answerFeedback.clear(); copiedTransient = '';
   sidebarCollapsed = isNativeFinGPTEntry(requestedRoute) ? true : ['claw','fingpt'].includes(requestedRoute.page) ? conversationNavigation.state(requestedRoute.page).view.collapsed : modulePreferences.get(moduleKey(requestedRoute));
   sessionActions.cancelProjectMenuTimers();
   await controller.open(requestedRoute);
@@ -2045,6 +2240,7 @@ function selectTabbit(tabId) {
 }
 
 function handleInput(event) {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-bot-form]')) { void researchBots.handle(event); return; }
   if (eventResearch.handleInput(event)) return;
   if (event.target.closest?.('[data-asset-research]')) { void assetResearch.handle(event); return; }
@@ -2121,12 +2317,13 @@ root.addEventListener('compositionend', event => {
 });
 
 root.addEventListener('keydown', (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (sidebarOpen) { trapSecondaryFocus(event, root); if (event.defaultPrevented) return; }
   if (contextOpen) {
     const mobileContext = root.querySelector('.context-panel.mobile-open');
     if (mobileContext && trapTabFocus(event, mobileContext)) return;
   }
-  if (scenarioController.state.open && scenarioController.key(event)) return;
+  if (!workbench && scenarioController.state.open && scenarioController.key(event)) return;
   if (event.target.closest?.('.discovery-page')) {
     if (event.isComposing || event.keyCode === 229) return;
     const drawerKind = discoveryController.state.drawer?.kind;
@@ -2307,7 +2504,8 @@ root.addEventListener('keydown', (event) => {
     if (closeConnectionDrawer(workbench)) { event.preventDefault(); return; }
     event.preventDefault();
     const wasSearchOpen = searchOpen; nativeSessionSearch.close();
-    const focusSession = sessionActions.resetOnEscape();
+    const focusSession = sessionActions.resetOnEscape() || reactOverlays.rename?.sessionId || reactOverlays.del?.sessionId || reactOverlays.purge?.sessionId;
+    reactOverlays.rename = null; reactOverlays.del = null; reactOverlays.purge = null;
     const wasSidebarOpen = sidebarOpen;
     const wasContextOpen = contextOpen;
     sidebarOpen = false; contextOpen = false; slashOpen = false; tabbitOpen = false; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false;
@@ -2335,6 +2533,7 @@ async function configureComposerModel(value) {
 }
 
 root.addEventListener('change', async (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-bot-form]') && await researchBots.handle(event)) return;
   if (eventResearch.owns(event) && await eventResearch.handle(event)) return;
   // This local filter form is submitted explicitly; generic redraw would discard its values.
@@ -2409,6 +2608,7 @@ root.addEventListener('change', async (event) => {
 });
 
 root.addEventListener('toggle', (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (state.route.page === 'aihot' && event.target.isConnected && event.target.dataset?.aihotMonth) aihotController.toggleMonth(event.target.dataset.aihotMonth, event.target.open);
   if (state.route.page === 'aihot' && event.target.isConnected && event.target.matches?.('.aihot-faces[open]')) {
     const popup = event.target.querySelector('.aihot-participants');
@@ -2421,6 +2621,7 @@ root.addEventListener('toggle', (event) => {
 }, true);
 
 root.addEventListener('error', (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.matches?.('.aihot-page img')) event.target.hidden = true;
 }, true);
 
@@ -2472,6 +2673,7 @@ root.addEventListener('paste', (event) => {
 });
 
 root.addEventListener('submit', async (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-research-bots]') && await researchBots.handle(event)) return;
   if (eventResearch.owns(event) && await eventResearch.handle(event)) return;
   if (event.target.matches?.('[data-report-directory-filter]')) {
@@ -2676,6 +2878,7 @@ root.addEventListener('pointerdown', event => {
   if (form && questionAdvanceKey === questionStateKey(form.dataset.qSession, form.dataset.questionForm) && (event.detail > 1 || performance.now() < questionAdvanceUntil)) event.preventDefault();
 });
 root.addEventListener('click', async (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-research-bots]') && await researchBots.handle(event)) return;
   if (sidebarOpen && closesSecondaryDrawer(event)) { sidebarOpen=false; render(); focusSidebarControl(document,true); return; }
   if (eventResearch.owns(event) && await eventResearch.handle(event)) return;
@@ -3129,6 +3332,31 @@ root.addEventListener('click', async (event) => {
     render(); return;
   }
   if ('migrationCancel' in data) { migrationOpen = false; render(); return; }
+  if (workbench && ('documentCreate' in data || 'documentOpen' in data)) {
+    if ('documentCreate' in data && ['docx', 'xlsx', 'pptx'].includes(data.documentCreate) && state.detail?.id) {
+      reactOverlays.doc = { creating: data.documentCreate, file: { name: '新文件' }, sessionId: state.detail.id, busy: false, error: '', draft: null };
+      render();
+      return;
+    }
+    if ('documentOpen' in data) {
+      const file = state.detail?.files?.find((item) => item.id === data.documentOpen);
+      const format = file?.name?.split('.').pop()?.toLowerCase();
+      if (!file || !['docx', 'xlsx', 'pptx'].includes(format)) return;
+      const editor = { file, sessionId: state.detail.id, busy: true, result: null, error: '' };
+      reactOverlays.doc = editor;
+      render();
+      try {
+        const result = await api.documentOperation(editor.sessionId, { format, operation: 'read', mode: 'file', file_id: file.id });
+        if (reactOverlays.doc === editor && state.detail?.id === editor.sessionId) editor.result = result;
+      } catch (error) {
+        if (reactOverlays.doc === editor) editor.error = error.message;
+      } finally {
+        editor.busy = false;
+        render();
+      }
+      return;
+    }
+  }
   if (await sessionActions.handleClick({ event, data, button, clickedNavigationRect })) return;
   if ('skillShortcut' in data) { await capabilityActions.selectCapability(data.skillShortcut); return; }
   if (await capabilityActions.handleClick(data)) return;

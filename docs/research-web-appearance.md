@@ -215,7 +215,7 @@ DSH 0.2.1 升级只更新空实例模型默认值 `deepseek-flash`，保留旧�
 
 Gold 与 Dollar 沿用本页 token，并将高数据墨水原则落实为连续研究画布：Gold 使用 F2/F9/F6/F5/L4，Dollar 使用 F3/F9/F12/F6/F2/F8，其余信息使用紧凑表格和证据卡；颜色只表达数据语义。每个图显示结论、完整值、单位、日期、来源和无障碍说明，不加载外部字体、CDN、图片或品牌素材。框架锚点、图表局部滚动和 Bot 在 390–1440 像素视口保持页面无横向溢出，reduced-motion 下取消非必要过渡。900px 及以下将标题与快照摘要收为上下两段，日期保持单行；关闭的 Bot 入口收为带可访问名称的 44px 圆形按钮，避免宽文字按钮遮挡图表。页面只保留产品壳的一个 `main` 地标，Gold／Dollar 画布分别使用带名称的 `section` 区域。跨框架切换期间复用同一紧凑加载态，不让上一框架画布或数据短暂进入新路由；Dollar F2 只画最近 30 期，避免 60 个标记破坏图表密度。
 
-本页原记录 2026-09-03 经用户确认的 Codex 风格外观；现已于 2026-12 第一阶段（M1–M5）演进为受 T3 Code 移动端 App 启发的**磨砂通透工作台（T3-Code Frosted-Glass Workbench）**（冷色板 `cool slate` + 半透明磨砂层级 + 13 个 React 基础原语 + 组件化壳层与 8 页签设置工作台），并于 2026-12-03 第二阶段完成核心业务工作台（`FinGPTWorkspace`、`MarketWorkspace`、`AssetWorkspace`）的磨砂样式适配及账号级外观偏好服务端同步（`GET/PUT /api/research/appearance`、`theme.js:applyPreferences`、`SettingsWorkbench.tsx` 同步状态徽标），全部业务工作台样式均位于 `ui_frontend/src/styles/shell.css` 且严格消费 `tokens.css` 语义变量（零 `>3px` 裸 px、零裸 hex 颜色），保留研究控制器、原生 DSH、路由、审批、业务插槽与下载契约（**Redesign · Preserve**）。不引入原型脚本、演示目录或非语义硬编码。
+本页原记录 2026-09-03 经用户确认的 Codex 风格外观；现已于 2026-12 第一阶段（M1–M5）演进为受 T3 Code 移动端 App 启发的**磨砂通透工作台（T3-Code Frosted-Glass Workbench）**（冷色板 `cool slate` + 半透明磨砂层级 + 13 个 React 基础原语 + 组件化壳层与 8 页签设置工作台），于 2026-12-03 第二阶段完成核心业务工作台（`FinGPTWorkspace`、`MarketWorkspace`、`AssetWorkspace`）的磨砂样式适配及账号级外观偏好服务端同步（`GET/PUT /api/research/appearance`、`theme.js:applyPreferences`、`SettingsWorkbench.tsx` 同步状态徽标），并于 2026-12-03 第三阶段完成全量辅助业务工作台（`IntelWorkspace`、`SimulationWorkspace`、`SkillsWorkspace`、`ReportsWorkspace`、`OperationsWorkspace`、`ProgressWorkspace`、`AccountHistoryWorkspace`、`EventLabSection`）与全局浮层（`OverlaysHost`）的 React 19 组件化及配套 `styles/phase3-*.css` 严格令牌样式迁移；全部 `ui_frontend/src/styles/*.css` 均严格消费 `tokens.css` 语义变量（零 `>3px` 裸 px、零裸 hex 颜色，编译至 `shell-dist/shell.css` 后由静态交付测试逐条核验 `var(--*)` 解析），继续保留研究控制器、原生 DSH、路由、审批、受控业务/iframe 挂点与下载契约（**Redesign · Preserve**）。不引入原型脚本、演示目录或非语义硬编码。
 
 ## 当前实现
 
@@ -229,9 +229,9 @@ Hot 页面复用同一中性token、按钮、设置分类与单main地标。宽�
 | `tokens.css` | 唯一间距/字号/圆角/动效/颜色角色尺度来源，并定义 `--glass-*` 磨砂、动效、密度、高对比度（`data-contrast='high'`）、字号缩放（`data-font-scale`）、导航模式（`data-rail-mode`）与 `prefers-reduced-motion` 令牌 |
 | `theme.js` | `light` / `dark` / `system` 偏好与 `APPEARANCE_OPTIONS`（`glass`、`motion`、`density`、`contrast`、`fontScale`、`railMode`）、本机系统变化、一键恢复默认、跨标签同步、`rwb-appearance-change` 事件与存储失败降级 |
 | `appearance.css` | T3 Code 冷色板语义变量（浅色 `#f6f8fc`/`#ffffff`/`#edf2f9`、深色 `#0d121b`/`#151c28`/`#0a0e16`）、磨砂 `backdrop-filter: var(--glass-filter)` 与 `@supports not` 降级、桌面 `256px`/`72px` 导航列 + `64px` 顶栏 + `330px` 右侧面板、设置分类栏、研究画布、移动触控区（`2.75rem`/`2.9375rem`）与品牌符号呈现 |
-| `ui_frontend/src/`（输出至 `/static/shell-dist/`） | React 19 + TypeScript 5.9 + Vite 7 壳层源码：`components.tsx`（13 个共享原语）、`icons.tsx`、`PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx`、`SettingsWorkbench.tsx`（8 页签）、`workbench.tsx` 与 `styles/shell.css` |
-| `shell-bridge.mjs` / `shell.mjs` | 壳层与原生模块间的桥接与状态投影：渲染全局搜索、最近/置顶会话、项目分组、模块二级导航、账户入口与右侧标签面板 |
-| `app.mjs` | 页面组合和事件协调器（通过 M3 抽离的 `session-actions.mjs`、`capability-actions.mjs`、`claw-actions.mjs`、`asset-page-bridge.mjs`、`mcp-controller.mjs` 维持 `<= 256 KiB` 静态体积）；挂载 `createWorkbench()` 并通过插槽宿主兼容各既有 `.mjs` 与 `qa-dist` 模块 |
+| `ui_frontend/src/`（输出至 `/static/shell-dist/`） | React 19 + TypeScript 5.9 + Vite 7 全量工作台源码：`components.tsx`（13 个共享原语）、`icons.tsx`、`workspace-types.ts`、`workspace-utils.tsx`（`sanitizeHref`/`SafeMarkdown`/`DataTable`）、`PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx`、`SettingsWorkbench.tsx`（8 页签）、`FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`、`AssetWorkspace.tsx`、`EventLabSection.tsx`、`IntelWorkspace.tsx`、`SimulationWorkspace.tsx`、`SkillsWorkspace.tsx`、`ReportsWorkspace.tsx`、`OperationsWorkspace.tsx`、`ProgressWorkspace.tsx`、`AccountHistoryWorkspace.tsx`、`OverlaysHost.tsx`、`workbench.tsx`、`styles/shell.css` 与 `styles/phase3-{intel,simulation,skills-reports,ops-overlays}.css`（均保持 `0` 裸 px `>3px` 与 `0` 裸 hex） |
+| `shell-bridge.mjs` / `intel-bridge.mjs` / `simulation-bridge.mjs` / `skills-reports-bridge.mjs` / `ops-bridge.mjs` / `shell.mjs` | 壳层与原生模块间的纯投影桥接与状态投影：输出全量业务工作台与全局浮层 props、渲染全局搜索、最近/置顶会话、项目分组、模块二级导航、账户入口与右侧标签面板 |
+| `app.mjs` / `progress.mjs` | 页面组合和事件协调器（维持 `app.mjs <= 256 KiB`，当前 `222,238` B）；挂载 `createWorkbench()`、向 `workbench.paint(...)` 注入结构化工作台与浮层 props（`page: ''`、`overlays: ''`）、对 `[data-rwb-react-*]` 根添加事件监听守卫并跳过命令式 DOM 变更，保留 `preserveFinGPT`、`[data-plugin-workspace]`、`iframe[data-native-framework]` 与 `qa-dist` 受控宿主 |
 | `settings.mjs` | 维护设置分类路由元数据（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs` 八个页签）及非 React 兼容回退/单元测试契约 |
 | `workbench.mjs` / `asset-workspace.mjs` / `report-workflows.mjs` / `operations.mjs` | 资产观察双视图、研究情报主题检索、策略模拟、Claw 具体报告 Workflow，以及内容脱敏的用量、任务、DataHub、服务和存储投影 |
 | `composer.mjs` / `capabilities.mjs` / `capability-workspace.mjs` | 采用样品的紧凑入口、输入工具栏、能力工作区卡片与居中快览；保留全部版本、输入与格式契约 |
@@ -292,6 +292,8 @@ node tests/e2e/research_web_shell_components.mjs
 node tests/e2e/research_web_module_navigation.mjs
 node tests/e2e/research_web_shell_m3.mjs
 node tests/e2e/research_web_settings_m4.mjs
+node tests/e2e/research_web_phase2_pages.mjs
+node tests/e2e/research_web_phase3_pages.mjs
 ```
 
 浏览器检查需要本机已有 Playwright Core 和 Chrome，可通过 `PLAYWRIGHT_CORE_PATH`、`CHROME_PATH` 指定位置；不会安装依赖。默认模式仅将独立工作区静态文件覆盖到新建的测试浏览器，API 仍只读真实本地服务；`--live` 不覆盖静态文件，用于合入后验证正式 Web。所有非 GET/HEAD 及非本地请求被拒绝。不会触碰用户浏览器、提交模型请求、审批、停止任务或重启运行时。

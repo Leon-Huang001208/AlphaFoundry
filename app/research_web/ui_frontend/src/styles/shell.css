@@ -1700,3 +1700,14 @@
   transition: none;
   animation: none;
 }
+
+/* Override legacy module-navigation.css hide rule for React Intel tab bar */
+#app .app-shell #main [data-rwb-react-intel="true"] .intel-tabs {
+  display: flex;
+}
+
+/* Keep collapsed bot slot measurable when floating launcher uses position: fixed */
+.rwb-simulation-workspace[data-rwb-react-simulation="true"] .framework-bot-slot {
+  min-width: 1px;
+  min-height: 1px;
+}

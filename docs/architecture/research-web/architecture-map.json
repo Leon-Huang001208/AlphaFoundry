@@ -237,7 +237,13 @@
         "tests/e2e/research_web_settings_m4.mjs",
         "tests/javascript/research_web_phase2_pages.test.mjs",
         "tests/e2e/research_web_phase2_pages.mjs",
-        "tests/e2e/research_web_settings_closure.mjs"
+        "tests/e2e/research_web_settings_closure.mjs",
+        "tests/javascript/research_web_phase3_intel.test.mjs",
+        "tests/javascript/research_web_phase3_simulation.test.mjs",
+        "tests/javascript/research_web_phase3_skills_reports.test.mjs",
+        "tests/javascript/research_web_phase3_ops.test.mjs",
+        "tests/javascript/research_web_phase3_pages.test.mjs",
+        "tests/e2e/research_web_phase3_pages.mjs"
       ]
     },
     {
@@ -6774,7 +6780,7 @@
         "id": "ui",
         "group": "ui",
         "title": "产品页面",
-        "summary": "React 磨砂通透工作台（ui_frontend/）：壳层、8 页签设置中心与 FinGPT/Market/Asset 三大核心业务工作台，兼容其余原生业务模块插槽。",
+        "summary": "React 19 磨砂通透工作台（ui_frontend/）：完成壳层、设置中心、三大核心业务工作台及全部剩余辅助业务工作台与全局浮层全量组件化迁移，主工作台消除业务 LegacyMarkup 依赖，保留受控原生/iframe 挂点与测试兼容回退。",
         "category": "研究会话与 Runtime"
       },
       {

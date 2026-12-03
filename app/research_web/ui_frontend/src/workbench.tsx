@@ -6,13 +6,30 @@ import { ContextPanel, type ContextPanelProps } from './ContextPanel';
 import { PrimaryRail, type PrimaryRailProps } from './PrimaryRail';
 import { SecondarySidebar, type SecondarySidebarProps } from './SecondarySidebar';
 import { AssetWorkspace } from './AssetWorkspace';
+import { AccountHistoryWorkspace } from './AccountHistoryWorkspace';
 import { FinGPTWorkspace } from './FinGPTWorkspace';
+import { IntelWorkspace } from './IntelWorkspace';
 import { MarketWorkspace } from './MarketWorkspace';
+import { OperationsWorkspace } from './OperationsWorkspace';
+import { OverlaysHost } from './OverlaysHost';
+import { ProgressWorkspace } from './ProgressWorkspace';
+import { ReportsWorkspace } from './ReportsWorkspace';
 import { SettingsWorkbench, type SettingsWorkbenchProps } from './SettingsWorkbench';
+import {
+  SimulationWorkspace,
+  type SimulationWorkspaceComponentProps,
+} from './SimulationWorkspace';
+import { SkillsWorkspace, type SkillsWorkspaceComponentProps } from './SkillsWorkspace';
 import type {
+  AccountHistoryWorkspaceProps,
   AssetWorkspaceProps,
   FinGPTWorkspaceProps,
+  IntelWorkspaceProps,
   MarketWorkspaceProps,
+  OperationsWorkspaceProps,
+  OverlaysHostProps,
+  ProgressWorkspaceProps,
+  ReportsWorkspaceProps,
   WorkspaceNotice,
 } from './workspace-types';
 import { Topbar, type SearchResultsModel, type TopbarProps } from './Topbar';
@@ -34,6 +51,14 @@ export interface WorkbenchProps {
   fingpt?: FinGPTWorkspaceProps | null;
   market?: MarketWorkspaceProps | null;
   assets?: AssetWorkspaceProps | null;
+  intel?: IntelWorkspaceProps | null;
+  simulation?: SimulationWorkspaceComponentProps | null;
+  skills?: SkillsWorkspaceComponentProps | null;
+  reports?: ReportsWorkspaceProps | null;
+  operations?: OperationsWorkspaceProps | null;
+  progress?: ProgressWorkspaceProps | null;
+  accountHistory?: AccountHistoryWorkspaceProps | null;
+  overlaysProps?: OverlaysHostProps | null;
   notices?: WorkspaceNotice[];
   noticesHtml?: string;
 }
@@ -130,6 +155,14 @@ function Workbench({
   fingpt = null,
   market = null,
   assets = null,
+  intel = null,
+  simulation = null,
+  skills = null,
+  reports = null,
+  operations = null,
+  progress = null,
+  accountHistory = null,
+  overlaysProps = null,
   notices = [],
   noticesHtml = '',
 }: WorkbenchProps) {
@@ -143,7 +176,19 @@ function Workbench({
   }
   const settingsHost = appearanceHost.current;
   const reactFinGPT = Boolean(fingpt && !preserveFinGPT);
-  const reactManaged = Boolean(settings || reactFinGPT || market || assets);
+  const reactManaged = Boolean(
+    settings ||
+      reactFinGPT ||
+      market ||
+      assets ||
+      intel ||
+      simulation ||
+      skills ||
+      reports ||
+      operations ||
+      progress ||
+      accountHistory,
+  );
 
   useLayoutEffect(() => {
     if (reactManaged) {
@@ -189,8 +234,49 @@ function Workbench({
             <div className="page-content" key="rwb-asset-page">
               <AssetWorkspace {...assets} notices={[...notices, ...(assets.notices || [])]} />
             </div>
+          ) : intel ? (
+            <div className="page-content" key="rwb-intel-page">
+              <IntelWorkspace {...intel} notices={[...notices, ...(intel.notices || [])]} />
+            </div>
+          ) : simulation ? (
+            <div className="page-content" key="rwb-simulation-page">
+              <SimulationWorkspace
+                {...simulation}
+                notices={[...notices, ...(simulation.notices || [])]}
+              />
+            </div>
+          ) : skills ? (
+            <div className="page-content" key="rwb-skills-page">
+              <SkillsWorkspace {...skills} notices={[...notices, ...(skills.notices || [])]} />
+            </div>
+          ) : reports ? (
+            <div className="page-content" key="rwb-reports-page">
+              <ReportsWorkspace {...reports} notices={[...notices, ...(reports.notices || [])]} />
+            </div>
+          ) : operations ? (
+            <div className="page-content" key="rwb-operations-page">
+              <OperationsWorkspace
+                {...operations}
+                notices={[...notices, ...(operations.notices || [])]}
+              />
+            </div>
+          ) : progress ? (
+            <div className="page-content" key="rwb-progress-page">
+              <ProgressWorkspace {...progress} notices={[...notices, ...(progress.notices || [])]} />
+            </div>
+          ) : accountHistory ? (
+            <div className="page-content" key="rwb-account-history-page">
+              <AccountHistoryWorkspace
+                {...accountHistory}
+                notices={[...notices, ...(accountHistory.notices || [])]}
+              />
+            </div>
           ) : (
-            <div className="page-content" ref={content} key="rwb-legacy-page" />
+            <div
+              className="page-content"
+              ref={content}
+              key={preserveFinGPT ? 'rwb-native-fingpt' : 'rwb-legacy-page'}
+            />
           )}
         </main>
         {contextProps ? <ContextPanel {...contextProps} /> : null}
@@ -203,7 +289,11 @@ function Workbench({
           aria-label="关闭面板"
         />
       ) : null}
-      {overlays ? <LegacyMarkup markup={overlays} /> : null}
+      {overlaysProps ? (
+        <OverlaysHost {...overlaysProps} />
+      ) : overlays ? (
+        <LegacyMarkup markup={overlays} />
+      ) : null}
       {!settings && appearance && createPortal(<AppearanceSettings {...appearance} />, settingsHost)}
     </>
   );

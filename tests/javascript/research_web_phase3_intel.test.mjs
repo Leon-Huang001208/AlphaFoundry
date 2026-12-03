@@ -1,0 +1,645 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import {
+  intelNavTabs,
+  intelWorkspaceModel,
+  projectAihot,
+  projectDiscovery,
+  projectDossiers,
+  projectHot,
+  projectIntelFeed,
+  projectSearch,
+  projectTimelineEventLab,
+  resolveIntelView,
+  sanitizeIntelHref,
+} from '../../app/research_web/ui/intel-bridge.mjs';
+import { parseRoute } from '../../app/research_web/ui/core.mjs';
+
+const root = new URL('../../', import.meta.url);
+const read = (relPath) => fs.readFileSync(new URL(relPath, root), 'utf8');
+
+test('resolveIntelView and intelNavTabs map all Domain 1 routes cleanly', () => {
+  assert.equal(resolveIntelView(parseRoute('#/intel/overview')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/research-reports')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/investment-news')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/wsc')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/social')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/events')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/discovery')), 'discovery');
+  assert.equal(resolveIntelView(parseRoute('#/intel/hot')), 'hot');
+  assert.equal(resolveIntelView(parseRoute('#/intel/signals')), 'dossiers');
+  assert.equal(resolveIntelView(parseRoute('#/assets?view=dossiers')), 'dossiers');
+  assert.equal(resolveIntelView(parseRoute('#/intel/timeline')), 'timeline');
+  assert.equal(resolveIntelView(parseRoute('#/intel/search?kind=news')), 'search');
+  assert.equal(resolveIntelView(parseRoute('#/aihot/daily')), 'aihot');
+  assert.equal(resolveIntelView(parseRoute('#/aihot/hot')), 'aihot');
+
+  const intelTabsOut = intelNavTabs('discovery', parseRoute('#/intel/discovery'));
+  assert.equal(intelTabsOut.find((t) => t.id === 'discovery')?.active, true);
+  assert.ok(intelTabsOut.some((t) => t.id === 'timeline' && t.href === '#/intel/timeline'));
+
+  const assetDossierTabs = intelNavTabs('dossiers', parseRoute('#/assets?view=dossiers'));
+  assert.equal(assetDossierTabs.find((t) => t.id === 'dossiers')?.active, true);
+  assert.equal(intelNavTabs('aihot', parseRoute('#/aihot/daily')).length, 0);
+});
+
+test('intelWorkspaceModel projects all intel feed sub-tabs and detail drawers', () => {
+  const overviewModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/overview'),
+    intelController: {
+      state: {
+        tab: 'overview',
+        query: 'AI',
+        impact: 'high',
+        group: 'tech',
+        category: 'all',
+        limit: 20,
+        detailId: 'ev-1',
+        detailKind: 'event',
+        detail: {
+          event: {
+            id: 'ev-1',
+            title: 'AI 算力资本开支扩张',
+            impact: 'high',
+            credibility: 'high',
+            first_public_at: '2026-10-12T08:00:00Z',
+            last_change: '多家云厂商上调全年指引',
+            extraction: {
+              new_facts: [{ text: 'Q3 资本开支同比 +45%', quote: 'Capex grew 45% YoY' }],
+            },
+          },
+          explanation: { text: '上游光模块需求同步改善。' },
+          articles: [{ source: '财联社', received_at: '2026-10-12', url: 'https://example.com/a', content: '原文摘要' }],
+          revisions: [{ revision: 2, change_reason: '补充指引', updated_at: '2026-10-12' }],
+        },
+        entries: {
+          overview: {
+            loading: false,
+            error: '',
+            data: {
+              as_of: '2026-10-12T09:00:00Z',
+              cache_stale: true,
+              logics: [{ id: 'tech', name: '科技' }],
+              reading: [
+                { id: 'ev-1', title: 'AI 算力资本开支扩张', groups: ['tech'], impact: 'high' },
+                { id: 'ev-2', title: '传统基建跟踪', groups: ['infra'] },
+              ],
+              challenges: [{ id: 'ev-1', title: 'AI 算力资本开支扩张' }],
+              potential: [{ id: 'ev-3', title: '潜在需求拐点' }],
+              trading: [{ name: '光模块', support_level: '高', summary: '成交放大', counter_ids: ['ev-1'] }],
+            },
+            stories: {
+              stories: [{ id: 'st-1', title: 'AI 基础设施主线', why_now: '订单验证', timeline: [{ at: '2026-10-10', event_id: 'ev-1', title: '事件1' }] }],
+            },
+          },
+        },
+      },
+    },
+  });
+
+  assert.equal(overviewModel.view, 'intel');
+  assert.equal(overviewModel.intel.tab, 'overview');
+  assert.equal(overviewModel.intel.cacheStale, true);
+  assert.equal(overviewModel.intel.events.length, 1);
+  assert.equal(overviewModel.intel.events[0].isCounter, true);
+  assert.equal(overviewModel.intel.tradingFocus[0].confidenceScore, 75);
+  assert.equal(overviewModel.intel.detail.id, 'ev-1');
+  assert.equal(overviewModel.intel.detail.extractions[0].items[0].quote, 'Capex grew 45% YoY');
+
+  const reports = projectIntelFeed(
+    {
+      tab: 'research-reports',
+      entries: {
+        'research-reports': {
+          offset: 20,
+          data: { total: 45, items: [{ id: 'rep-1', title: '半导体月报', source: '券商', processing: { status: 'complete' } }] },
+        },
+      },
+    },
+    parseRoute('#/intel/research-reports'),
+  );
+  assert.equal(reports.reports.length, 1);
+  assert.equal(reports.reports[0].statusLabel, '处理完成');
+
+  const radar = projectIntelFeed(
+    {
+      tab: 'investment-news',
+      industry: 'semi',
+      entries: {
+        'investment-news': {
+          data: {
+            industries: [{ key: 'semi', name: '半导体', items: [{ id: 'n1', title: '晶圆扩产', url: 'https://example.com/n1' }] }],
+          },
+        },
+      },
+    },
+    parseRoute('#/intel/investment-news'),
+  );
+  assert.equal(radar.articles.length, 1);
+  assert.equal(radar.articles[0].url, 'https://example.com/n1');
+
+  const wsc = projectIntelFeed({
+    tab: 'wsc',
+    entries: { wsc: { data: { items: [{ id: 'w1', title: '快讯1' }], has_more: true } } },
+  });
+  assert.equal(wsc.hasMoreWsc, true);
+  assert.equal(wsc.articles[0].source, '华尔街见闻');
+
+  const social = projectIntelFeed({
+    tab: 'social',
+    platform: 'x',
+    account: '1',
+    entries: {
+      social: {
+        data: {
+          accounts: [{ id: 1, name: 'AnalystA', platform: 'x' }],
+          posts: [{ id: 'p1', platform: 'x', account_id: 1, author: 'AnalystA', text: 'GPU demand strong' }],
+        },
+      },
+    },
+  });
+  assert.equal(social.articles.length, 1);
+
+  const eventsTab = projectIntelFeed({ tab: 'events', entries: {} });
+  assert.equal(eventsTab.tab, 'events');
+  assert.doesNotThrow(() => JSON.stringify(overviewModel));
+});
+
+test('intelWorkspaceModel projects discovery view including drawers and material selection', () => {
+  const theme = {
+    id: 'ai-capex',
+    name: 'AI 算力',
+    title: '算力需求是否持续？',
+    category: '科技',
+    source_kind: 'event',
+    publisher: '数据源A',
+    published_at: '2026-10-12',
+    counter: ['电力瓶颈'],
+    invalidation: ['资本开支下修'],
+    chain: [{ title: '芯片', reason: '订单增长' }],
+    materials: [{ id: 'm1', title: '事件包1', url: 'https://example.com/m1', revision: 2 }],
+  };
+  const model = intelWorkspaceModel({
+    route: parseRoute('#/intel/discovery'),
+    discoveryController: {
+      state: {
+        horizon: 'medium',
+        view: 'events',
+        query: '',
+        publisher: '',
+        selected: 'ai-capex',
+        tab: 'evidence',
+        chain: 0,
+        feed: { feed_id: 'f1', news: [], events: [theme] },
+        drawer: { kind: 'research', key: 'f1:medium:ai-capex', theme },
+        researchDrafts: {
+          'f1:medium:ai-capex': {
+            key: 'f1:medium:ai-capex',
+            theme_id: 'ai-capex',
+            target_mode: 'claw',
+            question: '分析景气持续性',
+            material_ids: ['m1'],
+            request_id: 'req-1',
+            selection_ready: true,
+            prepared: { handoff_id: 'ho-1', state: 'snapshot_ready', session_id: 'sess-1' },
+          },
+        },
+        trackDrafts: {},
+        handoffs: [{ handoff_id: 'ho-1', title: 'AI 算力', state: 'snapshot_ready', target_mode: 'claw' }],
+      },
+    },
+  });
+
+  assert.equal(model.view, 'discovery');
+  assert.equal(model.discovery.feedView, 'events');
+  assert.equal(model.discovery.themes.length, 1);
+  assert.equal(model.discovery.drawer.kind, 'research');
+  assert.equal(model.discovery.drawer.researchDraft.targetMode, 'claw');
+  assert.equal(model.discovery.drawer.researchDraft.prepared.handoffId, 'ho-1');
+
+  const trackModel = projectDiscovery({
+    horizon: 'short',
+    view: 'news',
+    feed: { feed_id: 'f2', news: [{ ...theme, source_kind: 'news' }], events: [] },
+    drawer: { kind: 'tracking', key: 'k-track', theme },
+    trackDrafts: {
+      'k-track': {
+        key: 'k-track',
+        theme_id: 'ai-capex',
+        condition: '每日检查公告',
+        frequency: 'weekly',
+        time: '09:00',
+        selection_ready: true,
+        saved: { id: 'tr-1', enabled: true, version: 3 },
+      },
+    },
+  });
+  assert.equal(trackModel.drawer.kind, 'tracking');
+  assert.equal(trackModel.drawer.trackDraft.saved.enabled, true);
+  assert.equal(trackModel.drawer.trackDraft.saved.version, 3);
+});
+
+test('intelWorkspaceModel projects hot workspace across events, briefs, research, follows, plans', () => {
+  const briefId = '11111111-1111-4111-8111-111111111111';
+  const model = intelWorkspaceModel({
+    route: parseRoute('#/intel/hot?view=events'),
+    hotController: {
+      state: {
+        view: 'events',
+        status: { state: 'initialized', model: 'ready' },
+        config: { timezone: 'Asia/Shanghai' },
+        channels: [{ channel_id: 'macro', version: 2, config: { name: '宏观', topics: ['利率'] } }],
+        events: [
+          {
+            id: 'ev-hot-1',
+            title: '央行逆回购操作',
+            revision: 1,
+            observedAt: '2026-10-12T01:00:00Z',
+            judgment: { relevance: 9, importance: 8, heat: 7, informationIncrement: 6, reason: '流动性变化' },
+            ruleEvidence: { reportCount: 3 },
+          },
+        ],
+        detail: {
+          canonicalId: 'ev-hot-1',
+          requestedId: 'ev-hot-1',
+          title: '央行逆回购操作',
+          revision: 1,
+          occurredAt: '2026-10-12T01:00:00Z',
+          judgments: [{ channelId: 'macro', judgment: { relevance: 9, importance: 8, heat: 7, informationIncrement: 6, reason: 'ok', limitations: [] } }],
+          reports: [{ materialId: 'mat-1', title: '报道A', url: 'https://example.com/hot-a', revision: 1 }],
+          reportOffset: 0,
+          materialCount: 1,
+          history: [],
+          links: [],
+        },
+        selectedMaterialIds: ['mat-1'],
+        brief: {
+          briefId,
+          version: 1,
+          contentHash: 'abc123',
+          payload: {
+            timezone: 'Asia/Shanghai',
+            cutoff: '2026-10-12T02:00:00Z',
+            channel: { channel_id: 'macro', version: 2 },
+            limitations: ['仅包含公开来源'],
+            events: [],
+          },
+        },
+        follows: [{ followId: 'f1', version: 1, config: { kind: 'channel', target: 'macro', name: '宏观跟踪', enabled: true } }],
+        plans: [{ planId: 'p1', version: 1, config: { name: '日简报', enabled: false }, nextDueAt: '2026-10-13T00:00:00Z' }],
+        sources: [{ id: 'rss-1', operator: '央行官网', enabled: true, collection_state: 'scheduled' }],
+        researchRows: [
+          {
+            runId: 'run-1',
+            title: '流动性专题',
+            runState: 'completed',
+            deliveryState: 'completed',
+            stateVerified: true,
+            artifacts: [{ id: 'a1', name: 'report.md', url: '/api/research/sessions/s1/files/a1/download', verified: true }],
+          },
+        ],
+      },
+    },
+  });
+
+  assert.equal(model.view, 'hot');
+  assert.equal(model.hot.events.length, 1);
+  assert.equal(model.hot.detail.reports[0].materialId, 'mat-1');
+  assert.equal(model.hot.brief.briefId, briefId);
+  assert.equal(model.hot.follows.length, 1);
+  assert.equal(model.hot.plans.length, 1);
+  assert.equal(model.hot.researchRows[0].artifacts[0].url, '/api/research/sessions/s1/files/a1/download');
+});
+
+test('intelWorkspaceModel projects dossiers for both #/intel/signals and #/assets?view=dossiers', () => {
+  const signalsModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/signals'),
+    dossierController: {
+      state: {
+        mode: 'signals',
+        query: '芯片',
+        signalKind: 'opportunity',
+        signals: [
+          { id: 'sig-1', dossier_id: 'dos-1', title: '芯片产能紧张', signal_type: 'opportunity', state: 'open', body: '交期拉长' },
+          { id: 'sig-2', dossier_id: 'dos-2', title: '消费疲软', signal_type: 'risk', state: 'open', body: '需求放缓' },
+        ],
+        coverage: { accepted: 2, evidence_total: 2, as_of: '2026-10-12', eligible: true },
+      },
+    },
+  });
+  assert.equal(signalsModel.view, 'dossiers');
+  assert.equal(signalsModel.dossiers.mode, 'signals');
+  assert.equal(signalsModel.dossiers.signals.length, 1);
+  assert.equal(signalsModel.dossiers.signals[0].id, 'sig-1');
+
+  const dossierModel = projectDossiers(
+    {
+      mode: 'dossiers',
+      id: 'dos-1',
+      items: [{ id: 'dos-1', title: '中芯国际档案', revision: 4, subject: { kind: 'company', key: '688981.SH', label: '中芯国际' } }],
+      detail: {
+        id: 'dos-1',
+        title: '中芯国际档案',
+        revision: 4,
+        tracking: { enabled: false, eligible: true },
+        records: [{ id: 'rec-1', kind: 'opinion', state: 'supported', title: '产能利用率回升', body: '环比提升' }],
+        evidence: [{ id: 'ev-1', title: '季报快照', sha256: 'deadbeef' }],
+        links: [{ id: 'lk-1', title: '深度报告', source_mode: 'fingpt', source_session_id: 'sess-1', state: 'available' }],
+      },
+      preview: { state: 'available', content: '证据正文内容' },
+    },
+    parseRoute('#/assets?view=dossiers&dossier=dos-1'),
+  );
+  assert.equal(dossierModel.mode, 'dossiers');
+  assert.equal(dossierModel.detail.links[0].sessionHref, '#/fingpt?session=sess-1');
+  assert.equal(dossierModel.preview.content, '证据正文内容');
+});
+
+test('intelWorkspaceModel projects timeline EventLabSectionProps, search, and aihot', () => {
+  const timelineModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/timeline'),
+    eventResearch: {
+      state: {
+        loading: false,
+        busy: false,
+        filters: { period: 'future', market: 'CN', category: 'macro', q: '' },
+        selected: ['e1'],
+        data: {
+          items: [{ id: 'e1', revision: 1, payload: { title: 'FOMC 议息', markets: ['US'], occurrence_start: '2026-11-01', admission: 'confirmed' } }],
+        },
+        sources: [{ id: 'fed_fomc', name: '美联储 FOMC', enabled: true }],
+      },
+    },
+  });
+  assert.equal(timelineModel.view, 'timeline');
+  assert.equal(timelineModel.eventLab.view, 'timeline');
+  assert.equal(timelineModel.eventLab.rows[0].title, 'FOMC 议息');
+  assert.deepEqual(timelineModel.eventLab.selectedIds, ['e1']);
+
+  const searchModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/search?kind=research'),
+    catalog: {
+      dataCatalog: {
+        capabilities: [{ id: 'search_research', description: '研报检索', source_count: 2, callable_source_count: 1 }],
+        bindings: [{ capability_id: 'search_research', source_id: 'wind' }],
+        sources: [{ id: 'wind', name: 'Wind', readiness: { callable: true } }],
+      },
+    },
+    workbench: {
+      queryDraft: { source: 'unavailable-source', parameters: { query: '算力', limit: 30 } },
+      queries: [{ section: 'industry', session_id: 'wb-sess-1', status: 'completed', created_at: 10, dataset: { dataset_id: 'ds-1', provider: 'Wind', row_count: 12 } }],
+    },
+  });
+  assert.equal(searchModel.view, 'search');
+  assert.equal(searchModel.search.kind, 'industry');
+  assert.equal(searchModel.search.selectedSource, 'auto');
+  assert.equal(searchModel.search.sourceFallbackNotice, true);
+  assert.equal(searchModel.search.handoffSessionId, 'wb-sess-1');
+  assert.deepEqual(searchModel.search.handoffDatasetIds, ['ds-1']);
+
+  const aihotDaily = projectAihot(
+    {
+      tab: 'daily',
+      kind: 'daily',
+      date: '2026-10-12',
+      outlineOpen: true,
+      editions: [{ key: '2026-10-12', title: '10月12日 AI 日报' }],
+      openMonths: new Map([['2026-10', true]]),
+      report: {
+        key: '2026-10-12',
+        lead: { title: 'AI 日报头条', leadParagraph: '导读内容' },
+        sections: [{ label: '模型发布', items: [{ itemId: 'it-1', title: '新模型发布', sourceName: '官方' }] }],
+        flashes: [{ itemId: 'fl-1', title: '快讯一条' }],
+      },
+    },
+    parseRoute('#/aihot/daily'),
+  );
+  assert.equal(aihotDaily.tab, 'daily');
+  assert.equal(aihotDaily.outlineOpen, true);
+  assert.deepEqual(aihotDaily.openMonths, ['2026-10']);
+  assert.equal(aihotDaily.report.pages[0].items[0].href, '#/aihot/item/it-1');
+
+  const aihotHot = projectAihot(
+    {
+      tab: 'hot',
+      hot: {
+        entries: [{ rank: 1, heat: 98.6, story: { publicId: '11111111-1111-4111-8111-111111111111', title: '热点第一' }, participants: [{ name: '机构A' }] }],
+      },
+    },
+    parseRoute('#/aihot/hot'),
+  );
+  assert.equal(aihotHot.hotEntries.length, 1);
+  assert.equal(aihotHot.hotEntries[0].heat, '99');
+
+  const aihotManage = projectAihot(
+    {
+      tab: 'manage',
+      management: { accessDenied: false, section: 'sources', status: { state: 'running' }, data: { rows: [{ id: 's1', name: 'RSS', kind: 'rss', health: 'ok', enabled: true }] } },
+    },
+    parseRoute('#/aihot/manage'),
+  );
+  assert.equal(aihotManage.tab, 'manage');
+  assert.equal(aihotManage.management.status, 'running');
+});
+
+test('XSS and dangerous href sanitization blocks javascript:, data:, vbscript:, and protocol-relative URLs', () => {
+  for (const unsafe of [
+    'javascript:alert(1)',
+    '  JAVASCRIPT:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    '//evil.example.com/payload',
+    '/\\evil.example.com',
+    'https://ok.example.com/\u0000bad',
+  ]) {
+    assert.equal(sanitizeIntelHref(unsafe), undefined, `must block ${unsafe}`);
+  }
+  assert.equal(sanitizeIntelHref('https://example.com/ok'), 'https://example.com/ok');
+  assert.equal(sanitizeIntelHref('#/aihot/daily'), '#/aihot/daily');
+  assert.equal(sanitizeIntelHref('/api/research/hot/briefs/1/markdown'), '/api/research/hot/briefs/1/markdown');
+
+  const intelWithXss = projectIntelFeed({
+    tab: 'wsc',
+    detailId: 'rep-xss',
+    detailKind: 'report',
+    detail: {
+      title: '<script>alert(1)</script>',
+      source_url: 'javascript:alert(1)',
+      content: '[bad](javascript:alert(1)) [good](https://example.com/safe)',
+    },
+    entries: {
+      wsc: {
+        data: {
+          items: [{ id: 'w-xss', title: 'XSS Test', url: 'javascript:alert(1)' }],
+        },
+      },
+    },
+  });
+  assert.equal(intelWithXss.articles[0].url, undefined);
+  assert.equal(intelWithXss.detail.sourceUrl, undefined);
+  assert.doesNotMatch(intelWithXss.detail.fullContentMarkdown, /javascript:/i);
+  assert.match(intelWithXss.detail.fullContentMarkdown, /https:\/\/example\.com\/safe/);
+
+  const discoveryXss = projectDiscovery({
+    view: 'news',
+    feed: {
+      feed_id: 'f-xss',
+      news: [{ id: 't1', title: 'Theme', materials: [{ id: 'm1', title: 'Mat', url: 'data:text/html,xss' }] }],
+      events: [],
+    },
+  });
+  assert.equal(discoveryXss.themes[0].materials[0].url, undefined);
+
+  const hotXss = projectHot({
+    view: 'research',
+    researchRows: [{ runId: 'r1', title: 'R', artifacts: [{ id: 'a1', name: 'f', url: '//evil.com/f' }] }],
+  });
+  assert.equal(hotXss.researchRows[0].artifacts[0].url, undefined);
+});
+
+test('callbacks invoke cleanly and controller fallback actions work', () => {
+  const calls = [];
+  const fakeIntelCtrl = {
+    state: { tab: 'overview', limit: 20, entries: { overview: { data: {} } } },
+    load: (opts) => calls.push(['load', opts]),
+    openDetail: (kind, id) => calls.push(['openDetail', kind, id]),
+    closeDetail: () => calls.push(['closeDetail']),
+    cancel: () => calls.push(['cancel']),
+  };
+  const modelWithFallback = intelWorkspaceModel({
+    route: parseRoute('#/intel/overview'),
+    intelController: fakeIntelCtrl,
+  });
+  modelWithFallback.onRefresh();
+  modelWithFallback.onIntelAction('event', 'ev-9');
+  modelWithFallback.onIntelAction('close');
+  modelWithFallback.onIntelFilterChange({ impact: 'high' });
+  assert.deepEqual(calls, [
+    ['load', { refresh: true }],
+    ['openDetail', 'event', 'ev-9'],
+    ['closeDetail'],
+    ['cancel'],
+    ['closeDetail'],
+    ['load', undefined],
+  ]);
+
+  const customCalls = [];
+  const customModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/search?kind=news'),
+    callbacks: {
+      onSearchSubmit: (payload) => customCalls.push(['search', payload]),
+      onSearchHandoff: (mode) => customCalls.push(['handoff', mode]),
+      onDiscoveryAction: (a, id) => customCalls.push(['discovery', a, id]),
+      onHotAction: (a, p) => customCalls.push(['hot', a, p]),
+      onDossierAction: (a, p) => customCalls.push(['dossier', a, p]),
+      onAihotAction: (a, p) => customCalls.push(['aihot', a, p]),
+    },
+  });
+  customModel.onSearchSubmit({ source: 'auto', query: '半导体', limit: 15 });
+  customModel.onSearchHandoff('claw');
+  customModel.onDiscoveryAction('close');
+  customModel.onHotAction('detail', { eventId: 'h1' });
+  customModel.onDossierAction('scan');
+  customModel.onAihotAction('brief', { id: 'daily-1' });
+  assert.deepEqual(customCalls, [
+    ['search', { source: 'auto', query: '半导体', limit: 15 }],
+    ['handoff', 'claw'],
+    ['discovery', 'close', undefined],
+    ['hot', 'detail', { eventId: 'h1' }],
+    ['dossier', 'scan', undefined],
+    ['aihot', 'brief', { id: 'daily-1' }],
+  ]);
+});
+
+test('IntelWorkspace.tsx preserves all Domain 1 contracts, drawer inert management, and security invariants', () => {
+  const tsx = read('app/research_web/ui_frontend/src/IntelWorkspace.tsx');
+  assert.equal(tsx.includes('dangerouslySetInnerHTML'), false);
+  assert.equal(tsx.includes('LegacyMarkup'), false);
+  assert.match(tsx, /data-rwb-react-intel="true"/);
+  assert.match(tsx, /import '\.\/styles\/phase3-intel\.css';/);
+  assert.match(tsx, /sanitizeHref/);
+  assert.match(tsx, /SafeMarkdown/);
+  assert.match(tsx, /EventLabSection/);
+
+  for (const marker of [
+    'intel-page',
+    'data-intel-refresh',
+    'data-intel-filter',
+    'data-intel-tab',
+    'data-intel-article',
+    'data-intel-handoff',
+    'id="intel-detail-title"',
+    'discovery-page',
+    'data-discovery-feed',
+    'data-discovery-open',
+    'd-drawer-backdrop',
+    'd-drawer',
+    'id="discovery-drawer-title"',
+    'data-discovery-close',
+    'aria-modal="true"',
+    'aria-labelledby="discovery-drawer-title"',
+    '.navigation-column, .topbar',
+    '.inert = true',
+    '.inert = false',
+    'data-hot-workspace',
+    'data-hot-material',
+    'data-hot-follow',
+    'data-hot-brief',
+    'data-hot-reader',
+    'data-hot-research',
+    'data-dossier-workspace',
+    'data-dossier-select',
+    'data-dossier-tab',
+    'data-dossier-create',
+    'data-dossier-handoff',
+    'data-dossier-refresh',
+    'data-workbench-search',
+    'id="workbench-query"',
+    'data-workbench-run',
+    'data-workbench-kind',
+    'data-aihot-page',
+    'data-aihot-tab',
+    'data-aihot-date',
+    'data-aihot-item',
+    'data-ai-news-manage',
+    'data-aihot-brief',
+    'data-aihot-handoff',
+    'aihot-outline-dialog',
+    '.aihot-faces[open]',
+  ]) {
+    assert.ok(tsx.includes(marker), `IntelWorkspace.tsx must contain ${marker}`);
+  }
+});
+
+test('phase3-intel.css satisfies zero bare px > 3px, zero bare hex, and token resolution', () => {
+  const rawCss = read('app/research_web/ui_frontend/src/styles/phase3-intel.css');
+  const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const barePx = [...css.matchAll(/(\d+(?:\.\d+)?)px\b/g)]
+    .map((m) => Number(m[1]))
+    .filter((v) => v > 3);
+  assert.deepEqual(barePx, [], `Unexpected bare px > 3px: ${barePx.join(', ')}`);
+
+  const bareHex = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]);
+  assert.deepEqual(bareHex, [], `Unexpected bare hex literals: ${bareHex.join(', ')}`);
+
+  assert.match(css, /@media \(max-width: 65\.625rem\)/);
+  assert.match(css, /@media \(max-width: 40\.625rem\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+
+  const tokensCss = read('app/research_web/ui/tokens.css');
+  const stylesCss = read('app/research_web/ui/styles.css');
+  const appearanceCss = read('app/research_web/ui/appearance.css');
+  const shellCss = read('app/research_web/ui_frontend/src/styles/shell.css');
+  const defined = new Set();
+  for (const src of [tokensCss, stylesCss, appearanceCss, shellCss, rawCss]) {
+    for (const m of src.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
+      defined.add(m[1]);
+    }
+  }
+  const unresolved = [];
+  for (const m of css.matchAll(/var\((--[a-zA-Z0-9_-]+)\s*(,)?/g)) {
+    if (!m[2] && !defined.has(m[1])) unresolved.push(m[1]);
+  }
+  assert.deepEqual(unresolved, [], `Unresolved CSS tokens in phase3-intel.css: ${unresolved.join(', ')}`);
+});
