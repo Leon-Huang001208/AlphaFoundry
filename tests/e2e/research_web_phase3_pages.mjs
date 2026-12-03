@@ -625,19 +625,29 @@ try {
   await page.waitForSelector('#intel-detail-title');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#intel-detail-title', { state: 'detached' });
-  await page.click('[data-intel-tab="research-reports"]');
+  await page.click('.secondary-sidebar .module-links a[href="#/intel/research-reports"]');
   await page.waitForFunction(() => location.hash.includes('#/intel/research-reports'));
 
-  // 2. Discovery: feed, open .d-drawer, verify .inert on background, Escape close & focus restore
+  // 2. Discovery: feed, open .d-drawer, verify .inert on background, typing preserves focus, Escape close
   await page.goto(`${origin}/#/intel/discovery`);
   await page.waitForSelector('[data-discovery-feed]');
-  const openBtn = page.locator('[data-discovery-open], [data-discovery-action="research"]').first();
+  const openBtn = page.locator('[data-discovery-action="research"]').first();
   await openBtn.waitFor({ state: 'visible', timeout: 10000 });
   await openBtn.focus();
   await openBtn.click();
   await page.waitForSelector('.d-drawer #discovery-drawer-title');
   const bgInert = await page.evaluate(() => Boolean(document.querySelector('.topbar')?.inert));
   assert.equal(bgInert, true, 'Discovery drawer must set .inert on background');
+  const discoveryQuestion = page.locator('#discovery-research-question');
+  await discoveryQuestion.waitFor({ state: 'visible' });
+  await discoveryQuestion.focus();
+  await page.keyboard.type('储能逆变器订单持续性核验', { delay: 10 });
+  const focusedDiscoveryQuestion = await page.evaluate(() => document.activeElement?.id || '');
+  assert.equal(
+    focusedDiscoveryQuestion,
+    'discovery-research-question',
+    'Typing in Discovery drawer must preserve focus on #discovery-research-question',
+  );
   await page.keyboard.press('Escape');
   await page.waitForSelector('.d-drawer', { state: 'detached' });
   const bgRestored = await page.evaluate(() => !document.querySelector('.topbar')?.inert);
@@ -677,6 +687,10 @@ try {
     () => window.__phase3GoldFrame === document.querySelector('iframe[data-native-framework]'),
   );
   assert.equal(sameFrame, true, 'iframe[data-native-framework] must not detach/recreate on anchor tab change');
+
+  // Direct transition regression: #/frameworks/gold -> #/skills?kind=plugin must mount plugin workspace
+  await page.goto(`${origin}/#/skills?kind=plugin`);
+  await page.waitForSelector('[data-rwb-react-skills="true"] [data-plugin-workspace]');
 
   // 5. Simulation routes
   await page.goto(`${origin}/#/simulation/etf`);
@@ -725,6 +739,17 @@ try {
   await page.selectOption('[data-progress-filter="module"]', '产品体验');
   await page.waitForSelector('.progress-day');
   await page.selectOption('[data-progress-filter="module"]', '');
+  const monthLink = page.locator('.progress-months a[data-progress-target]').first();
+  await monthLink.waitFor({ state: 'visible' });
+  const targetMonth = await monthLink.getAttribute('data-progress-target');
+  await monthLink.click();
+  await page.waitForFunction(
+    (expectedMonth) => {
+      const q = location.hash.split('?')[1] || '';
+      return new URLSearchParams(q).get('month') === expectedMonth;
+    },
+    targetMonth,
+  );
   await page.click('.secondary-sidebar .module-links a[href="#/progress/changelog"]');
   await page.waitForFunction(() => location.hash.includes('#/progress/changelog'));
   await page.waitForSelector('[data-progress-filter="kind"]');
@@ -757,6 +782,14 @@ try {
   await page.waitForSelector('.scenario-panel #scenario-query');
   const appInert = await page.evaluate(() => Boolean(document.querySelector('.app-shell')?.inert));
   assert.equal(appInert, true, 'Scenario drawer must set .app-shell inert=true');
+  await page.locator('.scenario-panel .d-drawer').focus();
+  await page.keyboard.press('Shift+Tab');
+  const scenarioTrapped = await page.evaluate(() => {
+    const panel = document.querySelector('.scenario-panel');
+    const active = document.activeElement;
+    return Boolean(panel && active && panel.contains(active) && !active.classList?.contains('skip-link'));
+  });
+  assert.equal(scenarioTrapped, true, 'Shift+Tab from .scenario-panel .d-drawer must keep focus inside .scenario-panel');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.scenario-panel', { state: 'detached' });
   const appRestored = await page.evaluate(() => !document.querySelector('.app-shell')?.inert);

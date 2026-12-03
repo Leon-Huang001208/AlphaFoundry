@@ -384,6 +384,8 @@ test('SimulationWorkspace.tsx preserves all Domain 2 selectors, iframe identity 
   assert.match(tsx, /data-rwb-react-simulation="true"/);
   assert.match(tsx, /import '\.\/styles\/phase3-simulation\.css';/);
   assert.match(tsx, /sanitizeHref/);
+  assert.match(tsx, /function sanitizeIframeSrc\(/);
+  assert.match(tsx, /sanitizeIframeSrc\(detail\.embedUrl\)/);
   assert.match(tsx, /EventLabSection/);
 
   for (const contract of [

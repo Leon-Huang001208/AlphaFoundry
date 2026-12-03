@@ -328,6 +328,18 @@ function buildMCPServerDialogModel(mcp = {}, currentSessionId = null) {
   const authorizationStatus =
     installation.authorizationStatus === 'authorized' ? 'authorized' : 'not_authorized';
 
+  const isRemote = Boolean(
+    installation.record?.plan?.target_kind === 'remote' ||
+      String(installation.target || '').startsWith('remote:') ||
+      installation.preview?.target_kind === 'remote',
+  );
+  const firstRemoteTarget = targets.find((t) => t.kind === 'remote')?.value;
+  const resolvedSelectedTarget = installation.target
+    ? safeText(installation.target)
+    : isRemote && firstRemoteTarget
+      ? firstRemoteTarget
+      : undefined;
+
   return {
     registryId: safeText(item.registry_id || ''),
     name: safeText(item.name || ''),
@@ -348,7 +360,9 @@ function buildMCPServerDialogModel(mcp = {}, currentSessionId = null) {
     enableStatus,
     authorizationStatus,
     installationId: installation.installationId ? safeText(installation.installationId) : undefined,
-    selectedTarget: installation.target ? safeText(installation.target) : undefined,
+    selectedTarget: resolvedSelectedTarget,
+    isRemote,
+    installType: isRemote ? 'remote' : 'local',
     targets,
     busy: installation.busy ? safeText(installation.busy) : undefined,
     error: installation.error ? safeText(installation.error) : undefined,
@@ -423,19 +437,16 @@ export function skillsWorkspaceModel({
       ? 'automations'
       : 'skills';
 
-  const rawKind =
-    cap.context ||
-    cap.kindFilter ||
-    route?.capabilityContext ||
-    route?.capabilityKind ||
-    'skill';
+  const routeKind = route?.capabilityContext || route?.capabilityKind || '';
+  const capKind = cap.context || cap.kindFilter || '';
+  const rawKind = routeKind || capKind || 'skill';
   const kind = VALID_KINDS.has(rawKind) ? rawKind : 'skill';
   const baseKind = primaryKind(kind);
 
   const requestedView =
     routeMode === 'automations'
       ? 'plans'
-      : cap.view || route?.capabilityView || 'library';
+      : route?.capabilityView || cap.view || 'library';
   const allowedViews = SUBVIEWS[baseKind] || SUBVIEWS.skill;
   const view =
     VALID_VIEWS.has(requestedView) && allowedViews.has(requestedView)
@@ -443,7 +454,13 @@ export function skillsWorkspaceModel({
       : 'library';
 
   const context = safeText(
-    cap.context || route?.capabilityContext || (kind !== baseKind ? kind : ''),
+    route?.capabilityContext ||
+      (route?.capabilityKind
+        ? primaryKind(cap.context) === primaryKind(route.capabilityKind)
+          ? cap.context
+          : ''
+        : cap.context) ||
+      (kind !== baseKind ? kind : ''),
   );
   const rawCapabilities = asArray(catalog?.capabilities).filter(
     (item) => !item?.metadata?.report_workflow,
@@ -833,6 +850,7 @@ export function skillsWorkspaceModel({
         raw: cap.tool,
       };
     } else if (cap.detail) {
+      const eligibility = capabilityUseEligibility(cap.detail);
       manageDetail = {
         kind: 'capability',
         id: safeText(cap.detail.id),
@@ -841,6 +859,9 @@ export function skillsWorkspaceModel({
         description: safeText(cap.detail.description || ''),
         raw: {
           detail: cap.detail,
+          selectable: Boolean(eligibility.available),
+          eligibilityReason: safeText(eligibility.reason || ''),
+          statusLabel: safeText(eligibility.statusLabel || ''),
           versions: asArray(cap.versions),
           versionDetail: cap.versionDetail || null,
           running: asArray(catalog?.sessions).some((s) =>
@@ -1263,6 +1284,16 @@ export function reportsWorkspaceModel({
       },
       weeklyProductionSummary:
         weeklyProduction?.summary || buildWeeklyProductionSummary(rawDetail),
+      weeklyProduction:
+        rawDetail.id === 'huaan-etf-weekly'
+          ? {
+              enabled: Boolean(rawDetail.weekly_production?.enabled),
+              dataSource: safeText(rawDetail.weekly_production?.data_source || 'wind_client_api'),
+              preparedVersion: Number.isInteger(rawDetail.weekly_production?.prepared_version)
+                ? rawDetail.weekly_production.prepared_version
+                : null,
+            }
+          : undefined,
     };
   }
 

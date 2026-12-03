@@ -1822,7 +1822,10 @@ export function createPhase3ModelBuilders(ctx) {
         onHotSubmit: (formKind, values) => {
           const ds = { hotForm: formKind };
           if (formKind === 'research-execute' && values?.runId) ds.hotRun = String(values.runId);
-          void hotController.submit(buildSyntheticForm(ds, values));
+          const normalizedValues = formKind === 'source' && values
+            ? { ...values, useCatalog: values.useCatalog === true || values.useCatalog === 'true' || values.useCatalog === 'on' ? 'on' : false }
+            : values;
+          void hotController.submit(buildSyntheticForm(ds, normalizedValues));
         },
         onHotSelectMaterial: (materialId, selected) => hotController.selectMaterial(materialId, selected),
         onDossierAction: (action, payload = {}) => {
@@ -1867,6 +1870,10 @@ export function createPhase3ModelBuilders(ctx) {
           else if (action === 'download') aihotController.download();
           else if (action === 'news-source' && payload.id) void aihotController.management.action('source.detail', { id: payload.id });
           else if (action === 'news-new') { aihotController.management.state.selection = null; aihotController.management.state.draft = null; aihotController.management.state.preview = null; render(); }
+          else if (action === 'news-submit' && payload.form) {
+            const { form: formKind, ...fields } = payload;
+            void aihotController.management.submit(buildSyntheticForm({ newsForm: formKind }, fields));
+          }
           else if (action === 'brief' || action === 'handoff') {
             const itemTitle = aihotController.state.detail?.title || aihotController.state.report?.title || 'AI 热点资讯';
             const dest = qaActive() ? 'qa' : 'fingpt';
@@ -1965,14 +1972,49 @@ export function createPhase3ModelBuilders(ctx) {
 
   function buildSkillsModel() {
     const cap = capabilityController.state;
+    const splitLines = (value) => String(value || '').split('\n').map(line => line.trim()).filter(Boolean);
     const syncEditorToState = (draft) => {
       if (!draft) return;
+      const prev = cap.editor || {};
+      const prevMeta = prev.metadata || {};
+      const nextFiles = (draft.files || []).map((f) => ({
+        ...f,
+        ...(f.reviewed && f.sha256 ? { sha256: f.sha256 } : {}),
+      }));
       cap.editor = {
-        ...(cap.editor || {}),
-        name: draft.name, slug: draft.slug, kind: draft.kind, description: draft.description, instructions: draft.instructions,
-        metadata: { ...(cap.editor?.metadata || {}), category: draft.category, scenarios: draft.scenarios || [], default_formats: draft.defaultFormats || [], inputs: draft.inputs || [], required_tools: draft.requiredTools || [], dependencies: draft.dependencies || [] },
-        steps: draft.steps || [], files: draft.files || [],
-        reviewed_scripts: (draft.files || []).filter(f => f.reviewed && f.sha256).map(f => f.sha256),
+        ...prev,
+        name: draft.name,
+        slug: draft.slug,
+        kind: draft.kind,
+        description: draft.description,
+        instructions: draft.instructions,
+        metadata: {
+          ...prevMeta,
+          name: draft.name,
+          slug: draft.slug,
+          description: draft.description,
+          category: draft.category,
+          scenarios: Array.isArray(draft.scenarios) ? draft.scenarios : splitLines(draft.scenariosText),
+          default_formats: draft.defaultFormats || prevMeta.default_formats || [],
+          inputs: draft.inputs || [],
+          required_tools: draft.requiredTools || prevMeta.required_tools || [],
+          dependencies: Array.isArray(draft.dependencies) ? draft.dependencies : splitLines(draft.dependenciesText),
+          method_policy: {
+            required: splitLines(draft.methodRequiredText),
+            recommended: splitLines(draft.methodRecommendedText),
+            excluded: splitLines(draft.methodExcludedText),
+          },
+        },
+        steps: (draft.steps || []).map((st) => ({
+          client_key: st.clientKey || st.client_key || '',
+          type: st.type || '分析',
+          title: st.title || '',
+          instruction: st.instruction || '',
+          skill_id: st.skillId || st.skill_id || null,
+          tools: Array.isArray(st.tools) ? [...st.tools] : [],
+        })),
+        files: nextFiles,
+        reviewed_scripts: nextFiles.filter((f) => f.reviewed && f.sha256).map((f) => f.sha256),
       };
     };
     return skillsWorkspaceModel({
@@ -2034,17 +2076,35 @@ export function createPhase3ModelBuilders(ctx) {
         onSaveEditorDraft: (draft) => { syncEditorToState(draft); void capabilityController.save(); },
         onEditorAction: (action, payload = {}) => {
           if (!cap.editor) return;
+          if (payload?.draft) syncEditorToState(payload.draft);
           const ed = cap.editor;
-          if (action === 'inputAdd') ed.metadata.inputs.push({ name: '', label: '', type: 'text', required: true });
-          else if (action === 'inputRemove') ed.metadata.inputs.splice(Number(payload.index), 1);
-          else if (action === 'stepAdd') ed.steps.push(newWorkflowStep());
-          else if (action === 'stepRemove') ed.steps.splice(Number(payload.index), 1);
+          const hasSyncedDraft = Boolean(payload?.draft);
+          if (action === 'inputAdd' && !hasSyncedDraft) ed.metadata.inputs.push({ name: '', label: '', type: 'text', required: true });
+          else if (action === 'inputRemove' && !hasSyncedDraft) ed.metadata.inputs.splice(Number(payload.index), 1);
+          else if (action === 'stepAdd' && !hasSyncedDraft) ed.steps.push(newWorkflowStep());
+          else if (action === 'stepRemove' && !hasSyncedDraft) ed.steps.splice(Number(payload.index), 1);
           else if (action === 'stepMove') {
-            const fb = moveStepWithFeedback(ed.steps, Number(payload.index), Number(payload.direction));
-            ed.steps = fb.steps; cap.stepAnnouncement = fb.announcement;
-          } else if (action === 'packageFileAdd') ed.files.push({ path: '', content: '' });
-          else if (action === 'packageFileRemove') { ed.files.splice(Number(payload.index), 1); ed.reviewed_scripts = []; }
-          else if (action === 'reviewScript') { void capabilityActions.handleClick({ reviewScript: String(payload.index) }); return; }
+            if (!hasSyncedDraft) {
+              const fb = moveStepWithFeedback(ed.steps, Number(payload.index), Number(payload.direction));
+              ed.steps = fb.steps; cap.stepAnnouncement = fb.announcement;
+            }
+          } else if (action === 'packageFileAdd' && !hasSyncedDraft) ed.files.push({ path: '', content: '' });
+          else if (action === 'packageFileRemove') {
+            if (!hasSyncedDraft) ed.files.splice(Number(payload.index), 1);
+            ed.reviewed_scripts = [];
+          } else if (action === 'reviewScript') {
+            void capabilityController.run(async () => {
+              const file = ed.files?.[Number(payload.index)];
+              if (!file || typeof file.content !== 'string' || !/^scripts\/.*\.py$/.test(file.path)) {
+                throw new Error('只可审查当前候选的研究 Python 脚本。');
+              }
+              const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(file.content));
+              file.sha256 = [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+              ed.reviewed_scripts = [...new Set([...(ed.reviewed_scripts || []), file.sha256])];
+              cap.success = '已记录你对当前脚本字节的审查确认；仍需保存并检查。';
+            });
+            return;
+          }
           render();
         },
         onSubmitCreation: async (goal) => {
@@ -2058,6 +2118,12 @@ export function createPhase3ModelBuilders(ctx) {
           if (action === 'edit') capabilityController.edit();
           else if (action === 'copy') { cap.form = 'copy'; cap.copy = {}; render(); }
           else if (['check', 'publish', 'enable', 'disable'].includes(action)) void capabilityController.action(action);
+        },
+        onCapabilityVersionAction: async (id, action, version) => {
+          if (id && cap.detail?.id !== id) await capabilityController.open(id);
+          if (action === 'versions') void capabilityController.versions();
+          else if (action === 'versionDetail') void capabilityController.version(Number(version));
+          else if (action === 'rollback') void capabilityController.action('rollback', Number(version));
         },
         onProbeSource: (sourceId) => void capabilityActions.handleClick({ probeSource: sourceId }),
         onOpenAutomationForm: (open) => { setAutomationFormOpen(Boolean(open)); render(); },
@@ -2151,6 +2217,10 @@ export function createPhase3ModelBuilders(ctx) {
         onCancelRun: (runId) => void reportOperations.handle({ cancelReportRun: runId }),
         onRetryRun: (runId) => void reportOperations.handle({ retryReportRun: runId }),
         onProbeProvider: (providerId) => void reportOperations.handle({ probeReportProvider: providerId }),
+        onReportAction: (action, payload = {}) => {
+          if (action === 'prepareWeeklyProduction') void reportOperations.handle({ prepareWeeklyProduction: payload?.projectId || state.route.reportProjectId });
+          else if (action === 'publishWeeklyProduction') void reportOperations.handle({ publishWeeklyProduction: payload?.version });
+        },
         onSaveSchedule: (projectId, values) => void reportOperations.saveSchedule(projectId, {
           kind: values.kind, enabled: Boolean(values.enabled && values.kind !== 'manual'), timezone: 'Asia/Shanghai',
           once_at: values.kind === 'once' ? values.onceAt || null : null,
@@ -2238,8 +2308,8 @@ export function createPhase3ModelBuilders(ctx) {
       const params = new URLSearchParams();
       if (tab === 'changelog') {
         if (filters.kind && filters.kind !== 'all') params.set('kind', filters.kind);
-        if (filters.month) params.set('month', filters.month);
       } else if (filters.status && filters.status !== 'all') params.set('status', filters.status);
+      if (filters.month) params.set('month', filters.month);
       if (filters.module) params.set('module', filters.module);
       if (filters.item) params.set('item', filters.item);
       return `#/progress${tab === 'changelog' ? '/changelog' : ''}${params.size ? `?${params}` : ''}`;

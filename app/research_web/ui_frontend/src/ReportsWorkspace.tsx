@@ -18,6 +18,19 @@ import type {
 } from './workspace-types';
 import './styles/phase3-skills-reports.css';
 
+export interface ReportsWorkspaceComponentProps extends ReportsWorkspaceProps {
+  onReportAction?: (
+    action: 'prepareWeeklyProduction' | 'publishWeeklyProduction',
+    payload?: { projectId?: string; version?: number },
+  ) => void;
+}
+
+type WeeklyProductionExtras = {
+  enabled?: boolean;
+  dataSource?: string;
+  preparedVersion?: number | null;
+};
+
 function toTone(tone: WorkspaceNoticeTone): Tone {
   return tone === 'error' ? 'danger' : tone;
 }
@@ -440,6 +453,16 @@ function ProductionTab({
                 <dd>刷新清单 {run.evidenceSummary?.refreshManifestCount ?? 0}</dd>
               </div>
               <div>
+                <dt>子代理协作</dt>
+                <dd>
+                  {Array.isArray(run.evidenceSummary?.subagents)
+                    ? run.evidenceSummary.subagents
+                        .map((s) => `${s.name}（${s.status}）`)
+                        .join('、') || 0
+                    : (run.evidenceSummary?.subagents ?? 0)}
+                </dd>
+              </div>
+              <div>
                 <dt>共享快照</dt>
                 <dd>
                   {run.evidenceSummary?.datasetSnapshotSha256
@@ -460,12 +483,17 @@ function ConfigurationTab({
   busy,
   onProbeProvider,
   onSaveSchedule,
+  onReportAction,
 }: {
   detail: ReportProjectDetailModel;
   busy?: boolean;
   onProbeProvider?: (providerId: string) => void;
   onSaveSchedule?: ReportsWorkspaceProps['onSaveSchedule'];
+  onReportAction?: ReportsWorkspaceComponentProps['onReportAction'];
 }) {
+  const weekly = (
+    detail as ReportProjectDetailModel & { weeklyProduction?: WeeklyProductionExtras }
+  ).weeklyProduction;
   const [kind, setKind] = useState<'manual' | 'once' | 'weekly'>(detail.schedule.kind);
   const [onceAt, setOnceAt] = useState(detail.schedule.onceAt);
   const [weekday, setWeekday] = useState(detail.schedule.weekday);
@@ -487,6 +515,37 @@ function ConfigurationTab({
       {detail.weeklyProductionSummary ? (
         <GlassCard compact title="周报自动生产合同" data-weekly-current-acceptance="">
           <p>{detail.weeklyProductionSummary}</p>
+          <div className="rwb-action-row">
+            {!weekly?.enabled || weekly?.dataSource !== 'wind_excel' ? (
+              <Button
+                size="sm"
+                data-prepare-weekly-production={detail.id}
+                disabled={busy}
+                onClick={() =>
+                  onReportAction?.('prepareWeeklyProduction', { projectId: detail.id })
+                }
+              >
+                准备自动生产版本
+              </Button>
+            ) : null}
+            {typeof weekly?.preparedVersion === 'number' &&
+            Number.isInteger(weekly.preparedVersion) ? (
+              <Button
+                size="sm"
+                variant="primary"
+                data-publish-weekly-production={String(weekly.preparedVersion)}
+                disabled={busy}
+                onClick={() =>
+                  onReportAction?.('publishWeeklyProduction', {
+                    projectId: detail.id,
+                    version: weekly.preparedVersion as number,
+                  })
+                }
+              >
+                发布生产合同 v{weekly.preparedVersion}
+              </Button>
+            ) : null}
+          </div>
         </GlassCard>
       ) : null}
 
@@ -532,6 +591,19 @@ function ConfigurationTab({
           ) : (
             <p className="rwb-muted-sm">该报告不需要 Excel Provider。</p>
           )}
+          {detail.workbookPolicies?.length ? (
+            <div className="rwb-editor-section">
+              <h3>工作簿策略</h3>
+              <ul className="rwb-resource-list">
+                {detail.workbookPolicies.map((policy, idx) => (
+                  <li key={`wb-policy-${idx}`}>
+                    <strong>{policy.workbook}</strong>
+                    <span className="rwb-muted-sm">{policy.providersText}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </GlassCard>
 
         <GlassCard compact title="报告结构">
@@ -770,7 +842,7 @@ function HistoryTab({
   );
 }
 
-export function ReportsWorkspace(props: ReportsWorkspaceProps) {
+export function ReportsWorkspace(props: ReportsWorkspaceComponentProps) {
   if (!props.allowed) {
     return (
       <section className="report-workspace rwb-reports-workspace" data-rwb-react-reports="true" data-report-workspace="">
@@ -949,6 +1021,7 @@ export function ReportsWorkspace(props: ReportsWorkspaceProps) {
           busy={props.busy}
           onProbeProvider={props.onProbeProvider}
           onSaveSchedule={props.onSaveSchedule}
+          onReportAction={props.onReportAction}
         />
       ) : (
         <HistoryTab

@@ -86,14 +86,45 @@ function captureFocusTarget(active: Element | null): CapturedFocusTarget {
   if (ds?.sessionMenu) {
     fallbackSelectors.push(`[data-session-menu="${escapeAttrValue(ds.sessionMenu)}"]`);
   }
+  if (ds?.renameHistory) {
+    fallbackSelectors.push(`[data-rename-history="${escapeAttrValue(ds.renameHistory)}"]`);
+  }
+  if (ds?.deleteHistory) {
+    fallbackSelectors.push(`[data-delete-history="${escapeAttrValue(ds.deleteHistory)}"]`);
+  }
+  if (ds?.purgeSession) {
+    fallbackSelectors.push(`[data-purge-session="${escapeAttrValue(ds.purgeSession)}"]`);
+  }
   if (el.id) {
     fallbackSelectors.push(`[id="${escapeAttrValue(el.id)}"]`);
   }
   return { element: el, fallbackSelectors };
 }
 
+function captureSessionModalFocusTarget(
+  active: Element | null,
+  sessionId: string | undefined,
+  extraSelectors: Array<string | undefined>,
+): CapturedFocusTarget {
+  const captured = captureFocusTarget(active);
+  const seen = new Set(captured.fallbackSelectors);
+  const pushUnique = (sel?: string) => {
+    if (!sel || seen.has(sel)) return;
+    seen.add(sel);
+    captured.fallbackSelectors.push(sel);
+  };
+  for (const sel of extraSelectors) pushUnique(sel);
+  if (sessionId) {
+    pushUnique(`[data-session-menu="${escapeAttrValue(sessionId)}"]`);
+  }
+  return captured;
+}
+
 function isFocusableElement(node: HTMLElement | null): node is HTMLElement {
   if (!node || node.isConnected === false || typeof node.focus !== 'function') return false;
+  if (typeof document !== 'undefined' && (node === document.body || node === document.documentElement)) {
+    return false;
+  }
   if ((node as HTMLButtonElement).disabled || node.hasAttribute?.('disabled')) return false;
   let cur: HTMLElement | null = node;
   while (cur) {
@@ -101,6 +132,33 @@ function isFocusableElement(node: HTMLElement | null): node is HTMLElement {
     cur = cur.parentElement;
   }
   return true;
+}
+
+function trapContainerTabKey(
+  event: KeyboardEvent<HTMLElement>,
+  container: HTMLElement | null,
+): void {
+  if (event.key !== 'Tab' || !container) return;
+  const controls = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (node) => !node.hasAttribute('disabled') && !node.closest('[hidden], [inert]'),
+  );
+  if (!controls.length) {
+    event.preventDefault();
+    container.focus({ preventScroll: true });
+    return;
+  }
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey) {
+    if (active === first || active === container || !container.contains(active)) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    }
+  } else if (active === last || active === container || !container.contains(active)) {
+    event.preventDefault();
+    first.focus({ preventScroll: true });
+  }
 }
 
 function resolveCapturedFocusTarget(captured: CapturedFocusTarget | null): HTMLElement | null {
@@ -679,21 +737,8 @@ function ProjectEditorOverlay({ props }: { props: OverlaysHostProps }) {
       if (!editor.busy) props.onProjectEditorClose?.();
       return;
     }
-    if (event.key !== 'Tab' || !dialogRef.current) return;
-    const controls = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-    if (!controls.length) {
-      event.preventDefault();
-      dialogRef.current.focus({ preventScroll: true });
-      return;
-    }
-    const first = controls[0];
-    const last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus({ preventScroll: true });
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
+    if (event.key === 'Tab') {
+      trapContainerTabKey(event, dialogRef.current);
     }
   };
 
@@ -834,8 +879,20 @@ function SessionMenuOverlay({ props }: { props: OverlaysHostProps }) {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      const menuMeta = menu as typeof menu & {
+        sessionMenuTargetId?: string;
+        returnFocusSelector?: string;
+      };
+      const targetId = menuMeta.sessionMenuTargetId || menu.sessionId;
+      const fallbackSelectors: string[] = [];
+      if (menuMeta.returnFocusSelector) fallbackSelectors.push(menuMeta.returnFocusSelector);
+      if (targetId) {
+        const menuTriggerSel = `[data-session-menu="${escapeAttrValue(targetId)}"]`;
+        if (!fallbackSelectors.includes(menuTriggerSel)) fallbackSelectors.push(menuTriggerSel);
+      }
       clearTimers();
       props.onSessionMenuClose?.();
+      restoreCapturedFocus({ element: null, fallbackSelectors });
       return;
     }
     if (event.key === 'ArrowRight' && target?.matches?.('[data-nav-move-menu]')) {
@@ -1116,21 +1173,8 @@ function ScenarioDrawerOverlay({ props }: { props: OverlaysHostProps }) {
       props.onScenarioClose?.();
       return;
     }
-    if (event.key !== 'Tab' || !drawerRef.current) return;
-    const controls = Array.from(drawerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-    if (!controls.length) {
-      event.preventDefault();
-      drawerRef.current.focus({ preventScroll: true });
-      return;
-    }
-    const first = controls[0];
-    const last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus({ preventScroll: true });
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
+    if (event.key === 'Tab') {
+      trapContainerTabKey(event, drawerRef.current);
     }
   };
 
@@ -1574,10 +1618,106 @@ function ScenarioDrawerOverlay({ props }: { props: OverlaysHostProps }) {
   );
 }
 
+type SessionDialogWithReturn = {
+  open: boolean;
+  sessionId?: string;
+  sessionMenuTargetId?: string;
+  returnFocusSelector?: string;
+};
+
+function useSessionDialogFocus({
+  dialog,
+  extraSelectors,
+  initialFocusRef,
+}: {
+  dialog: SessionDialogWithReturn | null | undefined;
+  extraSelectors: (sessionId: string) => string[];
+  initialFocusRef?: React.RefObject<HTMLInputElement | null>;
+}) {
+  const open = Boolean(dialog?.open);
+  const previousFocusRef = useRef<CapturedFocusTarget | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current) {
+      const sid = dialog?.sessionId || dialog?.sessionMenuTargetId || '';
+      const fallbacks = [
+        dialog?.returnFocusSelector,
+        ...(sid ? extraSelectors(sid) : []),
+      ];
+      previousFocusRef.current = captureSessionModalFocusTarget(
+        document.activeElement,
+        sid,
+        fallbacks,
+      );
+      wasOpenRef.current = true;
+      const input = initialFocusRef?.current;
+      if (input && !input.disabled) {
+        input.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const prior = previousFocusRef.current;
+      previousFocusRef.current = null;
+      restoreCapturedFocus(prior);
+    }
+  }, [open, dialog?.sessionId, dialog?.sessionMenuTargetId, dialog?.returnFocusSelector]);
+
+  useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        const prior = previousFocusRef.current;
+        previousFocusRef.current = null;
+        restoreCapturedFocus(prior);
+      }
+    };
+  }, []);
+}
+
 export function OverlaysHost(props: OverlaysHostProps) {
-  const rename = props.renameDialog;
-  const del = props.deleteDialog;
-  const purge = props.purgeDialog;
+  const rename = props.renameDialog as
+    | (NonNullable<OverlaysHostProps['renameDialog']> & SessionDialogWithReturn)
+    | null
+    | undefined;
+  const del = props.deleteDialog as
+    | (NonNullable<OverlaysHostProps['deleteDialog']> & SessionDialogWithReturn)
+    | null
+    | undefined;
+  const purge = props.purgeDialog as
+    | (NonNullable<OverlaysHostProps['purgeDialog']> & SessionDialogWithReturn)
+    | null
+    | undefined;
+
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  useSessionDialogFocus({
+    dialog: rename,
+    extraSelectors: (sid) => [
+      `[data-session-menu="${escapeAttrValue(sid)}"]`,
+      `[data-rename-history="${escapeAttrValue(sid)}"]`,
+    ],
+    initialFocusRef: renameInputRef,
+  });
+
+  useSessionDialogFocus({
+    dialog: del,
+    extraSelectors: (sid) => [
+      `[data-session-menu="${escapeAttrValue(sid)}"]`,
+      `[data-delete-history="${escapeAttrValue(sid)}"]`,
+    ],
+  });
+
+  useSessionDialogFocus({
+    dialog: purge,
+    extraSelectors: (sid) => [
+      `[data-purge-session="${escapeAttrValue(sid)}"]`,
+      `[data-session-menu="${escapeAttrValue(sid)}"]`,
+    ],
+  });
+
   const hasAnyOpenOverlay = Boolean(
     rename?.open ||
       del?.open ||
@@ -1587,6 +1727,25 @@ export function OverlaysHost(props: OverlaysHostProps) {
       props.sessionMenu?.open ||
       props.scenarioPanel?.open,
   );
+
+  const renameSid = rename?.sessionId || rename?.sessionMenuTargetId || '';
+  const renameReturnSelector =
+    rename?.returnFocusSelector ||
+    (renameSid
+      ? `[data-session-menu="${escapeAttrValue(renameSid)}"], [data-rename-history="${escapeAttrValue(renameSid)}"]`
+      : undefined);
+  const delSid = del?.sessionId || del?.sessionMenuTargetId || '';
+  const delReturnSelector =
+    del?.returnFocusSelector ||
+    (delSid
+      ? `[data-session-menu="${escapeAttrValue(delSid)}"], [data-delete-history="${escapeAttrValue(delSid)}"]`
+      : undefined);
+  const purgeSid = purge?.sessionId || purge?.sessionMenuTargetId || '';
+  const purgeReturnSelector =
+    purge?.returnFocusSelector ||
+    (purgeSid
+      ? `[data-purge-session="${escapeAttrValue(purgeSid)}"], [data-session-menu="${escapeAttrValue(purgeSid)}"]`
+      : undefined);
 
   return (
     <div
@@ -1604,6 +1763,10 @@ export function OverlaysHost(props: OverlaysHostProps) {
         size="sm"
         closeOnBackdrop={!rename?.busy}
         closeOnEscape={!rename?.busy}
+        returnFocusSelector={renameReturnSelector}
+        fallbackFocusSelector={
+          renameSid ? `[data-rename-history="${escapeAttrValue(renameSid)}"]` : undefined
+        }
         onClose={() => {
           if (!rename?.busy) props.onRenameCancel?.();
         }}
@@ -1622,9 +1785,11 @@ export function OverlaysHost(props: OverlaysHostProps) {
               {(attrs) => (
                 <input
                   {...attrs}
+                  ref={renameInputRef}
                   id="rename-title"
                   name="title"
                   autoFocus
+                  data-autofocus="true"
                   value={rename.title}
                   required
                   maxLength={120}
@@ -1658,6 +1823,10 @@ export function OverlaysHost(props: OverlaysHostProps) {
         size="sm"
         closeOnBackdrop={!del?.busy}
         closeOnEscape={!del?.busy}
+        returnFocusSelector={delReturnSelector}
+        fallbackFocusSelector={
+          delSid ? `[data-delete-history="${escapeAttrValue(delSid)}"]` : undefined
+        }
         onClose={() => {
           if (!del?.busy) props.onDeleteCancel?.();
         }}
@@ -1699,6 +1868,10 @@ export function OverlaysHost(props: OverlaysHostProps) {
         size="sm"
         closeOnBackdrop={!purge?.busy}
         closeOnEscape={!purge?.busy}
+        returnFocusSelector={purgeReturnSelector}
+        fallbackFocusSelector={
+          purgeSid ? `[data-purge-session="${escapeAttrValue(purgeSid)}"]` : undefined
+        }
         onClose={() => {
           if (!purge?.busy) props.onPurgeCancel?.();
         }}

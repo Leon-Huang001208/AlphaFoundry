@@ -830,6 +830,12 @@ export function EventLabSection(props: EventLabSectionProps) {
   }, [sources, sourceRefreshId]);
 
   useEffect(() => {
+    if (!nativeIndexId && indices[0]?.value) {
+      setNativeIndexId(indices[0].value);
+    }
+  }, [indices, nativeIndexId]);
+
+  useEffect(() => {
     setSchedEnabled(Boolean(scheduleDraft?.enabled));
     if (scheduleDraft?.intervalHours !== undefined) {
       setSchedInterval(String(scheduleDraft.intervalHours));
@@ -1462,8 +1468,20 @@ export function EventLabSection(props: EventLabSectionProps) {
               data-event-study=""
               onSubmit={(e) => {
                 e.preventDefault();
-                onCreateStudy?.(studyDraft);
-                onSubmitAction?.('create-study', { ...studyDraft });
+                const resolvedStudyDraft: EventLabStudyDraft = {
+                  ...studyDraft,
+                  familyId: studyDraft.familyId || 'event-calendar-v1',
+                  title: studyDraft.title || '',
+                  indexId: studyDraft.indexId || indices[0]?.value || '',
+                  bundleId: studyDraft.bundleId || '',
+                  role: studyDraft.role || 'calendar_overlay',
+                  family: familyKey,
+                  rule: studyDraft.rule || familyRules[0] || '',
+                  direction: studyDraft.direction || '1',
+                  freezeId: studyDraft.freezeId || '',
+                };
+                onCreateStudy?.(resolvedStudyDraft);
+                onSubmitAction?.('create-study', { ...resolvedStudyDraft });
               }}
             >
               <div className="event-lab-form-grid">
@@ -1474,7 +1492,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                       name="family_id"
                       maxLength={128}
                       required
-                      value={studyDraft.familyId ?? 'event-calendar-v1'}
+                      value={studyDraft.familyId || 'event-calendar-v1'}
                       onChange={(e) => onStudyDraftChange?.({ familyId: e.currentTarget.value })}
                     />
                   )}
@@ -1486,7 +1504,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                       name="title"
                       maxLength={200}
                       required
-                      value={studyDraft.title ?? ''}
+                      value={studyDraft.title || ''}
                       onChange={(e) => onStudyDraftChange?.({ title: e.currentTarget.value })}
                     />
                   )}
@@ -1496,7 +1514,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                     <Select
                       {...attrs}
                       name="index_id"
-                      value={studyDraft.indexId ?? indices[0]?.value ?? ''}
+                      value={studyDraft.indexId || indices[0]?.value || ''}
                       onChange={(e) => onStudyDraftChange?.({ indexId: e.currentTarget.value })}
                     >
                       {indices.map((idxOpt) => (
@@ -1513,7 +1531,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                       {...attrs}
                       name="bundle_id"
                       required
-                      value={studyDraft.bundleId ?? ''}
+                      value={studyDraft.bundleId || ''}
                       onChange={(e) => onStudyDraftChange?.({ bundleId: e.currentTarget.value })}
                     >
                       <option value="">请选择已登记资料</option>
@@ -1530,7 +1548,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                     <Select
                       {...attrs}
                       name="role"
-                      value={studyDraft.role ?? 'calendar_overlay'}
+                      value={studyDraft.role || 'calendar_overlay'}
                       onChange={(e) => onStudyDraftChange?.({ role: e.currentTarget.value })}
                     >
                       <option value="calendar_overlay">日历效应</option>
@@ -1562,7 +1580,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                     <Select
                       {...attrs}
                       name="rule"
-                      value={studyDraft.rule ?? familyRules[0] ?? ''}
+                      value={studyDraft.rule || familyRules[0] || ''}
                       onChange={(e) => onStudyDraftChange?.({ rule: e.currentTarget.value })}
                     >
                       {familyRules.map((rule) => (
@@ -1578,7 +1596,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                     <Select
                       {...attrs}
                       name="direction"
-                      value={studyDraft.direction ?? '1'}
+                      value={studyDraft.direction || '1'}
                       onChange={(e) => onStudyDraftChange?.({ direction: e.currentTarget.value })}
                     >
                       <option value="1">窗口内偏强</option>
@@ -1591,7 +1609,7 @@ export function EventLabSection(props: EventLabSectionProps) {
                     <Select
                       {...attrs}
                       name="freeze_id"
-                      value={studyDraft.freezeId ?? ''}
+                      value={studyDraft.freezeId || ''}
                       onChange={(e) => onStudyDraftChange?.({ freezeId: e.currentTarget.value })}
                     >
                       <option value="">无（仅日历或基础研究）</option>

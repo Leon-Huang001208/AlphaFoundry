@@ -474,3 +474,177 @@ test('SkillsWorkspace.tsx, ReportsWorkspace.tsx, and phase3-skills-reports.css s
     .map((m) => m[1]);
   assert.deepEqual(unresolved, [], `Unresolved CSS custom properties: ${unresolved.join(', ')}`);
 });
+
+test('Gate 2 Shard 3 / Challenger repairs: route priority, MCP remote/artifacts, editor preservation, SMTP, manageDetail, and weekly report actions', () => {
+  const catalog = {
+    capabilities: [
+      {
+        id: 'cap-draft',
+        kind: 'workflow',
+        name: '自定义工作流',
+        description: '可发布检查测试',
+        category: '策略',
+        builtin: false,
+        enabled: true,
+        version: 2,
+        checks: { valid: false, status: 'draft', issues: [{ code: 'missing_meta', message: '缺少字段' }] },
+        steps: [{ type: '分析', title: '步骤1', instruction: '阅读财报' }],
+        draft: { instructions: '# draft', files: [{ path: 'scripts/run.py', sha256: 'deadbeef' }] },
+      },
+    ],
+    tools: [{ id: 'sec-fetch', name: 'SEC Fetch', selectable: true }],
+    dataCatalog: { capabilities: [], sources: [], summary: {} },
+    connections: { sources: [] },
+    reportWorkflows: [],
+    automations: [],
+    automationRuns: [],
+    deliveryChannels: [],
+    sessions: [{ id: 's-1', status: 'running' }],
+  };
+
+  // 1. route.capabilityKind overrides stale cap.kindFilter & cap.context
+  const pluginRoute = skillsWorkspaceModel({
+    route: { page: 'skills', capabilityKind: 'plugin', capabilityView: 'library' },
+    catalog,
+    capabilityWorkspace: {
+      kindFilter: 'connector',
+      kind: 'connector',
+      context: 'data',
+      view: 'market',
+      detail: catalog.capabilities[0],
+      versions: [{ version: 1, current: false }, { version: 2, current: true }],
+      versionDetail: { version: 1, metadata: {}, instructions: 'v1', files: [] },
+    },
+  });
+  assert.equal(pluginRoute.kind, 'plugin');
+  assert.equal(pluginRoute.context, '');
+  assert.equal(pluginRoute.view, 'library');
+
+  const connectorRoute = skillsWorkspaceModel({
+    route: { page: 'skills', capabilityKind: 'connector' },
+    catalog,
+    capabilityWorkspace: {
+      form: 'manage',
+      kindFilter: 'skill',
+      kind: 'skill',
+      detail: catalog.capabilities[0],
+      versions: [{ version: 1, current: false }, { version: 2, current: true }],
+      versionDetail: { version: 1, metadata: {}, instructions: 'v1', files: [] },
+    },
+  });
+  assert.equal(connectorRoute.kind, 'connector');
+  assert.equal(connectorRoute.manageDetail.raw.running, true);
+  assert.equal(connectorRoute.manageDetail.raw.versions.length, 2);
+  assert.equal(connectorRoute.manageDetail.raw.versionDetail.version, 1);
+
+  // 2. Remote MCP install dialog carries isRemote / installType
+  const remoteMcp = skillsWorkspaceModel({
+    route: { page: 'skills', capabilityKind: 'connector', capabilityView: 'market' },
+    catalog,
+    mcpState: {
+      detail: {
+        registry_id: 'remote-reg',
+        name: 'remote-data',
+        version: '2.0.0',
+        remotes: [{ type: 'streamable-http', url: 'https://mcp.example.com/stream' }],
+      },
+      installation: {
+        installStatus: 'installed',
+        probeStatus: 'ready',
+        enableStatus: 'enabled',
+        installationId: 'inst-remote-1',
+        record: { plan: { target_kind: 'remote', target: 'remote:0' } },
+      },
+    },
+  });
+  assert.equal(remoteMcp.mcpServerDialog.isRemote, true);
+  assert.equal(remoteMcp.mcpServerDialog.installType, 'remote');
+
+  // 3. Reports weeklyProduction contract extras & subagents
+  const weeklyDetail = {
+    id: 'huaan-etf-weekly',
+    name: '华安ETF周报',
+    status: 'enabled',
+    current_version: 6,
+    weekly_production: {
+      enabled: true,
+      data_source: 'wind_client_api',
+      prepared_version: 7,
+    },
+    versions: [
+      {
+        current: true,
+        version: 6,
+        published: true,
+        manifest: {
+          workbook_policies: [{ workbook: 'summary.xlsx', providers: [{ provider: 'Wind' }] }],
+        },
+      },
+    ],
+    runs: [
+      {
+        id: 'c'.repeat(32),
+        version: 6,
+        trigger: 'manual',
+        status: 'completed',
+        execution_purpose: 'production',
+        quality_status: 'passed',
+        delivery_status: 'complete',
+        finalization_status: 'finalized',
+        subagents: [{ name: 'DataCollector', status: 'completed' }],
+        refresh_manifests: [{ workbook: 'summary.xlsx' }],
+      },
+    ],
+  };
+  const repModel = reportsWorkspaceModel({
+    route: { page: 'reports', reportProjectId: 'huaan-etf-weekly', reportTab: 'configuration' },
+    reportWorkspace: { allowed: true, detail: weeklyDetail },
+  });
+  assert.equal(repModel.detail.weeklyProduction.preparedVersion, 7);
+  assert.equal(repModel.detail.weeklyProduction.dataSource, 'wind_client_api');
+  assert.equal(repModel.detail.workbookPolicies[0].workbook, 'summary.xlsx');
+  assert.equal(repModel.detail.runs[0].evidenceSummary.subagents[0].name, 'DataCollector');
+
+  // 4. TSX source contracts for repaired Domain 3 surfaces
+  const skillsSrc = read('app/research_web/ui_frontend/src/SkillsWorkspace.tsx');
+  const reportsSrc = read('app/research_web/ui_frontend/src/ReportsWorkspace.tsx');
+
+  for (const snippet of [
+    'draft: nextLocal',
+    'prevSyncRef',
+    'step-${idx}-tools',
+    'dialog.preview.argv',
+    'dialog.preview.installArgv',
+    'dialog.preview.artifacts',
+    'data-mcp-oauth-start',
+    'smtp_host',
+    'smtp_port',
+    'smtp_username',
+    'name="sender"',
+    'name="recipients"',
+    'props.previewDialog.inputs',
+    'props.previewDialog.linkedCapabilities',
+    'data-tool-detail',
+    'disabled={props.busy || !checksValid}',
+    'data-cap-rollback',
+    'versionDetail',
+    'buildCapabilityExportHref',
+    'data-use-data-tool',
+    'data-use-tool',
+    'config_keys',
+    'rwb-truth-strip',
+  ]) {
+    assert.ok(skillsSrc.includes(snippet), `SkillsWorkspace.tsx must include ${snippet}`);
+  }
+
+  for (const snippet of [
+    'evidenceSummary?.subagents',
+    'detail.workbookPolicies',
+    'prepareWeeklyProduction',
+    'publishWeeklyProduction',
+    'data-prepare-weekly-production',
+    'data-publish-weekly-production',
+  ]) {
+    assert.ok(reportsSrc.includes(snippet), `ReportsWorkspace.tsx must include ${snippet}`);
+  }
+});

@@ -643,3 +643,132 @@ test('phase3-intel.css satisfies zero bare px > 3px, zero bare hex, and token re
   }
   assert.deepEqual(unresolved, [], `Unresolved CSS tokens in phase3-intel.css: ${unresolved.join(', ')}`);
 });
+
+test('Gate 2 Shard 2 regressions: scheduleDraft/canContinueSource, archive month merging, drawer focus deps, and outside-click dismissal', () => {
+  const tl = intelWorkspaceModel({
+    route: parseRoute('#/intel/timeline'),
+    eventResearch: {
+      view: 'timeline',
+      scheduleSource: 'bls_cpi',
+      scheduleDrafts: {
+        bls_cpi: { expected_revision: 4, enabled: true, interval_hours: 12 },
+      },
+      sources: [{ id: 'bls_cpi', label: '美国 CPI', enabled: true }],
+      detailEventId: 'src-1',
+      detailKind: 'event_detail',
+      detail: {
+        id: 'src-1',
+        revision: 2,
+        payload: {
+          title: '来源分页拉取',
+          state: 'completed',
+          checkpoint: { next_page: 3 },
+        },
+      },
+    },
+  });
+  assert.equal(tl.eventLab.scheduleSource, 'bls_cpi');
+  assert.deepEqual(tl.eventLab.scheduleDraft, {
+    expectedRevision: 4,
+    enabled: true,
+    intervalHours: 12,
+  });
+  assert.equal(tl.eventLab.detail.canContinueSource, true);
+
+  const tlFallback = intelWorkspaceModel({
+    route: parseRoute('#/intel/timeline'),
+    eventResearch: {
+      view: 'timeline',
+      sources: [
+        {
+          id: 'gdelt',
+          label: 'GDELT',
+          enabled: false,
+          schedule: { revision: 1, enabled: false, payload: { enabled: false } },
+        },
+      ],
+    },
+  });
+  assert.equal(tlFallback.eventLab.scheduleSource, 'gdelt');
+  assert.deepEqual(tlFallback.eventLab.scheduleDraft, {
+    expectedRevision: 1,
+    enabled: false,
+    intervalHours: 1,
+  });
+
+  const aihotArchive = intelWorkspaceModel({
+    route: parseRoute('#/aihot/archive'),
+    aihotState: {
+      tab: 'archive',
+      kind: 'daily',
+      editions: [{ key: '2026-10-15', title: '十月刊' }],
+      months: {
+        '2026-09': { loading: true, error: '' },
+        '2026-08': { loading: false, error: '归档读取超时' },
+      },
+      openMonths: ['2026-10'],
+    },
+  });
+  assert.equal(aihotArchive.aihot.tab, 'archive');
+  assert.equal(aihotArchive.aihot.months['2026-10'].items[0].key, '2026-10-15');
+  assert.equal(aihotArchive.aihot.months['2026-09'].loading, true);
+  assert.equal(aihotArchive.aihot.months['2026-08'].error, '归档读取超时');
+
+  const tsx = read('app/research_web/ui_frontend/src/IntelWorkspace.tsx');
+  assert.match(tsx, /onDiscoveryActionRef\.current\s*=\s*props\.onDiscoveryAction/);
+  assert.match(tsx, /onDiscoveryActionRef\.current\?\.\('close'\)/);
+  assert.match(tsx, /\[\s*isDrawerOpen\s*\]/);
+  assert.doesNotMatch(tsx, /\[\s*isDrawerOpen\s*,\s*props\.onDiscoveryAction\s*\]/);
+
+  assert.match(tsx, /onIntelActionRef\.current\s*=\s*props\.onIntelAction/);
+  assert.match(tsx, /onIntelActionRef\.current\?\.\('close'\)/);
+  assert.match(tsx, /\[\s*isDetailOpen\s*\]/);
+  assert.doesNotMatch(tsx, /\[\s*intel\?\.detail\s*,\s*props\.onIntelAction\s*\]/);
+
+  assert.match(tsx, /addEventListener\('pointerdown',\s*onOutsidePointer\)/);
+  assert.match(tsx, /addEventListener\('click',\s*onOutsidePointer\)/);
+
+  for (const marker of [
+    'data-intel-action="more"',
+    'id="discovery-scenario"',
+    'data-discovery-field="scenario_id"',
+    'data-discovery-field="as_of"',
+    'data-discovery-field="subject_kind"',
+    'data-discovery-field="subject_identity"',
+    'data-discovery-action="prepare-resume"',
+    'data-discovery-action="track-status"',
+    'data-hot-action="feed-sort"',
+    'data-hot-action="more-reports"',
+    'data-hot-form="correction"',
+    'data-hot-form="source"',
+    'data-hot-form="brief-plan"',
+    'data-hot-action="edit-plan"',
+    'data-hot-action="new-plan"',
+    'data-dossier-action="more"',
+    'data-dossier-action="timeline-more"',
+    'data-dossier-action="revise"',
+    'e.preventDefault()',
+    'aihot-archive-book',
+    'data-aihot-month-retry',
+    'data-aihot-filter',
+    'data-aihot-order',
+    'data-aihot-group',
+    'data-aihot-copy="markdown"',
+    'data-news-source',
+    'data-news-new',
+    'data-news-form="source"',
+    'data-news-form="receipt"',
+    'data-news-form="requeue"',
+    'data-news-form="budget"',
+    'data-news-form="model"',
+    'search.latestQuery.failureCode',
+  ]) {
+    assert.ok(tsx.includes(marker), `IntelWorkspace.tsx must include ${marker}`);
+  }
+
+  const rawCss = read('app/research_web/ui_frontend/src/styles/phase3-intel.css');
+  assert.match(
+    rawCss,
+    /@media\s*\(max-width:\s*40\.625rem\)[\s\S]*\.aihot-participants\s*\{[\s\S]*inset-inline-start:\s*0;[\s\S]*inset-inline-end:\s*auto;/,
+  );
+});

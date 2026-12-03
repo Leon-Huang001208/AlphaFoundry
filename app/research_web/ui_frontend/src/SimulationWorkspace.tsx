@@ -64,6 +64,13 @@ function metricToneClass(tone?: 'default' | 'up' | 'down' | 'warn'): string | un
   return `sim-tone-${tone}`;
 }
 
+function sanitizeIframeSrc(url?: string | null): string | undefined {
+  const safe = sanitizeHref(url);
+  if (!safe || /^mailto:/i.test(safe) || safe.startsWith('#')) return undefined;
+  if (!/^(\/(?!\/)|https?:\/\/)/i.test(safe)) return undefined;
+  return safe;
+}
+
 function FrameworkHubView({
   title,
   subtitle,
@@ -400,7 +407,7 @@ function FrameworkDetailView({
     );
   }
 
-  const safeEmbedUrl = sanitizeHref(detail.embedUrl);
+  const safeEmbedUrl = sanitizeIframeSrc(detail.embedUrl);
   const safeOpenHref =
     sanitizeHref(`#/frameworks/${encodeURIComponent(detail.slug)}`) || '#/frameworks';
 

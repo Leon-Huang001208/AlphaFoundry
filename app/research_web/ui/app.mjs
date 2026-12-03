@@ -2068,6 +2068,24 @@ async function showRoute() {
   const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); reactOverlays.rename = null; reactOverlays.del = null; reactOverlays.purge = null; conversationNavigation.closeEditors(); if (scenarioController.state.open) scenarioController.close({ silent: true }); answerFeedback.clear(); copiedTransient = '';
   sidebarCollapsed = isNativeFinGPTEntry(requestedRoute) ? true : ['claw','fingpt'].includes(requestedRoute.page) ? conversationNavigation.state(requestedRoute.page).view.collapsed : modulePreferences.get(moduleKey(requestedRoute));
   sessionActions.cancelProjectMenuTimers();
+  let previousSkillsView = capabilityState.view;
+  if (requestedRoute.page === 'skills') {
+    const previousKind = capabilityState.kindFilter;
+    const nextKind = requestedRoute.capabilityKind || 'skill';
+    if (previousKind !== nextKind || (capabilityState.context || '') !== (requestedRoute.capabilityContext || '')) {
+      capabilityState.source = 'all'; capabilityState.category = ''; capabilityState.status = 'all'; capabilityState.query = '';
+      capabilityState.dataMarket = ''; capabilityState.dataStatus = ''; capabilityState.dataAuth = ''; capabilityState.probe = null;
+      capabilityState.detail = null; capabilityState.tool = null; capabilityState.dataDetail = null; capabilityState.dataDetailKind = '';
+      capabilityState.form = ''; reportWorkflowDetail = null;
+      mcpController.resetOnContextChange();
+      automationFormOpen = false;
+    }
+    capabilityState.view = requestedRoute.capabilityView || 'library';
+    capabilityState.kindFilter = nextKind;
+    capabilityState.context = requestedRoute.capabilityContext || '';
+    capabilityState.dataView = capabilityState.context === 'data' && capabilityState.view === 'connections' ? 'sources' : 'capabilities';
+    if (['skill', 'workflow'].includes(nextKind)) capabilityState.kind = nextKind;
+  }
   await controller.open(requestedRoute);
   if (ticket !== pageGeneration) return;
   if (isNativeFinGPTEntry(state.route)) { render(); return; }
@@ -2109,17 +2127,7 @@ async function showRoute() {
     if(section==='hot')await hotController.activate(state.route);
   }
   if (state.route.page === 'skills') {
-    const previousKind = capabilityState.kindFilter;
-    const previousView = capabilityState.view;
     const nextKind = state.route.capabilityKind || 'skill';
-    if (previousKind !== nextKind || (capabilityState.context || '') !== (state.route.capabilityContext || '')) {
-      capabilityState.source = 'all'; capabilityState.category = ''; capabilityState.status = 'all'; capabilityState.query = '';
-      capabilityState.dataMarket = ''; capabilityState.dataStatus = ''; capabilityState.dataAuth = ''; capabilityState.probe = null;
-      capabilityState.detail = null; capabilityState.tool = null; capabilityState.dataDetail = null; capabilityState.dataDetailKind = '';
-      capabilityState.form = ''; reportWorkflowDetail = null;
-      mcpController.resetOnContextChange();
-      automationFormOpen = false;
-    }
     capabilityState.view = state.route.capabilityView || 'library';
     capabilityState.kindFilter = nextKind;
     capabilityState.context = state.route.capabilityContext || '';
@@ -2127,9 +2135,10 @@ async function showRoute() {
     if (['skill', 'workflow'].includes(nextKind)) capabilityState.kind = nextKind;
     if (nextKind === 'connector') await mcpController.loadRuntimeInventory();
     if (nextKind !== 'plugin') await loadCatalog(['capabilities', 'tools', 'reportWorkflows', 'dataCatalog', 'connections', 'sessions']);
+    else render();
     if (nextKind === 'skill' && capabilityState.view === 'plans') await loadCatalog(['automations', 'automationRuns', 'deliveryChannels']);
     if (nextKind === 'connector' && capabilityState.view === 'market') await mcpController.loadMarketplace({ reloadRegistries: !mcpController.state.registries.length });
-    else if (previousView === 'market') mcpController.resetOnContextChange({ resetDetailOnly: true });
+    else if (previousSkillsView === 'market') mcpController.resetOnContextChange({ resetDetailOnly: true });
   }
   if (state.route.page === 'claw') {
     try { const projects = await api.clawProjects(); if (ticket === pageGeneration) clawActions.workspace.projects = projects.items || []; }

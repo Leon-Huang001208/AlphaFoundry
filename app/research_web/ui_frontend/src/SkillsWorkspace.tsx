@@ -27,6 +27,11 @@ import './styles/phase3-skills-reports.css';
 
 export interface SkillsWorkspaceComponentProps extends SkillsWorkspaceProps {
   onMountPluginHost?: (el: HTMLElement | null) => void;
+  onCapabilityVersionAction?: (
+    id: string,
+    action: 'versions' | 'versionDetail' | 'rollback',
+    version?: number,
+  ) => void;
 }
 
 const KIND_TABS: Array<{ id: 'skill' | 'connector' | 'plugin'; label: string }> = [
@@ -214,11 +219,43 @@ function CapabilityEditorForm({
   const [local, setLocal] = useState<CapabilityEditorDraftModel>(draft);
   const [announcement, setAnnouncement] = useState(draft.announcement || '');
   const formId = useId();
+  const draftIdentity = `${draft.id || 'new'}:${draft.kind}`;
+  const inputsSig = JSON.stringify(
+    draft.inputs.map((item) => `${item.name}|${item.label}|${item.type}|${Boolean(item.required)}`),
+  );
+  const stepsSig = JSON.stringify(draft.steps.map((item) => item.clientKey));
+  const filesSig = JSON.stringify(
+    draft.files.map((item) => `${item.path}|${item.sha256 || ''}|${Boolean(item.reviewed)}`),
+  );
+  const prevSyncRef = useRef({
+    identity: draftIdentity,
+    inputsSig,
+    stepsSig,
+    filesSig,
+  });
 
   useEffect(() => {
-    setLocal(draft);
+    const prevSync = prevSyncRef.current;
+    if (prevSync.identity !== draftIdentity) {
+      setLocal(draft);
+      setAnnouncement(draft.announcement || '');
+      prevSyncRef.current = { identity: draftIdentity, inputsSig, stepsSig, filesSig };
+      return;
+    }
+    const inputsChanged = prevSync.inputsSig !== inputsSig;
+    const stepsChanged = prevSync.stepsSig !== stepsSig;
+    const filesChanged = prevSync.filesSig !== filesSig;
+    if (inputsChanged || stepsChanged || filesChanged) {
+      setLocal((prev) => ({
+        ...prev,
+        ...(inputsChanged ? { inputs: draft.inputs } : {}),
+        ...(stepsChanged ? { steps: draft.steps } : {}),
+        ...(filesChanged ? { files: draft.files } : {}),
+      }));
+      prevSyncRef.current = { identity: draftIdentity, inputsSig, stepsSig, filesSig };
+    }
     if (draft.announcement) setAnnouncement(draft.announcement);
-  }, [draft]);
+  }, [draft, draftIdentity, inputsSig, stepsSig, filesSig]);
 
   const allToolIds = useMemo(() => {
     const knownIds = new Set(tools.map((t) => t.id));
@@ -234,9 +271,10 @@ function CapabilityEditorForm({
     const next = [...local.steps];
     const [moved] = next.splice(index, 1);
     next.splice(target, 0, moved);
-    setLocal((prev) => ({ ...prev, steps: next }));
+    const nextLocal: CapabilityEditorDraftModel = { ...local, steps: next };
+    setLocal(nextLocal);
     setAnnouncement(`${moved.title || `步骤 ${index + 1}`}已移动到第 ${target + 1} 步，共 ${next.length} 步`);
-    onEditorAction?.('stepMove', { index, direction: dir });
+    onEditorAction?.('stepMove', { index, direction: dir, draft: nextLocal });
   };
 
   return (
@@ -325,11 +363,12 @@ function CapabilityEditorForm({
                 size="sm"
                 data-input-add=""
                 onClick={() => {
-                  setLocal((prev) => ({
-                    ...prev,
-                    inputs: [...prev.inputs, { name: '', label: '', type: 'text', required: true }],
-                  }));
-                  onEditorAction?.('inputAdd');
+                  const nextLocal: CapabilityEditorDraftModel = {
+                    ...local,
+                    inputs: [...local.inputs, { name: '', label: '', type: 'text', required: true }],
+                  };
+                  setLocal(nextLocal);
+                  onEditorAction?.('inputAdd', { draft: nextLocal });
                 }}
               >
                 添加输入
@@ -401,11 +440,12 @@ function CapabilityEditorForm({
                   size="sm"
                   data-input-remove={String(idx)}
                   onClick={() => {
-                    setLocal((prev) => ({
-                      ...prev,
-                      inputs: prev.inputs.filter((_, i) => i !== idx),
-                    }));
-                    onEditorAction?.('inputRemove', { index: idx });
+                    const nextLocal: CapabilityEditorDraftModel = {
+                      ...local,
+                      inputs: local.inputs.filter((_, i) => i !== idx),
+                    };
+                    setLocal(nextLocal);
+                    onEditorAction?.('inputRemove', { index: idx, draft: nextLocal });
                   }}
                 >
                   移除此输入
@@ -516,14 +556,15 @@ function CapabilityEditorForm({
                   data-step-add=""
                   onClick={() => {
                     const key = `step-${Date.now().toString(36)}-${local.steps.length}`;
-                    setLocal((prev) => ({
-                      ...prev,
+                    const nextLocal: CapabilityEditorDraftModel = {
+                      ...local,
                       steps: [
-                        ...prev.steps,
+                        ...local.steps,
                         { clientKey: key, type: '分析', title: '', instruction: '', skillId: '', tools: [] },
                       ],
-                    }));
-                    onEditorAction?.('stepAdd');
+                    };
+                    setLocal(nextLocal);
+                    onEditorAction?.('stepAdd', { draft: nextLocal });
                   }}
                 >
                   添加步骤
@@ -604,6 +645,35 @@ function CapabilityEditorForm({
                       }}
                     />
                   </label>
+                  <div className="rwb-editor-section">
+                    <span className="rwb-muted-sm">步骤工具意图（不授予原生审批）</span>
+                    <div className="rwb-check-grid">
+                      {[
+                        ...tools,
+                        ...step.tools
+                          .filter((id) => !tools.some((tool) => tool.id === id))
+                          .map((id) => ({ id, name: `${id}（目录未声明）` })),
+                      ].map((tool) => (
+                        <label key={`${step.clientKey}-tool-${tool.id}`} className="rwb-check-label">
+                          <input
+                            type="checkbox"
+                            name={`step-${idx}-tools`}
+                            value={tool.id}
+                            checked={step.tools.includes(tool.id)}
+                            onChange={(e) => {
+                              const nextTools = e.target.checked
+                                ? Array.from(new Set([...step.tools, tool.id]))
+                                : step.tools.filter((id) => id !== tool.id);
+                              const next = [...local.steps];
+                              next[idx] = { ...next[idx], tools: nextTools };
+                              setLocal({ ...local, steps: next });
+                            }}
+                          />
+                          <span>{tool.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                   <div className="rwb-action-row">
                     <Button
                       size="sm"
@@ -628,11 +698,12 @@ function CapabilityEditorForm({
                       size="sm"
                       data-step-remove={String(idx)}
                       onClick={() => {
-                        setLocal((prev) => ({
-                          ...prev,
-                          steps: prev.steps.filter((_, i) => i !== idx),
-                        }));
-                        onEditorAction?.('stepRemove', { index: idx });
+                        const nextLocal: CapabilityEditorDraftModel = {
+                          ...local,
+                          steps: local.steps.filter((_, i) => i !== idx),
+                        };
+                        setLocal(nextLocal);
+                        onEditorAction?.('stepRemove', { index: idx, draft: nextLocal });
                       }}
                     >
                       移除步骤
@@ -669,11 +740,12 @@ function CapabilityEditorForm({
                 size="sm"
                 data-package-file-add=""
                 onClick={() => {
-                  setLocal((prev) => ({
-                    ...prev,
-                    files: [...prev.files, { path: '', content: '' }],
-                  }));
-                  onEditorAction?.('packageFileAdd');
+                  const nextLocal: CapabilityEditorDraftModel = {
+                    ...local,
+                    files: [...local.files, { path: '', content: '' }],
+                  };
+                  setLocal(nextLocal);
+                  onEditorAction?.('packageFileAdd', { draft: nextLocal });
                 }}
               >
                 添加文本文件
@@ -719,7 +791,7 @@ function CapabilityEditorForm({
                     <Button
                       size="sm"
                       data-review-script={String(idx)}
-                      onClick={() => onEditorAction?.('reviewScript', { index: idx })}
+                      onClick={() => onEditorAction?.('reviewScript', { index: idx, draft: local })}
                     >
                       {file.reviewed ? '已确认审查此脚本' : '我已阅读，确认审查此脚本'}
                     </Button>
@@ -730,11 +802,12 @@ function CapabilityEditorForm({
                   size="sm"
                   data-package-file-remove={String(idx)}
                   onClick={() => {
-                    setLocal((prev) => ({
-                      ...prev,
-                      files: prev.files.filter((_, i) => i !== idx),
-                    }));
-                    onEditorAction?.('packageFileRemove', { index: idx });
+                    const nextLocal: CapabilityEditorDraftModel = {
+                      ...local,
+                      files: local.files.filter((_, i) => i !== idx),
+                    };
+                    setLocal(nextLocal);
+                    onEditorAction?.('packageFileRemove', { index: idx, draft: nextLocal });
                   }}
                 >
                   移除此文件
@@ -1553,6 +1626,55 @@ function MCPServerModal({
               来源：{dialog.preview.source} · 版本：{dialog.preview.version} · SHA-256：
               <code>{dialog.preview.summarySha256}</code>
             </p>
+            <section className="rwb-editor-section" aria-label="运行命令参数">
+              <strong>运行 argv（逐项原样展示）</strong>
+              {dialog.preview.argv.length ? (
+                <ul className="rwb-resource-list">
+                  {dialog.preview.argv.map((arg, idx) => (
+                    <li key={`argv-${idx}`}>
+                      <code>{arg}</code>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rwb-muted-sm">远程目标无本地 argv</p>
+              )}
+            </section>
+            <section className="rwb-editor-section" aria-label="安装命令参数">
+              <strong>安装 argv（逐项原样展示）</strong>
+              {dialog.preview.installArgv.length ? (
+                <ul className="rwb-resource-list">
+                  {dialog.preview.installArgv.map((arg, idx) => (
+                    <li key={`install-argv-${idx}`}>
+                      <code>{arg}</code>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rwb-muted-sm">远程目标不执行本地安装命令</p>
+              )}
+            </section>
+            <section className="rwb-editor-section" aria-label="已验证制品">
+              <strong>全部已验证制品</strong>
+              {dialog.preview.artifacts.length ? (
+                <ul className="rwb-resource-list">
+                  {dialog.preview.artifacts.map((art, idx) => (
+                    <li key={`artifact-${idx}`}>
+                      <div>
+                        <strong>{art.name || art.filename || '制品'}</strong>
+                        <p className="rwb-muted-sm">
+                          {art.version ? `v${art.version} · ` : ''}
+                          {art.sizeLabel || '大小未知'}
+                        </p>
+                      </div>
+                      <code>{art.sha256 || art.integrity || '未声明哈希'}</code>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rwb-muted-sm">无外部制品记录</p>
+              )}
+            </section>
             {dialog.preview.environmentVars.map((envVar) => (
               <label key={envVar.name} className="rwb-field">
                 <span>
@@ -1633,6 +1755,21 @@ function MCPServerModal({
                   {dialog.busy === 'enable' ? '启用中…' : '启用 Runtime'}
                 </Button>
               )}
+              {(dialog as MCPServerDialogModel & { isRemote?: boolean; installType?: string; oauthSupported?: boolean }).isRemote ||
+              (dialog as MCPServerDialogModel & { installType?: string }).installType === 'remote' ||
+              (dialog as MCPServerDialogModel & { oauthSupported?: boolean }).oauthSupported ||
+              dialog.preview?.targetKind === 'remote' ||
+              (dialog.targets || []).some(
+                (t) => t.kind === 'remote' && (!dialog.selectedTarget || dialog.selectedTarget === t.value),
+              ) ? (
+                <Button
+                  data-mcp-oauth-start={dialog.installationId}
+                  disabled={Boolean(dialog.busy)}
+                  onClick={() => onInstallAction?.('oauth')}
+                >
+                  {dialog.busy === 'oauth' ? '准备授权…' : '连接 OAuth'}
+                </Button>
+              ) : null}
               <Button
                 variant="danger"
                 data-mcp-install-remove={dialog.installationId}
@@ -1705,6 +1842,7 @@ function PlansSection({ props }: { props: SkillsWorkspaceComponentProps }) {
   const legacyItems = (props.reportWorkflows || []).filter((item) => item.nextRunAt);
   const channels = props.deliveryChannels || [];
   const targets = props.automationTargets || [];
+  const [channelKind, setChannelKind] = useState('webhook');
 
   return (
     <div className="rwb-plans-stack">
@@ -1888,7 +2026,11 @@ function PlansSection({ props }: { props: SkillsWorkspaceComponentProps }) {
               </label>
               <label className="rwb-field">
                 <span>类型</span>
-                <Select name="kind" defaultValue="webhook">
+                <Select
+                  name="kind"
+                  value={channelKind}
+                  onChange={(e) => setChannelKind(e.target.value)}
+                >
                   <option value="webhook">签名 Webhook</option>
                   <option value="smtp">SMTP</option>
                   <option value="feishu">飞书</option>
@@ -1896,10 +2038,35 @@ function PlansSection({ props }: { props: SkillsWorkspaceComponentProps }) {
                   <option value="dingtalk">钉钉</option>
                 </Select>
               </label>
-              <label className="rwb-field">
-                <span>Webhook 地址</span>
-                <input name="endpoint" type="url" placeholder="https://..." />
-              </label>
+              {channelKind === 'smtp' ? (
+                <>
+                  <label className="rwb-field">
+                    <span>SMTP Host</span>
+                    <input name="smtp_host" placeholder="smtp.example.com" />
+                  </label>
+                  <label className="rwb-field">
+                    <span>SMTP Port</span>
+                    <input name="smtp_port" type="number" min={1} max={65535} defaultValue="587" />
+                  </label>
+                  <label className="rwb-field">
+                    <span>SMTP 用户名</span>
+                    <input name="smtp_username" />
+                  </label>
+                  <label className="rwb-field">
+                    <span>发件人</span>
+                    <input name="sender" type="email" />
+                  </label>
+                  <label className="rwb-field">
+                    <span>收件人（逗号分隔）</span>
+                    <input name="recipients" placeholder="a@example.com, b@example.com" />
+                  </label>
+                </>
+              ) : (
+                <label className="rwb-field">
+                  <span>Webhook 地址</span>
+                  <input name="endpoint" type="url" placeholder="https://..." />
+                </label>
+              )}
               <label className="rwb-field">
                 <span>密码 / 签名秘密</span>
                 <input name="secret" type="password" autoComplete="new-password" />
@@ -2220,10 +2387,103 @@ export function SkillsWorkspace(props: SkillsWorkspaceComponentProps) {
 
   if (props.formMode === 'manage' && props.manageDetail) {
     const md = props.manageDetail;
-    const rawDetail = (md.raw?.detail || md.raw || {}) as Record<string, unknown>;
+    const rawWrap = (md.raw || {}) as Record<string, unknown>;
+    const rawDetail = ((md.kind === 'capability' ? rawWrap.detail : null) || rawWrap) as Record<string, unknown>;
+    const metadata = (rawDetail.metadata || {}) as Record<string, unknown>;
+    const draft = (rawDetail.draft || {}) as Record<string, unknown>;
+    const checks = rawDetail.checks as
+      | {
+          valid?: boolean;
+          status?: string;
+          issues?: Array<{ code?: string; message?: string; path?: string }>;
+          bindings?: Array<{ id?: string; version?: number; native_name?: string }>;
+        }
+      | undefined;
+    const readiness = rawDetail.readiness as
+      | {
+          status?: string;
+          missing?: Array<{ code?: string; capability?: string }>;
+          omitted_sections?: string[];
+        }
+      | undefined;
+    const reportCfg = (metadata.report_workflow || null) as Record<string, unknown> | null;
     const canEdit = md.kind === 'capability' && !rawDetail.builtin && rawDetail.kind !== 'method';
     const hasVersion = Boolean(rawDetail.version);
     const enabled = Boolean(rawDetail.enabled);
+    const checksValid = Boolean(checks?.valid);
+    const selectable =
+      md.kind === 'capability'
+        ? rawWrap.selectable !== undefined
+          ? Boolean(rawWrap.selectable)
+          : Boolean(rawDetail.enabled && rawDetail.version)
+        : false;
+    const eligibilityReason = typeof rawWrap.eligibilityReason === 'string' ? rawWrap.eligibilityReason : '';
+    const versions = Array.isArray(rawWrap.versions)
+      ? (rawWrap.versions as Array<{ version: number; current?: boolean }>)
+      : [];
+    const versionDetail = (rawWrap.versionDetail || null) as Record<string, unknown> | null;
+    const runningSessionWarning = Boolean(rawWrap.running);
+    const matchedEntry = props.entries.find((item) => item.id === md.id) || null;
+    const capabilityInputs = Array.isArray(metadata.inputs)
+      ? (metadata.inputs as Array<{ label?: string; name?: string; type?: string; required?: boolean }>)
+      : [];
+    const requiredTools = Array.isArray(metadata.required_tools)
+      ? (metadata.required_tools as string[])
+      : [];
+    const workflowSteps = Array.isArray(rawDetail.steps)
+      ? (rawDetail.steps as Array<{
+          type?: string;
+          title?: string;
+          instruction?: string;
+          skill_id?: string;
+          tools?: string[];
+        }>)
+      : [];
+    const draftFiles = Array.isArray(draft.files)
+      ? (draft.files as Array<{ path?: string; size?: number; sha256?: string; content?: string }>)
+      : [];
+
+    const buildCapabilityExportHref = (capId: string, version: number): string | null => {
+      if (!/^[a-z0-9-]{1,100}$/.test(capId) || !Number.isInteger(version) || version <= 0) {
+        return null;
+      }
+      const url = sanitizeHref(`/api/research/capabilities/${capId}/versions/${version}/export`);
+      return url && url !== '#' ? url : null;
+    };
+
+    const readinessLabelMap: Record<string, string> = {
+      available: '声明范围可用',
+      limited: '有限可用',
+      unavailable: '不可用',
+      unverified: '尚未验证',
+    };
+    const readinessMissingMap: Record<string, string> = {
+      data_probe_required: '需完成最小数据探测',
+      data_semantics_not_equivalent: '数据口径不等价',
+      data_semantics_unverified: '数据口径未验证',
+      data_contract_missing: '数据依赖声明待补齐',
+      data_dependency_unavailable: '所需数据源当前不可用',
+      model_tool_capability_unverified: '模型工具能力未验证',
+      capability_disabled: '能力尚未启用',
+    };
+    const dataLabels: Record<string, string> = {
+      ready: '已接入',
+      blocked_config: '待配置',
+      blocked_dependency: '缺少依赖',
+      disabled: '未接入',
+      error: '接入异常',
+      untested: '未检测',
+      checking: '检测中',
+      healthy: '健康',
+      degraded: '降级',
+      unavailable: '不可用',
+      none: '无需鉴权',
+      api_key: 'API Key',
+      account: '账号授权',
+      terminal: '本机终端',
+      local: '本地数据',
+    };
+
     return (
       <div className="rwb-skills-workspace" data-rwb-react-skills="true">
         <GlassCard
@@ -2236,67 +2496,643 @@ export function SkillsWorkspace(props: SkillsWorkspaceComponentProps) {
             </Button>
           }
         >
-          {md.description ? <p>{md.description}</p> : null}
-          {md.kind === 'capability' ? (
-            <div className="rwb-action-row">
-              <Button
-                data-cap-copy=""
-                disabled={props.busy}
-                onClick={() => props.onCapabilityAction?.(md.id, 'copy')}
-              >
-                复制为我的能力
-              </Button>
-              {canEdit ? (
-                <>
+          <div className="rwb-stack-sm">
+            {md.description ? <p>{md.description}</p> : null}
+
+            {md.kind === 'capability' ? (
+              <>
+                <details className="rwb-editor-section">
+                  <summary>能力信息与依赖</summary>
+                  <dl className="rwb-detail-facts">
+                    <div>
+                      <dt>技术 ID / 原生名称</dt>
+                      <dd className="rwb-mono-sm">
+                        {String(rawDetail.id || md.id)} / {String(rawDetail.native_name || '尚未发布')}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>分类 / 来源</dt>
+                      <dd>
+                        {String(rawDetail.category || '未分类')} / {String(rawDetail.source || '未知')}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>适用场景</dt>
+                      <dd>
+                        {Array.isArray(metadata.scenarios) && metadata.scenarios.length
+                          ? metadata.scenarios.join('、')
+                          : '未声明'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>默认输出（显式格式优先）</dt>
+                      <dd>
+                        {Array.isArray(metadata.default_formats) && metadata.default_formats.length
+                          ? metadata.default_formats.join('、')
+                          : '无需文件'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>所需工具（不授予权限）</dt>
+                      <dd>
+                        {requiredTools.length ? (
+                          <div className="rwb-action-row">
+                            {requiredTools.map((toolId) => (
+                              <Button
+                                key={`detail-req-tool-${toolId}`}
+                                size="sm"
+                                data-tool-detail={toolId}
+                                onClick={() => props.onManageEntry?.(toolId)}
+                              >
+                                {toolId}
+                              </Button>
+                            ))}
+                          </div>
+                        ) : (
+                          '无'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>依赖（不自动安装）</dt>
+                      <dd>
+                        {Array.isArray(metadata.dependencies) && metadata.dependencies.length
+                          ? metadata.dependencies.join('、')
+                          : '无额外依赖'}
+                      </dd>
+                    </div>
+                  </dl>
+                </details>
+
+                <section className="rwb-editor-section">
+                  <h3>输入与文件要求</h3>
+                  {capabilityInputs.length ? (
+                    <ul className="rwb-resource-list">
+                      {capabilityInputs.map((input, idx) => (
+                        <li key={`cap-input-item-${idx}`}>
+                          <span>
+                            {input.label || input.name || '参数'} · {input.name || '—'} ·{' '}
+                            {input.type || 'text'}
+                          </span>
+                          <Badge size="sm">{input.required ? '必填' : '可选'}</Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="rwb-muted-sm">无显式输入要求</p>
+                  )}
+                </section>
+
+                {eligibilityReason ? (
+                  <StatusBanner tone={selectable ? 'info' : 'warning'}>{eligibilityReason}</StatusBanner>
+                ) : null}
+
+                <div className="rwb-action-row">
                   <Button
-                    data-cap-edit=""
-                    disabled={props.busy}
-                    onClick={() => props.onCapabilityAction?.(md.id, 'edit')}
+                    disabled={props.busy || !selectable}
+                    data-use-skill={rawDetail.kind !== 'method' ? md.id : undefined}
+                    data-use-method={rawDetail.kind === 'method' ? md.id : undefined}
+                    onClick={() => {
+                      const entry: CapabilityWorkspaceEntry = matchedEntry || {
+                        id: md.id,
+                        kind: (rawDetail.kind === 'workflow'
+                          ? 'workflow'
+                          : rawDetail.kind === 'method'
+                            ? 'method'
+                            : 'skill') as SkillsKindFilter,
+                        name: md.title,
+                        description: md.description || '',
+                        category: String(rawDetail.category || ''),
+                        source: String(rawDetail.source || ''),
+                        sourceKey: rawDetail.builtin ? 'builtin' : 'mine',
+                        status: String(rawDetail.status || ''),
+                        statusLabel: String(rawWrap.statusLabel || ''),
+                        available: selectable,
+                      };
+                      props.onUseEntry?.(entry);
+                    }}
                   >
-                    编辑草稿
+                    放入研究草稿
                   </Button>
                   <Button
-                    data-cap-action="check"
+                    data-cap-copy=""
                     disabled={props.busy}
-                    onClick={() => props.onCapabilityAction?.(md.id, 'check')}
+                    onClick={() => props.onCapabilityAction?.(md.id, 'copy')}
                   >
-                    检查草稿
+                    复制为我的能力
                   </Button>
+                  {canEdit ? (
+                    <>
+                      <Button
+                        data-cap-edit=""
+                        disabled={props.busy}
+                        onClick={() => props.onCapabilityAction?.(md.id, 'edit')}
+                      >
+                        编辑草稿
+                      </Button>
+                      <Button
+                        data-cap-action="check"
+                        disabled={props.busy}
+                        onClick={() => props.onCapabilityAction?.(md.id, 'check')}
+                      >
+                        检查草稿
+                      </Button>
+                      <Button
+                        variant="primary"
+                        data-cap-action="publish"
+                        disabled={props.busy || !checksValid}
+                        onClick={() => props.onCapabilityAction?.(md.id, 'publish')}
+                      >
+                        发布新版本
+                      </Button>
+                    </>
+                  ) : null}
+                  {hasVersion ? (
+                    <Button
+                      variant={enabled ? 'danger' : 'secondary'}
+                      data-cap-action={enabled ? 'disable' : 'enable'}
+                      disabled={props.busy}
+                      onClick={() =>
+                        props.onCapabilityAction?.(md.id, enabled ? 'disable' : 'enable')
+                      }
+                    >
+                      {enabled ? '停用' : '启用'}
+                    </Button>
+                  ) : null}
                   <Button
-                    variant="primary"
-                    data-cap-action="publish"
+                    data-cap-versions=""
                     disabled={props.busy}
-                    onClick={() => props.onCapabilityAction?.(md.id, 'publish')}
+                    onClick={() => props.onCapabilityVersionAction?.(md.id, 'versions')}
                   >
-                    发布新版本
+                    查看版本
                   </Button>
-                </>
-              ) : null}
-              {hasVersion ? (
-                <Button
-                  variant={enabled ? 'danger' : 'secondary'}
-                  data-cap-action={enabled ? 'disable' : 'enable'}
-                  disabled={props.busy}
-                  onClick={() =>
-                    props.onCapabilityAction?.(md.id, enabled ? 'disable' : 'enable')
-                  }
-                >
-                  {enabled ? '停用' : '启用'}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-          {md.kind === 'data_source' ? (
-            <div className="rwb-action-row">
-              <Button
-                data-probe-source={md.id}
-                disabled={props.busy}
-                onClick={() => props.onProbeSource?.(md.id)}
-              >
-                检测这个来源
-              </Button>
-            </div>
-          ) : null}
+                </div>
+
+                {runningSessionWarning ? (
+                  <StatusBanner tone="warning">
+                    会话列表显示有活动回合，可能尚未刷新；可保存草稿，发布等操作由后端确认全局活动状态。
+                  </StatusBanner>
+                ) : null}
+
+                <section className="cap-readiness rwb-editor-section" aria-label="数据准入范围">
+                  <h3>
+                    数据准入：{readiness ? readinessLabelMap[String(readiness.status || '')] || '尚未验证' : '尚未验证'}
+                  </h3>
+                  <p className="rwb-muted-sm">
+                    该范围独立于模型凭据、服务健康和真实推理；提交与每次调用仍由后端重检。
+                  </p>
+                  {Array.isArray(readiness?.missing)
+                    ? readiness.missing.map((item, idx) => (
+                        <StatusBanner key={`readiness-miss-${idx}`} tone="warning">
+                          {readinessMissingMap[String(item.code || '')] || '条件尚未满足'}
+                          {item.capability ? ` · ${item.capability}` : ''}
+                        </StatusBanner>
+                      ))
+                    : null}
+                  {Array.isArray(readiness?.omitted_sections) && readiness.omitted_sections.length ? (
+                    <p className="rwb-muted-sm">本次省略：{readiness.omitted_sections.join('、')}</p>
+                  ) : null}
+                </section>
+
+                <section className="cap-checks rwb-editor-section" aria-label="导入与发布检查">
+                  <h3>
+                    {checks
+                      ? `${checks.valid ? '静态检查通过' : '检查未通过'} · ${String(checks.status || '')}`
+                      : '尚无检查结果。保存后执行检查。'}
+                  </h3>
+                  <p className="rwb-muted-sm">
+                    检查不执行代码，不证明脚本或资料绝对安全。脚本需逐项人工审查，不会自动安装依赖。
+                  </p>
+                  {Array.isArray(checks?.issues)
+                    ? checks.issues.map((issue, idx) => (
+                        <StatusBanner key={`check-issue-${idx}`} tone="danger">
+                          <strong>{issue.code}</strong> {issue.message}
+                          {issue.path ? ` · ${issue.path}` : ''}
+                        </StatusBanner>
+                      ))
+                    : null}
+                </section>
+
+                {reportCfg ? (
+                  <section className="report-workflow-detail rwb-editor-section" aria-label="报告 Workflow 管理">
+                    <div className="rwb-section-head">
+                      <div>
+                        <span className="eyebrow">报告 Workflow</span>
+                        <h3>模板、底稿与运行约束</h3>
+                      </div>
+                      <Badge size="sm">包版本 v{String(reportCfg.package_version || '—')}</Badge>
+                    </div>
+                    <p className="rwb-muted-sm">
+                      报告专属文件属于此 Workflow 版本；Claw 运行时复制母版并锁定版本，不在这里直接执行。
+                    </p>
+                    {Array.isArray(reportCfg.resources) && reportCfg.resources.length ? (
+                      <ul className="rwb-resource-list">
+                        {(reportCfg.resources as Array<{ role?: string; name?: string; path?: string }>).map(
+                          (res, idx) => (
+                            <li key={`rw-res-${idx}`}>
+                              <span>{res.name || res.path}</span>
+                              <code>{res.path}</code>
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                {rawDetail.kind === 'workflow' ? (
+                  <section className="workflow-plan rwb-editor-section" aria-label="Workflow 预设步骤">
+                    <h3>Workflow 预设步骤 · v{String(rawDetail.version || '草稿')}</h3>
+                    {workflowSteps.length ? (
+                      <ol className="rwb-resource-list">
+                        {workflowSteps.map((step, idx) => (
+                          <li key={`wf-step-${idx}`}>
+                            <div>
+                              <Badge size="sm">{step.type || '步骤'}</Badge>{' '}
+                              <strong>{step.title || `步骤 ${idx + 1}`}</strong>
+                              <p className="rwb-muted-sm">{step.instruction}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="rwb-muted-sm">尚未载入此版本的步骤。</p>
+                    )}
+                  </section>
+                ) : null}
+
+                <details className="package-source rwb-editor-section">
+                  <summary>
+                    当前候选指令与文件{rawDetail.has_draft ? '（未发布）' : ''}
+                  </summary>
+                  <pre className="rwb-pre-code">
+                    {String(draft.instructions || 'Workflow 将由服务端编译为原生步骤模板。')}
+                  </pre>
+                  {draftFiles.map((file, idx) => (
+                    <details key={`pkg-file-${idx}`} className="package-file">
+                      <summary>
+                        {file.path} · {file.size ?? '大小未知'} B
+                      </summary>
+                      <p className="rwb-mono-sm">SHA256：{file.sha256 || '保存后计算'}</p>
+                      {typeof file.content === 'string' ? (
+                        <pre className="rwb-pre-code">{file.content}</pre>
+                      ) : (
+                        <p className="rwb-muted-sm">二进制资源；通过版本导出下载，不在页面执行或直接渲染。</p>
+                      )}
+                    </details>
+                  ))}
+                </details>
+
+                {versions.length ? (
+                  <section className="cap-versions rwb-editor-section">
+                    <h3>不可变版本</h3>
+                    <ul className="rwb-resource-list">
+                      {versions.map((ver) => {
+                        const exportHref = buildCapabilityExportHref(md.id, ver.version);
+                        return (
+                          <li key={`cap-ver-${ver.version}`} className="version-row">
+                            <span>
+                              v{ver.version}
+                              {ver.current ? ' · 当前' : ''}
+                            </span>
+                            <div className="rwb-action-row">
+                              <Button
+                                size="sm"
+                                data-cap-version={String(ver.version)}
+                                disabled={props.busy}
+                                onClick={() =>
+                                  props.onCapabilityVersionAction?.(md.id, 'versionDetail', ver.version)
+                                }
+                              >
+                                查看内容
+                              </Button>
+                              {exportHref ? (
+                                <a className="rwb-button rwb-button--sm" download href={exportHref}>
+                                  导出 v{ver.version} ZIP
+                                </a>
+                              ) : null}
+                              {!ver.current ? (
+                                <Button
+                                  size="sm"
+                                  data-cap-rollback={String(ver.version)}
+                                  disabled={props.busy}
+                                  onClick={() =>
+                                    props.onCapabilityVersionAction?.(md.id, 'rollback', ver.version)
+                                  }
+                                >
+                                  回滚到此版本
+                                </Button>
+                              ) : null}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ) : null}
+
+                {versionDetail ? (
+                  <section className="version-detail rwb-editor-section">
+                    <h3>只读版本 v{String(versionDetail.version || '')}</h3>
+                    <pre className="rwb-pre-code">
+                      {JSON.stringify(versionDetail.metadata || {}, null, 2)}
+                    </pre>
+                    <pre className="rwb-pre-code">{String(versionDetail.instructions || '')}</pre>
+                    {Array.isArray(versionDetail.files)
+                      ? (versionDetail.files as Array<{ path?: string; size?: number; sha256?: string; content?: string }>).map(
+                          (file, idx) => (
+                            <details key={`ver-file-${idx}`} className="package-file">
+                              <summary>
+                                {file.path} · {file.size ?? '大小未知'} B
+                              </summary>
+                              <p className="rwb-mono-sm">SHA256：{file.sha256 || '未记录'}</p>
+                              {typeof file.content === 'string' ? (
+                                <pre className="rwb-pre-code">{file.content}</pre>
+                              ) : null}
+                            </details>
+                          ),
+                        )
+                      : null}
+                  </section>
+                ) : null}
+              </>
+            ) : null}
+
+            {md.kind === 'tool' ? (
+              <>
+                <dl className="rwb-detail-facts">
+                  <div>
+                    <dt>技术 ID</dt>
+                    <dd className="rwb-mono-sm">{String(rawDetail.id || md.id)}</dd>
+                  </div>
+                  <div>
+                    <dt>来源</dt>
+                    <dd>
+                      {String(rawDetail.source || '未提供')} {String(rawDetail.source_commit || '')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>审批</dt>
+                    <dd>{String(rawDetail.approval || '未声明')}</dd>
+                  </div>
+                </dl>
+                {Array.isArray(rawDetail.conditions) && rawDetail.conditions.length ? (
+                  <ul className="rwb-resource-list">
+                    {(rawDetail.conditions as string[]).map((cond, idx) => (
+                      <li key={`tool-cond-${idx}`}>{cond}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                <details className="rwb-editor-section">
+                  <summary>参数 schema 与资料来源</summary>
+                  <pre className="rwb-pre-code">
+                    {JSON.stringify(rawDetail.parameters || {}, null, 2)}
+                  </pre>
+                  <pre className="rwb-pre-code">
+                    {JSON.stringify(rawDetail.data_sources || {}, null, 2)}
+                  </pre>
+                </details>
+                {rawDetail.selectable ? (
+                  <div className="rwb-action-row">
+                    <Button
+                      variant="primary"
+                      data-use-tool={md.id}
+                      disabled={props.busy}
+                      onClick={() => {
+                        const entry: CapabilityWorkspaceEntry = matchedEntry || {
+                          id: md.id,
+                          kind: 'tool',
+                          name: md.title,
+                          description: md.description || '',
+                          category: 'tool',
+                          source: String(rawDetail.source || 'Tool'),
+                          sourceKey: 'builtin',
+                          status: 'selectable',
+                          statusLabel: '可选工具',
+                          available: true,
+                        };
+                        props.onUseEntry?.(entry);
+                      }}
+                    >
+                      放入研究草稿（仍需原生审批）
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="rwb-muted-sm">Agent 内部控制工具，不可单独选择。</p>
+                )}
+              </>
+            ) : null}
+
+            {md.kind === 'data_capability' ? (
+              <>
+                <dl className="rwb-detail-facts">
+                  <div>
+                    <dt>工具 ID</dt>
+                    <dd className="rwb-mono-sm">{String(rawDetail.tool_id || '')}</dd>
+                  </div>
+                  <div>
+                    <dt>市场 / 资产</dt>
+                    <dd>
+                      {Array.isArray(rawDetail.markets) ? rawDetail.markets.join('、') : '—'} /{' '}
+                      {Array.isArray(rawDetail.assets) ? rawDetail.assets.join('、') : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>参数</dt>
+                    <dd>
+                      {Array.isArray(rawDetail.parameters)
+                        ? (rawDetail.parameters as Array<{ name?: string }>)
+                            .map((p) => p.name || '')
+                            .filter(Boolean)
+                            .join('、')
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>返回字段</dt>
+                    <dd>{Array.isArray(rawDetail.fields) ? rawDetail.fields.join('、') : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>候选 / 可调用来源</dt>
+                    <dd>
+                      {String(rawDetail.source_count ?? 0)} /{' '}
+                      {String(rawDetail.callable_source_count ?? 0)}
+                    </dd>
+                  </div>
+                </dl>
+                <h3>来源矩阵</h3>
+                <div className="source-matrix rwb-editor-section">
+                  {Array.isArray(rawDetail.bindings) && rawDetail.bindings.length ? (
+                    <ul className="rwb-resource-list">
+                      {(rawDetail.bindings as Array<{
+                        priority?: number;
+                        datasets?: string[];
+                        implemented?: boolean;
+                        source?: { name?: string; readiness?: { health?: string } };
+                      }>).map((binding, idx) => (
+                        <li key={`dc-binding-${idx}`}>
+                          <div>
+                            <strong>{binding.source?.name || '来源'}</strong>
+                            <p className="rwb-muted-sm">
+                              优先级 {binding.priority ?? '—'} ·{' '}
+                              {Array.isArray(binding.datasets) ? binding.datasets.join('、') : ''}
+                            </p>
+                          </div>
+                          <span>
+                            {binding.implemented ? '能力已适配' : '能力仅登记'} ·{' '}
+                            {dataLabels[String(binding.source?.readiness?.health || '')] ||
+                              String(binding.source?.readiness?.health || '')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="rwb-muted-sm">尚无绑定来源。</p>
+                  )}
+                </div>
+                {Number(rawDetail.callable_source_count || 0) > 0 ? (
+                  <div className="rwb-action-row">
+                    <Button
+                      variant="primary"
+                      data-use-data-tool={String(rawDetail.tool_id || '')}
+                      disabled={props.busy}
+                      onClick={() => {
+                        const entry: CapabilityWorkspaceEntry = matchedEntry || {
+                          id: md.id,
+                          kind: 'data',
+                          name: md.title,
+                          description: md.description || '',
+                          category: String(rawDetail.category || 'data'),
+                          source: 'DataHub',
+                          sourceKey: 'builtin',
+                          status: 'ready',
+                          statusLabel: '可调用',
+                          available: true,
+                          toolId: String(rawDetail.tool_id || ''),
+                        };
+                        props.onUseEntry?.(entry);
+                      }}
+                    >
+                      放入研究草稿
+                    </Button>
+                  </div>
+                ) : (
+                  <StatusBanner tone="warning">目前没有完成适配且满足配置的来源，不能运行。</StatusBanner>
+                )}
+              </>
+            ) : null}
+
+            {md.kind === 'data_source' ? (
+              <>
+                {(() => {
+                  const srcReadiness = (rawDetail.readiness || {}) as Record<string, unknown>;
+                  const truthItems = [
+                    ['代码存在', Boolean(srcReadiness.code_exists)],
+                    ['DataHub 已适配', Boolean(srcReadiness.integration_completed)],
+                    ['配置齐备', Boolean(srcReadiness.configured)],
+                    ['依赖齐备', Boolean(srcReadiness.dependency_ready)],
+                    ['允许调用', Boolean(srcReadiness.allowed)],
+                    ['当前可调用', Boolean(srcReadiness.callable)],
+                  ] as const;
+                  return (
+                    <>
+                      {md.id === 'mysql' ? (
+                        <div className="rwb-action-row">
+                          <a
+                            className="rwb-button rwb-button--sm"
+                            href={sanitizeHref('#/settings/data?connection=mysql')}
+                          >
+                            配置连接
+                          </a>
+                        </div>
+                      ) : null}
+                      <div className="rwb-truth-strip" aria-label="来源就绪状态">
+                        {truthItems.map(([label, val]) => (
+                          <Badge key={label} size="sm" tone={val ? 'success' : 'neutral'}>
+                            {val ? '● ' : '○ '}
+                            {label}
+                          </Badge>
+                        ))}
+                      </div>
+                      <dl className="rwb-detail-facts">
+                        <div>
+                          <dt>鉴权</dt>
+                          <dd>
+                            {dataLabels[String(rawDetail.auth_type || '')] ||
+                              String(rawDetail.auth_type || '')}
+                            ；仅显示配置项名称：
+                            {Array.isArray(rawDetail.config_keys) && rawDetail.config_keys.length
+                              ? (rawDetail.config_keys as string[]).join('、')
+                              : '无'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>依赖</dt>
+                          <dd>
+                            {Array.isArray(rawDetail.dependencies) && rawDetail.dependencies.length
+                              ? (rawDetail.dependencies as string[]).join('、')
+                              : '无额外依赖'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>市场</dt>
+                          <dd>
+                            {Array.isArray(rawDetail.markets) ? (rawDetail.markets as string[]).join('、') : '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>接入 / 健康</dt>
+                          <dd>
+                            {dataLabels[String(srcReadiness.integration_state || '')] ||
+                              String(srcReadiness.integration_state || '')}{' '}
+                            /{' '}
+                            {dataLabels[String(srcReadiness.health || '')] ||
+                              String(srcReadiness.health || '')}
+                          </dd>
+                        </div>
+                      </dl>
+                      <h3>已登记数据集</h3>
+                      <div className="source-matrix rwb-editor-section">
+                        {Array.isArray(rawDetail.bindings) && rawDetail.bindings.length ? (
+                          <ul className="rwb-resource-list">
+                            {(rawDetail.bindings as Array<{
+                              priority?: number;
+                              datasets?: string[];
+                              implemented?: boolean;
+                              capability?: { name?: string };
+                            }>).map((binding, idx) => (
+                              <li key={`ds-binding-${idx}`}>
+                                <div>
+                                  <strong>{binding.capability?.name || '数据能力'}</strong>
+                                  <p className="rwb-muted-sm">
+                                    {Array.isArray(binding.datasets) ? binding.datasets.join('、') : ''}
+                                  </p>
+                                </div>
+                                <span>
+                                  优先级 {binding.priority ?? '—'} · {binding.implemented ? '已适配' : '仅登记'}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="rwb-muted-sm">尚无已登记数据集。</p>
+                        )}
+                      </div>
+                      <div className="rwb-action-row">
+                        <Button
+                          data-probe-source={md.id}
+                          disabled={props.busy}
+                          onClick={() => props.onProbeSource?.(md.id)}
+                        >
+                          检测这个来源
+                        </Button>
+                      </div>
+                    </>
+                  );
+                })()}
+              </>
+            ) : null}
+          </div>
         </GlassCard>
       </div>
     );
@@ -2734,6 +3570,21 @@ export function SkillsWorkspace(props: SkillsWorkspaceComponentProps) {
                 <dd>{props.previewDialog.scenarios?.join('、') || '未声明'}</dd>
               </div>
               <div>
+                <dt>输入</dt>
+                <dd>
+                  {props.previewDialog.inputs?.length
+                    ? props.previewDialog.inputs
+                        .map(
+                          (input) =>
+                            `${input.label || input.name || '参数'}（${input.type || '参数'}${
+                              input.required ? ' · 必填' : ''
+                            }）`,
+                        )
+                        .join('、')
+                    : '未声明'}
+                </dd>
+              </div>
+              <div>
                 <dt>输出</dt>
                 <dd>
                   {props.previewDialog.formats?.join('、') ||
@@ -2741,9 +3592,57 @@ export function SkillsWorkspace(props: SkillsWorkspaceComponentProps) {
                 </dd>
               </div>
               <div>
+                <dt>所需工具</dt>
+                <dd>
+                  {props.previewDialog.tools?.length ? (
+                    <div className="rwb-action-row">
+                      {props.previewDialog.tools.map((toolId) => {
+                        const matched =
+                          props.entries.find((item) => item.kind === 'tool' && item.id === toolId) ||
+                          null;
+                        const matchedTool = (props.tools || []).find((tool) => tool.id === toolId) || null;
+                        return (
+                          <Button
+                            key={`preview-tool-${toolId}`}
+                            size="sm"
+                            data-tool-detail={toolId}
+                            onClick={() => {
+                              if (matched) {
+                                props.onPreviewEntry?.(matched);
+                              } else {
+                                props.onManageEntry?.(toolId);
+                              }
+                            }}
+                          >
+                            {matched?.name || matchedTool?.name || toolId}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    '无显式工具要求'
+                  )}
+                </dd>
+              </div>
+              <div>
                 <dt>依赖</dt>
                 <dd>{props.previewDialog.dependencies?.join('、') || '无额外依赖'}</dd>
               </div>
+              {props.previewDialog.kind === 'method' ? (
+                <div>
+                  <dt>关联业务能力</dt>
+                  <dd>
+                    {props.previewDialog.linkedCapabilities?.length
+                      ? props.previewDialog.linkedCapabilities
+                          .map(
+                            (value) =>
+                              `${value.name}（${value.source === 'required' ? '必需' : '推荐'}）`,
+                          )
+                          .join('、')
+                      : '尚未进入默认策略，可手动选择'}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>状态说明</dt>
                 <dd>

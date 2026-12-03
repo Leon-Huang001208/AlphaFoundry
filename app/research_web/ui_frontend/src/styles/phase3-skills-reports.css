@@ -586,6 +586,27 @@
   margin: var(--space-3) 0;
 }
 
+.rwb-check-grid,
+.rwb-truth-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.rwb-pre-code {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+
 @media (max-width: 65.625rem) {
   .report-production-grid,
   .report-workflow-detail-grid {

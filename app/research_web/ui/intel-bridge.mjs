@@ -1165,6 +1165,14 @@ export function projectTimelineEventLab(eventLabInput = {}, callbacks = {}) {
   let detail = null;
   if (detailRaw && typeof detailRaw === 'object') {
     const val = payloadOf(detailRaw);
+    const cp = val.checkpoint;
+    const canContinueSource =
+      Boolean(
+        val.state === 'completed' &&
+          cp &&
+          ((cp.next_page !== null && cp.next_page !== undefined) ||
+            (cp.next_offset !== null && cp.next_offset !== undefined)),
+      ) || Boolean(detailRaw.canContinueSource);
     detail = {
       id: safeText(detailRaw.id || s.detailEventId) || undefined,
       revision: detailRaw.revision,
@@ -1198,9 +1206,39 @@ export function projectTimelineEventLab(eventLabInput = {}, callbacks = {}) {
         title: safeText(payloadOf(c).title || c?.id || '子事件'),
         revision: Number(c?.revision || 1),
       })),
+      canContinueSource,
       rawJson: JSON.stringify(detailRaw, null, 2),
     };
   }
+
+  const scheduleSources = asArray(s.sources);
+  const selectedScheduleSource =
+    safeText(s.scheduleSource) || safeText(scheduleSources[0]?.id);
+  const matchedScheduleSource = scheduleSources.find(
+    (src) => safeText(src?.id) === selectedScheduleSource,
+  );
+  const rawScheduleDraft =
+    (selectedScheduleSource && s.scheduleDrafts?.[selectedScheduleSource]) ||
+    s.scheduleDraft ||
+    matchedScheduleSource?.schedule?.payload ||
+    matchedScheduleSource?.schedule;
+  const scheduleDraft =
+    selectedScheduleSource || rawScheduleDraft || matchedScheduleSource
+      ? {
+          expectedRevision:
+            rawScheduleDraft?.expected_revision ??
+            rawScheduleDraft?.expectedRevision ??
+            matchedScheduleSource?.schedule?.revision,
+          enabled: Boolean(
+            rawScheduleDraft?.enabled ?? matchedScheduleSource?.schedule?.enabled,
+          ),
+          intervalHours: Number(
+            rawScheduleDraft?.interval_hours ??
+              rawScheduleDraft?.intervalHours ??
+              (['gdelt', 'ucdp'].includes(selectedScheduleSource) ? 1 : 24),
+          ),
+        }
+      : undefined;
 
   return {
     view: 'timeline',
@@ -1219,14 +1257,15 @@ export function projectTimelineEventLab(eventLabInput = {}, callbacks = {}) {
     rows,
     selectedIds: asArray(s.selected || s.selectedIds).map((id) => safeText(id)),
     hasMore: Boolean(s.data?.next_cursor || s.hasMore),
-    sources: asArray(s.sources).map((src) => ({
+    sources: scheduleSources.map((src) => ({
       id: safeText(src?.id),
       name: safeText(src?.label || src?.name || src?.id),
       enabled: Boolean(src?.enabled),
       requiresCredentials: Boolean(src?.requires_credentials || src?.requires_token),
       coverageEnd: safeText(src?.coverage_end) || undefined,
     })),
-    scheduleSource: safeText(s.scheduleSource),
+    scheduleSource: selectedScheduleSource,
+    scheduleDraft,
     detail,
     onFilterChange: callbacks.onEventFilterChange,
     onApplyFilters: callbacks.onEventApplyFilters,
@@ -1537,8 +1576,16 @@ export function projectAihot(aihotState = {}, route = {}) {
   }
 
   const months = {};
+  if (editions.length && (tab === 'daily' || tab === 'weekly' || tab === 'monthly' || tab === 'archive')) {
+    for (const g of archiveGroups(kind, editions)) {
+      months[g.id] = {
+        items: g.items.map((item) => ({ key: item.key, title: item.title })),
+      };
+    }
+  }
   if (s.months && typeof s.months === 'object') {
     for (const [key, val] of Object.entries(s.months)) {
+      const existing = months[key] || {};
       months[key] = {
         loading: Boolean(val?.loading),
         error: safeText(val?.error) || undefined,
@@ -1547,13 +1594,7 @@ export function projectAihot(aihotState = {}, route = {}) {
               key: safeText(item?.key),
               title: item?.title !== undefined ? safeText(item.title) : undefined,
             }))
-          : undefined,
-      };
-    }
-  } else if (editions.length && (tab === 'daily' || tab === 'archive')) {
-    for (const g of archiveGroups(kind, editions)) {
-      months[g.id] = {
-        items: g.items.map((item) => ({ key: item.key, title: item.title })),
+          : existing.items,
       };
     }
   }

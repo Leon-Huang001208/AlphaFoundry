@@ -347,41 +347,44 @@ function IntelFeedView({
   const intel = props.intel;
   const openerRef = useRef<HTMLElement | null>(null);
   const wasDetailOpenRef = useRef(false);
+  const onIntelActionRef = useRef(props.onIntelAction);
+  onIntelActionRef.current = props.onIntelAction;
   const [stockCodeDraft, setStockCodeDraft] = useState(intel?.code || '');
 
   useEffect(() => {
     setStockCodeDraft(intel?.code || '');
   }, [intel?.code]);
 
+  const isDetailOpen = Boolean(intel?.detail);
+
   useEffect(() => {
-    const isOpen = Boolean(intel?.detail);
-    if (isOpen && !wasDetailOpenRef.current) {
+    if (isDetailOpen && !wasDetailOpenRef.current) {
       if (document.activeElement instanceof HTMLElement) {
         openerRef.current = document.activeElement;
       }
       const titleEl = document.getElementById('intel-detail-title');
       titleEl?.focus({ preventScroll: true });
-    } else if (!isOpen && wasDetailOpenRef.current) {
+    } else if (!isDetailOpen && wasDetailOpenRef.current) {
       const prior = openerRef.current;
       openerRef.current = null;
       if (prior && prior.isConnected) {
         prior.focus({ preventScroll: true });
       }
     }
-    wasDetailOpenRef.current = isOpen;
-  }, [intel?.detail]);
+    wasDetailOpenRef.current = isDetailOpen;
+  }, [isDetailOpen]);
 
   useEffect(() => {
-    if (!intel?.detail) return;
+    if (!isDetailOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        props.onIntelAction?.('close');
+        onIntelActionRef.current?.('close');
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [intel?.detail, props.onIntelAction]);
+  }, [isDetailOpen]);
 
   if (!intel) return null;
 
@@ -981,6 +984,16 @@ function IntelFeedView({
                   </div>
                 )}
               </div>
+              {(intel.totalCount ?? intel.articles?.length ?? 0) > visibleArticles.length ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-intel-action="more"
+                  onClick={() => props.onIntelAction?.('more')}
+                >
+                  加载更多
+                </Button>
+              ) : null}
             </>
           ) : null}
 
@@ -1043,6 +1056,16 @@ function IntelFeedView({
                   </div>
                 )}
               </div>
+              {(intel.totalCount ?? intel.articles?.length ?? 0) > visibleArticles.length ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-intel-action="more"
+                  onClick={() => props.onIntelAction?.('more')}
+                >
+                  加载更多
+                </Button>
+              ) : null}
             </>
           ) : null}
 
@@ -1165,6 +1188,8 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const openerRef = useRef<HTMLElement | null>(null);
   const wasDrawerOpenRef = useRef(false);
+  const onDiscoveryActionRef = useRef(props.onDiscoveryAction);
+  onDiscoveryActionRef.current = props.onDiscoveryAction;
 
   const isDrawerOpen = Boolean(discovery?.drawer);
 
@@ -1218,7 +1243,7 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        props.onDiscoveryAction?.('close');
+        onDiscoveryActionRef.current?.('close');
         return;
       }
       if (event.key === 'Tab' && drawerEl) {
@@ -1252,7 +1277,7 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
         el.inert = false;
       }
     };
-  }, [isDrawerOpen, props.onDiscoveryAction]);
+  }, [isDrawerOpen]);
 
   if (!discovery) return null;
 
@@ -1906,6 +1931,19 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                         <h3>研究问题</h3>
                         <p>{rDraft.question}</p>
                       </section>
+                      {rDraft.prepared?.scenarioRequirements?.length ? (
+                        <details className="d-frozen-materials" open={Boolean(rDraft.prepared.scenarioIncomplete)}>
+                          <summary>
+                            场景要求 · {rDraft.prepared.scenarioRequirements.length} 项
+                            {rDraft.prepared.scenarioIncomplete ? '（证据不完整）' : ''}
+                          </summary>
+                          <ul>
+                            {rDraft.prepared.scenarioRequirements.map((req, rIdx) => (
+                              <li key={`${req}-${rIdx}`}>{req}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
                       {rDraft.prepared?.materials?.length ? (
                         <details className="d-frozen-materials">
                           <summary>
@@ -1939,6 +1977,9 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                           {rDraft.selectionError}
                         </StatusBanner>
                       ) : null}
+                      {discovery.scenarioError ? (
+                        <StatusBanner tone="warning">{discovery.scenarioError}</StatusBanner>
+                      ) : null}
                       <label className="d-field">
                         研究方式
                         <Select
@@ -1955,6 +1996,79 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                           <option value="claw">Claw</option>
                         </Select>
                       </label>
+                      <section className="d-scenario-fields">
+                        <label className="d-field">
+                          研究场景（可选）
+                          <Select
+                            id="discovery-scenario"
+                            name="scenario_id"
+                            data-discovery-field="scenario_id"
+                            value={rDraft.scenarioId || ''}
+                            disabled={Boolean(rDraft.busy)}
+                            onChange={(e) =>
+                              props.onDiscoveryDraftChange?.('scenario_id', e.currentTarget.value)
+                            }
+                          >
+                            <option value="">自由主题交接（无固定场景）</option>
+                            {(discovery.scenarios || []).map((sc) => (
+                              <option key={sc.id} value={sc.id}>
+                                {sc.name}
+                                {sc.unavailable ? '（部分能力不可用）' : ''}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                        {rDraft.scenarioId ? (
+                          <div className="d-scenario-grid">
+                            <label className="d-field">
+                              截止时点
+                              <input
+                                id="discovery-as-of"
+                                name="as_of"
+                                type="date"
+                                data-discovery-field="as_of"
+                                disabled={Boolean(rDraft.busy)}
+                                value={rDraft.asOf || ''}
+                                onChange={(e) =>
+                                  props.onDiscoveryDraftChange?.('as_of', e.currentTarget.value)
+                                }
+                              />
+                            </label>
+                            <label className="d-field">
+                              对象类型
+                              <Select
+                                id="discovery-subject-kind"
+                                name="subject_kind"
+                                data-discovery-field="subject_kind"
+                                disabled={Boolean(rDraft.busy)}
+                                value={rDraft.subjectKind || 'topic'}
+                                onChange={(e) =>
+                                  props.onDiscoveryDraftChange?.('subject_kind', e.currentTarget.value)
+                                }
+                              >
+                                <option value="topic">主题</option>
+                                <option value="stock">个股</option>
+                                <option value="industry">行业</option>
+                              </Select>
+                            </label>
+                            <label className="d-field">
+                              对象标识
+                              <input
+                                id="discovery-subject-identity"
+                                name="subject_identity"
+                                type="text"
+                                data-discovery-field="subject_identity"
+                                placeholder="例如 600519 或 AI 算力"
+                                disabled={Boolean(rDraft.busy)}
+                                value={rDraft.subjectIdentity || ''}
+                                onChange={(e) =>
+                                  props.onDiscoveryDraftChange?.('subject_identity', e.currentTarget.value)
+                                }
+                              />
+                            </label>
+                          </div>
+                        ) : null}
+                      </section>
                       <label className="d-field">
                         研究问题
                         <textarea
@@ -2083,14 +2197,27 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                       </Button>
                     </>
                   ) : rDraft.prepared || rDraft.unknown ? (
-                    <Button
-                      variant="secondary"
-                      data-discovery-action="handoff-status"
-                      disabled={Boolean(rDraft.busy)}
-                      onClick={() => props.onDiscoveryAction?.('handoff-status')}
-                    >
-                      查询原交接状态
-                    </Button>
+                    <>
+                      {rDraft.prepared?.state === 'session_configuration_required' &&
+                      !rDraft.unknown ? (
+                        <Button
+                          variant="primary"
+                          data-discovery-action="prepare-resume"
+                          disabled={Boolean(rDraft.busy)}
+                          onClick={() => props.onDiscoveryAction?.('prepare-resume')}
+                        >
+                          继续完成准备
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="secondary"
+                        data-discovery-action="handoff-status"
+                        disabled={Boolean(rDraft.busy)}
+                        onClick={() => props.onDiscoveryAction?.('handoff-status')}
+                      >
+                        查询原交接状态
+                      </Button>
+                    </>
                   ) : (
                     <>
                       <span className="d-footer-note">这一步不调用模型</span>
@@ -2106,7 +2233,16 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                     </>
                   )
                 ) : drawer.kind === 'tracking' && tDraft ? (
-                  tDraft.saved ? (
+                  tDraft.unknown ? (
+                    <Button
+                      variant="secondary"
+                      data-discovery-action="track-status"
+                      disabled={Boolean(tDraft.busy)}
+                      onClick={() => props.onDiscoveryAction?.('track-status')}
+                    >
+                      查询跟踪状态
+                    </Button>
+                  ) : tDraft.saved ? (
                     <>
                       <Button
                         variant="secondary"
@@ -2195,6 +2331,75 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
     channelId: hot?.editChannel || '',
     config: hot?.channelDraftJson || '{\n  "name": "新频道",\n  "topics": [],\n  "sourceIds": []\n}',
   });
+  const [planForm, setPlanForm] = useState({
+    name: '频道周期简报',
+    channelId: hot?.filters.channelId || hot?.channels[0]?.channelId || '',
+    firstRunAt: '',
+    intervalSeconds: '86400',
+    windowSeconds: '86400',
+    maxEvents: '10',
+    timezone: hot?.timezone || 'Asia/Shanghai',
+    sort: 'importance',
+    reason: '',
+  });
+  const [correctionForm, setCorrectionForm] = useState<{
+    type: string;
+    title: string;
+    target: string;
+    targetExpected: string;
+    channelIds: string[];
+    dates: string;
+    reason: string;
+  }>({
+    type: 'title',
+    title: hot?.detail?.title || '',
+    target: '',
+    targetExpected: '',
+    channelIds: [],
+    dates: '{"occurred":"","effective":""}',
+    reason: '',
+  });
+  const [sourceDrafts, setSourceDrafts] = useState<
+    Record<string, { enabled: string; frequencySeconds: string; useCatalog: boolean; reason: string }>
+  >({});
+
+  useEffect(() => {
+    setBriefChannelId((prev) =>
+      hot?.channels.some((c) => c.channelId === prev)
+        ? prev
+        : hot?.filters.channelId || hot?.channels[0]?.channelId || '',
+    );
+    setPlanForm((prev) => ({
+      ...prev,
+      channelId:
+        prev.channelId && hot?.channels.some((c) => c.channelId === prev.channelId)
+          ? prev.channelId
+          : hot?.filters.channelId || hot?.channels[0]?.channelId || '',
+      timezone: prev.timezone || hot?.timezone || 'Asia/Shanghai',
+    }));
+  }, [hot?.filters.channelId, hot?.channels, hot?.timezone]);
+
+  useEffect(() => {
+    setFilterDraft({
+      channelId: hot?.filters.channelId || '',
+      sort: hot?.filters.sort || 'recent',
+      q: hot?.filters.q || '',
+      topic: hot?.filters.topic || '',
+      institution: hot?.filters.institution || '',
+      asset: hot?.filters.asset || '',
+      from: hot?.filters.from || '',
+      to: hot?.filters.to || '',
+    });
+  }, [
+    hot?.filters.channelId,
+    hot?.filters.sort,
+    hot?.filters.q,
+    hot?.filters.topic,
+    hot?.filters.institution,
+    hot?.filters.asset,
+    hot?.filters.from,
+    hot?.filters.to,
+  ]);
 
   useEffect(() => {
     setChannelForm({
@@ -2294,6 +2499,17 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
           </article>
         );
       })}
+      {detail.reportOffset + detail.reports.length < (detail.materialCount ?? 0) ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          data-hot-action="more-reports"
+          disabled={Boolean(props.loading)}
+          onClick={() => props.onHotAction?.('more-reports')}
+        >
+          更多来源报道
+        </Button>
+      ) : null}
       <form
         data-hot-form="brief"
         data-hot-brief="true"
@@ -2329,6 +2545,129 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
       >
         加入跟踪
       </Button>
+      <details className="hot-correction">
+        <summary>人工纠错</summary>
+        <form
+          id="hot-correction"
+          data-hot-form="correction"
+          onSubmit={(e) => {
+            e.preventDefault();
+            props.onHotSubmit?.('correction', correctionForm);
+          }}
+        >
+          <label>
+            纠错类型
+            <Select
+              name="type"
+              value={correctionForm.type}
+              onChange={(e) =>
+                setCorrectionForm({ ...correctionForm, type: e.currentTarget.value })
+              }
+            >
+              <option value="title">修改标题</option>
+              <option value="merge">合并到目标事件</option>
+              <option value="split">拆分已选材料为新事件</option>
+              <option value="reassign">将已选材料改归目标事件</option>
+              <option value="times">调整发生与生效时间</option>
+              <option value="channels">重新指定频道关联</option>
+            </Select>
+          </label>
+          {['title', 'split'].includes(correctionForm.type) ? (
+            <label>
+              事件标题
+              <input
+                name="title"
+                required
+                value={correctionForm.title}
+                onChange={(e) =>
+                  setCorrectionForm({ ...correctionForm, title: e.currentTarget.value })
+                }
+              />
+            </label>
+          ) : null}
+          {['merge', 'reassign'].includes(correctionForm.type) ? (
+            <>
+              <label>
+                目标事件 ID
+                <input
+                  name="target"
+                  required
+                  value={correctionForm.target}
+                  onChange={(e) =>
+                    setCorrectionForm({ ...correctionForm, target: e.currentTarget.value })
+                  }
+                />
+              </label>
+              <label>
+                目标事件预期版本
+                <input
+                  name="targetExpected"
+                  type="number"
+                  min="1"
+                  required
+                  value={correctionForm.targetExpected}
+                  onChange={(e) =>
+                    setCorrectionForm({
+                      ...correctionForm,
+                      targetExpected: e.currentTarget.value,
+                    })
+                  }
+                />
+              </label>
+            </>
+          ) : null}
+          {correctionForm.type === 'times' ? (
+            <label>
+              时间 JSON（occurred 与 effective）
+              <input
+                name="dates"
+                required
+                value={correctionForm.dates}
+                onChange={(e) =>
+                  setCorrectionForm({ ...correctionForm, dates: e.currentTarget.value })
+                }
+              />
+            </label>
+          ) : null}
+          {correctionForm.type === 'channels' ? (
+            <label>
+              目标频道（多选）
+              <select
+                name="channelIds"
+                multiple
+                value={correctionForm.channelIds}
+                onChange={(e) =>
+                  setCorrectionForm({
+                    ...correctionForm,
+                    channelIds: Array.from(e.currentTarget.selectedOptions).map((o) => o.value),
+                  })
+                }
+              >
+                {hot.channels.map((ch) => (
+                  <option key={ch.channelId} value={ch.channelId}>
+                    {ch.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <label>
+            纠错原因
+            <textarea
+              name="reason"
+              required
+              rows={2}
+              value={correctionForm.reason}
+              onChange={(e) =>
+                setCorrectionForm({ ...correctionForm, reason: e.currentTarget.value })
+              }
+            />
+          </label>
+          <Button type="submit" variant="secondary" disabled={disabled}>
+            保存纠错
+          </Button>
+        </form>
+      </details>
     </aside>
   );
 
@@ -2421,6 +2760,31 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                 </Button>
               ))}
             </nav>
+            <nav className="hot-reader-sorts" aria-label="排序方式">
+              {(
+                [
+                  ['recent', '最近观察'],
+                  ['importance', '研究重要性'],
+                  ['heat', '传播热度'],
+                ] as const
+              ).map(([sortKey, sortLabel]) => {
+                const sortDisabled = !hot.filters.channelId && sortKey !== 'recent';
+                return (
+                  <Button
+                    key={sortKey}
+                    size="sm"
+                    variant={(hot.filters.sort || 'recent') === sortKey ? 'primary' : 'ghost'}
+                    pressed={(hot.filters.sort || 'recent') === sortKey}
+                    data-hot-action="feed-sort"
+                    data-sort={sortKey}
+                    disabled={sortDisabled}
+                    onClick={() => props.onHotAction?.('feed-sort', { sort: sortKey })}
+                  >
+                    {sortLabel}
+                  </Button>
+                );
+              })}
+            </nav>
           </div>
 
           <details className="hot-reader-filter-panel">
@@ -2433,6 +2797,59 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                 props.onHotSubmit?.('filters', filterDraft);
               }}
             >
+              <label>
+                频道
+                <Select
+                  name="channelId"
+                  value={filterDraft.channelId}
+                  onChange={(e) =>
+                    setFilterDraft({ ...filterDraft, channelId: e.currentTarget.value })
+                  }
+                >
+                  <option value="">全部频道</option>
+                  {hot.channels.map((ch) => (
+                    <option key={ch.channelId} value={ch.channelId}>
+                      {ch.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label>
+                排序
+                <Select
+                  name="sort"
+                  value={filterDraft.sort}
+                  onChange={(e) =>
+                    setFilterDraft({ ...filterDraft, sort: e.currentTarget.value })
+                  }
+                >
+                  <option value="recent">最近观察</option>
+                  <option value="importance">研究重要性</option>
+                  <option value="heat">传播热度</option>
+                </Select>
+              </label>
+              <label>
+                开始日期
+                <input
+                  name="from"
+                  type="date"
+                  value={filterDraft.from}
+                  onChange={(e) =>
+                    setFilterDraft({ ...filterDraft, from: e.currentTarget.value })
+                  }
+                />
+              </label>
+              <label>
+                结束日期
+                <input
+                  name="to"
+                  type="date"
+                  value={filterDraft.to}
+                  onChange={(e) =>
+                    setFilterDraft({ ...filterDraft, to: e.currentTarget.value })
+                  }
+                />
+              </label>
               <label>
                 关键词
                 <input
@@ -2671,36 +3088,49 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
       ) : null}
 
       {hot.view === 'briefs' ? (
-        <div className="hot-source-grid" data-hot-brief="list">
-          {(hot.briefs || []).length ? (
-            (hot.briefs || []).map((b) => (
-              <article
-                key={`${b.briefId}-${b.version}`}
-                className="hot-card"
-                data-hot-brief={b.briefId}
-              >
-                <h2>
-                  {b.channelId} · 简报版本 {b.version}
-                </h2>
-                <p>选材截止 {b.cutoff}</p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-hot-action="open-brief"
-                  onClick={() =>
-                    props.onHotAction?.('open-brief', {
-                      briefId: b.briefId,
-                      version: String(b.version),
-                    })
-                  }
+        <div data-hot-brief="list">
+          <div className="hot-source-grid">
+            {(hot.briefs || []).length ? (
+              (hot.briefs || []).map((b) => (
+                <article
+                  key={`${b.briefId}-${b.version}`}
+                  className="hot-card"
+                  data-hot-brief={b.briefId}
                 >
-                  查看冻结简报
-                </Button>
-              </article>
-            ))
-          ) : (
-            <p className="muted">暂无已保存简报。打开事件详情可显式生成。</p>
-          )}
+                  <h2>
+                    {b.channelId} · 简报版本 {b.version}
+                  </h2>
+                  <p>选材截止 {b.cutoff}</p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-hot-action="open-brief"
+                    onClick={() =>
+                      props.onHotAction?.('open-brief', {
+                        briefId: b.briefId,
+                        version: String(b.version),
+                      })
+                    }
+                  >
+                    查看冻结简报
+                  </Button>
+                </article>
+              ))
+            ) : (
+              <p className="muted">暂无已保存简报。打开事件详情可显式生成。</p>
+            )}
+          </div>
+          {hot.briefHasMore ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-hot-action="more-briefs"
+              disabled={Boolean(props.loading)}
+              onClick={() => props.onHotAction?.('more-briefs')}
+            >
+              更多已保存简报
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -2749,6 +3179,17 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
               <p className="muted">暂无已保存的 Hot 研究。冻结简报后可继续研究。</p>
             )}
           </div>
+          {hot.researchHasMore ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-hot-action="more-research"
+              disabled={Boolean(props.loading)}
+              onClick={() => props.onHotAction?.('more-research')}
+            >
+              更多研究记录
+            </Button>
+          ) : null}
           {hot.researchDraft?.state === 'snapshot_ready' ? (
             <form
               data-hot-form="research-execute"
@@ -2782,25 +3223,113 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
 
       {hot.view === 'sources' ? (
         <div className="hot-source-grid">
-          {(hot.sources || []).map((src) => (
-            <article key={src.id} className="hot-card">
-              <h2>{src.name || src.id}</h2>
-              <p>
-                {src.enabled ? '启用' : '暂停'} · {src.coverage || '状态未核验'}
-              </p>
-              <Button
-                size="sm"
-                variant="secondary"
-                data-hot-action="source-toggle"
-                disabled={disabled}
-                onClick={() =>
-                  props.onHotAction?.('source-toggle', { sourceId: src.id })
-                }
-              >
-                {src.enabled ? '暂停来源' : '启用来源'}
-              </Button>
-            </article>
-          ))}
+          {(hot.sources || []).map((src) => {
+            const draft = sourceDrafts[src.id] || {
+              enabled: src.enabled ? 'true' : 'false',
+              frequencySeconds: '3600',
+              useCatalog: false,
+              reason: '',
+            };
+            return (
+              <article key={src.id} className="hot-card">
+                <h2>{src.name || src.id}</h2>
+                <p>
+                  {src.enabled ? '启用' : '暂停'} · {src.coverage || '状态未核验'}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-hot-action="source-toggle"
+                  disabled={disabled}
+                  onClick={() =>
+                    props.onHotAction?.('source-toggle', { sourceId: src.id })
+                  }
+                >
+                  {src.enabled ? '暂停来源' : '启用来源'}
+                </Button>
+                <form
+                  data-hot-form="source"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    props.onHotSubmit?.('source', {
+                      sourceId: src.id,
+                      enabled: draft.enabled,
+                      frequencySeconds: draft.frequencySeconds,
+                      useCatalog: draft.useCatalog ? 'true' : 'false',
+                      reason: draft.reason,
+                    });
+                  }}
+                >
+                  <input type="hidden" name="sourceId" value={src.id} />
+                  <label>
+                    来源开关
+                    <Select
+                      name="enabled"
+                      value={draft.enabled}
+                      onChange={(e) =>
+                        setSourceDrafts({
+                          ...sourceDrafts,
+                          [src.id]: { ...draft, enabled: e.currentTarget.value },
+                        })
+                      }
+                    >
+                      <option value="true">启用</option>
+                      <option value="false">暂停</option>
+                    </Select>
+                  </label>
+                  <label>
+                    抓取间隔（秒）
+                    <input
+                      name="frequencySeconds"
+                      type="number"
+                      min="60"
+                      max="604800"
+                      required
+                      value={draft.frequencySeconds}
+                      onChange={(e) =>
+                        setSourceDrafts({
+                          ...sourceDrafts,
+                          [src.id]: { ...draft, frequencySeconds: e.currentTarget.value },
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="small">
+                    <input
+                      type="checkbox"
+                      name="useCatalog"
+                      checked={draft.useCatalog}
+                      onChange={(e) =>
+                        setSourceDrafts({
+                          ...sourceDrafts,
+                          [src.id]: { ...draft, useCatalog: e.currentTarget.checked },
+                        })
+                      }
+                    />{' '}
+                    按目录授权启用采集
+                  </label>
+                  <label>
+                    修改原因
+                    <textarea
+                      name="reason"
+                      rows={2}
+                      required
+                      value={draft.reason}
+                      onChange={(e) =>
+                        setSourceDrafts({
+                          ...sourceDrafts,
+                          [src.id]: { ...draft, reason: e.currentTarget.value },
+                        })
+                      }
+                    />
+                  </label>
+                  <Button type="submit" size="sm" variant="primary" disabled={disabled}>
+                    保存来源配置
+                  </Button>
+                </form>
+              </article>
+            );
+          })}
         </div>
       ) : null}
 
@@ -2867,44 +3396,222 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
       ) : null}
 
       {hot.view === 'plans' ? (
-        <div className="hot-source-grid">
-          {(hot.plans || []).length ? (
-            (hot.plans || []).map((plan) => (
-              <article key={plan.planId} className="hot-card">
-                <h2>{plan.name}</h2>
-                <p>
-                  {plan.enabled ? '已启用' : '已停用'} · 版本 {plan.version}
-                </p>
-                {plan.scheduleLabel ? <p>{plan.scheduleLabel}</p> : null}
-                <div className="button-row">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    data-hot-action="toggle-plan"
-                    disabled={disabled}
-                    onClick={() =>
-                      props.onHotAction?.('toggle-plan', { planId: plan.planId })
-                    }
-                  >
-                    {plan.enabled ? '停用计划' : '启用计划'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    data-hot-action="plan-runs"
-                    disabled={disabled}
-                    onClick={() =>
-                      props.onHotAction?.('plan-runs', { planId: plan.planId })
-                    }
-                  >
-                    查看周期运行
-                  </Button>
+        <div className="hot-plans-section">
+          <div className="hot-source-grid">
+            {(hot.plans || []).length ? (
+              (hot.plans || []).map((plan) => (
+                <article key={plan.planId} className="hot-card">
+                  <h2>{plan.name}</h2>
+                  <p>
+                    {plan.enabled ? '已启用' : '已停用'} · 版本 {plan.version}
+                  </p>
+                  {plan.scheduleLabel ? <p>{plan.scheduleLabel}</p> : null}
+                  <div className="button-row">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-hot-action="toggle-plan"
+                      data-plan={plan.planId}
+                      disabled={disabled}
+                      onClick={() =>
+                        props.onHotAction?.('toggle-plan', { planId: plan.planId })
+                      }
+                    >
+                      {plan.enabled ? '停用计划' : '启用计划'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-hot-action="edit-plan"
+                      data-plan={plan.planId}
+                      disabled={disabled}
+                      onClick={() => {
+                        setPlanForm((prev) => ({ ...prev, name: plan.name }));
+                        props.onHotAction?.('edit-plan', { planId: plan.planId });
+                      }}
+                    >
+                      编辑计划
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-hot-action="plan-runs"
+                      data-plan={plan.planId}
+                      disabled={disabled}
+                      onClick={() =>
+                        props.onHotAction?.('plan-runs', { planId: plan.planId })
+                      }
+                    >
+                      查看周期运行
+                    </Button>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <p className="muted">暂无周期简报。</p>
+            )}
+          </div>
+          <form
+            data-hot-form="brief-plan"
+            onSubmit={(e) => {
+              e.preventDefault();
+              props.onHotSubmit?.('brief-plan', planForm);
+            }}
+          >
+            <h2>配置周期简报</h2>
+            <label>
+              名称
+              <input
+                name="name"
+                required
+                maxLength={120}
+                value={planForm.name}
+                onChange={(e) => setPlanForm({ ...planForm, name: e.currentTarget.value })}
+              />
+            </label>
+            <label>
+              频道
+              <Select
+                name="channelId"
+                required
+                value={planForm.channelId}
+                onChange={(e) =>
+                  setPlanForm({ ...planForm, channelId: e.currentTarget.value })
+                }
+              >
+                {hot.channels.map((ch) => (
+                  <option key={ch.channelId} value={ch.channelId}>
+                    {ch.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label>
+              首次触发时间
+              <input
+                name="firstRunAt"
+                type="datetime-local"
+                step="1"
+                required
+                value={planForm.firstRunAt}
+                onChange={(e) =>
+                  setPlanForm({ ...planForm, firstRunAt: e.currentTarget.value })
+                }
+              />
+            </label>
+            <label>
+              执行间隔（秒）
+              <input
+                name="intervalSeconds"
+                type="number"
+                min="60"
+                max="604800"
+                required
+                value={planForm.intervalSeconds}
+                onChange={(e) =>
+                  setPlanForm({ ...planForm, intervalSeconds: e.currentTarget.value })
+                }
+              />
+            </label>
+            <label>
+              选材窗口（秒）
+              <input
+                name="windowSeconds"
+                type="number"
+                min="60"
+                max="31622400"
+                required
+                value={planForm.windowSeconds}
+                onChange={(e) =>
+                  setPlanForm({ ...planForm, windowSeconds: e.currentTarget.value })
+                }
+              />
+            </label>
+            <label>
+              事件上限
+              <input
+                name="maxEvents"
+                type="number"
+                min="1"
+                max="20"
+                required
+                value={planForm.maxEvents}
+                onChange={(e) =>
+                  setPlanForm({ ...planForm, maxEvents: e.currentTarget.value })
+                }
+              />
+            </label>
+            <label>
+              显示时区
+              <input
+                name="timezone"
+                required
+                maxLength={80}
+                value={planForm.timezone}
+                onChange={(e) =>
+                  setPlanForm({ ...planForm, timezone: e.currentTarget.value })
+                }
+              />
+            </label>
+            <label>
+              选材排序
+              <Select
+                name="sort"
+                value={planForm.sort}
+                onChange={(e) => setPlanForm({ ...planForm, sort: e.currentTarget.value })}
+              >
+                <option value="importance">研究重要性</option>
+                <option value="heat">传播热度</option>
+                <option value="recent">最近观察记录</option>
+              </Select>
+            </label>
+            <label>
+              修改理由
+              <textarea
+                name="reason"
+                rows={2}
+                required
+                maxLength={1000}
+                value={planForm.reason}
+                onChange={(e) => setPlanForm({ ...planForm, reason: e.currentTarget.value })}
+              />
+            </label>
+            <div className="button-row">
+              <Button type="submit" variant="primary" disabled={disabled}>
+                保存周期简报计划
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                data-hot-action="new-plan"
+                disabled={disabled}
+                onClick={() => props.onHotAction?.('new-plan')}
+              >
+                新建另一计划
+              </Button>
+            </div>
+          </form>
+          {hot.selectedPlanId ? (
+            <section className="hot-plan-runs">
+              <h3>周期运行 · {hot.selectedPlanId}</h3>
+              {(hot.planRuns || []).length ? (
+                <div className="hot-source-grid">
+                  {(hot.planRuns || []).map((run) => (
+                    <article key={run.runId} className="hot-card">
+                      <h4>{run.status}</h4>
+                      <p className="small muted">
+                        运行 {run.runId}
+                        {run.createdAt ? ` · ${run.createdAt}` : ''}
+                      </p>
+                      {run.summary ? <p className="small">{run.summary}</p> : null}
+                    </article>
+                  ))}
                 </div>
-              </article>
-            ))
-          ) : (
-            <p className="muted">暂无周期简报。</p>
-          )}
+              ) : (
+                <p className="muted small">暂无保存的运行；读取页面不会触发计划。</p>
+              )}
+            </section>
+          ) : null}
         </div>
       ) : null}
 
@@ -3337,6 +4044,11 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
               当前未提供完整数据覆盖，不能把没有信号解释为没有机会或风险。
             </StatusBanner>
           )}
+          {dossiers.missingLabels?.length ? (
+            <StatusBanner tone="warning">
+              信号覆盖缺口：{dossiers.missingLabels.join('、')}
+            </StatusBanner>
+          ) : null}
           {(dossiers.signals || []).length ? (
             (dossiers.signals || []).map((sig) => {
               const targetHref = `#/assets?view=dossiers&dossier=${encodeURIComponent(sig.dossierId)}`;
@@ -3360,9 +4072,12 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                     data-variant="secondary"
                     href={targetHref}
                     data-dossier-select={sig.dossierId}
-                    onClick={() =>
-                      props.onDossierAction?.('select', { dossierId: sig.dossierId })
-                    }
+                    onClick={(e) => {
+                      if (props.onDossierAction) {
+                        e.preventDefault();
+                        props.onDossierAction('select', { dossierId: sig.dossierId });
+                      }
+                    }}
                   >
                     查看证据与原观点
                   </a>
@@ -3411,9 +4126,12 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                     className={`dossier-list-item ${active ? 'active' : ''}`}
                     aria-current={active ? 'page' : undefined}
                     data-dossier-select={item.id}
-                    onClick={() =>
-                      props.onDossierAction?.('select', { dossierId: item.id })
-                    }
+                    onClick={(e) => {
+                      if (props.onDossierAction) {
+                        e.preventDefault();
+                        props.onDossierAction('select', { dossierId: item.id });
+                      }
+                    }}
                   >
                     <strong>{item.title}</strong>
                     <span>
@@ -3426,6 +4144,17 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
             ) : (
               <p className="dossier-empty">尚无研究档案，先创建研究对象。</p>
             )}
+            {dossiers.nextCursor ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-dossier-action="more"
+                disabled={Boolean(props.loading)}
+                onClick={() => props.onDossierAction?.('more')}
+              >
+                加载更多档案
+              </Button>
+            ) : null}
           </aside>
 
           <div className="dossier-detail" role="region" aria-label="档案详情">
@@ -3506,6 +4235,15 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                   </Button>
                 </div>
 
+                {dossiers.scanCoverageLabel ? (
+                  <p className="small muted">扫描覆盖：{dossiers.scanCoverageLabel}</p>
+                ) : null}
+                {dossiers.scanMissingLabels?.length ? (
+                  <StatusBanner tone="warning">
+                    扫描覆盖缺口：{dossiers.scanMissingLabels.join('、')}
+                  </StatusBanner>
+                ) : null}
+
                 {dossiers.activeForm !== 'create' ? renderForm() : null}
 
                 <nav className="dossier-anchor-nav" aria-label="档案内容">
@@ -3564,6 +4302,17 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                       {t.body || t.reason ? <p className="dossier-body">{t.body || t.reason}</p> : null}
                     </article>
                   ))}
+                  {dossiers.timelineCursor ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-dossier-action="timeline-more"
+                      disabled={Boolean(props.loading)}
+                      onClick={() => props.onDossierAction?.('timeline-more')}
+                    >
+                      加载更早版本
+                    </Button>
+                  ) : null}
                 </section>
 
                 <section className="dossier-section" id="dossier-evidence">
@@ -3600,6 +4349,17 @@ function DossierWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                           <Badge>{DOSSIER_KIND_LABELS[rec.kind] || rec.kind}</Badge>
                         </header>
                         <p className="dossier-body">{rec.body}</p>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          data-dossier-action="revise"
+                          disabled={busy}
+                          onClick={() =>
+                            props.onDossierAction?.('revise', { recordId: rec.id })
+                          }
+                        >
+                          {rec.kind === 'signal' ? '核验／处置信号' : '修订记录'}
+                        </Button>
                       </article>
                     ))}
                 </section>
@@ -3911,6 +4671,21 @@ function SearchWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                 <dd>{search.latestQuery.asOf || '来源未提供'}</dd>
               </div>
             </dl>
+            {search.latestQuery.failureCode ? (
+              <StatusBanner tone="danger">
+                查询失败原因：{search.latestQuery.failureCode}
+              </StatusBanner>
+            ) : null}
+            {search.latestQuery.missing?.length ? (
+              <StatusBanner tone="warning">
+                字段或样本缺口：{search.latestQuery.missing.join('、')}
+              </StatusBanner>
+            ) : null}
+            {search.latestQuery.limitations?.length ? (
+              <StatusBanner tone="info">
+                使用边界与限制：{search.latestQuery.limitations.join('；')}
+              </StatusBanner>
+            ) : null}
           </>
         ) : (
           <StateView variant="empty" title="尚未查询">
@@ -3926,29 +4701,85 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
   const aihot = props.aihot;
   const pageRef = useRef<HTMLElement>(null);
   const [outlineOpen, setOutlineOpen] = useState(Boolean(aihot?.outlineOpen));
+  const [newsSourceForm, setNewsSourceForm] = useState({
+    id: '',
+    name: '',
+    kind: 'rss',
+    tier: 'T2',
+    interval: '30',
+    mode: 'editorial',
+    config: '{\n  "feedUrl": ""\n}',
+    fulltext: false,
+    enabled: true,
+    reason: '',
+    editing: false,
+  });
+  const [newsReceiptForm, setNewsReceiptForm] = useState({
+    id: '',
+    billed: 'false',
+    note: '',
+  });
+  const [newsRequeueForm, setNewsRequeueForm] = useState({
+    group: '',
+    reason: '',
+  });
+  const [newsBudgetForm, setNewsBudgetForm] = useState({
+    service: '',
+    minute: '0',
+    hour: '0',
+    day: '0',
+    reason: '',
+  });
+  const [newsModelForm, setNewsModelForm] = useState({
+    capability: '',
+    model: '',
+    reason: '',
+  });
 
   useEffect(() => {
     setOutlineOpen(Boolean(aihot?.outlineOpen));
   }, [aihot?.outlineOpen]);
 
   useEffect(() => {
+    const closeOpenFaces = () => {
+      if (!pageRef.current) return;
+      pageRef.current
+        .querySelectorAll<HTMLDetailsElement>('.aihot-faces[open]')
+        .forEach((el) => {
+          el.open = false;
+        });
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && pageRef.current) {
-        pageRef.current
-          .querySelectorAll<HTMLDetailsElement>('.aihot-faces[open]')
-          .forEach((el) => {
-            el.open = false;
-          });
+      if (event.key === 'Escape') {
+        closeOpenFaces();
       }
     };
+    const onOutsidePointer = (event: Event) => {
+      if (!pageRef.current) return;
+      const target = event.target;
+      pageRef.current
+        .querySelectorAll<HTMLDetailsElement>('.aihot-faces[open]')
+        .forEach((el) => {
+          if (!(target instanceof Node) || !el.contains(target)) {
+            el.open = false;
+          }
+        });
+    };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onOutsidePointer);
+    document.addEventListener('click', onOutsidePointer);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onOutsidePointer);
+      document.removeEventListener('click', onOutsidePointer);
+    };
   }, []);
 
   if (!aihot) return null;
 
   const isReadingDetail = ['item', 'story', 'topic'].includes(aihot.tab);
   const isHot = aihot.tab === 'hot';
+  const isArchive = aihot.tab === 'archive';
   const outlinePages = aihot.report?.pages || [];
   const hotEntries = (aihot.hotEntries || []) as ExtendedAihotHotEntry[];
 
@@ -4016,9 +4847,488 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
             <GlassCard title={AI_NEWS_SECTIONS.find((s) => s.id === mgmt?.section)?.label || '采编管理'}>
               <p>本机原版引擎 · {mgmt?.status || '正在检查'} · 模型验收 NOT_RUN</p>
               {mgmt?.section === 'sources' ? (
-                <DataTable columns={tableCols} rows={tableRows} emptyTitle="暂无信源记录" />
+                <>
+                  <DataTable columns={tableCols} rows={tableRows} emptyTitle="暂无信源记录" />
+                  {rows.length ? (
+                    <div className="ai-news-source-actions button-row">
+                      {rows.map((r, idx) => {
+                        const rowId = String(r.id || `src-${idx}`);
+                        return (
+                          <Button
+                            key={rowId}
+                            size="sm"
+                            variant="secondary"
+                            data-news-source={rowId}
+                            onClick={() => {
+                              setNewsSourceForm((prev) => ({
+                                ...prev,
+                                id: rowId,
+                                name: String(r.name || ''),
+                                kind: String(r.kind || 'rss'),
+                                enabled: Boolean(r.enabled),
+                                editing: true,
+                              }));
+                              props.onAihotAction?.('news-source', { id: rowId });
+                            }}
+                          >
+                            编辑与记录 · {String(r.name || rowId)}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <form
+                    data-news-form="source"
+                    className="aihot-panel"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const submitter = (e.nativeEvent as SubmitEvent).submitter as
+                        | HTMLButtonElement
+                        | undefined;
+                      const operation = submitter?.value || 'save';
+                      props.onAihotAction?.('news-submit', {
+                        form: 'source',
+                        operation,
+                        id: newsSourceForm.id,
+                        name: newsSourceForm.name,
+                        kind: newsSourceForm.kind,
+                        tier: newsSourceForm.tier,
+                        interval: newsSourceForm.interval,
+                        mode: newsSourceForm.mode,
+                        config: newsSourceForm.config,
+                        fulltext: newsSourceForm.fulltext ? 'on' : '',
+                        enabled: newsSourceForm.enabled ? 'on' : '',
+                        reason: newsSourceForm.reason,
+                      });
+                    }}
+                  >
+                    <h3>{newsSourceForm.editing ? '编辑信源' : '添加信源'}</h3>
+                    <div className="ai-news-fields">
+                      <label>
+                        标识
+                        <input
+                          name="id"
+                          required
+                          pattern="[a-z0-9][a-z0-9-]{2,79}"
+                          readOnly={newsSourceForm.editing}
+                          value={newsSourceForm.id}
+                          onChange={(e) =>
+                            setNewsSourceForm({ ...newsSourceForm, id: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        名称
+                        <input
+                          name="name"
+                          required
+                          maxLength={200}
+                          value={newsSourceForm.name}
+                          onChange={(e) =>
+                            setNewsSourceForm({ ...newsSourceForm, name: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        类型
+                        <Select
+                          name="kind"
+                          disabled={newsSourceForm.editing}
+                          value={newsSourceForm.kind}
+                          onChange={(e) =>
+                            setNewsSourceForm({ ...newsSourceForm, kind: e.currentTarget.value })
+                          }
+                        >
+                          <option value="rss">RSS</option>
+                          <option value="web_list">网页</option>
+                          <option value="json_list">JSON</option>
+                          <option value="x_search">X（待凭据与预算）</option>
+                          <option value="mp_account">微信公众号（待凭据与预算）</option>
+                          <option value="external">外部推送（待接入密钥）</option>
+                        </Select>
+                      </label>
+                      <label>
+                        等级
+                        <Select
+                          name="tier"
+                          value={newsSourceForm.tier}
+                          onChange={(e) =>
+                            setNewsSourceForm({ ...newsSourceForm, tier: e.currentTarget.value })
+                          }
+                        >
+                          <option value="T1">T1</option>
+                          <option value="T1_5">T1_5</option>
+                          <option value="T2">T2</option>
+                          <option value="EXCLUDE_MP">EXCLUDE_MP</option>
+                        </Select>
+                      </label>
+                      <label>
+                        间隔（分钟）
+                        <input
+                          name="interval"
+                          type="number"
+                          min="1"
+                          max="1440"
+                          required
+                          value={newsSourceForm.interval}
+                          onChange={(e) =>
+                            setNewsSourceForm({
+                              ...newsSourceForm,
+                              interval: e.currentTarget.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        参与方式
+                        <Select
+                          name="mode"
+                          value={newsSourceForm.mode}
+                          onChange={(e) =>
+                            setNewsSourceForm({ ...newsSourceForm, mode: e.currentTarget.value })
+                          }
+                        >
+                          <option value="editorial">editorial</option>
+                          <option value="hot_signal">hot_signal</option>
+                          <option value="isolated">isolated</option>
+                        </Select>
+                      </label>
+                    </div>
+                    <label>
+                      采集规则（原引擎 JSON；请勿填写秘密）
+                      <textarea
+                        name="config"
+                        rows={6}
+                        required
+                        value={newsSourceForm.config}
+                        onChange={(e) =>
+                          setNewsSourceForm({ ...newsSourceForm, config: e.currentTarget.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="fulltext"
+                        checked={newsSourceForm.fulltext}
+                        onChange={(e) =>
+                          setNewsSourceForm({
+                            ...newsSourceForm,
+                            fulltext: e.currentTarget.checked,
+                          })
+                        }
+                      />{' '}
+                      允许站内全文（须有来源许可）
+                    </label>
+                    {newsSourceForm.editing ? (
+                      <>
+                        <label>
+                          <input
+                            type="checkbox"
+                            name="enabled"
+                            checked={newsSourceForm.enabled}
+                            onChange={(e) =>
+                              setNewsSourceForm({
+                                ...newsSourceForm,
+                                enabled: e.currentTarget.checked,
+                              })
+                            }
+                          />{' '}
+                          启用信源（仍受全局采集授权门控制）
+                        </label>
+                        <label>
+                          修改原因
+                          <input
+                            name="reason"
+                            required
+                            value={newsSourceForm.reason}
+                            onChange={(e) =>
+                              setNewsSourceForm({
+                                ...newsSourceForm,
+                                reason: e.currentTarget.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </>
+                    ) : null}
+                    <div className="aihot-reading-actions">
+                      <Button type="submit" variant="primary" name="operation" value="save">
+                        保存配置
+                      </Button>
+                      <Button type="submit" variant="secondary" name="operation" value="preview">
+                        免费试抓
+                      </Button>
+                      {newsSourceForm.editing ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          data-news-new=""
+                          onClick={() => {
+                            setNewsSourceForm({
+                              id: '',
+                              name: '',
+                              kind: 'rss',
+                              tier: 'T2',
+                              interval: '30',
+                              mode: 'editorial',
+                              config: '{\n  "feedUrl": ""\n}',
+                              fulltext: false,
+                              enabled: true,
+                              reason: '',
+                              editing: false,
+                            });
+                            props.onAihotAction?.('news-new');
+                          }}
+                        >
+                          新建另一个信源
+                        </Button>
+                      ) : null}
+                    </div>
+                  </form>
+                </>
               ) : (
-                <pre className="ai-news-json">{JSON.stringify(mgmt?.data || {}, null, 2)}</pre>
+                <>
+                  <pre className="ai-news-json">{JSON.stringify(mgmt?.data || {}, null, 2)}</pre>
+                  {mgmt?.section === 'runs' ? (
+                    <>
+                      <form
+                        data-news-form="receipt"
+                        className="aihot-panel"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          props.onAihotAction?.('news-submit', {
+                            form: 'receipt',
+                            ...newsReceiptForm,
+                          });
+                        }}
+                      >
+                        <h3>人工核账后释放未知回执</h3>
+                        <label>
+                          回执编号
+                          <input
+                            name="id"
+                            type="number"
+                            min="1"
+                            required
+                            value={newsReceiptForm.id}
+                            onChange={(e) =>
+                              setNewsReceiptForm({ ...newsReceiptForm, id: e.currentTarget.value })
+                            }
+                          />
+                        </label>
+                        <label>
+                          账单结论
+                          <Select
+                            name="billed"
+                            value={newsReceiptForm.billed}
+                            onChange={(e) =>
+                              setNewsReceiptForm({
+                                ...newsReceiptForm,
+                                billed: e.currentTarget.value,
+                              })
+                            }
+                          >
+                            <option value="true">已确认计费</option>
+                            <option value="false">已确认未计费</option>
+                          </Select>
+                        </label>
+                        <label>
+                          核账依据
+                          <textarea
+                            name="note"
+                            required
+                            value={newsReceiptForm.note}
+                            onChange={(e) =>
+                              setNewsReceiptForm({
+                                ...newsReceiptForm,
+                                note: e.currentTarget.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <Button type="submit" variant="primary">
+                          记录核账并释放
+                        </Button>
+                      </form>
+                      <form
+                        data-news-form="requeue"
+                        className="aihot-panel"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          props.onAihotAction?.('news-submit', {
+                            form: 'requeue',
+                            ...newsRequeueForm,
+                          });
+                        }}
+                      >
+                        <h3>重排失败处理</h3>
+                        <label>
+                          失败分组（空白为近30天全部失败）
+                          <input
+                            name="group"
+                            value={newsRequeueForm.group}
+                            onChange={(e) =>
+                              setNewsRequeueForm({
+                                ...newsRequeueForm,
+                                group: e.currentTarget.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          恢复原因
+                          <input
+                            name="reason"
+                            required
+                            value={newsRequeueForm.reason}
+                            onChange={(e) =>
+                              setNewsRequeueForm({
+                                ...newsRequeueForm,
+                                reason: e.currentTarget.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <Button type="submit" variant="secondary">
+                          按当前授权重排
+                        </Button>
+                      </form>
+                    </>
+                  ) : null}
+                  {mgmt?.section === 'settings' ? (
+                    <form
+                      data-news-form="budget"
+                      className="aihot-panel"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        props.onAihotAction?.('news-submit', {
+                          form: 'budget',
+                          ...newsBudgetForm,
+                        });
+                      }}
+                    >
+                      <h3>调整持久预算</h3>
+                      <label>
+                        服务标识
+                        <input
+                          name="service"
+                          required
+                          value={newsBudgetForm.service}
+                          onChange={(e) =>
+                            setNewsBudgetForm({ ...newsBudgetForm, service: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        每分钟
+                        <input
+                          name="minute"
+                          type="number"
+                          min="0"
+                          required
+                          value={newsBudgetForm.minute}
+                          onChange={(e) =>
+                            setNewsBudgetForm({ ...newsBudgetForm, minute: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        每小时
+                        <input
+                          name="hour"
+                          type="number"
+                          min="0"
+                          required
+                          value={newsBudgetForm.hour}
+                          onChange={(e) =>
+                            setNewsBudgetForm({ ...newsBudgetForm, hour: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        每天
+                        <input
+                          name="day"
+                          type="number"
+                          min="0"
+                          required
+                          value={newsBudgetForm.day}
+                          onChange={(e) =>
+                            setNewsBudgetForm({ ...newsBudgetForm, day: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        原因
+                        <input
+                          name="reason"
+                          required
+                          value={newsBudgetForm.reason}
+                          onChange={(e) =>
+                            setNewsBudgetForm({ ...newsBudgetForm, reason: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <Button type="submit" variant="primary">
+                        保存预算
+                      </Button>
+                    </form>
+                  ) : null}
+                  {mgmt?.section === 'models' ? (
+                    <form
+                      data-news-form="model"
+                      className="aihot-panel"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        props.onAihotAction?.('news-submit', {
+                          form: 'model',
+                          ...newsModelForm,
+                        });
+                      }}
+                    >
+                      <h3>任务模型映射</h3>
+                      <label>
+                        任务 capability
+                        <input
+                          name="capability"
+                          required
+                          value={newsModelForm.capability}
+                          onChange={(e) =>
+                            setNewsModelForm({
+                              ...newsModelForm,
+                              capability: e.currentTarget.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        已注册模型标识（留空使用原默认）
+                        <input
+                          name="model"
+                          value={newsModelForm.model}
+                          onChange={(e) =>
+                            setNewsModelForm({ ...newsModelForm, model: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        原因
+                        <input
+                          name="reason"
+                          required
+                          value={newsModelForm.reason}
+                          onChange={(e) =>
+                            setNewsModelForm({ ...newsModelForm, reason: e.currentTarget.value })
+                          }
+                        />
+                      </label>
+                      <Button type="submit" variant="primary">
+                        保存映射
+                      </Button>
+                    </form>
+                  ) : null}
+                </>
               )}
             </GlassCard>
           </>
@@ -4122,6 +5432,7 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                   <Button
                     size="sm"
                     variant="ghost"
+                    data-aihot-copy="link"
                     onClick={() => props.onAihotAction?.('copy', { kind: 'link' })}
                   >
                     复制链接
@@ -4129,6 +5440,15 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                   <Button
                     size="sm"
                     variant="ghost"
+                    data-aihot-copy="markdown"
+                    onClick={() => props.onAihotAction?.('copy', { kind: 'markdown' })}
+                  >
+                    复制 Markdown
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-aihot-download=""
                     onClick={() => props.onAihotAction?.('download')}
                   >
                     导出 Markdown
@@ -4149,7 +5469,110 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
             </section>
           ) : null}
 
-          {aihot.detail.items?.length ? (
+          {aihot.detail.kind === 'item' ? (
+            <section className="aihot-panel">
+              <h2>继续了解事件</h2>
+              <Button
+                size="sm"
+                variant="secondary"
+                data-aihot-group=""
+                disabled={Boolean(aihot.detail.groupLoading)}
+                onClick={() => props.onAihotAction?.('load-group')}
+              >
+                {aihot.detail.groupLoading ? '正在读取…' : '查看同一新闻的全部来源'}
+              </Button>
+              {aihot.detail.groupError ? (
+                <p role="alert" className="small">
+                  {aihot.detail.groupError}
+                </p>
+              ) : null}
+              {aihot.detail.groupReports?.length ? (
+                <div className="aihot-group-reports">
+                  {aihot.detail.groupReports.map((rep, idx) => {
+                    const repUrl = sanitizeHref(rep.url);
+                    return (
+                      <article key={`${rep.title}-${idx}`} className="aihot-reading-row">
+                        {rep.source ? <div className="aihot-detail-meta">{rep.source}</div> : null}
+                        <h3>
+                          {repUrl ? (
+                            <a href={repUrl} {...safeExternalProps(repUrl)}>
+                              {rep.title}
+                            </a>
+                          ) : (
+                            rep.title
+                          )}
+                        </h3>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {aihot.detail.kind === 'story' ? (
+            <section className="aihot-panel" id="aihot-story-reports">
+              <h2>报道时间线</h2>
+              <div className="aihot-reading-actions" aria-label="报道筛选">
+                {(
+                  [
+                    ['all', '全部报道'],
+                    ['official', '官方一手'],
+                    ['selected', '精选报道'],
+                  ] as const
+                ).map(([filterKey, label]) => {
+                  const active = (aihot.filter || 'all') === filterKey;
+                  return (
+                    <Button
+                      key={filterKey}
+                      size="sm"
+                      variant={active ? 'primary' : 'ghost'}
+                      pressed={active}
+                      data-aihot-filter={filterKey}
+                      onClick={() =>
+                        props.onAihotAction?.('story-view', { filter: filterKey })
+                      }
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-aihot-order={(aihot.order || 'desc') === 'desc' ? 'asc' : 'desc'}
+                  onClick={() =>
+                    props.onAihotAction?.('story-view', {
+                      order: (aihot.order || 'desc') === 'desc' ? 'asc' : 'desc',
+                    })
+                  }
+                >
+                  {(aihot.order || 'desc') === 'desc' ? '最新在前 ↓' : '最早在前 ↑'}
+                </Button>
+              </div>
+              {aihot.detail.items?.length ? (
+                aihot.detail.items.map((row) => {
+                  const itemHref = sanitizeHref(row.href);
+                  return (
+                    <article key={row.id} className="aihot-reading-row" data-aihot-item={row.id}>
+                      <h3>
+                        {itemHref ? (
+                          <a href={itemHref} {...safeExternalProps(itemHref)}>
+                            {row.title}
+                          </a>
+                        ) : (
+                          row.title
+                        )}
+                      </h3>
+                      {row.summary ? <p>{row.summary}</p> : null}
+                    </article>
+                  );
+                })
+              ) : (
+                <p>这个筛选下没有报道。</p>
+              )}
+            </section>
+          ) : aihot.detail.items?.length ? (
             <section className="aihot-panel">
               <h2>关联报道</h2>
               {aihot.detail.items.map((row) => {
@@ -4263,41 +5686,76 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
           <aside className="aihot-archive">
             <h2>往期</h2>
             <nav className="aihot-archive-scroll" aria-label="历史期次">
-              {Object.entries(aihot.months || {}).map(([monthId, monthState]) => (
-                <details
-                  key={monthId}
-                  open={(aihot.openMonths || []).includes(monthId)}
-                >
-                  <summary>{monthId}</summary>
-                  <ul>
-                    {(monthState.items || []).map((ed) => (
-                      <li key={ed.key}>
-                        <a
-                          href={`#/aihot/${aihot.kind}?date=${encodeURIComponent(ed.key)}`}
-                          data-aihot-date={ed.key}
-                          aria-current={ed.key === aihot.date ? 'date' : undefined}
+              {Object.entries(aihot.months || {}).map(([monthId, monthState]) => {
+                const isMonthOpen = (aihot.openMonths || []).includes(monthId);
+                return (
+                  <details
+                    key={monthId}
+                    data-aihot-month={monthId}
+                    open={isMonthOpen}
+                    onToggle={(e) => {
+                      const nextOpen = e.currentTarget.open;
+                      if (nextOpen !== isMonthOpen) {
+                        props.onAihotAction?.('toggle-month', {
+                          month: monthId,
+                          open: String(nextOpen),
+                        });
+                      }
+                    }}
+                  >
+                    <summary>{monthId}</summary>
+                    <ul>
+                      {(monthState.items || []).map((ed) => (
+                        <li key={ed.key}>
+                          <a
+                            href={`#/aihot/${aihot.kind}?date=${encodeURIComponent(ed.key)}`}
+                            data-aihot-date={ed.key}
+                            aria-current={ed.key === aihot.date ? 'date' : undefined}
+                          >
+                            {ed.title || ed.key}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                    {monthState.loading ? (
+                      <p role="status" className="small muted">
+                        读取中…
+                      </p>
+                    ) : null}
+                    {monthState.error ? (
+                      <p role="alert" className="small">
+                        {monthState.error}{' '}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          data-aihot-month-retry={monthId}
+                          onClick={() =>
+                            props.onAihotAction?.('load-month', { month: monthId })
+                          }
                         >
-                          {ed.title || ed.key}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
+                          重试
+                        </Button>
+                      </p>
+                    ) : null}
+                  </details>
+                );
+              })}
             </nav>
           </aside>
 
           <div className="aihot-reading">
-            <div className="aihot-phone-bar">
-              <Button
-                size="sm"
-                variant="secondary"
-                data-aihot-outline=""
-                onClick={() => setOutlineOpen(true)}
-              >
-                ☷ 本期目录
-              </Button>
-            </div>
+            {!isArchive ? (
+              <div className="aihot-phone-bar">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-aihot-outline=""
+                  onClick={() => setOutlineOpen(true)}
+                >
+                  ☷ 本期目录
+                </Button>
+              </div>
+            ) : null}
             <nav className="aihot-recent" aria-label="最近期次">
               {(aihot.recentEditions || []).map((ed) => (
                 <a
@@ -4311,7 +5769,80 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
               ))}
             </nav>
 
-            {aihot.report ? (
+            {isArchive ? (
+              <article className="aihot-paper aihot-archive-book">
+                <div className="aihot-dateline">
+                  <span>AIHOT · AI {aihot.kind === 'weekly' ? '周报' : aihot.kind === 'monthly' ? '月报' : '日报'}</span>
+                  <span>共 {(aihot.editions || []).length} 期</span>
+                </div>
+                <h1>往期归档合订本</h1>
+                {Object.keys(aihot.months || {}).length ? (
+                  Object.entries(aihot.months || {}).map(([monthId, monthState]) => (
+                    <section key={monthId} className="aihot-section" data-aihot-month={monthId}>
+                      <h2>{monthId}</h2>
+                      {monthState.loading ? (
+                        <p role="status" className="small muted">
+                          读取中…
+                        </p>
+                      ) : null}
+                      {monthState.error ? (
+                        <p role="alert" className="small">
+                          {monthState.error}{' '}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-aihot-month-retry={monthId}
+                            onClick={() =>
+                              props.onAihotAction?.('load-month', { month: monthId })
+                            }
+                          >
+                            重试
+                          </Button>
+                        </p>
+                      ) : null}
+                      <ul className="aihot-book-grid">
+                        {(monthState.items || []).map((ed) => (
+                          <li key={ed.key}>
+                            <a
+                              href={`#/aihot/${aihot.kind}?date=${encodeURIComponent(ed.key)}`}
+                              data-aihot-date={ed.key}
+                              aria-current={ed.key === aihot.date ? 'date' : undefined}
+                            >
+                              <span className="aihot-day-mark">
+                                <b>{ed.key}</b>
+                              </span>
+                              <span>{ed.title || ed.key}</span>
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))
+                ) : (aihot.editions || []).length ? (
+                  <section className="aihot-section">
+                    <h2>全部已发布期次</h2>
+                    <ul className="aihot-book-grid">
+                      {(aihot.editions || []).map((ed) => (
+                        <li key={ed.key}>
+                          <a
+                            href={`#/aihot/${aihot.kind}?date=${encodeURIComponent(ed.key)}`}
+                            data-aihot-date={ed.key}
+                            aria-current={ed.key === aihot.date ? 'date' : undefined}
+                          >
+                            <span className="aihot-day-mark">
+                              <b>{ed.key}</b>
+                            </span>
+                            <span>{ed.title || ed.key}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : (
+                  <StateView variant="empty" title="暂无往期归档" />
+                )}
+              </article>
+            ) : aihot.report ? (
               <article className="aihot-paper">
                 <header className="aihot-masthead">
                   <div className="aihot-dateline">

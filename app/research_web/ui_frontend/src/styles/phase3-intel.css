@@ -664,6 +664,64 @@
   display: none;
 }
 
+[data-rwb-react-intel="true"] .d-scenario-fields,
+[data-rwb-react-intel="true"] .hot-plans-section,
+[data-rwb-react-intel="true"] .hot-plan-runs,
+[data-rwb-react-intel="true"] .aihot-group-reports {
+  display: grid;
+  gap: var(--space-3);
+}
+
+[data-rwb-react-intel="true"] .d-scenario-grid,
+[data-rwb-react-intel="true"] .ai-news-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+}
+
+[data-rwb-react-intel="true"] .hot-reader-sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+[data-rwb-react-intel="true"] .hot-correction {
+  margin-block-start: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-card);
+}
+
+[data-rwb-react-intel="true"] .aihot-book-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+[data-rwb-react-intel="true"] .aihot-book-grid a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-card);
+  text-decoration: none;
+  color: var(--text);
+}
+
+[data-rwb-react-intel="true"] .aihot-book-grid a:hover {
+  border-color: var(--blue);
+}
+
+[data-rwb-react-intel="true"] .ai-news-source-actions {
+  margin-block: var(--space-3);
+}
+
 /* Focus Visibility */
 [data-rwb-react-intel="true"] :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--color-focus-ring);
@@ -715,7 +773,8 @@
   [data-rwb-react-intel="true"] .hot-source-grid,
   [data-rwb-react-intel="true"] .dossier-form-grid,
   [data-rwb-react-intel="true"] .workbench-form-grid,
-  [data-rwb-react-intel="true"] .aihot-story-grid {
+  [data-rwb-react-intel="true"] .aihot-story-grid,
+  [data-rwb-react-intel="true"] .aihot-book-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -727,6 +786,12 @@
 
   [data-rwb-react-intel="true"] .aihot-hot-row {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  [data-rwb-react-intel="true"] .aihot-participants {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    max-width: calc(100vw - var(--space-8));
   }
 
   [data-rwb-react-intel="true"] .d-focus {

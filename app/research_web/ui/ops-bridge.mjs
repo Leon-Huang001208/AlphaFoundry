@@ -20,6 +20,10 @@ function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
+function asObjectArray(value) {
+  return asArray(value).filter((item) => item && typeof item === 'object');
+}
+
 function formatNumber(value) {
   if (value === null || value === undefined || value === '') return '未知';
   const num = Number(value);
@@ -565,7 +569,12 @@ export function operationsWorkspaceModel({
   };
 }
 
-const PROGRESS_DATE_LABEL = (value) => `${Number(value.slice(5, 7))} 月 ${Number(value.slice(8))} 日`;
+const PROGRESS_DATE_LABEL = (value) => {
+  const text = safeText(value);
+  const match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!match) return text || '日期待定';
+  return `${Number(match[2])} 月 ${Number(match[3])} 日`;
+};
 const ACTIVATION_LABELS = {
   unknown: '未确认',
   configuration_required: '需配置并另行启用',
@@ -594,7 +603,7 @@ export function progressWorkspaceModel({
   const moduleFilter = safeText(route?.progressModule || '');
   const itemFilter = safeText(route?.progressItem || '');
   const monthFilter = safeText(route?.progressMonth || '');
-  const data = progressState?.data || null;
+  const data = progressState?.data && typeof progressState.data === 'object' ? progressState.data : null;
 
   if (!data) {
     return {
@@ -616,44 +625,57 @@ export function progressWorkspaceModel({
     };
   }
 
-  const features = new Map(asArray(data.features).map((f) => [f.id, f]));
+  const featureList = asObjectArray(data.features);
+  const releaseList = asObjectArray(data.releases);
+  const features = new Map(featureList.map((f) => [safeText(f.id), f]));
   const filterValue = changes ? kind : status;
   const rows = (changes
-    ? asArray(data.releases).map((r) => ({ ...r, feature: features.get(r.featureId) }))
-    : asArray(data.features).map((f) => ({ ...f, date: f.updated, feature: f }))
+    ? releaseList.map((r) => {
+        const id = safeText(r.id);
+        const featureId = safeText(r.featureId);
+        const date = safeText(r.date || '');
+        return { ...r, id, featureId, date, feature: features.get(featureId) };
+      })
+    : featureList.map((f) => {
+        const id = safeText(f.id);
+        const date = safeText(f.updated || f.date || '');
+        return { ...f, id, date, feature: f };
+      })
   )
     .filter(
       (row) =>
         row.feature &&
-        (!moduleFilter || row.feature.module === moduleFilter) &&
+        (!moduleFilter || safeText(row.feature.module) === moduleFilter) &&
         (filterValue === 'all' || (changes ? row.kind : row.status) === filterValue),
     )
-    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+    .sort((a, b) => safeText(b.date).localeCompare(safeText(a.date)) || safeText(a.id).localeCompare(safeText(b.id)));
 
-  const moduleSet = new Set(asArray(data.features).map((f) => safeText(f.module)));
+  const moduleSet = new Set(featureList.map((f) => safeText(f.module)).filter(Boolean));
   if (moduleFilter && !moduleSet.has(moduleFilter)) moduleSet.add(moduleFilter);
   const modules = [...moduleSet].sort();
 
   const entries = rows.map((row) => {
     const f = row.feature;
+    const entryId = safeText(row.id);
+    const entryDate = safeText(row.date || '');
     const statusOrKind = changes ? row.kind : row.status;
     const statusOrKindLabel = changes
       ? PROGRESS_KINDS[row.kind] || safeText(row.kind)
       : PROGRESS_STATUSES[row.status] || safeText(row.status);
     return {
-      id: safeText(row.id),
+      id: entryId,
       featureId: safeText(f.id),
-      date: safeText(row.date),
-      dateLabel: PROGRESS_DATE_LABEL(row.date),
-      year: row.date.slice(0, 4),
+      date: entryDate,
+      dateLabel: PROGRESS_DATE_LABEL(entryDate),
+      year: entryDate.slice(0, 4),
       title: safeText(row.title),
       summary: safeText(row.summary),
       module: safeText(f.module),
       statusOrKind: safeText(statusOrKind),
       statusOrKindLabel,
-      href: progressHref(route, { item: row.id, month: '' }),
-      open: itemFilter === row.id,
-      blocked: f.blocked ? { reason: safeText(f.blocked.reason), next: safeText(f.blocked.next) } : null,
+      href: progressHref(route, { item: entryId, month: '' }),
+      open: itemFilter === entryId,
+      blocked: f.blocked && typeof f.blocked === 'object' ? { reason: safeText(f.blocked.reason), next: safeText(f.blocked.next) } : null,
       scope: safeText(f.scope),
       next: safeText(f.next),
       owner: safeText(f.owner),
@@ -664,14 +686,16 @@ export function progressWorkspaceModel({
       activationLabel: ACTIVATION_LABELS[f.activation] || safeText(f.activation),
       limitations: safeText(f.limitations),
       sourceUrl: safeText(f.source || `${REPO_URL}/blob/master/docs/CHANGELOG.md`),
-      evidence: asArray(f.evidence).map((ev) => ({
+      evidence: asObjectArray(f.evidence).map((ev) => ({
         label: safeText(ev.label),
         url: safeText(ev.url),
       })),
     };
   });
 
-  const monthKeys = [...new Set(entries.map((entry) => entry.date.slice(0, 7)))];
+  const monthKeys = [
+    ...new Set(entries.map((entry) => entry.date.slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m))),
+  ];
   const months = monthKeys.map((m) => ({
     month: m,
     label: `${m.slice(0, 4)} 年 ${Number(m.slice(5))} 月`,
@@ -740,7 +764,7 @@ export function accountHistoryWorkspaceModel({
   const view = route?.historyView === 'deleted' ? 'deleted' : 'active';
   const mode = ['fingpt', 'claw'].includes(route?.historyMode) ? route.historyMode : 'all';
   const needle = safeText(historyFilter).trim().toLocaleLowerCase();
-  const sourceList = view === 'deleted' ? asArray(deletedSessions) : asArray(sessions);
+  const sourceList = view === 'deleted' ? asObjectArray(deletedSessions) : asObjectArray(sessions);
   const filtered = sourceList
     .filter((session) => {
       if (mode !== 'all' && session?.mode !== mode) return false;
@@ -865,12 +889,14 @@ export function overlaysHostModel({
 
   let resolvedSessionMenu = null;
   if (sessionMenu && sessionMenu.id) {
-    const menuSession = asArray(sessions).find((item) => item?.id === sessionMenu.id);
+    const targetSessionId = safeText(sessionMenu.id);
+    const menuSession = asObjectArray(sessions).find((item) => safeText(item.id) === targetSessionId);
     if (menuSession) {
+      const menuSessionId = safeText(menuSession.id);
       const running = ['running', 'queued', 'pending', 'waiting', 'waiting_approval', 'awaiting_approval', 'waiting_input', 'busy', 'cancelling'].includes(menuSession.status);
       const pinned = Boolean(
-        navigation?.metadata?.pinned?.some(
-          (entity) => entity.kind === 'session' && entity.id === menuSession.id,
+        asObjectArray(navigation?.metadata?.pinned).some(
+          (entity) => entity.kind === 'session' && safeText(entity.id) === menuSessionId,
         ),
       );
       const navLoaded = Boolean(navigation?.loaded);
@@ -881,8 +907,8 @@ export function overlaysHostModel({
             top: Number(sessionMenu.move.top || 8),
             width: Number(sessionMenu.move.width || 232),
             currentProjectId: safeText(menuSession.project_id || 'default'),
-            projects: asArray(navigation?.projects)
-              .filter((p) => !p?.archived)
+            projects: asObjectArray(navigation?.projects)
+              .filter((p) => !p.archived)
               .map((p) => ({
                 id: safeText(p.id),
                 name: safeText(p.name || p.id),
@@ -892,7 +918,9 @@ export function overlaysHostModel({
         : null;
       resolvedSessionMenu = {
         open: true,
-        sessionId: safeText(menuSession.id),
+        sessionId: menuSessionId,
+        sessionMenuTargetId: menuSessionId,
+        returnFocusSelector: `[data-session-menu="${menuSessionId}"]`,
         left: Number(sessionMenu.left || 8),
         top: Number(sessionMenu.top || 8),
         running,
@@ -906,7 +934,7 @@ export function overlaysHostModel({
 
   let resolvedScenario = null;
   if (scenarioState && scenarioState.open) {
-    const items = asArray(scenarioState.items).map((item) => ({
+    const items = asObjectArray(scenarioState.items).map((item) => ({
       id: safeText(item.id),
       name: safeText(item.name || item.id),
       description: item.description ? safeText(item.description) : undefined,
@@ -917,7 +945,7 @@ export function overlaysHostModel({
       subjectKinds: item.subject_kinds ? asArray(item.subject_kinds).map((k) => safeText(k)) : undefined,
       requiredInputs: asArray(item.required_inputs).map((r) => safeText(r)),
       packId: item.pack_id ? safeText(item.pack_id) : undefined,
-      capabilities: asArray(item.capabilities).map((c) => ({
+      capabilities: asObjectArray(item.capabilities).map((c) => ({
         id: safeText(c.id),
         available: Boolean(c.available),
         version: c.version != null ? safeText(c.version) : undefined,
@@ -952,7 +980,7 @@ export function overlaysHostModel({
       },
       observationLocked: Boolean(scenarioState.context?.observation_id),
       materialMode: scenarioState.material_mode === 'sources' ? 'sources' : 'datasets',
-      datasets: asArray(scenarioState.datasets).map((d) => ({
+      datasets: asObjectArray(scenarioState.datasets).map((d) => ({
         datasetId: safeText(d.dataset_id),
         label: safeText(d.name || d.capability || d.dataset_id),
         asOf: d.as_of ? safeText(d.as_of) : undefined,
@@ -961,13 +989,13 @@ export function overlaysHostModel({
         ? safeText(scenarioState.context.workspace_material.file_id)
         : undefined,
       sourceSession: safeText(scenarioState.sourceSession || ''),
-      materialSessions: asArray(scenarioState.context?.material_sessions).map((m) => ({
+      materialSessions: asObjectArray(scenarioState.context?.material_sessions).map((m) => ({
         id: safeText(m.id),
         title: m.title ? safeText(m.title) : undefined,
       })),
       materialLoading: Boolean(scenarioState.materialLoading),
       sourceIds: asArray(scenarioState.source_ids).map((s) => safeText(s)),
-      sourceItems: asArray(scenarioState.sourceItems).map((item) => ({
+      sourceItems: asObjectArray(scenarioState.sourceItems).map((item) => ({
         key: `${safeText(item.source_session_id)}:${safeText(item.id)}`,
         label: safeText(item.title || '已存原文'),
         selectable: Boolean(item.selectable),
@@ -988,11 +1016,21 @@ export function overlaysHostModel({
     };
   }
 
+  const renameSessionId = renameDialog?.sessionId ? safeText(renameDialog.sessionId) : undefined;
+  const deleteSessionId = deleteDialog?.sessionId ? safeText(deleteDialog.sessionId) : '';
+  const purgeSessionId = purgeDialog?.sessionId ? safeText(purgeDialog.sessionId) : '';
+
   return {
     renameDialog: renameDialog?.open
       ? {
           open: true,
-          sessionId: renameDialog.sessionId ? safeText(renameDialog.sessionId) : undefined,
+          sessionId: renameSessionId,
+          sessionMenuTargetId: renameSessionId,
+          returnFocusSelector: renameDialog.returnFocusSelector
+            ? safeText(renameDialog.returnFocusSelector)
+            : renameSessionId
+              ? `[data-session-menu="${renameSessionId}"]`
+              : undefined,
           title: safeText(renameDialog.title || ''),
           error: renameDialog.error ? safeText(renameDialog.error) : undefined,
           busy: Boolean(renameDialog.busy),
@@ -1001,7 +1039,13 @@ export function overlaysHostModel({
     deleteDialog: deleteDialog?.open
       ? {
           open: true,
-          sessionId: safeText(deleteDialog.sessionId),
+          sessionId: deleteSessionId,
+          sessionMenuTargetId: deleteSessionId || undefined,
+          returnFocusSelector: deleteDialog.returnFocusSelector
+            ? safeText(deleteDialog.returnFocusSelector)
+            : deleteSessionId
+              ? `[data-session-menu="${deleteSessionId}"]`
+              : undefined,
           sessionTitle: safeText(deleteDialog.sessionTitle || '未命名会话'),
           error: deleteDialog.error ? safeText(deleteDialog.error) : undefined,
           busy: Boolean(deleteDialog.busy),
@@ -1010,7 +1054,13 @@ export function overlaysHostModel({
     purgeDialog: purgeDialog?.open
       ? {
           open: true,
-          sessionId: safeText(purgeDialog.sessionId),
+          sessionId: purgeSessionId,
+          sessionMenuTargetId: purgeSessionId || undefined,
+          returnFocusSelector: purgeDialog.returnFocusSelector
+            ? safeText(purgeDialog.returnFocusSelector)
+            : purgeSessionId
+              ? `[data-purge-session="${purgeSessionId}"]`
+              : undefined,
           sessionTitle: safeText(purgeDialog.sessionTitle || '未命名会话'),
           error: purgeDialog.error ? safeText(purgeDialog.error) : undefined,
           busy: Boolean(purgeDialog.busy),

@@ -297,10 +297,15 @@ function installMinimalDom() {
 
   function matchSimple(el, selector) {
     if (!selector) return false;
-    const parts = selector.match(/(\[[^\]]+\]|#[a-zA-Z0-9_-]+|\.[a-zA-Z0-9_-]+|:[a-zA-Z0-9_-]+(?:\([^)]*\))?|[a-zA-Z0-9_-]+)/g);
+    const parts = selector.match(
+      /(:not\([^)]+\)|\[[^\]]+\]|#[a-zA-Z0-9_-]+|\.[a-zA-Z0-9_-]+|:[a-zA-Z0-9_-]+(?:\([^)]*\))?|[a-zA-Z0-9_-]+)/g,
+    );
     if (!parts) return false;
     for (const part of parts) {
-      if (part.startsWith('#')) {
+      if (part.startsWith(':not(') && part.endsWith(')')) {
+        const inner = part.slice(5, -1).trim();
+        if (matchSimple(el, inner)) return false;
+      } else if (part.startsWith('#')) {
         if (el.getAttribute('id') !== part.slice(1)) return false;
       } else if (part.startsWith('.')) {
         if (!(el.getAttribute('class') || '').split(/\s+/).includes(part.slice(1))) return false;
@@ -308,7 +313,13 @@ function installMinimalDom() {
         const inner = part.slice(1, -1);
         const eq = inner.indexOf('=');
         if (eq === -1) {
-          if (!el.hasAttribute(inner)) return false;
+          if (inner === 'inert') {
+            if (!el.inert && !el.hasAttribute('inert')) return false;
+          } else if (inner === 'hidden') {
+            if (!el.hidden && !el.hasAttribute('hidden')) return false;
+          } else if (!el.hasAttribute(inner)) {
+            return false;
+          }
         } else {
           const k = inner.slice(0, eq).trim();
           const v = inner.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
@@ -316,8 +327,6 @@ function installMinimalDom() {
         }
       } else if (part === ':disabled') {
         if (!el.disabled) return false;
-      } else if (part === ':not(:disabled)') {
-        if (el.disabled) return false;
       } else if (el.tagName.toLowerCase() !== part.toLowerCase()) {
         return false;
       }
@@ -661,6 +670,46 @@ test('progressWorkspaceModel projects overview/changelog, filters, month index, 
   assert.equal(changelog.tab, 'changelog');
   assert.equal(changelog.entries.length, 1);
   assert.equal(changelog.missingTarget, true);
+
+  // Guard null array elements & missing date/updated/id in overview & changelog
+  const sparseData = {
+    features: [
+      null,
+      undefined,
+      { id: 'f-nodate', module: 'M', title: '无日期', status: 'planned', evidence: [null, 'bad'] },
+      {
+        id: 'f-dated',
+        module: 'M',
+        title: '有日期',
+        updated: '2026-12-03',
+        status: 'delivered',
+        evidence: [null, { label: 'PR', url: 'https://example.com' }],
+      },
+    ],
+    releases: [
+      null,
+      { id: 'r-nodate', featureId: 'f-nodate', kind: 'new', title: '无日期发布' },
+      { featureId: 'f-dated', date: '2026-12-03', kind: 'fix', title: '缺ID发布' },
+    ],
+  };
+  const sparseOverview = progressWorkspaceModel({
+    progressState: { data: sparseData },
+    route: { progressTab: 'overview' },
+  });
+  assert.equal(sparseOverview.entries.length, 2);
+  assert.equal(sparseOverview.entries[0].id, 'f-dated');
+  assert.equal(sparseOverview.entries[0].evidence.length, 1);
+  assert.equal(sparseOverview.entries[1].year, '');
+  assert.equal(sparseOverview.entries[1].dateLabel, '日期待定');
+  assert.equal(sparseOverview.months.length, 1);
+  assert.equal(sparseOverview.months[0].month, '2026-12');
+
+  const sparseChangelog = progressWorkspaceModel({
+    progressState: { data: sparseData },
+    route: { progressTab: 'changelog' },
+  });
+  assert.equal(sparseChangelog.entries.length, 2);
+  assert.equal(sparseChangelog.entries[1].dateLabel, '日期待定');
 });
 
 test('accountHistoryWorkspaceModel projects #/history active/deleted filters and #/account user', () => {
@@ -745,16 +794,50 @@ test('overlaysHostModel projects rename, delete, purge, document editor, project
   });
 
   assert.equal(model.renameDialog.title, '重命名测试');
+  assert.equal(model.renameDialog.sessionMenuTargetId, 's-1');
+  assert.equal(model.renameDialog.returnFocusSelector, '[data-session-menu="s-1"]');
   assert.equal(model.deleteDialog.sessionId, 's-2');
+  assert.equal(model.deleteDialog.returnFocusSelector, '[data-session-menu="s-2"]');
   assert.equal(model.purgeDialog.sessionId, 's-3');
+  assert.equal(model.purgeDialog.returnFocusSelector, '[data-purge-session="s-3"]');
   assert.equal(model.documentEditor.revision, 'rev-abc');
   assert.equal(model.documentEditor.targets.length, 2);
   assert.equal(model.documentEditor.targets[1].valueType, 'number');
   assert.equal(model.projectEditor.name, '新项目');
   assert.equal(model.sessionMenu.pinned, true);
+  assert.equal(model.sessionMenu.returnFocusSelector, '[data-session-menu="s-1"]');
   assert.equal(model.sessionMenu.move.projects.length, 2);
   assert.equal(model.scenarioPanel.selectedId, 'company-onepager');
   assert.equal(model.scenarioPanel.inputs.subjectIdentity, '600519.SH');
+
+  // Guard null/non-object entries across scenarioState.items, capabilities, pinned, projects & sessions
+  const guarded = overlaysHostModel({
+    sessionMenu: { id: 's-1', left: 12, top: 24, move: { left: 100, top: 24, width: 200 } },
+    navigation: {
+      loaded: true,
+      busy: false,
+      metadata: { pinned: [null, 'bad', { kind: 'session', id: 's-1' }] },
+      projects: [null, undefined, { id: 'default', name: '默认' }],
+    },
+    sessions: [null, { id: 's-1', status: 'idle', project_id: 'default' }],
+    scenarioState: {
+      open: true,
+      items: [
+        null,
+        {
+          id: 'sc-1',
+          name: '场景一',
+          capabilities: [null, { id: 'cap-1', available: true }],
+        },
+      ],
+      datasets: [null, { dataset_id: 'ds-1', name: '数据集' }],
+    },
+  });
+  assert.equal(guarded.sessionMenu.pinned, true);
+  assert.equal(guarded.sessionMenu.move.projects.length, 1);
+  assert.equal(guarded.scenarioPanel.items.length, 1);
+  assert.equal(guarded.scenarioPanel.items[0].capabilities.length, 1);
+  assert.equal(guarded.scenarioPanel.datasets.length, 1);
 });
 
 test('Phase 3 M4b TSX sources & CSS enforce zero dangerouslySetInnerHTML, zero LegacyMarkup, required selectors, and token strictness', () => {
@@ -843,7 +926,10 @@ test('Phase 3 M4b TSX sources & CSS enforce zero dangerouslySetInnerHTML, zero L
     'sanitizeHref',
     'captureFocusTarget',
     'restoreCapturedFocus',
+    'trapContainerTabKey',
     'data-asset-research-action',
+    'data-autofocus="true"',
+    'returnFocusSelector',
     'stopPropagation',
   ]) {
     assert.ok(ovSrc.includes(attr), `OverlaysHost.tsx must contain ${attr}`);
@@ -1018,6 +1104,23 @@ test('XSS & unsafe href payloads are sanitized in workspace-utils sanitizeHref &
 
       const queryInput = wbHost.querySelector('#scenario-query');
       assert.ok(queryInput, 'scenario drawer query input should exist');
+
+      // Scenario drawer container Shift+Tab wraps focus to last control (not escaping drawer)
+      const drawerContainer = wbHost.querySelector('.scenario-panel')?.querySelector('.d-drawer');
+      assert.ok(drawerContainer, 'scenario drawer container should exist');
+      drawerContainer.focus();
+      const shiftTabEvent = new dom.FakeEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      drawerContainer.dispatchEvent(shiftTabEvent);
+      assert.equal(shiftTabEvent.defaultPrevented, true);
+      assert.notEqual(dom.document.activeElement, drawerContainer);
+      assert.notEqual(dom.document.activeElement, dom.document.body);
+      assert.equal(drawerContainer.contains(dom.document.activeElement), true);
+
       const escEvent = new dom.FakeEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
       queryInput.dispatchEvent(escEvent);
       assert.equal(closed, true);
@@ -1032,6 +1135,72 @@ test('XSS & unsafe href payloads are sanitized in workspace-utils sanitizeHref &
       });
       assert.equal(appShell.inert, false);
       assert.equal(dom.document.activeElement, replacementBtn);
+
+      // .session-action-menu Escape closes menu and restores focus to [data-session-menu="s-1"]
+      const menuTrigger = dom.document.createElement('button');
+      menuTrigger.setAttribute('data-session-menu', 's-1');
+      appShell.appendChild(menuTrigger);
+      menuTrigger.focus();
+
+      let menuClosed = false;
+      wb.paint({
+        ...baseShellProps,
+        overlaysProps: overlaysHostModel({
+          sessionMenu: { id: 's-1', left: 20, top: 40 },
+          sessions: [{ id: 's-1', status: 'idle', project_id: 'default' }],
+          navigation: { loaded: true, busy: false, metadata: { pinned: [] }, projects: [] },
+          onSessionMenuClose: () => {
+            menuClosed = true;
+          },
+        }),
+      });
+      const menuRenameBtn = wbHost.querySelector('[data-menu-rename="s-1"]');
+      assert.ok(menuRenameBtn, '.session-action-menu rename item should render');
+      menuRenameBtn.focus();
+      const menuEsc = new dom.FakeEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      menuRenameBtn.dispatchEvent(menuEsc);
+      assert.equal(menuClosed, true);
+      assert.equal(menuEsc._stopped, true);
+      wb.paint({
+        ...baseShellProps,
+        overlaysProps: overlaysHostModel({}),
+      });
+      assert.equal(dom.document.activeElement, menuTrigger);
+
+      // Menu-launched #rename-form focuses #rename-title (data-autofocus) and returns focus to [data-session-menu="s-1"] on Escape/Cancel
+      wb.paint({
+        ...baseShellProps,
+        overlaysProps: overlaysHostModel({
+          sessionMenu: { id: 's-1', left: 20, top: 40 },
+          sessions: [{ id: 's-1', status: 'idle', project_id: 'default' }],
+          navigation: { loaded: true, busy: false, metadata: { pinned: [] }, projects: [] },
+        }),
+      });
+      const openMenuRenameBtn = wbHost.querySelector('[data-menu-rename="s-1"]');
+      openMenuRenameBtn.focus();
+      let renameCancelled = false;
+      wb.paint({
+        ...baseShellProps,
+        overlaysProps: overlaysHostModel({
+          renameDialog: { open: true, sessionId: 's-1', title: '原始名称' },
+          onRenameCancel: () => {
+            renameCancelled = true;
+          },
+        }),
+      });
+      const renameInput = wbHost.querySelector('#rename-title');
+      assert.ok(renameInput, '#rename-title should exist');
+      assert.equal(renameInput.getAttribute('data-autofocus'), 'true');
+      assert.equal(dom.document.activeElement, renameInput);
+
+      const renameEsc = new dom.FakeEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      renameInput.dispatchEvent(renameEsc);
+      assert.equal(renameCancelled, true);
+      wb.paint({
+        ...baseShellProps,
+        overlaysProps: overlaysHostModel({}),
+      });
+      assert.equal(dom.document.activeElement, menuTrigger);
     }
   } finally {
     dom.cleanup();
