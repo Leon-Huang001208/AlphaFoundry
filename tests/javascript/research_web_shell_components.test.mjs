@@ -1325,13 +1325,20 @@ function installR1DomHarness() {
   };
 }
 
-test('R1 createWorkbench mounts FinGPTWorkspace, MarketWorkspace, AssetWorkspace, preserves preserveFinGPT & LegacyMarkup', async () => {
+test('R1 createWorkbench mounts FinGPTWorkspace, MarketWorkspace, AssetWorkspace, preserves preserveFinGPT & LegacyMarkup', async (t) => {
+  if (!fs.existsSync(shellDistEntry)) {
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
+    return;
+  }
   const path = await import('node:path');
   const url = await import('node:url');
   const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../..');
   const env = installR1DomHarness();
   try {
-    const { createWorkbench } = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/shell-dist/shell.js')).href);
+    const { createWorkbench } = await import(url.pathToFileURL(shellDistEntry).href);
     const container = env.doc.createElement('div');
     env.doc.body.appendChild(container);
     const wb = createWorkbench(container);
