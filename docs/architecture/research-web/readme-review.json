@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "Add WorkDisk LocalDataReader, local_store HTTP endpoints, ResearchService APScheduler wiring, and rwb local-data CLI without changing top-level architecture boundaries.",
-  "reason": "LocalDataStore and LocalDataReader operate inside the existing DataHub, ResearchService, and CLI module boundaries; full contract is documented in docs/research-web-local-data-store.md and architecture-map.json."
+  "summary": "Add the William J. O’Neil CAN SLIM perspective to the built-in skills and documentation center.",
+  "reason": "The existing skill seed, versioned resources, documentation routes and search index already cover this addition. The README still points readers to the same entry points."
 }
