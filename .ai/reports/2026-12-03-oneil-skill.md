@@ -5,3 +5,5 @@
 <!-- architecture-review {"group":"ui","structure":"unchanged","reason":"The new entry uses the existing documentation category and shared search index, and its product progress item uses the existing versioned snapshot schema.","diagrams":[]} -->
 
 <!-- architecture-review {"group":"runtime","structure":"unchanged","reason":"The investor seed discovers the skill directory through the existing package loader and the session reads resources through the immutable capability version and existing script scope.","diagrams":[]} -->
+
+<!-- architecture-review {"group":"verification-workflow","structure":"unchanged","reason":"The existing macOS Bootstrap verifies the updated total of 33 bundled investor perspectives and still checks the casebook and voice files for every skill.","diagrams":[]} -->
