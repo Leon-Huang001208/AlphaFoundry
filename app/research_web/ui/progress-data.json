@@ -53,6 +53,25 @@
       ]
     },
     {
+      "id": "datahub-ssot-docs-unification-phase1",
+      "module": "数据与工具",
+      "title": "DataHub 契约归位、四态可用性与文档中心 SSOT（Phase 1）",
+      "summary": "将 52 工具与 7 域契约归位至 datahub，启用代码派生四态可用性、两级 OAuth 主 scope 与 6 项工具契约修复，并在文档中心启用 OpenAPI/工具目录/Skill 5A 自动同步。",
+      "scope": "datahub/{domains,task_contracts,public_data}.py、6 项工具契约修复、OAuth 两级主 scope（rwb.read + rwb.data.configured）与 legacy rwb.data.query 兼容、api-reference.json（454/433）、datahub-tools-catalog.json 及 Skills 5A 逐项状态徽章。",
+      "next": "完成同候选 macOS CI、安装检查及各业务域实源按账号验收。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "disabled",
+      "limitations": "bond_data（4 项债券工具）、get_financial_data 与 get_risk_metrics 需外部凭据；5 项 qa_only 与 1 项 planned 基金指标工具尚未接入结构化实源；Windows/Linux 及常驻部署未在本轮验证。",
+      "evidence": []
+    },
+    {
       "id": "william-oneil-perspective",
       "module": "研究能力",
       "title": "威廉·欧奈尔 CAN SLIM 研究视角",
@@ -132,7 +151,7 @@
       "id": "categorized-research-skills",
       "module": "研究与报告",
       "title": "按分类查找可用技能",
-      "summary": "技能库增加国内外 32 个投资大师视角，提供版本化方法、案例与来源资料。",
+      "summary": "技能库增加国内外 33 个投资大师视角，提供版本化方法、案例与来源资料。",
       "scope": "能力中心按分类和当前就绪状态筛选。选择时锁定版本，执行时从会话内读取案例。",
       "next": "完成候选验证与安装检查。",
       "owner": "RWB 项目维护者",

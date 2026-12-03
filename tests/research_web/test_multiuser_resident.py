@@ -269,7 +269,6 @@ def test_embedded_resident_registers_weknora_without_acquiring_primary_storage(
             assert metadata["issuer"] == origin
             assert metadata["scopes_supported"] == [
                 "rwb.read",
-                "rwb.data.query",
                 "rwb.data.configured",
             ]
             registered = app.state.mcp_facade.store.load_client("rwb-weknora")

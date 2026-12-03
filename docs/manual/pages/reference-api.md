@@ -30,10 +30,10 @@
 ## 如何查
 
 先按任务选业务域，再看 Method/Path、鉴权、参数、默认值和响应。全站搜索可直接输入路径或字段名。
-技能与数据目录的具体意义，分别由 [研究技能](../../../outputs/research-web-architecture/reference-skills.html) 与 [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html) 补充。
+技能与数据目录的具体意义，分别由 [Skills（研究技能）](../../../outputs/research-web-architecture/reference-skills.html) 与 [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html) 补充。
 
 ## 兼容与覆盖范围
 
 [原单页 API Manual](../../../outputs/research-web-architecture/api-manual.html) 及原操作锚点继续可用；新读者优先使用分域页。
-当前覆盖446个操作、426个业务参数说明和7个成功响应结构；439个操作的响应 schema 尚未登记。DataHub 业务组已新增 `/api/research/data/tools`、`/api/research/data/tools/{tool_name}`、`/api/research/data/tools/{tool_name}/execute` 与 `/api/research/data/system/{scope_key}/*` 统一入口；原 `/api/research/intel/*` 路由已删除，旧 `/api/research/market/*` 外部取数接口已下线，仅保留 `GET /api/research/market`（只读采集器静默证人）与 `/api/research/market/portfolios*`。
+当前覆盖 454 个操作（含 `local_store` 的 `/api/research/data/local-store/{status,datasets/{dataset_id}/gaps,sync}` 三条路由与 UI Phase 2 新增接口）、433 个业务参数说明和 9 个已登记命名 `$ref` 2xx 成功响应结构（其余 445 个操作的响应 schema 尚未登记）。DataHub 业务组已新增 `/api/research/data/tools`、`/api/research/data/tools/{tool_name}`、`/api/research/data/tools/{tool_name}/execute`、`/api/research/data/system/{scope_key}/*` 与 `/api/research/data/local-store/*` 统一入口；原 `/api/research/intel/*` 路由已删除，旧 `/api/research/market/*` 外部取数接口已下线，仅保留 `GET /api/research/market`（只读采集器静默证人）与 `/api/research/market/portfolios*`。
 接口返回结构缺口与功能是否可用是不同问题；是否可用还要核对账号和来源条件。

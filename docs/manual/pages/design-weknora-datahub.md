@@ -2,9 +2,9 @@
 
 ## 工具目录与技能
 
-- [MCP 工具参考](../../../outputs/research-web-architecture/reference-mcp.html)按七个 Wind 业务域（`stock_data` 19、`fund_data` 11、`index_data` 7、`bond_data` 4、`financial_docs` 7、`economic_data` 3、`analytics_data` 1，共 52 个工具）组织，列出已发布工具的输入、返回和调用样例；跨域公共工具 `rwb_*` 已统一收敛为只读目录与数据集读取入口（原 `rwb_datahub_query` / `rwb_datahub_business_query` 已下线）。
+- [数据工具（DataHub Tools）](../../../outputs/research-web-architecture/reference-mcp.html)按七个 Wind 业务域（`stock_data` 19、`fund_data` 11、`index_data` 7、`bond_data` 4、`financial_docs` 7、`economic_data` 3、`analytics_data` 1，共 52 个工具）组织，列出已发布工具的输入、返回、四态可用性与调用样例；跨域 MCP 协议配套工具 `rwb_*` 共 7 个（含 4 项只读材料读取与 3 项目录/状态/取消控制）。
 - [连接 MCP 并发现已授权工具](../../../outputs/research-web-architecture/guide-mcp.html#发现当前授权的工具)说明如何取得当前令牌可见的目录。
-- [研究技能参考](../../../outputs/research-web-architecture/reference-skills.html)和[使用技能](../../../outputs/research-web-architecture/guide-skills.html)说明工作流如何选用工具及需要哪些输入。
+- [Skills（研究技能）](../../../outputs/research-web-architecture/reference-skills.html)和[使用技能](../../../outputs/research-web-architecture/guide-skills.html)说明工作流如何选用工具及需要哪些输入。
 
 ## 选源与数据口径
 

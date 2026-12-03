@@ -10,25 +10,24 @@ get_stock_kline 的规范原始日线请求构造下沉至 DataHub contracts，�
 
 ## 当前账号已配置数据源
 
-新授权 `rwb.data.configured` 必须同时包含 `rwb.read rwb.data.query`，仅供原已登记
-WeKnora 客户端。旧令牌不自动获得此权限，refresh 不能增权。
+入站 MCP 现使用两级主 OAuth scope：`rwb.read`（4 个只读冻结工具）与 `rwb.data.configured`（全部 52 个七域业务工具及 `rwb_datahub_catalog` / `status` / `cancel`，仅供已登记的 `rwb-weknora` 客户端申请；不再要求或主动广告旧 `rwb.data.query`）。为保持已有授权兼容，服务端仍接受旧 `rwb.data.query` 别名用于 `rwb_datahub_status` / `rwb_datahub_cancel`，但旧 `rwb.data.query` 令牌不会因版本升级或刷新静默获得 `rwb.data.configured`。
 同意页说明复用账号的厂商配置、权限及可能计费的原额度，不返回凭据。
 
 - `rwb_datahub_catalog` 返回当前账号 callable 且 allowed 的来源、已实现绑定和业务参数；不取源。
-  同一响应的 `business_domains` 按 Wind 七域列出当前可见业务工具；它是目录元数据，不是权限授予。
-- 七域工具是使用者和 Agent 的正式取数入口。A 股工具按行情、交易事件、股东、公司资料及公告等用途查找。
-  正式工具及参数见 [MCP 工具参考](manual/pages/reference-mcp.md)，旧调用的参数转换见 [A 股工具迁移表](research-web-mcp-facade.md#a-股工具迁移)。
+  同一响应的 `business_domains` 按 Wind 七域列出当前可见业务工具（含代码级四态 `availability`）；它是目录元数据，不是权限授予。
+- 七域工具是使用者和 Agent 的正式取数入口（权威契约位于 `app/research_web/datahub/{domains,task_contracts,public_data}.py`）。A 股工具按行情、交易事件、股东、公司资料及公告等用途查找。
+  正式工具及参数见 [数据工具（DataHub Tools）](manual/pages/reference-mcp.md)，旧调用的参数转换见 [A 股工具迁移表](research-web-mcp-facade.md#a-股工具迁移)。
 - 返回查询继续使用原 status/cancel 和 grant 上下文，保留原件、快照及质量含义。
 
 未配置凭据、依赖缺失、停用或无权的来源不因 MCP 接入变为可调用；外部金融 MCP
 也走该账号的 DataHub Provider。scope 与工具目录按当前令牌过滤。
-以下 FRED/BLS 合同和旧授权保持原行为。
+以下公开系列合同和旧 `rwb.data.query` 授权保持兼容行为。
 
 本适配沿 RWB 原账号网关、OAuth、Host、DataHub 与 Provider 工作。它让外部研究宿主提交有界公开数据查询，RWB 保留来源选择、供应商调用、权限、缓存、快照、原件及金融质量语义；不把 DataKey、账号根、URL、SQL 或命令交给外部宿主。
 
 ## 权限与兼容
 
-默认仍申请 `rwb.read`。旧授权、旧刷新令牌和四项冻结读取工具保持原行为，不能调用 Provider，也不会因版本升级获得新权限。只有显式登记的 `rwb-weknora` 客户端可另申请 `rwb.data.query`，且必须同时申请 `rwb.read`。新的同意页明确说明 FRED/BLS 公开取数、独立上下文和冻结快照；拒绝不产生授权。
+默认仍申请 `rwb.read`。旧授权、旧刷新令牌和四项冻结读取工具保持原行为，不能调用 Provider，也不会因版本升级获得新权限。只有显式登记的 `rwb-weknora` 客户端可另申请 `rwb.data.configured`（主发现元数据 `scopes_supported` 为 `["rwb.read", "rwb.data.configured"]`；`rwb.data.query` 仅保留作为历史授予令牌的向后兼容别名），且必须同时申请 `rwb.read`。新的同意页明确说明 DataHub 取数、账户凭据复用与隔离冻结快照；拒绝不产生授权。
 
 SDK 发现与令牌响应使用标准空格分隔 scope；已存授权 scope 与刷新请求必须一致，不能通过 refresh 为旧 read grant 增权。现有 SQLite 表与注册行不做结构迁移；既有客户端注册的 `rwb.read` 基线继续核验，WeKnora 可申请的额外 scope 由固定客户端代码声明。撤销、停用账号与改密的原链继续适用。
 
@@ -109,5 +108,5 @@ HTTP 受理、Provider 执行结束、数据质量可用分别判断。`status=c
 `get_economic_calendar`。提交后用查询 `id` 调用 `rwb_datahub_status` 读取冻结结果。
 来源、窗口和分页参数见[七域工具合同](research-web-business-tools.md#phase-6-文档与财经日历)。
 
-<!-- 2026-12-02 七域全量收敛与旧 raw 工具移除 -->
-2026-12-02 `mcp_facade/tools.py` 已完全移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`，仅保留 7 个 `rwb_*` 只读/控制公共工具；`rwb.read + rwb.data.query` 暴露 6 个工具，`rwb.data.configured` 暴露全部 7 域 52 个业务工具与 7 个公共工具（共 59 个工具），统一复用 DataHub 查询与冻结快照链。
+<!-- 2026-12-03 Phase 1 契约所有权与两级 OAuth 收敛 -->
+2026-12-03 `mcp_facade/tools.py` 仅保留 7 个 `rwb_*` 只读/控制协议配套工具；入站 OAuth 主发现范围收敛为 `["rwb.read", "rwb.data.configured"]`（`rwb.data.query` 保留向后兼容别名用于历史授予读取 `status`/`cancel`，暴露 6 个工具，不能静默升权）；`rwb.data.configured` 暴露全部 7 域 52 个业务工具与 7 个协议配套工具（共 59 个工具），7 域与 52 工具契约权威移入 `app/research_web/datahub/{domains,task_contracts,public_data}.py`，`DataHubBackend.query` 死方法移除。

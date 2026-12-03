@@ -20,8 +20,8 @@ from core.observability import get_logger
 
 from .datahub.contracts import BusinessQuery
 from .datahub.snapshots import SYSTEM_SCOPES
-from .mcp_facade.task_contracts import TASKS
-from .mcp_facade.task_contracts import business_query as build_business_query
+from .datahub.task_contracts import TASKS
+from .datahub.task_contracts import business_query as build_business_query
 from .schemas_responses import DeskQueryList, DeskQueryRecord, ErrorEnvelope
 from .store import StoreError
 

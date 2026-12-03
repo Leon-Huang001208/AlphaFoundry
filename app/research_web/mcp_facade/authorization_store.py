@@ -41,7 +41,7 @@ from .models import (
     Grant,
     TokenPair,
     TokenRecord,
-    client_scopes,
+    accepted_scopes,
     valid_scopes,
 )
 
@@ -159,7 +159,7 @@ class AuthorizationStore:
         ):
             _reject("invalid_client")
         return FixedClient(
-            client_id=client_id, redirect_uris=(callback,), scopes=client_scopes(client_id)
+            client_id=client_id, redirect_uris=(callback,), scopes=accepted_scopes(client_id)
         )
 
     def load_client(self, client_id: str) -> FixedClient:
@@ -224,7 +224,9 @@ class AuthorizationStore:
             or not valid_scopes(tuple(row["scope"].split()), row["client_id"])
             or row["scope"]
             != " ".join(
-                scope for scope in client_scopes(row["client_id"]) if scope in row["scope"].split()
+                scope
+                for scope in accepted_scopes(row["client_id"])
+                if scope in row["scope"].split()
             )
         ):
             _reject()
@@ -261,7 +263,7 @@ class AuthorizationStore:
         self.validate_redirect(redirect_uri, client_id=client_id)
         self._resource(resource)
         self._scopes(scopes, client_id)
-        scopes = tuple(scope for scope in client_scopes(client_id) if scope in scopes)
+        scopes = tuple(scope for scope in accepted_scopes(client_id) if scope in scopes)
         if (
             code_challenge_method != "S256"
             or not isinstance(code_challenge, str)
