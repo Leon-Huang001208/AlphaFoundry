@@ -341,6 +341,14 @@ EXACT_SCOPED_MODULES: dict[str, tuple[str, ...]] = {
 
 DOMAIN_PREFIX_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
+        "app/research_web/local_store/",
+        (
+            "test_local_store_",
+            "test_api_parameter_docs.py",
+            "test_documentation.py",
+        ),
+    ),
+    (
         "app/research_web/mcp_facade/",
         (
             "test_mcp_facade",
@@ -384,6 +392,8 @@ DOMAIN_PREFIX_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "app/research_web/market_",
         (
             "test_market_",
+            "test_local_store_acceptance.py",
+            "test_local_store_integration.py",
             "test_global_market_indices.py",
             "test_ak_native_binding.py",
             "test_asset_history.py",

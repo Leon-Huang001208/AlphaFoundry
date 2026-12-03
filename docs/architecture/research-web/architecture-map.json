@@ -342,6 +342,7 @@
       "id": "datahub",
       "sources": [
         "app/research_web/datahub/",
+        "app/research_web/local_store/",
         "app/research_web/runtime/public-data.mjs",
         "app/research_web/market_store/",
         "app/research_web/datahub/providers_cjpy_assets.py",
@@ -398,7 +399,12 @@
         "tests/research_web/test_cjpy_asset_data.py",
         "tests/research_web/test_asset_provider_normalization.py",
         "tests/research_web/test_market_reader.py",
-        "tests/research_web/test_market_reader_live_postgres.py"
+        "tests/research_web/test_market_reader_live_postgres.py",
+        "tests/research_web/test_local_store_core.py",
+        "tests/research_web/test_local_store_sync.py",
+        "tests/research_web/test_local_store_integration.py",
+        "tests/research_web/test_local_store_challenger.py",
+        "tests/research_web/test_local_store_acceptance.py"
       ]
     },
     {
@@ -6646,6 +6652,27 @@
       "source": "app/research_web/multiuser/gateway.py",
       "declaredPath": "/api/server/fingpt/userinfo",
       "prefix": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/local-store/status",
+      "source": "app/research_web/local_store/routes.py",
+      "declaredPath": "/data/local-store/status",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/data/local-store/datasets/{dataset_id}/gaps",
+      "source": "app/research_web/local_store/routes.py",
+      "declaredPath": "/data/local-store/datasets/{dataset_id}/gaps",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/data/local-store/sync",
+      "source": "app/research_web/local_store/routes.py",
+      "declaredPath": "/data/local-store/sync",
+      "prefix": "/api/research"
     }
   ],
   "visualReview": "docs/architecture/research-web/visual-review.json",

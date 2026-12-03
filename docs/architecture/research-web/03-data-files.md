@@ -1094,3 +1094,7 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 
 <!-- 2026-12-02 七域全量统一与文件读取边界复核 -->
 2026-12-02 DataHub 扩展 `providers_intel.py`、`providers_event_sources.py`、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，新增系统只读文件与导出入口 `/api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `/api/research/data/system/{scope_key}/{did}/export`，并将全市场与情报读取统一到账号与系统级 DataHub 快照链；未改变既有存储结构、凭据隔离与运行拓扑，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
+
+## WorkDisk 本地数据存储布局（2026-12-02）
+
+`app/research_web/local_store/` 管理外部 WorkDisk（默认 `/Volumes/WorkDisk/Data/RWB/market-data`）的分年/分月 SQLite 分区（`partitions/market_bars/`、`partitions/financials/`、`partitions/macro_edb/`、`partitions/text_kb/`）、内容寻址 zlib 压缩原始载荷（`originals/<aa>/<sha256>.zlib`）与目录元数据（`catalog.sqlite3`、`.rwb-market-data-manifest.json`）。所有写操作校验 WorkDisk APFS UUID `2BC466D2-FD62-4395-86AC-45CFF653BC51`、拒绝符号链接并受 `.rwb-market-data.lock`（POSIX `flock`）保护；周期增量同步仅在 `RWB_LOCAL_DATA_SYNC_ENABLED=1` 或显式注入时复用既有 `APScheduler` 注册 `local-data-sync` 任务，并在 `ResearchService.close()` 中排空移除。详述见 [WorkDisk 本地存储合同](../../research-web-local-data-store.md)。

@@ -969,3 +969,5 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb.py` 只发起固定 `equity_daily` 查询，`public_worker.py` 以 `RWB_OPENBB_PYTHON` 独立解释器执行，子进程 Future 纳入 `worker_activity`。CI 仍走原 `mcp_datahub_only` 路径。
 
 2026-12-02：`scripts/documentation_ci_scope.py`、`scripts/build_documentation_center.mjs` 与 `app/research_web/documentation.py` 同步登记 MCP 全量 7 域 + 52 单工具三级文档子页（共 59 项 `MCP_SUBPAGES`），`app/research_web/ui/datahub-client.mjs` 与 `providers_*.py` 统一收口 `/api/research/data/*` 数据链路，保持 `gateway_documentation_only` 及既有 CI 拓扑不变。
+
+- `app/research_web/local_store/`、`app/cli/commands/local_data.py` 与 `tests/research_web/test_local_store_*.py`：WorkDisk 本地数据存储、增量同步引擎与读取优先层，文档入口见 `docs/research-web-local-data-store.md` 与 `docs/research-web-storage-estimation.md`（2026-12-03 已纳入 `scripts/select_ci_pytest_shard.py` 与 `scripts/ci_scope.py`）。

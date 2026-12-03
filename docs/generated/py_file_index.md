@@ -2705,6 +2705,52 @@ Functions:
   - 查看所有知识加工 Worker 状态
 
 
+## `app/cli/commands/local_data.py`
+
+Module docstring:
+> CLI commands (`rwb local-data ...`) for WorkDisk local data store and incremental sync.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `click`
+- `collections.abc`
+- `contextlib`
+- `datetime`
+- `json`
+- `logging`
+- `pathlib`
+- `sys`
+- `typing`
+
+Functions:
+- `_emit_json`
+- `_json_output_guard`
+  - Keep all logging and structlog output off stdout when --json is active.
+- `_handle_error`
+- `_build_store`
+- `_build_engine`
+- `_date_range`
+- `local_data_group`
+  - WorkDisk local market/research data store CLI.
+- `cmd_estimate`
+  - Estimate WorkDisk full vs lightweight 1y/5y/10y storage footprint.
+- `cmd_init`
+  - Initialize catalog.sqlite3, manifest, and partition directory layout.
+- `cmd_sync`
+  - Run incremental sync across selected categories, datasets, or cadences.
+- `cmd_import_cache`
+  - Import existing local market-cache / ZQ / BEA / CFTC / warehouse caches into WorkDisk.
+- `cmd_backfill`
+  - Backfill missing historical date ranges for a dataset and symbol.
+- `cmd_gaps`
+  - List open gaps or run gap detection against a date range.
+- `cmd_status`
+  - Show WorkDisk readiness, dataset counts, watermarks, recent runs, and usage.
+- `cmd_read`
+  - Read normalized records directly from local partition SQLite files.
+
+
 ## `app/cli/commands/memory.py`
 
 Module docstring:
@@ -4379,7 +4425,7 @@ Imports:
 
 Classes:
 - `DataHub`
-  - methods: __init__, _storage, authenticate, _latest_probes, admission_catalog, catalog, _record_execution_health, _latest_execution_health, _fetch_with_execution_health, connection_center, directory_fingerprint, asset_directory, _asset_directory, source_configuration_digest, catalog_capability, catalog_source, start_probe, _probe, _mark_probe_terminal, _prune_probes, probe, run_probe, restore_probe_statuses, detail, summaries, copy_for_upgrade, copy_selected, list, rows, short, _authorize_query, _can_plan_wind_gaps, _warehouse_read, _execute_business, execute_tool, query_system, _cached_system_index_snapshot, query, _wait_query, collect_report_weekly, _report_weekly_run_context, register_report_weekly_inputs, _query, cancel, close
+  - methods: __init__, _storage, authenticate, _latest_probes, admission_catalog, catalog, _record_execution_health, _latest_execution_health, _fetch_with_execution_health, connection_center, directory_fingerprint, asset_directory, _asset_directory, source_configuration_digest, catalog_capability, catalog_source, start_probe, _probe, _mark_probe_terminal, _prune_probes, probe, run_probe, restore_probe_statuses, detail, summaries, copy_for_upgrade, copy_selected, list, rows, short, _authorize_query, _can_plan_wind_gaps, _warehouse_read, _local_store_read, _execute_business, execute_tool, query_system, _cached_system_index_snapshot, query, _wait_query, collect_report_weekly, _report_weekly_run_context, register_report_weekly_inputs, _query, cancel, close
 
 Functions:
 - `_trim_sample_strings`
@@ -8883,6 +8929,397 @@ Functions:
   - Run an allowlisted verification in a terminable spawned process.
 
 
+## `app/research_web/local_store/__init__.py`
+
+Module docstring:
+> WorkDisk-isolated SQLite partition storage and capacity modeling for RWB.
+
+Imports:
+- `models`
+- `reader`
+- `routes`
+- `storage`
+- `workdisk`
+
+
+## `app/research_web/local_store/ingestors.py`
+
+Module docstring:
+> Multi-category DataHub ingestors and strictly read-only local cache/archive importers.
+
+Imports:
+- `__future__`
+- `aihot_content`
+- `asyncio`
+- `collections.abc`
+- `core.observability`
+- `dataclasses`
+- `datahub.catalog`
+- `datahub.connections`
+- `datahub.contracts`
+- `datahub.providers`
+- `datahub.providers_bea_archive`
+- `datahub.providers_market`
+- `datetime`
+- `discovery.fed`
+- `email.utils`
+- `httpx`
+- `importlib.util`
+- `json`
+- `math`
+- `models`
+- `os`
+- `pathlib`
+- `re`
+- `sqlite3`
+- `typing`
+- `zoneinfo`
+
+Classes:
+- `IngestOutcome`
+  - Normalized ingestion batch outcome before partition splitting and commit.
+  - methods: __post_init__
+
+Functions:
+- `get_dataset_spec`
+- `_utc_now`
+- `_make_raw_payload`
+- `_safe_float`
+- `_safe_date_str`
+- `_safe_utc_iso`
+- `_sanitize_error_message`
+- `classify_failure`
+  - Classify provider/transport failures into explicit non-secret LocalDataStore statuses.
+- `_check_source_readiness`
+  - Return a failure tuple (status, error_code, msg) if source is statically blocked.
+- `_default_date_window`
+- `_result_raw_bytes`
+- `_strip_exchange_code`
+- `_sina_exchange_symbol`
+- `_read_bytes_ro`
+  - Strictly read-only non-symlink file read via os.O_RDONLY | os.O_NOFOLLOW.
+- `_open_ro_sqlite_external`
+- `_bars_units_for_source`
+- `_bars_daily_records_from_result`
+- `_json_safe_df_value`
+  - Normalize pandas/numpy scalars, NaN/Inf, and naive Timestamps before JSON/LocalRecord.
+- `_fetch_akshare_minute_sync`
+- `_ingest_bars_minute`
+- `_ingest_bars_daily`
+- `_ingest_adjustment_factors`
+- `_ingest_market_overview`
+- `_ingest_trading_calendar`
+- `_latest_quarter_periods`
+- `_ingest_financials`
+- `_ingest_fund_nav`
+- `_ingest_cn_macro`
+- `_ingest_bea_archive`
+- `_parse_global_edb_target`
+  - Parse item specs like 'ext_fred:DFF' or 'DFF' or 'ext_nyfed:rates'.
+- `_ingest_global_edb`
+- `_extract_aihot_plain_text`
+- `_ingest_news_telegraph`
+- `import_local_market_cache`
+  - Read-only import of `<data_home>/market-cache/*.json` via O_RDONLY.
+- `import_local_asset_directory`
+  - Read-only import of `<data_home>/asset-directory/index.json` via O_RDONLY.
+- `import_local_knowledge_sync`
+  - Read-only metadata & file-index import of `<data_home>/knowledge-sync/state.sqlite3`.
+- `import_local_event_timeline`
+  - Read-only import of `<data_home>/event_timeline/metadata.sqlite3` via ?mode=ro.
+- `import_zq_archive`
+  - Read-only import of `{meeting,news,report}_*.json` metadata/text without copying `pdfs/`.
+- `_ingest_knowledge_archive`
+- `_validate_dataset_source`
+  - Resolve and validate source against DATASET_SUPPORTED_SOURCES; return (source, explicit).
+- `ingest_dataset`
+  - Dispatch ingestion for a single DatasetSyncSpec and bounded item batch.
+
+
+## `app/research_web/local_store/models.py`
+
+Module docstring:
+> Core data contracts, validation, canonical hashing, and storage footprint estimation.
+
+Imports:
+- `__future__`
+- `base64`
+- `dataclasses`
+- `datetime`
+- `hashlib`
+- `json`
+- `math`
+- `re`
+- `typing`
+- `zlib`
+- `zoneinfo`
+
+Classes:
+- `LocalStoreError`
+  - Structured fail-closed error for WorkDisk and LocalDataStore operations.
+  - methods: __init__, to_dict
+- `WorkDiskStatus`
+  - Verified status snapshot of the WorkDisk (or test) local store root.
+  - methods: to_dict
+- `DatasetSyncSpec`
+  - Catalog definition for a dataset stored in LocalDataStore.
+  - methods: __post_init__, to_dict
+- `LocalRecord`
+  - Validated record across any of the 9 WorkDisk partition tables.
+  - methods: __post_init__, business_date, business_year, business_year_month, primary_key_tuple, to_dict
+- `SyncBatchResult`
+  - Outcome summary from committing a single-partition batch.
+  - methods: to_dict
+- `LocalReadResult`
+  - Result returned by LocalDataStore.query_records.
+  - methods: to_dict
+- `GapReport`
+  - Gap detection report computed from partition DB truth.
+  - methods: to_dict
+- `StorageCategoryEstimate`
+  - Quantified capacity estimate for one dataset category.
+  - methods: to_dict
+- `StorageFootprintEstimate`
+  - Full storage footprint estimate matching docs/research-web-storage-estimation.md.
+  - methods: to_dict
+
+Functions:
+- `_json_safe`
+- `canonical_json_bytes`
+  - Serialize any JSON-compatible value canonically, rejecting NaN/Inf.
+- `canonical_json`
+  - Canonical UTF-8 JSON string with sorted keys and finite numbers only.
+- `sha256_hex`
+  - Return lowercase 64-char SHA-256 hex digest.
+- `parse_utc_datetime`
+  - Parse an aware datetime or ISO-8601 string and convert to UTC.
+- `normalize_utc_iso`
+  - Normalize an aware datetime or ISO-8601 timestamp to canonical UTC ISO string.
+- `normalize_date_str`
+  - Validate and normalize a calendar date into YYYY-MM-DD.
+- `_validate_non_empty_id`
+- `_validate_sha256`
+- `_normalize_json_column`
+- `_normalize_finite_float`
+- `compute_record_hash`
+  - Compute a deterministic content hash independent of volatile ingestion timestamps.
+- `_normalize_table_fields`
+- `estimate_storage_footprint`
+  - Compute transparent storage estimates matching docs/research-web-storage-estimation.md.
+
+
+## `app/research_web/local_store/reader.py`
+
+Module docstring:
+> Read-only priority hit layer for WorkDisk-backed LocalDataStore.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `core.observability`
+- `datahub`
+- `datahub.contracts`
+- `datahub.providers`
+- `datahub.providers_akshare`
+- `datahub.providers_baostock`
+- `datahub.providers_baostock_cashflow`
+- `datahub.providers_bea_archive`
+- `datahub.providers_external`
+- `datahub.providers_kapsarc`
+- `datahub.providers_wgc`
+- `datetime`
+- `json`
+- `math`
+- `models`
+- `os`
+- `pathlib`
+- `sqlite3`
+- `storage`
+- `typing`
+- `uuid`
+- `zlib`
+- `zoneinfo`
+
+Classes:
+- `LocalDataReader`
+  - Fast, read-only WorkDisk local-store reader with strict PIT, semantics, and TTL gates.
+  - methods: __init__, _store_ready, _read_raw_originals, _calendar_dates_from_store, _has_open_gaps, _resolve_targets, _filter_target_records, _ranked_source_candidates, _check_coverage_and_freshness, _build_provider_result, read_for_business_query, read_market_overview
+
+Functions:
+- `_utc_now`
+- `_weekday_dates`
+- `_all_dates`
+- `_units_dict`
+- `_unit_name_and_currency`
+- `_is_verified_cny_stock_record`
+- `_source_rank`
+
+
+## `app/research_web/local_store/routes.py`
+
+Module docstring:
+> FastAPI routes for WorkDisk LocalDataStore status, gaps, and bounded sync.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `core.observability`
+- `datetime`
+- `fastapi`
+- `fastapi.responses`
+- `ingestors`
+- `json`
+- `models`
+- `pydantic`
+- `storage`
+- `store`
+- `sync_engine`
+- `typing`
+
+Classes:
+- `LocalStoreSyncRequest`
+  - Bounded request schema for manual WorkDisk incremental sync.
+  - methods: check_categories, check_datasets, check_cadences, check_symbols, check_calendar_date, check_date_order
+
+Functions:
+- `_resolve_store`
+- `_resolve_engine`
+- `local_store_status`
+  - Return sanitized WorkDisk readiness, dataset coverage, watermarks, runs, and byte usage.
+- `local_store_dataset_gaps`
+  - Return open gap records recorded for a dataset.
+- `trigger_local_store_sync`
+  - Trigger bounded incremental sync to WorkDisk after explicit user action.
+
+
+## `app/research_web/local_store/storage.py`
+
+Module docstring:
+> Crash-safe WorkDisk SQLite partition storage and central catalog.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `contextlib`
+- `core.observability`
+- `datetime`
+- `json`
+- `models`
+- `os`
+- `pathlib`
+- `sqlite3`
+- `stat`
+- `typing`
+- `uuid`
+- `workdisk`
+- `zlib`
+
+Classes:
+- `LocalDataStore`
+  - WorkDisk-isolated SQLite partition + content-addressed zlib original store.
+  - methods: __init__, manifest_path, catalog_path, staging_dir, originals_dir, partitions_dir, verify_root, _assert_no_symlinks_under_root, _read_manifest_store_id, _cleanup_staging, initialize, _ensure_initialized_locked, partition_path_for, _original_rel_path, _original_abs_path, _store_or_verify_originals_locked, _record_values_for_insert, _upsert_partition_record, _commit_partition_records_locked, upsert_dataset_spec, _upsert_dataset_in_tx, start_run, finish_run, _count_partition_rows, reconcile_interrupted_runs, get_watermark, get_checkpoint, save_checkpoint, _upsert_checkpoint_in_tx, commit_batch, _resolve_table_name, _candidate_partition_files, _row_to_dict, query_records, _filter_as_of, detect_gaps, list_open_gaps, status_summary
+
+Functions:
+- `_utc_now_iso`
+- `_atomic_write_bytes`
+- `_dir_size_bytes`
+- `_open_rw_sqlite`
+- `_open_ro_sqlite`
+
+
+## `app/research_web/local_store/sync_engine.py`
+
+Module docstring:
+> Async incremental sync engine, checkpoint/resume, gap backfill, and scheduler.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `collections.abc`
+- `contextlib`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `httpx`
+- `ingestors`
+- `inspect`
+- `math`
+- `models`
+- `pathlib`
+- `sqlite3`
+- `storage`
+- `threading`
+- `typing`
+- `workdisk`
+
+Classes:
+- `DatasetSyncResult`
+  - Outcome summary for a single dataset sync or backfill operation.
+  - methods: to_dict
+- `SyncRunResult`
+  - Aggregated outcome summary for a sync_all or import_existing_caches run.
+  - methods: to_dict
+- `LocalSyncEngine`
+  - Async WorkDisk-verified incremental sync, checkpoint/resume, and backfill engine.
+  - methods: __init__, _verify_workdisk, reconcile, _invoke_ingest, _invoke_ingest_with_retry, _commit_outcome_batches, _resolve_all_universe, sync_dataset, _sync_dataset_active, sync_all, import_existing_caches, _import_existing_caches_active, _calendar_dates_from_store, _mark_non_trading_gaps_sync, backfill, _backfill_active
+- `LocalSyncScheduler`
+  - Cadence-aware periodic scheduler with APScheduler integration and clean drain.
+  - methods: __init__, active, active_tasks, activity_witness, is_dataset_due, _latest_watermark_for_dataset, tick, register_with_apscheduler, close
+
+Functions:
+- `_track_active_sync`
+- `is_local_sync_active`
+  - Process-wide thread-safe witness of any active local_store sync or scheduled tick.
+- `_utc_now`
+- `_split_records_by_partition_and_source`
+  - Split records so each commit_batch call touches strictly one partition and one source.
+- `_group_contiguous_dates`
+  - Group sorted YYYY-MM-DD strings into bounded contiguous date ranges.
+- `_weekday_dates`
+
+
+## `app/research_web/local_store/workdisk.py`
+
+Module docstring:
+> WorkDisk APFS/UUID guard, symlink checks, and POSIX flock coordination.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `fcntl`
+- `models`
+- `os`
+- `pathlib`
+- `plistlib`
+- `shutil`
+- `stat`
+- `subprocess`
+- `sys`
+- `threading`
+- `time`
+- `typing`
+
+Classes:
+- `WorkDiskLock`
+  - POSIX fcntl.flock exclusive write lock on `<root>/.lock`.
+  - methods: __init__, acquire, release, __enter__, __exit__
+
+Functions:
+- `clear_workdisk_cache`
+  - Clear the in-process TTL cache for diskutil verification (primarily for tests).
+- `resolve_local_store_root`
+  - Resolve local store root without collapsing symlinks via Path.resolve().
+- `_is_under_workdisk`
+- `_check_no_symlinks`
+  - Inspect root and every existing ancestor with lstat; return deepest existing directory.
+- `_query_diskutil_plist`
+  - Run `/usr/sbin/diskutil info -plist <mount>` and fail closed on any error.
+- `_verify_workdisk_volume`
+  - Verify /Volumes/WorkDisk mount, APFS filesystem, and exact VolumeUUID.
+- `verify_workdisk_root`
+  - Verify root safety (no symlinks, optional APFS+UUID check, free space gate).
+
+
 ## `app/research_web/main.py`
 
 Module docstring:
@@ -8919,7 +9356,7 @@ Imports:
 - `fastapi.responses`
 - `fastapi.staticfiles`
 - `frameworks.base`
-- ... 47 more
+- ... 49 more
 
 Classes:
 - `NewSession`
@@ -9413,7 +9850,7 @@ Classes:
   - methods: __init__
 - `MarketService`
   - Cache public market reads inside one authenticated user's data root.
-  - methods: __init__, activity_witness, _interval, _key, _path, _directory, _load, _valid_key, _valid_snapshot, _complete_snapshot, _record, _persist, _previous_amount, _quote_history, _flow_history, _project, witness_overview, overview, analysis, portfolios, market_state, _validate_board, _trim_requests, refresh, _await_draining, _finish_reader, _collect_via_datahub, _collect, _trim_auxiliary, _resolve_members, request, cancel, _quote_snapshot, _filtered, quotes, export_quotes, close
+  - methods: __init__, activity_witness, _interval, _key, _path, _directory, _load, _load_local_fallback, _valid_key, _valid_snapshot, _complete_snapshot, _record, _persist, _previous_amount, _quote_history, _flow_history, _project, witness_overview, overview, analysis, portfolios, market_state, _validate_board, _trim_requests, refresh, _await_draining, _finish_reader, _collect_via_datahub, _collect, _trim_auxiliary, _resolve_members, request, cancel, _quote_snapshot, _filtered, quotes, export_quotes, close
 
 Functions:
 - `_iso`
@@ -14293,7 +14730,7 @@ Classes:
   - Enforce Research Store ownership before any session-scoped MCP operation.
   - methods: __init__, __getattr__, start, close, _owned, authorize_session, register_automation_session, read_resource, get_prompt, call_tool, approvals, decide_approval
 - `ResearchService`
-  - methods: __init__, _build_mcp_runtime, ensure_owned, start, start_knowledge_sync, _knowledge_sync_fire, discovery_tracking_allowed, ensure_discovery_scheduler, ensure_event_scheduler, close, _retention_loop, notify, _connect, _consume, _interaction_owner, _model_plane, compatible_connection, _require_model_credentials, runtime, configure_model, test_model, create, ensure_hot_session, summary, create_automation_research_session, run_automation_from_chat, search_sessions, list_sessions, soft_delete_session, restore_session, permanent_delete_session, _permanent_delete_retention_checked, purge_expired_sessions, _model_tools_verified, _task_capabilities, _effective_records, _task_readiness_context, native_admission, _data_query_admission, _validate_data_query_scope, _pack_dossier_read_records, _admit_dossier_snapshot_read, capability_readiness, _external_history_summary, detail, _cancel_observation, send, skill_catalog, _capability_idle, release_idle, _mcp_idle_gate, _plugin_idle_gate, _restart_mcp_runtime, change_capability, create_capability_session, capability_from_artifact, approve, cancel, _cancel, answer
+  - methods: __init__, _build_mcp_runtime, ensure_owned, start, start_knowledge_sync, start_local_data_sync, _knowledge_sync_fire, discovery_tracking_allowed, ensure_discovery_scheduler, ensure_event_scheduler, close, _retention_loop, notify, _connect, _consume, _interaction_owner, _model_plane, compatible_connection, _require_model_credentials, runtime, configure_model, test_model, create, ensure_hot_session, summary, create_automation_research_session, run_automation_from_chat, search_sessions, list_sessions, soft_delete_session, restore_session, permanent_delete_session, _permanent_delete_retention_checked, purge_expired_sessions, _model_tools_verified, _task_capabilities, _effective_records, _task_readiness_context, native_admission, _data_query_admission, _validate_data_query_scope, _pack_dossier_read_records, _admit_dossier_snapshot_read, capability_readiness, _external_history_summary, detail, _cancel_observation, send, skill_catalog, _capability_idle, release_idle, _mcp_idle_gate, _plugin_idle_gate, _restart_mcp_runtime, change_capability, create_capability_session, capability_from_artifact, approve, cancel, _cancel, answer
 
 Functions:
 - `_mcp_internal_url`

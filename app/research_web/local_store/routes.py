@@ -1,0 +1,239 @@
+"""FastAPI routes for WorkDisk LocalDataStore status, gaps, and bounded sync."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from core.observability import get_logger
+
+from ..store import StoreError
+from .ingestors import DATASET_REGISTRY
+from .models import VALID_CADENCES, VALID_CATEGORIES, LocalStoreError
+from .storage import LocalDataStore
+from .sync_engine import LocalSyncEngine
+
+log = get_logger(__name__)
+
+router = APIRouter(prefix="/api/research")
+
+MAX_SYNC_REQUEST_BYTES = 16 * 1024
+
+
+class LocalStoreSyncRequest(BaseModel):
+    """Bounded request schema for manual WorkDisk incremental sync."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    categories: list[str] | None = Field(default=None, max_length=4)
+    datasets: list[str] | None = Field(default=None, max_length=20)
+    cadences: list[str] | None = Field(default=None, max_length=6)
+    source: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9_]+$")
+    symbols: list[str] | None = Field(default=None, max_length=50)
+    start_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    end_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    resume: bool = True
+    dry_run: bool = False
+
+    @field_validator("categories")
+    @classmethod
+    def check_categories(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None:
+            for item in value:
+                if item not in VALID_CATEGORIES:
+                    raise ValueError(f"invalid_category:{item}")
+        return value
+
+    @field_validator("datasets")
+    @classmethod
+    def check_datasets(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None:
+            for item in value:
+                if item not in DATASET_REGISTRY:
+                    raise ValueError(f"unknown_dataset:{item}")
+        return value
+
+    @field_validator("cadences")
+    @classmethod
+    def check_cadences(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None:
+            for item in value:
+                if item not in VALID_CADENCES:
+                    raise ValueError(f"invalid_cadence:{item}")
+        return value
+
+    @field_validator("symbols")
+    @classmethod
+    def check_symbols(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None:
+            for item in value:
+                stripped = item.strip()
+                if not stripped or len(stripped) > 64:
+                    raise ValueError("invalid_symbol")
+        return value
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def check_calendar_date(cls, value: str | None) -> str | None:
+        if value is not None:
+            date.fromisoformat(value)
+        return value
+
+    @model_validator(mode="after")
+    def check_date_order(self) -> LocalStoreSyncRequest:
+        if (
+            self.start_date is not None
+            and self.end_date is not None
+            and date.fromisoformat(self.start_date) > date.fromisoformat(self.end_date)
+        ):
+            raise ValueError("start_date_after_end_date")
+        return self
+
+
+def _resolve_store(request: Request) -> LocalDataStore:
+    service = getattr(request.app.state, "research", None)
+    local_sync = getattr(service, "local_sync", None)
+    if local_sync is not None and getattr(local_sync, "engine", None) is not None:
+        return local_sync.engine.store
+    local_reader = getattr(service, "local_reader", None)
+    if local_reader is not None and getattr(local_reader, "_store", None) is not None:
+        return local_reader._store
+    return LocalDataStore()
+
+
+def _resolve_engine(request: Request) -> LocalSyncEngine:
+    service = getattr(request.app.state, "research", None)
+    local_sync = getattr(service, "local_sync", None)
+    if local_sync is not None and getattr(local_sync, "engine", None) is not None:
+        return local_sync.engine
+    store = _resolve_store(request)
+    datahub = getattr(service, "datahub", None)
+    connections = getattr(datahub, "connections", None)
+    data_home = getattr(getattr(service, "store", None), "root", None)
+    return LocalSyncEngine(store, connections=connections, data_home=data_home)
+
+
+@router.get("/data/local-store/status")
+async def local_store_status(request: Request) -> dict[str, Any]:
+    """Return sanitized WorkDisk readiness, dataset coverage, watermarks, runs, and byte usage."""
+    store = _resolve_store(request)
+    summary = await asyncio.to_thread(store.status_summary)
+    service = getattr(request.app.state, "research", None)
+    local_sync = getattr(service, "local_sync", None)
+    summary["scheduler"] = (
+        local_sync.activity_witness()
+        if local_sync is not None
+        else {"active": False, "last_tick_at": None, "in_flight_tasks": 0}
+    )
+    return summary
+
+
+@router.get("/data/local-store/datasets/{dataset_id}/gaps")
+async def local_store_dataset_gaps(
+    dataset_id: str,
+    request: Request,
+    symbol: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=200, ge=1, le=2000),
+) -> Any:
+    """Return open gap records recorded for a dataset."""
+    if dataset_id not in DATASET_REGISTRY:
+        raise StoreError("数据集不存在", "unknown_dataset", 404)
+    store = _resolve_store(request)
+    try:
+        items = await asyncio.to_thread(
+            store.list_open_gaps,
+            dataset_id,
+            scope_key=symbol,
+            limit=limit,
+        )
+    except LocalStoreError as exc:
+        return JSONResponse(
+            {"error": {"code": exc.code, "message": exc.message}},
+            status_code=exc.status_code,
+        )
+    return {
+        "dataset_id": dataset_id,
+        "symbol": symbol,
+        "limit": limit,
+        "count": len(items),
+        "items": items,
+    }
+
+
+@router.post("/data/local-store/sync")
+async def trigger_local_store_sync(request: Request) -> Any:
+    """Trigger bounded incremental sync to WorkDisk after explicit user action."""
+    if request.headers.get("X-Research-User-Action") != "?1":
+        raise StoreError("需要明确用户操作", "explicit_user_action_required", 403)
+
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        if not content_length.isdecimal():
+            return JSONResponse(
+                {"error": {"code": "invalid_content_length", "message": "请求长度非法"}},
+                status_code=400,
+            )
+        if int(content_length) > MAX_SYNC_REQUEST_BYTES:
+            return JSONResponse(
+                {"error": {"code": "request_too_large", "message": "同步请求体超过 16 KiB 上限"}},
+                status_code=413,
+            )
+
+    raw_body = await request.body()
+    if len(raw_body) > MAX_SYNC_REQUEST_BYTES:
+        return JSONResponse(
+            {"error": {"code": "request_too_large", "message": "同步请求体超过 16 KiB 上限"}},
+            status_code=413,
+        )
+
+    if raw_body.strip():
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return JSONResponse(
+                {"error": {"code": "invalid_request", "message": "请求体必须为合法 JSON"}},
+                status_code=422,
+            )
+        if not isinstance(payload, dict):
+            return JSONResponse(
+                {"error": {"code": "invalid_request", "message": "请求体必须为 JSON 对象"}},
+                status_code=422,
+            )
+    else:
+        payload = {}
+
+    try:
+        req = LocalStoreSyncRequest.model_validate(payload)
+    except ValidationError:
+        return JSONResponse(
+            {"error": {"code": "invalid_request", "message": "同步请求参数非法"}},
+            status_code=422,
+        )
+
+    engine = _resolve_engine(request)
+    try:
+        result = await engine.sync_all(
+            categories=req.categories,
+            datasets=req.datasets,
+            cadences=req.cadences,
+            source=req.source,
+            symbols=req.symbols,
+            start_date=req.start_date,
+            end_date=req.end_date,
+            resume=req.resume,
+            dry_run=req.dry_run,
+            mode="incremental",
+        )
+        return result.to_dict()
+    except LocalStoreError as exc:
+        log.warning("local_store_sync_rejected", code=exc.code)
+        return JSONResponse(
+            {"error": {"code": exc.code, "message": exc.message}},
+            status_code=exc.status_code,
+        )
