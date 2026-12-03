@@ -290,6 +290,7 @@ class CapabilityCatalog:
             self._migrate_stage3_builtins(builtins)
             self._migrate_data_scope_builtins(builtins)
             self._migrate_pack_runtime_relocations(builtins)
+            self._migrate_datahub_canonical_tools(builtins)
             self._audit_enabled_receipt_gates()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             log.error("capability_catalog_unreadable", error_type=type(exc).__name__)
@@ -656,6 +657,69 @@ class CapabilityCatalog:
             ):
                 return True
         return False
+
+    @staticmethod
+    def _contains_legacy_datahub_tool(value):
+        if not isinstance(value, dict):
+            return False
+        tools = list((value.get("metadata") or {}).get("required_tools") or [])
+        for step in value.get("steps") or []:
+            if isinstance(step, dict):
+                tools.extend(step.get("tools") or [])
+        return any(isinstance(tool, str) and tool.startswith("datahub_") for tool in tools)
+
+    def _migrate_datahub_canonical_tools(self, builtins):
+        """Migrate persisted built-ins from legacy datahub_* IDs to canonical 52 tools."""
+
+        if self.data.get("pending"):
+            return
+        rows = sorted(
+            self.data["items"].values(), key=lambda row: (row["kind"] == "workflow", row["id"])
+        )
+        for row in rows:
+            active = row["versions"].get(str(row["version"])) if row.get("version") else None
+            has_legacy_datahub = self._contains_legacy_datahub_tool(active or row["draft"])
+            has_stale_binding = self._workflow_bindings_stale(row)
+            if not has_legacy_datahub and not has_stale_binding:
+                continue
+            if row["source"] != "builtin" or row["id"] not in builtins:
+                if has_legacy_datahub:
+                    log.warning(
+                        "capability_legacy_datahub_tool_requires_review", capability_id=row["id"]
+                    )
+                continue
+            original = copy.deepcopy(row)
+            try:
+                row["draft"] = self._draft(copy.deepcopy(builtins[row["id"]]))
+                row.update(has_draft=True, checks=None, updated_at=time.time())
+                if row["version"]:
+                    target_status = (
+                        "disabled" if row["id"] in RECEIPT_GATED_SKILLS else row["status"]
+                    )
+                    self.publish(
+                        row["id"],
+                        _allow_builtin_migration=True,
+                        _status=target_status,
+                    )
+                else:
+                    checks = self.validate(row["kind"], row["draft"])
+                    row.update(checks=checks, status=checks["status"])
+                    self.save()
+                log.info(
+                    "capability_datahub_canonical_tools_migrated",
+                    capability_id=row["id"],
+                    version=row["version"],
+                    legacy_datahub=has_legacy_datahub,
+                    stale_binding=has_stale_binding,
+                )
+            except (OSError, CapabilityError, ValueError, TypeError) as exc:
+                self.data["items"][row["id"]] = original
+                self.save()
+                log.error(
+                    "capability_datahub_canonical_tools_migration_failed",
+                    capability_id=row["id"],
+                    error_type=type(exc).__name__,
+                )
 
     def _migrate_legacy_tool_ids(self, builtins):
         """Create immutable successor versions for pre-rename capability records."""

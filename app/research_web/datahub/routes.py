@@ -126,7 +126,16 @@ class QualityCheckRequest(BaseModel):
 class NativeSearchActivity(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     id: str = Field(min_length=1, max_length=241)
-    title: Literal["web_search", "datahub_search_web", "datahub_search_research"]
+    title: Literal[
+        "web_search",
+        "search_research_reports",
+        "search_announcements",
+        "get_financial_news",
+        "get_stock_news",
+        "get_intel_feed",
+        "datahub_search_web",
+        "datahub_search_research",
+    ]
     status: Literal["completed"]
     detail: str = Field(max_length=16000)
 
@@ -543,6 +552,11 @@ class InternalToolQuery(BaseModel):
     tool_name: str = Field(min_length=1, max_length=128)
     arguments: dict[str, Any] = Field(default_factory=dict)
     refresh: bool = False
+    source: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
+    allow_fallback: bool | None = None
+    purpose: Literal["display", "research", "backtest"] | None = None
+    quality: Literal["strict", "allow_stale"] | None = None
+    as_of: str | None = Field(default=None, max_length=64)
 
 
 @router.post("/internal/data/business-query")
@@ -574,13 +588,19 @@ async def business_query(
         )
     try:
         if isinstance(body, InternalToolQuery):
-            overrides = {"refresh": True} if body.refresh else None
+            overrides: dict[str, Any] = {}
+            if body.refresh:
+                overrides["refresh"] = True
+            for key in ("source", "allow_fallback", "purpose", "quality", "as_of"):
+                value = getattr(body, key)
+                if value is not None:
+                    overrides[key] = value
             result = await service.datahub.execute_tool(
                 body.session_id,
                 body.call_id,
                 body.tool_name,
                 body.arguments,
-                overrides=overrides,
+                overrides=overrides or None,
             )
         else:
             result = await service.datahub.query(body.session_id, body.call_id, query)

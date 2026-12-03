@@ -131,6 +131,7 @@ try {
 
 def test_tool_catalog_matches_actual_pinned_registrations(source):
     script = r"""
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 const root=process.argv[1];
@@ -144,7 +145,7 @@ for(const path of ['packages/skill/tool-skill/src/index.ts','packages/interactio
 const web=await import(pathToFileURL(join(process.cwd(),'packages/web/tool-web/src/index.ts')));
 web.apply(ctx,{search:true,fetch:false,searchMaxResults:8,searchMaxQueries:4,fetchTimeoutMs:30000,searchTimeoutMs:60000,fetchMaxOutputChars:200000});
 (await import(pathToFileURL(join(root,'app/research_web/runtime/research-tools.mjs')))).apply(ctx,{python:'/usr/bin/python3',runnerPath:'/tmp/never-run.py',researchRoot:'/tmp/never-used',timeoutSeconds:60,maxOutputBytes:262144});
-const enabledTools=['datahub_search_assets','datahub_get_trading_calendar','datahub_get_market_bars','datahub_get_market_snapshot','datahub_get_index_data','datahub_get_financials','datahub_get_market_activity','datahub_get_factor_macro','datahub_get_fund_data','datahub_search_news','datahub_search_announcements','datahub_search_research','datahub_search_web','datahub_get_database_schema','datahub_query_table','datahub_get_external_data'];
+const enabledTools=Object.keys(JSON.parse(readFileSync(join(root,'app/research_web/runtime/datahub-tools-schema.json'),'utf8')).tools);
 (await import(pathToFileURL(join(root,'app/research_web/runtime/public-data.mjs')))).apply(ctx,{researchRoot:'/tmp/never-used',enabledTools});
 console.log(JSON.stringify(tools.map(t=>({id:t.name,parameters:t.parameters}))));
 """
@@ -161,7 +162,11 @@ console.log(JSON.stringify(tools.map(t=>({id:t.name,parameters:t.parameters}))))
         assert set(schema["properties"]) == set(properties), name
         for key, value in schema["properties"].items():
             # DataHub has additional business validation layered over native JSON schema.
-            assert value["type"] == properties[key]["type"]
+            if "oneOf" in value:
+                assert value["oneOf"] == properties[key]["oneOf"], (name, key)
+                assert "type" not in properties[key], (name, key)
+            else:
+                assert value["type"] == properties[key]["type"], (name, key)
 
 
 def test_product_tool_catalog_matches_runtime_input_metadata_without_dsh_source() -> None:
@@ -218,7 +223,12 @@ console.log(JSON.stringify(tools.map(tool=>({id:tool.name,parameters:tool.parame
         assert set(declared["properties"]) == set(registered["properties"]), name
         assert set(declared["required"]) == set(registered.get("required", [])), name
         for key, value in declared["properties"].items():
-            assert value["type"] == registered["properties"][key]["type"], (name, key)
+            other = registered["properties"][key]
+            if "oneOf" in value:
+                assert value["oneOf"] == other["oneOf"], (name, key)
+                assert "type" not in other, (name, key)
+            else:
+                assert value["type"] == other["type"], (name, key)
         for key in ("purpose", "quality"):
             if key in declared["properties"]:
                 assert declared["properties"][key]["enum"] == registered["properties"][key]["enum"]

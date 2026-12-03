@@ -1,5 +1,5 @@
 /** Native DataHub bridge. Provider parsing and immutable snapshots live in DataHub. */
-import { constants } from 'node:fs';
+import { constants, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { open, lstat, realpath } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
@@ -7,33 +7,9 @@ import { trustedDirectory, trustedSearchActivities } from './research-tools.mjs'
 
 export const name = 'research-data-tools';
 export const inject = ['tools', 'sessions'];
-const BUSINESS = {
-  datahub_get_external_data: ['external_data','读取已整理的41个外部数据来源。先不传参数读取catalog；再按返回的source和dataset取数。arguments_json为JSON字符串，结构为{"params":{目录占位参数},"query":{业务筛选},"body":{POST业务参数}}。凭据由服务端提供；来源字段和单次快照不等于完整历史；样例最多三行且有字节上限，完整数据在数据集文件，不要重复调用同一来源。',{dataset:{type:'string'},arguments_json:{type:'string'},limit:{type:'integer'}},[]],
-  datahub_search_assets: ['search_assets','识别证券、基金和指数代码',{query:{type:'string'},market:{type:'string'},asset_type:{type:'string'}},['query']],
-  datahub_get_trading_calendar: ['trading_calendar','读取交易日历',{market:{type:'string'},start_date:{type:'string'},end_date:{type:'string'}},['market','start_date','end_date']],
-  datahub_get_market_bars: ['market_bars','读取历史行情与复权口径；asset 采用明确市场代码，例如 000001.SH，并显式指定 asset_type，所选来源须支持对应类型与口径',{asset:{type:'string'},asset_type:{type:'string',enum:['stock','index','etf']},start_date:{type:'string'},end_date:{type:'string'},frequency:{type:'string'},adjustment:{type:'string'}},['asset','start_date','end_date']],
-  datahub_get_market_intraday: ['market_intraday','读取股票、指数或 ETF 分时与分钟级行情',{asset:{type:'string'},asset_type:{type:'string',enum:['stock','index','etf']},begin:{type:'string'},end:{type:'string'},fields:{type:'array',items:{type:'string'}}},['asset']],
-  datahub_get_market_snapshot: ['market_snapshot','读取当前或最近行情快照',{assets:{type:'array',items:{type:'string'}},asset_type:{type:'string',enum:['stock','index','etf']},fields:{type:'array',items:{type:'string'}}},['assets']],
-  datahub_get_index_data: ['index_data','读取指数行情、成分或估值',{index:{type:'string'},dataset:{type:'string',description:'来源支持的精确 dataset；Wind 当前指数快照用 quotes（不是 quote），成分/估值须按来源契约核验'},date:{type:'string',description:'历史时点日期；Wind quotes 只支持当前快照，不接受 date，禁止当作历史收盘'}},['index','dataset']],
-  datahub_get_financials: ['financials','读取财务报表与标准化指标',{asset:{type:'string'},statements:{type:'array',items:{type:'string'}},periods:{type:'array',items:{type:'string'}}},['asset']],
-  datahub_get_company_profile: ['company_profile','读取公司基本面与治理资料',{asset:{type:'string'},dataset:{type:'string'},question:{type:'string'},lang:{type:'string'}},[]],
-  datahub_get_market_activity: ['market_activity','读取资金与交易事件',{asset:{type:'string'},dataset:{type:'string'},start_date:{type:'string'},end_date:{type:'string'}},['asset','dataset']],
-  datahub_get_factor_macro: ['factor_macro','读取因子、技术指标和宏观序列',{series:{type:'array',items:{type:'string'}},assets:{type:'array',items:{type:'string'}},start_date:{type:'string'},end_date:{type:'string'}},['series']],
-  datahub_get_risk_metrics: ['risk_metrics','读取股票或资产风险指标',{asset:{type:'string'},question:{type:'string'},lang:{type:'string'},start_date:{type:'string'},end_date:{type:'string'}},[]],
-  datahub_get_fund_data: ['fund_data','读取基金净值、资料、分红或持仓',{dataset:{type:'string',enum:['nav','profile','distributions','holdings']},code:{type:'string'},start_date:{type:'string'},end_date:{type:'string'},year:{type:'integer'},limit:{type:'integer'}},['dataset','code']],
-  datahub_get_bond_data: ['bond_data','读取债券基本信息、行情、估值与指标',{asset:{type:'string'},code:{type:'string'},dataset:{type:'string'},question:{type:'string'},lang:{type:'string'},start_date:{type:'string'},end_date:{type:'string'}},[]],
-  datahub_search_news: ['search_news','搜索新闻与快讯',{query:{type:'string'},limit:{type:'integer'},start_date:{type:'string'},end_date:{type:'string'}},[]],
-  datahub_search_announcements: ['search_announcements','搜索公司公告',{asset:{type:'string'},query:{type:'string'},start_date:{type:'string'},end_date:{type:'string'}},[]],
-  datahub_search_research: ['search_research','搜索研报、公众号和会议纪要',{query:{type:'string'},document_type:{type:'string'},limit:{type:'integer'}},['query']],
-  datahub_search_web: ['search_web','通过已配置供应商搜索公开网页',{query:{type:'string'},limit:{type:'integer'}},['query']],
-  datahub_get_database_schema: ['database_schema','逐级读取用户 MySQL 数据库、表和列结构',{database:{type:'string'},table:{type:'string'}},[]],
-  datahub_query_table: ['table_query','参数化查询已核验的 MySQL 单表',{
-    database:{type:'string'},table:{type:'string'},columns:{type:'array',items:{type:'string'}},
-    filters:{type:'array',items:{type:'object',properties:{column:{type:'string'},operator:{type:'string',enum:['eq','ne','lt','lte','gt','gte','in','between','is_null','not_null']},value:{}},required:['column','operator'],additionalProperties:false}},
-    order_by:{type:'array',items:{type:'object',properties:{column:{type:'string'},direction:{type:'string',enum:['asc','desc']}},required:['column'],additionalProperties:false}},
-    offset:{type:'integer'},limit:{type:'integer'},
-  },['database','table','columns']],
-};
+const TOOLS = JSON.parse(
+  readFileSync(new URL('./datahub-tools-schema.json', import.meta.url), 'utf8'),
+).tools;
 const MAX_BYTES = 1048576;
 const MAX_ERROR_BYTES = 4096;
 // Stable product codes only: never relay vendor text or arbitrary identifiers.
@@ -75,63 +51,183 @@ const SAFE_ERROR_CODES = new Set([
   'knowledge_chunks_changed',
 ]);
 
-function isDenseStringArray(value) {
-  if (!Array.isArray(value) || value.length > 32768) return false;
-  for (let index=0;index<value.length;index++) if (!Object.hasOwn(value,index) || typeof value[index] !== 'string') return false;
-  return true;
-}
-
-function validSchema(value,schema) {
-  if (!schema.type) return value === null || ['string','number','boolean'].includes(typeof value) || (Array.isArray(value) && value.length <= 100 && value.every(item=>validSchema(item,{})));
-  if (schema.type === 'string') return typeof value === 'string' && (!schema.enum || schema.enum.includes(value));
-  if (schema.type === 'integer') return Number.isSafeInteger(value);
-  if (schema.type === 'array') {
-    if (!Array.isArray(value) || value.length > 5000) return false;
-    for (let index=0;index<value.length;index++) if (!Object.hasOwn(value,index) || !validSchema(value[index],schema.items)) return false;
+function isPlainJsonValue(value, depth = 0) {
+  if (depth > 32) return false;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0);
+  if (Array.isArray(value)) {
+    if (value.length > 5000) return false;
+    for (let index = 0; index < value.length; index++) {
+      if (!Object.hasOwn(value, index) || !isPlainJsonValue(value[index], depth + 1)) return false;
+    }
     return true;
   }
-  if (schema.type === 'object') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    if (schema.additionalProperties === false && Object.keys(value).some(key=>!Object.hasOwn(schema.properties,key))) return false;
-    if ((schema.required || []).some(key=>!Object.hasOwn(value,key))) return false;
-    return Object.entries(value).every(([key,item])=>validSchema(item,schema.properties[key]));
+  if (typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== null && proto !== Object.prototype) return false;
+    return Object.values(value).every(item => isPlainJsonValue(item, depth + 1));
   }
   return false;
 }
 
-function stableBusinessQuery(capability, args, properties, required) {
-  if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('Business data arguments must be an object');
-  const common=['source','allow_fallback','refresh','purpose','quality','as_of'];
-  const allowed=new Set([...common,...Object.keys(properties)]);
-  if (Object.keys(args).some(key=>!allowed.has(key))) throw Error('Only registered business data arguments are accepted');
-  for (const key of required) if (!Object.hasOwn(args,key) || args[key] === undefined) throw Error(`Business data argument ${key} is required`);
-  for (const [key,schema] of Object.entries(properties)) {
-    if (!Object.hasOwn(args,key)) continue;
-    const value=args[key];
-    if (value === undefined) continue;
-    const valid=validSchema(value,schema);
-    if (!valid) throw Error(`Business data argument ${key} has an invalid type`);
-    if (schema.enum && !schema.enum.includes(value)) throw Error(`Business data argument ${key} is not an allowed value`);
+function validSchema(value, schema) {
+  if (!schema || typeof schema !== 'object') return false;
+  if (Array.isArray(schema.oneOf)) {
+    let matches = 0;
+    for (const branch of schema.oneOf) {
+      if (validSchema(value, branch)) matches++;
+    }
+    return matches === 1;
   }
-  const source=Object.hasOwn(args,'source') ? args.source : undefined;
-  const allowFallback=Object.hasOwn(args,'allow_fallback') ? args.allow_fallback : undefined;
-  const refresh=Object.hasOwn(args,'refresh') ? args.refresh : undefined;
-  const purpose=Object.hasOwn(args,'purpose') ? args.purpose : undefined;
-  const quality=Object.hasOwn(args,'quality') ? args.quality : undefined;
-  const asOf=Object.hasOwn(args,'as_of') ? args.as_of : undefined;
-  if (source !== undefined && (typeof source !== 'string' || !/^[a-z0-9_]{1,64}$/.test(source))) throw Error('Data source is not a registered identifier');
-  if (allowFallback !== undefined && typeof allowFallback !== 'boolean') throw Error('allow_fallback must be boolean');
-  if (refresh !== undefined && typeof refresh !== 'boolean') throw Error('refresh must be boolean');
-  if (purpose !== undefined && !['display','research','backtest'].includes(purpose)) throw Error('purpose is invalid');
-  if (quality !== undefined && !['strict','allow_stale'].includes(quality)) throw Error('quality is invalid');
-  if (quality === 'allow_stale' && purpose !== 'display') throw Error('Only display queries may allow stale data');
-  if (asOf !== undefined && (typeof asOf !== 'string' || asOf.length > 64 || !/(?:Z|[+-]\d{2}:\d{2})$/.test(asOf) || !Number.isFinite(Date.parse(asOf)) || Date.parse(asOf)>Date.now())) throw Error('Historical cutoff must be a known time with timezone');
-  if (purpose === 'backtest' && asOf === undefined) throw Error('Backtests require an explicit historical cutoff');
-  const parameters=Object.fromEntries(Object.entries(args).filter(([key])=>!common.includes(key)));
-  const raw=JSON.stringify(parameters);
-  if (Buffer.byteLength(raw)>32768) throw Error('Business data arguments exceed size limit');
-  return {capability,source:source || 'auto',allow_fallback:allowFallback || false,parameters,refresh:refresh || false,
-    ...(purpose === undefined ? {} : {purpose}),...(quality === undefined ? {} : {quality}),...(asOf === undefined ? {} : {as_of:asOf})};
+  if (!schema.type) return isPlainJsonValue(value);
+  if (schema.type === 'string') {
+    return (
+      typeof value === 'string' &&
+      (!schema.enum || schema.enum.includes(value)) &&
+      (!Object.hasOwn(schema, 'const') || value === schema.const)
+    );
+  }
+  if (schema.type === 'number') {
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      !Object.is(value, -0) &&
+      (!schema.enum || schema.enum.includes(value)) &&
+      (!Object.hasOwn(schema, 'const') || value === schema.const)
+    );
+  }
+  if (schema.type === 'integer') {
+    return (
+      typeof value === 'number' &&
+      Number.isSafeInteger(value) &&
+      !Object.is(value, -0) &&
+      (!schema.enum || schema.enum.includes(value)) &&
+      (!Object.hasOwn(schema, 'const') || value === schema.const)
+    );
+  }
+  if (schema.type === 'boolean') {
+    return (
+      typeof value === 'boolean' &&
+      (!schema.enum || schema.enum.includes(value)) &&
+      (!Object.hasOwn(schema, 'const') || value === schema.const)
+    );
+  }
+  if (schema.type === 'null') {
+    return (
+      value === null &&
+      (!schema.enum || schema.enum.includes(value)) &&
+      (!Object.hasOwn(schema, 'const') || value === schema.const)
+    );
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value) || value.length > 5000) return false;
+    const itemSchema = schema.items || {};
+    for (let index = 0; index < value.length; index++) {
+      if (!Object.hasOwn(value, index) || !validSchema(value[index], itemSchema)) return false;
+    }
+    return true;
+  }
+  if (schema.type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== null && proto !== Object.prototype) return false;
+    const props = schema.properties || {};
+    if (schema.additionalProperties === false && Object.keys(value).some(key => !Object.hasOwn(props, key))) {
+      return false;
+    }
+    if ((schema.required || []).some(key => !Object.hasOwn(value, key) || value[key] === undefined)) {
+      return false;
+    }
+    return Object.entries(value).every(([key, item]) =>
+      Object.hasOwn(props, key) ? validSchema(item, props[key]) : validSchema(item, {}),
+    );
+  }
+  return false;
+}
+
+function stableToolRequest(toolName, args, spec) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    throw Error('Business data arguments must be an object');
+  }
+  const properties = spec.parameters?.properties || {};
+  const required = spec.parameters?.required || [];
+  if (Object.keys(args).some(key => !Object.hasOwn(properties, key))) {
+    throw Error('Only registered business data arguments are accepted');
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(args, key) || args[key] === undefined) {
+      throw Error(`Business data argument ${key} is required`);
+    }
+  }
+  for (const [key, schema] of Object.entries(properties)) {
+    if (!Object.hasOwn(args, key)) continue;
+    const value = args[key];
+    if (value === undefined) continue;
+    if (!validSchema(value, schema)) {
+      throw Error(`Business data argument ${key} has an invalid type`);
+    }
+  }
+  const policySourceKey = spec.policy_source_field || 'source';
+  const businessFieldSet = new Set(spec.business_fields || []);
+  const source = Object.hasOwn(args, policySourceKey) ? args[policySourceKey] : undefined;
+  const allowFallback = Object.hasOwn(args, 'allow_fallback') ? args.allow_fallback : undefined;
+  const refreshArg = Object.hasOwn(args, 'refresh') ? args.refresh : undefined;
+  const purpose = Object.hasOwn(args, 'purpose') ? args.purpose : undefined;
+  const quality = Object.hasOwn(args, 'quality') ? args.quality : undefined;
+  const asOf = Object.hasOwn(args, 'as_of') ? args.as_of : undefined;
+  if (source !== undefined && (typeof source !== 'string' || !/^[a-z0-9_]{1,64}$/.test(source))) {
+    throw Error('Data source is not a registered identifier');
+  }
+  if (allowFallback !== undefined && typeof allowFallback !== 'boolean') {
+    throw Error('allow_fallback must be boolean');
+  }
+  if (refreshArg !== undefined && typeof refreshArg !== 'boolean') {
+    throw Error('refresh must be boolean');
+  }
+  if (purpose !== undefined && !['display', 'research', 'backtest'].includes(purpose)) {
+    throw Error('purpose is invalid');
+  }
+  if (quality !== undefined && !['strict', 'allow_stale'].includes(quality)) {
+    throw Error('quality is invalid');
+  }
+  if (quality === 'allow_stale' && purpose !== 'display') {
+    throw Error('Only display queries may allow stale data');
+  }
+  if (
+    asOf !== undefined &&
+    (typeof asOf !== 'string' ||
+      asOf.length > 64 ||
+      !/(?:Z|[+-]\d{2}:\d{2})$/.test(asOf) ||
+      !Number.isFinite(Date.parse(asOf)) ||
+      Date.parse(asOf) > Date.now())
+  ) {
+    throw Error('Historical cutoff must be a known time with timezone');
+  }
+  if (purpose === 'backtest' && asOf === undefined) {
+    throw Error('Backtests require an explicit historical cutoff');
+  }
+  const policyKeys = new Set([policySourceKey, 'allow_fallback', 'refresh', 'purpose', 'quality', 'as_of']);
+  const parameters = Object.fromEntries(
+    Object.entries(args).filter(
+      ([key, value]) =>
+        value !== undefined && (businessFieldSet.has(key) || key === 'request_id' || !policyKeys.has(key)),
+    ),
+  );
+  const raw = JSON.stringify(parameters);
+  if (Buffer.byteLength(raw) > 32768) {
+    throw Error('Business data arguments exceed size limit');
+  }
+  const refresh = Boolean(refreshArg);
+  return {
+    tool_name: toolName,
+    arguments: parameters,
+    ...(refresh ? { refresh: true } : {}),
+    ...(source === undefined ? {} : { source }),
+    ...(allowFallback === undefined ? {} : { allow_fallback: allowFallback }),
+    ...(purpose === undefined ? {} : { purpose }),
+    ...(quality === undefined ? {} : { quality }),
+    ...(asOf === undefined ? {} : { as_of: asOf }),
+  };
 }
 
 export async function privateControl(root) {
@@ -535,26 +631,28 @@ export function apply(ctx, config) {
   if (!Array.isArray(config.enabledTools)) throw Error('Public data enabledTools must be an array');
   const enabledTools=new Set();
   for (const toolName of config.enabledTools) {
-    if (typeof toolName !== 'string' || !Object.hasOwn(BUSINESS,toolName)) throw Error(`Public data enabledTools contains unknown tool: ${toolName}`);
+    if (typeof toolName !== 'string' || !Object.hasOwn(TOOLS,toolName)) throw Error(`Public data enabledTools contains unknown tool: ${toolName}`);
     if (enabledTools.has(toolName)) throw Error(`Public data enabledTools contains duplicate tool: ${toolName}`);
     enabledTools.add(toolName);
   }
   const outputKeys=['dataset_id','source','status','manifest_json','files_json','sample_json'];
-  const ownedNews = ['rwb_query_latest_cls_news',['search_news','读取CLS最新有界快照，先limit后按正文casefold子串过滤；empty仅表示当前有界快照无匹配，不证明全市场无新闻。',{query:{type:'string',maxLength:2000},limit:{type:'integer',minimum:1,maximum:100}},[]]];
-  for (const [toolName,[capability,description,properties,required]] of [...Object.entries(BUSINESS),ownedNews]) {
+  const ownedNews = ['rwb_query_latest_cls_news',{
+    description:'读取CLS最新有界快照，先limit后按正文casefold子串过滤；empty仅表示当前有界快照无匹配，不证明全市场无新闻。',
+    parameters:{type:'object',properties:{query:{type:'string',maxLength:2000},limit:{type:'integer',minimum:1,maximum:100}},required:[],additionalProperties:false},
+  }];
+  for (const [toolName, spec] of [...Object.entries(TOOLS),ownedNews]) {
     const owned = toolName === 'rwb_query_latest_cls_news';
-    if (!enabledTools.has(owned ? 'datahub_search_news' : toolName)) continue;
-    const common={source:{type:'string',description:'目录来源 ID；默认 auto'},allow_fallback:{type:'boolean'},refresh:{type:'boolean'},purpose:{type:'string',enum:['display','research','backtest']},quality:{type:'string',enum:['strict','allow_stale']},as_of:{type:'string',description:'正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替'}};
+    if (!enabledTools.has(owned ? 'get_financial_news' : toolName)) continue;
     ctx.tools.register({
       name:toolName,
-      description:`${description}。工具注册不代表当前来源可调用；每次由 DataHub 核对适配、配置、依赖及权限并保存会话隔离快照。data_source_unavailable、data_operation_unsupported 或 data_not_equivalent 时须核对来源与参数；data_capability_not_integrated 表示来源尚未适配；data_capability_unavailable 表示当前来源条件未满足，不要重复相同请求或改写查询反复尝试，须说明缺口。其他工具仍须符合本任务批准范围，不得隐式扩大权限。`,
-      parameters:{type:'object',properties:{...properties,...(owned ? {} : common)},required,additionalProperties:false},
+      description:`${spec.description}。工具注册不代表当前来源可调用；每次由 DataHub 核对适配、配置、依赖及权限并保存会话隔离快照。data_source_unavailable、data_operation_unsupported 或 data_not_equivalent 时须核对来源与参数；data_capability_not_integrated 表示来源尚未适配；data_capability_unavailable 表示当前来源条件未满足，不要重复相同请求或改写查询反复尝试，须说明缺口。其他工具仍须符合本任务批准范围，不得隐式扩大权限。`,
+      parameters:spec.parameters,
       output:{schema:{type:'object',properties:Object.fromEntries(outputKeys.map(key=>[key,{type:'string'}])),required:outputKeys,additionalProperties:false},render(_args,value){return [{type:'text',text:JSON.stringify(value)}];}},
       async execute(args,exec) {
-        let query;
+        let toolRequest;
         if (owned) {
           if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key=>!['query','limit'].includes(key)) || (Object.hasOwn(args,'query') && (typeof args.query !== 'string' || args.query.length>2000 || /[\x00-\x1f]|:\/\//.test(args.query) || args.query.trim().toLowerCase().startsWith('www.'))) || (Object.hasOwn(args,'limit') && (!Number.isSafeInteger(args.limit) || args.limit<1 || args.limit>100))) throw Error('owned_news_arguments_invalid');
-        } else query=stableBusinessQuery(capability,args,properties,required);
+        } else toolRequest=stableToolRequest(toolName,args,spec);
         exec.signal.throwIfAborted();
         const cwd=await trustedDirectory(ctx,exec,config);exec.signal.throwIfAborted();
         if (!/^[a-zA-Z0-9_.-]{1,120}$/.test(exec.agent.session.header.id) || !/^[a-zA-Z0-9_.:-]{1,120}$/.test(exec.callId)) throw Error('Native call identity is invalid');
@@ -567,7 +665,7 @@ export function apply(ctx, config) {
         signal.addEventListener('abort',cancel,{once:true});
         ctx.logger.info('business_data_request_started tool=%s',toolName);
         try {
-          const response=await globalThis.fetch(control.url+'/api/research/internal/data/business-query',{method:'POST',headers,body:JSON.stringify(owned ? {...identity,request_kind:'owned-latest-cls-news-v1',arguments:args} : {...identity,query}),redirect:'error',credentials:'omit',signal});
+          const response=await globalThis.fetch(control.url+'/api/research/internal/data/business-query',{method:'POST',headers,body:JSON.stringify(owned ? {...identity,request_kind:'owned-latest-cls-news-v1',arguments:args} : {...identity,...toolRequest}),redirect:'error',credentials:'omit',signal});
           const result=smallResult(await boundedJson(response,signal));
           ctx.logger.info('business_data_request_completed tool=%s',toolName);return result;
         } catch(error) {await cancel();ctx.logger.warn('business_data_request_failed tool=%s type=%s',toolName,error.name);throw error;}

@@ -9,7 +9,7 @@ description: 基于公开未复权净值进行声明范围内的有限评价与�
 
 1. 核实基金代码、份额类别、币种、净值类型、期间和对比基准。缺少复权/分红数据时不得把未复权净值收益当总回报。
 2. 读取用户上传数据或明确可用的公开来源；检查日期排序、重复、缺失与异常，不补造净值。
-   父 Agent 只在当前 Runtime 已暴露 `datahub_get_fund_data` 时直接准备资料；15项稳定业务工具常驻Runtime，每次调用由后端按当前声明、权限和语义准入，已配置且可用的公开、账户或付费来源自动执行，不逐次确认。工具未暴露时不调用、不重试。先读取返回的 `manifest_json` 及 `inputs/datasets/<dataset_id>/manifest.json`，核对 `dataset_id`、`manifest_sha256`、status、请求/实际期间、行数、分页完成、missing 和 limitations，再分配两个原生子 Agent 分别做净值计算与资料风险分析；二者复用父 Agent 已取得的同一 CSV/JSON，不重复取数，approval=never。
+   父 Agent 只在当前 Runtime 已暴露 `get_fund_detail` 时直接准备资料；DataHub 业务工具常驻 Runtime，每次调用由后端按当前声明、权限和语义准入，已配置且可用的公开、账户或付费来源自动执行，不逐次确认。工具未暴露时不调用、不重试。先读取返回的 `manifest_json` 及 `inputs/datasets/<dataset_id>/manifest.json`，核对 `dataset_id`、`manifest_sha256`、status、请求/实际期间、行数、分页完成、missing 和 limitations，再分配两个原生子 Agent 分别做净值计算与资料风险分析；二者复用父 Agent 已取得的同一 CSV/JSON，不重复取数，approval=never。
    明确期间的净值使用 dataset=nav 与成对 start_date/end_date；无日期的 limit 仅表示最近快照，不能凭 20 条宣称三年表现。本版本不请求profile/distributions/holdings；这些资料及相应指标须列为未验证或未完成。取消后停止；工具不可用时不调用、不重试，也不用脚本联网。
 3. 能计算的才计算：区间收益、回撤、波动、相对基准。注明频率、年化假设、样本数；基准/无风险利率不足则省略依赖指标。
    首末观测区间净值变动不自动等于完整日历年度收益：未取得期初前一估值日及分红复权口径时，不称年度收益/总回报。累计净值不等于总回报；业绩比较基准文本不是基准序列；fund_profile当前资料不是历史时点，持仓报告期不是披露日期。缺少基准序列、合同/报告下载能力要明确未取得。

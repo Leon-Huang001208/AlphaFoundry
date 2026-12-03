@@ -82,6 +82,14 @@ class DataRequirement(BaseModel):
         return self
 
 
+def _is_datahub_tool(tool: object) -> bool:
+    if not isinstance(tool, str):
+        return False
+    from ..datahub.task_contracts import TASKS
+
+    return tool in TASKS or tool == "rwb_query_latest_cls_news" or tool.startswith("datahub_")
+
+
 def data_preflight(metadata: dict, catalog: dict) -> dict:
     """Read fresh authoritative facts without querying vendors or inferring by name."""
 
@@ -95,10 +103,7 @@ def data_preflight(metadata: dict, catalog: dict) -> dict:
 
     raw = metadata.get("data_requirements")
     if not raw:
-        if any(
-            isinstance(tool, str) and tool.startswith("datahub_")
-            for tool in metadata.get("required_tools", [])
-        ):
+        if any(_is_datahub_tool(tool) for tool in metadata.get("required_tools", [])):
             return result("unverified", [{"code": "data_contract_missing"}])
         return result("available")
     try:

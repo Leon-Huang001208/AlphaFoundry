@@ -30,7 +30,7 @@ SKILL_SPECS = (
         "category": "资料研究",
         "scenarios": ["资料解读"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_search_news"],
+        "required_tools": ["research_run_script", "get_financial_news"],
         "evidence_protocol": False,
     },
     {
@@ -40,7 +40,7 @@ SKILL_SPECS = (
         "category": "公司",
         "scenarios": ["公司研究"],
         "default_formats": ["docx", "html", "xlsx"],
-        "required_tools": ["research_run_script", "datahub_search_news"],
+        "required_tools": ["research_run_script", "get_financial_news"],
         "evidence_protocol": False,
     },
     {
@@ -60,7 +60,7 @@ SKILL_SPECS = (
         "category": "行业",
         "scenarios": ["行业研究"],
         "default_formats": ["docx", "html", "xlsx"],
-        "required_tools": ["research_run_script", "datahub_search_news"],
+        "required_tools": ["research_run_script", "get_financial_news"],
         "evidence_protocol": False,
     },
     {
@@ -79,7 +79,7 @@ SKILL_SPECS = (
         "category": "基金",
         "scenarios": ["基金评价"],
         "default_formats": ["docx", "html", "xlsx"],
-        "required_tools": ["research_run_script", "datahub_get_fund_data"],
+        "required_tools": ["research_run_script", "get_fund_detail"],
         "evidence_protocol": False,
     },
     {
@@ -89,7 +89,7 @@ SKILL_SPECS = (
         "category": "市场",
         "scenarios": ["市场解读"],
         "default_formats": ["docx", "html", "xlsx"],
-        "required_tools": ["research_run_script", "datahub_search_news"],
+        "required_tools": ["research_run_script", "get_financial_news"],
         "evidence_protocol": False,
     },
     {
@@ -101,8 +101,7 @@ SKILL_SPECS = (
         "default_formats": ["docx", "html", "xlsx"],
         "required_tools": [
             "research_run_script",
-            "datahub_get_database_schema",
-            "datahub_query_table",
+            "get_financial_data",
         ],
         "evidence_protocol": False,
     },
@@ -165,9 +164,9 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "web_search",
-            "datahub_get_factor_macro",
-            "datahub_search_news",
-            "datahub_search_research",
+            "get_economic_series",
+            "get_financial_news",
+            "search_research_reports",
         ],
         "evidence_protocol": True,
     },
@@ -180,10 +179,11 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_get_index_data",
-            "datahub_get_market_snapshot",
-            "datahub_get_market_activity",
-            "datahub_search_news",
+            "get_index_quote",
+            "get_stock_price_indicators",
+            "get_stock_fund_flow",
+            "get_stock_margin_trading",
+            "get_financial_news",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -201,8 +201,8 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_search_news",
-            "datahub_search_announcements",
+            "get_financial_news",
+            "search_announcements",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -218,7 +218,7 @@ SKILL_SPECS = (
         "category": "事件与政策",
         "scenarios": ["标的事件窗口复盘"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_market_bars"],
+        "required_tools": ["research_run_script", "get_stock_kline"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -235,8 +235,8 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_get_fund_data",
-            "datahub_query_table",
+            "get_fund_detail",
+            "get_financial_data",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -253,8 +253,8 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_get_financials",
-            "datahub_query_table",
+            "get_stock_financials",
+            "get_financial_data",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -271,11 +271,11 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_get_financials",
-            "datahub_get_market_snapshot",
-            "datahub_get_market_activity",
-            "datahub_search_research",
-            "datahub_query_table",
+            "get_stock_financials",
+            "get_stock_price_indicators",
+            "get_stock_fund_flow",
+            "search_research_reports",
+            "get_financial_data",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -290,7 +290,7 @@ SKILL_SPECS = (
         "category": "基金",
         "scenarios": ["基金候选匹配"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_fund_data"],
+        "required_tools": ["research_run_script", "get_fund_detail"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -304,7 +304,7 @@ SKILL_SPECS = (
         "category": "基金",
         "scenarios": ["基金持仓穿透"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_fund_data"],
+        "required_tools": ["research_run_script", "get_fund_holdings"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -318,7 +318,7 @@ SKILL_SPECS = (
         "category": "组合",
         "scenarios": ["组合持仓重合分析"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_fund_data", "datahub_query_table"],
+        "required_tools": ["research_run_script", "get_fund_holdings", "get_financial_data"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -332,7 +332,7 @@ SKILL_SPECS = (
         "category": "组合",
         "scenarios": ["组合基准偏离监控"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_index_data", "datahub_query_table"],
+        "required_tools": ["research_run_script", "get_index_basicinfo", "get_financial_data"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -346,7 +346,7 @@ SKILL_SPECS = (
         "category": "行业",
         "scenarios": ["行业景气度研究"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_query_table"],
+        "required_tools": ["research_run_script", "get_financial_data"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -360,7 +360,7 @@ SKILL_SPECS = (
         "category": "行业",
         "scenarios": ["行业景气象限监控"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_query_table"],
+        "required_tools": ["research_run_script", "get_financial_data"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -374,7 +374,7 @@ SKILL_SPECS = (
         "category": "行业",
         "scenarios": ["行业成交拥挤度监控"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_query_table"],
+        "required_tools": ["research_run_script", "get_financial_data"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -390,8 +390,8 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_get_index_data",
-            "datahub_get_factor_macro",
+            "get_index_kline",
+            "get_economic_series",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -408,8 +408,8 @@ SKILL_SPECS = (
         "default_formats": [],
         "required_tools": [
             "research_run_script",
-            "datahub_get_index_data",
-            "datahub_get_factor_macro",
+            "get_index_fundamentals",
+            "get_economic_series",
         ],
         "evidence_protocol": False,
         "cpu_profile": True,
@@ -429,7 +429,7 @@ SKILL_SPECS = (
         "category": "量化研究",
         "scenarios": ["双风格指数轮动研究"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_index_data"],
+        "required_tools": ["research_run_script", "get_index_kline"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -448,7 +448,7 @@ SKILL_SPECS = (
         "category": "量化研究",
         "scenarios": ["有限观察列表平台突破研究"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_market_bars"],
+        "required_tools": ["research_run_script", "get_stock_kline"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -477,7 +477,7 @@ SKILL_SPECS = (
         "category": "量化研究",
         "scenarios": ["单标的确认分型与笔研究"],
         "default_formats": [],
-        "required_tools": ["research_run_script", "datahub_get_market_bars"],
+        "required_tools": ["research_run_script", "get_stock_kline"],
         "evidence_protocol": False,
         "cpu_profile": True,
         "inputs": [
@@ -694,10 +694,10 @@ def _workflow_package(spec):
                     "title": "资料准备",
                     "instruction": spec["preparation"],
                     "tools": (
-                        ["datahub_get_fund_data"]
+                        ["get_fund_detail"]
                         if linked == "fund-evaluation"
                         else (
-                            ["datahub_search_news"]
+                            ["get_financial_news"]
                             if linked == "market-commentary"
                             else ["web_search"]
                         )

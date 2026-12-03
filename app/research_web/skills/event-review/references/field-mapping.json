@@ -24,7 +24,7 @@
     },
     "business_tools": [
         {
-            "tool": "datahub_get_market_bars",
+            "tool": "get_stock_kline",
             "target_fields": {
                 "asset": "stock_id",
                 "date": "date",
@@ -38,7 +38,7 @@
             }
         },
         {
-            "tool": "datahub_get_index_data",
+            "tool": "get_index_kline",
             "benchmark_fields": {
                 "asset": "index_id",
                 "as_of": "date",

@@ -23,7 +23,7 @@
     },
     "business_tools": [
         {
-            "tool": "datahub_get_index_data",
+            "tool": "get_index_quote",
             "dataset": "quotes",
             "fields": {
                 "asset": "security_id",
@@ -38,7 +38,7 @@
             }
         },
         {
-            "tool": "datahub_get_market_snapshot",
+            "tool": "get_stock_price_indicators",
             "fields": {
                 "asset": "stock_id",
                 "as_of": "date",
@@ -51,9 +51,18 @@
             }
         },
         {
-            "tool": "datahub_get_market_activity",
+            "tool": "get_stock_fund_flow",
             "datasets": [
-                "fund_flow",
+                "fund_flow"
+            ],
+            "wind": {
+                "callable": true,
+                "constraints": "stock only; explicit bounded date range; currency and share units retained"
+            }
+        },
+        {
+            "tool": "get_stock_margin_trading",
+            "datasets": [
                 "margin_trading"
             ],
             "wind": {
@@ -62,7 +71,7 @@
             }
         },
         {
-            "tool": "datahub_search_news",
+            "tool": "get_financial_news",
             "wind": {
                 "callable": false,
                 "fallback_gate": "provider must return evidence_id, source_ref and published_at"

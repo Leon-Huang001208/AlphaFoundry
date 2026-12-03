@@ -29,9 +29,9 @@ try {
   const logger={info(){},warn(){},error(){},debug(){}};
   const session={header:{id:config.sid,cwd:join(config.researchRoot,'sessions',config.sid)},snapshotEvents(){return [];}};
   const adapter={tools:ctx.tools,on:ctx.on.bind(ctx),logger,sessions:{get(id){return id===config.sid?session:undefined;}}};
-  applyData(adapter,{researchRoot:config.researchRoot,enabledTools:['datahub_search_news']});
+  applyData(adapter,{researchRoot:config.researchRoot,enabledTools:['get_financial_news']});
   applyGuard(adapter,{researchRoot:config.researchRoot,enabled:true});
   const agent={ctx,session}; const results=[];
   for(let index=0;index<config.cases.length;index++) results.push(await ctx.tools.execute({name:'rwb_query_latest_cls_news',callId:'owned-news-'+index,arguments:config.cases[index],agent,signal:new AbortController().signal}));
-  process.stdout.write(JSON.stringify({kind:'result',results,original:ctx.tools.get('datahub_search_news').parameters})+'\n');
+  process.stdout.write(JSON.stringify({kind:'result',results,original:ctx.tools.get('get_financial_news').parameters})+'\n');
 } finally {await ctx.fiber.dispose();lines.close();}

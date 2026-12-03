@@ -896,3 +896,122 @@ def test_qa_worker_report_uses_bound_native_delivery(tmp_path, monkeypatch, with
             assert run["discovery_accepted"] is True
             assert run["discovery_notification"] == "meaningful_change"
             assert track["last_accepted_fingerprint"] == "acquired-snapshot"
+
+
+@pytest.mark.asyncio
+async def test_qa_tools_canonical_52_read_scope_legacy_replay_and_search_tracking(tmp_path):
+    from app.research_web.datahub.task_contracts import TASKS
+
+    store = Store(tmp_path / "qa-tools")
+    sid = store.create("fingpt", "QA canonical tools")["id"]
+    store.session(sid)["source_scope"] = ["datahub", "web"]
+    store.save()
+
+    captured_queries = []
+
+    class FakeDataHub:
+        async def query(self, _sid, _call_id, query):
+            captured_queries.append(query)
+            return {
+                "dataset_id": "ds-1",
+                "name": "研究报告",
+                "provider": "ext_finance_mcp",
+                "as_of": "2026-11-23T00:00:00+00:00",
+                "manifest_sha256": "a" * 64,
+                "status": "complete",
+                "data_success": True,
+            }
+
+        @staticmethod
+        def rows(_sid, _did, limit=20):
+            return {
+                "items": [{"title": "研报一", "url": "https://example.test/r1"}],
+                "total": 1,
+            }
+
+    service = SimpleNamespace(store=store, datahub=FakeDataHub())
+
+    # Default unapproved scope exposes 51 canonical read tools + web_search (excludes get_financial_data).
+    unscoped = qa_tools.TurnTools(service, sid, {"delivery": {"task_id": "t1"}}, [])
+    expected_read = {
+        name
+        for name, task in TASKS.items()
+        if task.capability not in {"database_schema", "table_query"}
+    } | {"web_search"}
+    assert set(unscoped.query_names) == expected_read
+    assert "get_financial_data" not in unscoped.query_names
+
+    # Canonical search_research_reports executes via business_query and populates web_search_sources.
+    res = await unscoped.query(
+        "search_research_reports",
+        {"asset": "600519.SH", "start_date": "2026-11-01", "end_date": "2026-11-15"},
+        "qa:t1:1",
+    )
+    assert res["data"]["status"] == "complete"
+    assert captured_queries[-1].capability == "external_data"
+    assert captured_queries[-1].source == "ext_finance_mcp"
+    assert store.session(sid).get("web_search_sources")
+
+    # Historical qa_tool_scope with legacy datahub_* IDs still replays read-only.
+    legacy = qa_tools.TurnTools(
+        service,
+        sid,
+        {"delivery": {"task_id": "t2"}, "qa_tool_scope": ["datahub_get_fund_data"]},
+        [],
+    )
+    assert set(legacy.query_names) == {"datahub_get_fund_data"}
+    await legacy.query("datahub_get_fund_data", {"dataset": "nav", "code": "000001"}, "qa:t2:1")
+    assert captured_queries[-1].capability == "fund_data"
+
+
+@pytest.mark.asyncio
+async def test_qa_tools_rejects_non_dict_parameters_and_preserves_call_id(tmp_path):
+    store = Store(tmp_path / "qa-tools-invalid-params")
+    sid = store.create("fingpt", "QA invalid params")["id"]
+    store.session(sid)["source_scope"] = ["datahub", "web"]
+    store.save()
+
+    captured = []
+
+    class FakeDataHub:
+        async def query(self, _sid, call_id, query):
+            captured.append((call_id, query))
+            return {
+                "dataset_id": "ds-1",
+                "name": "A股K线",
+                "provider": "tushare",
+                "as_of": "2026-11-23T00:00:00+00:00",
+                "manifest_sha256": "a" * 64,
+                "status": "complete",
+                "data_success": True,
+            }
+
+        @staticmethod
+        def rows(_sid, _did, limit=20):
+            return {"items": [{"trade_date": "2026-11-15", "close": 1500.0}], "total": 1}
+
+    service = SimpleNamespace(store=store, datahub=FakeDataHub())
+    tools = qa_tools.TurnTools(service, sid, {"delivery": {"task_id": "t3"}}, [])
+
+    for bad in (None, [], "2026-11-01"):
+        rejected = await tools.call(
+            {"name": "get_stock_kline", "arguments": {"parameters": bad}}, None
+        )
+        assert rejected["data"] == {"status": "unavailable", "code": "qa_tool_rejected"}
+
+    accepted = await tools.call(
+        {
+            "name": "get_stock_kline",
+            "arguments": {
+                "parameters": {
+                    "asset": "600519.SH",
+                    "start_date": "2026-11-01",
+                    "end_date": "2026-11-15",
+                    "request_id": "spoofed-call-id",
+                }
+            },
+        },
+        None,
+    )
+    assert accepted["data"]["status"] == "complete"
+    assert captured[-1][0] == "qa:t3:4"

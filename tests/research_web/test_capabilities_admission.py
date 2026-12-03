@@ -8,6 +8,7 @@ import re
 import sys
 import time
 import zipfile
+from functools import partial
 
 import pytest
 from test_api import NativeFixture, isolated_keyring  # noqa: F401
@@ -41,23 +42,50 @@ def test_pre_capability_receipt_still_replays_without_model(api):
 
 
 def test_new_messages_accept_brand_neutral_data_tools_and_reject_unknown_tools(api):
-    client, _native, _service = api
+    client, _native, service = api
     sid = client.post("/api/research/sessions", json={}).json()["id"]
     accepted = client.post(
         f"/api/research/sessions/{sid}/messages",
-        json={"text": "读取基金资料", "tool_ids": ["datahub_get_fund_data"]},
+        json={"text": "读取基金资料", "tool_ids": ["get_fund_detail"]},
         headers={"Idempotency-Key": "brand-neutral-data-tool"},
     )
     assert accepted.status_code == 202
 
-    legacy_sid = client.post("/api/research/sessions", json={}).json()["id"]
-    rejected = client.post(
-        f"/api/research/sessions/{legacy_sid}/messages",
-        json={"text": "未知入口", "tool_ids": ["removed_product_tool"]},
-        headers={"Idempotency-Key": "legacy-data-tool"},
+    for bad_tool, key in (
+        ("datahub_get_fund_data", "legacy-datahub-tool"),
+        ("removed_product_tool", "legacy-data-tool"),
+    ):
+        legacy_sid = client.post("/api/research/sessions", json={}).json()["id"]
+        rejected = client.post(
+            f"/api/research/sessions/{legacy_sid}/messages",
+            json={"text": "未知入口", "tool_ids": [bad_tool]},
+            headers={"Idempotency-Key": key},
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["error"]["code"] == "tool_unavailable"
+
+    # Existing persisted receipt with legacy datahub_* tool_ids still replays idempotently.
+    replay_sid = client.post("/api/research/sessions", json={}).json()["id"]
+    old_payload = {
+        "text": "历史基金研究",
+        "attachments": [],
+        "skill": None,
+        "expected_formats": [],
+        "capability": None,
+        "tool_ids": ["datahub_get_fund_data"],
+        "methods": [],
+        "tabbit_tabs": [],
+        "tabbit_live_confirmed": False,
+    }
+    digest = hashlib.sha256(json.dumps(old_payload, sort_keys=True).encode()).hexdigest()
+    service.store.reserve(replay_sid, "legacy-tool-replay", digest)
+    service.store.receipt(replay_sid, "legacy-tool-replay", "accepted")
+    replayed = client.post(
+        f"/api/research/sessions/{replay_sid}/messages",
+        json={"text": "历史基金研究", "tool_ids": ["datahub_get_fund_data"]},
+        headers={"Idempotency-Key": "legacy-tool-replay"},
     )
-    assert rejected.status_code == 422
-    assert rejected.json()["error"]["code"] == "tool_unavailable"
+    assert replayed.status_code == 202
 
 
 def discovery(native, service):
@@ -731,7 +759,7 @@ def test_selected_artifact_must_still_belong_to_current_safe_inventory(api, chan
 def test_declared_hard_data_dependency_blocks_before_native_prompt(api, monkeypatch):
     client, native, service = api
     value = candidate()
-    value["metadata"]["required_tools"].append("datahub_get_fund_data")
+    value["metadata"]["required_tools"].append("get_fund_detail")
     value["metadata"]["data_requirements"] = [{"capability": "fund_data", "dataset": "fund_nav"}]
     cid = create(client, value)["id"]
     assert client.post(f"/api/research/capabilities/{cid}/publish").status_code == 200
@@ -743,7 +771,7 @@ def test_declared_hard_data_dependency_blocks_before_native_prompt(api, monkeypa
         lambda: {
             "sources": [],
             "bindings": [],
-            "capabilities": [{"tool_id": "datahub_get_fund_data", "callable_source_count": 0}],
+            "capabilities": [{"tool_id": "get_fund_detail", "callable_source_count": 0}],
         },
     )
     response = client.post(
@@ -778,7 +806,7 @@ def test_declared_optional_data_scope_is_saved_and_unknown_model_tools_block(api
         lambda: {
             "sources": [],
             "bindings": [],
-            "capabilities": [{"tool_id": "datahub_get_financials", "callable_source_count": 0}],
+            "capabilities": [{"tool_id": "get_stock_financials", "callable_source_count": 0}],
         },
     )
     response = client.post(
@@ -998,10 +1026,12 @@ def test_owned_hot_snapshot_is_admitted_to_scripts_without_catalog_provider(api)
     )
     service.store.save()
     snapshot = service.datahub.snapshots.publish_hot(sid, run, evidence)
-    expected = 'inputs/datasets/' + snapshot['dataset_id']
-    assert expected in service.native_admission(sid, tool_name='research_run_script')['read_paths']
-    row['hot_origin']['runId'] = str(uuid4())
-    assert expected not in service.native_admission(sid, tool_name='research_run_script')['read_paths']
+    expected = "inputs/datasets/" + snapshot["dataset_id"]
+    assert expected in service.native_admission(sid, tool_name="research_run_script")["read_paths"]
+    row["hot_origin"]["runId"] = str(uuid4())
+    assert (
+        expected not in service.native_admission(sid, tool_name="research_run_script")["read_paths"]
+    )
 
 
 def test_research_bot_native_skill_loading_is_bound_to_frozen_capabilities(api):
@@ -1021,11 +1051,195 @@ def test_research_bot_native_skill_loading_is_bound_to_frozen_capabilities(api):
     assert service.native_admission(sid, tool_name="web_search")["admitted"] is False
     with pytest.raises(CapabilityError, match="未绑定"):
         service.native_admission(
-            sid, native_name=service.capabilities.selection(unbound)["native_name"],
-            tool_name="skill", loaded=True,
+            sid,
+            native_name=service.capabilities.selection(unbound)["native_name"],
+            tool_name="skill",
+            loaded=True,
         )
     assert "native_capabilities" not in receipt
     assert service.native_admission(
         sid, native_name=selection["native_name"], tool_name="skill", loaded=True
     )["admitted"]
     assert [ref["id"] for ref in receipt["native_capabilities"]] == [bound]
+
+
+def test_legacy_locked_research_task_automation_replays_while_new_creation_rejects_legacy_tools(
+    api, monkeypatch
+):
+    from app.research_web.automation.models import AutomationCreate, ResearchTaskDefinition
+    from app.research_web.automation.service import AutomationError, _canonical_sha
+
+    monkeypatch.setenv("RESEARCH_AUTOMATIONS_ENABLED", "1")
+    client, _native, service = api
+    task = ResearchTaskDefinition(
+        description="每周跟踪基金净值",
+        model_provider="deepseek-official",
+        model_id="deepseek-flash",
+        output_requirements="仅输出核验后的净值摘要",
+        approved_data_sources=["datahub"],
+        approved_tools=["datahub_get_fund_data"],
+    )
+    body = AutomationCreate(
+        name="旧版基金跟踪",
+        target_kind="research_task",
+        target_version=1,
+        input_template="每周跟踪基金净值",
+        output_formats=[],
+        schedule={"kind": "daily", "hour": 9, "minute": 0, "timezone": "Asia/Shanghai"},
+        research_task=task,
+    )
+    with pytest.raises(AutomationError) as exc:
+        service.automations.create(body)
+    assert exc.value.code == "automation_tool_scope_denied"
+
+    # Simulate an existing persisted SHA256-locked automation created prior to Phase 2.
+    payload = body.model_dump(mode="json")
+    task_dict = task.model_dump(mode="json")
+    aid = "automation-legacy-locked"
+    row = {
+        "id": aid,
+        "name": payload["name"],
+        "target": {
+            "kind": "research_task",
+            "id": None,
+            "version": 1,
+            "sha256": _canonical_sha(task_dict),
+        },
+        "input_template": payload["input_template"],
+        "workspace_id": "research",
+        "output_formats": [],
+        "mcp_tools": [],
+        "schedule": payload["schedule"],
+        "delivery": payload["delivery"],
+        "enabled": False,
+        "next_run_at": None,
+        "last_run_id": None,
+        "created_at": time.time(),
+        "updated_at": time.time(),
+        "definition_version": 1,
+        "research_task": task_dict,
+    }
+    service.store.data["automations"][aid] = row
+    service.store.save()
+
+    enabled = service.automations.enable(aid)
+    assert enabled["enabled"] is True
+
+    session = client.portal.call(
+        service.create_automation_research_session, row["name"], row["research_task"]
+    )
+    sid = session["id"]
+    service.store.data["automation_runs"]["run-legacy"] = {
+        "id": "run-legacy",
+        "automation_id": aid,
+        "session_id": sid,
+        "trigger": "manual",
+        "definition_snapshot": {"definition_version": 1, "output_formats": []},
+    }
+    service.store.save()
+
+    admitted = service.native_admission(sid, tool_name="agent_step")
+    assert admitted["admitted"] is True
+    assert admitted["visible_tools"] == ["todo_write", "get_fund_detail"]
+    assert service.native_admission(sid, tool_name="get_fund_detail")["admitted"] is True
+
+    followup = client.post(
+        f"/api/research/sessions/{sid}/messages",
+        json={"text": "继续补充最新净值", "expected_formats": []},
+        headers={"Idempotency-Key": "legacy-automation-followup"},
+    )
+    assert followup.status_code == 202, followup.text
+
+
+def test_legacy_automation_research_scope_idempotent_replay_preserves_pre_phase2_digest(
+    api, monkeypatch
+):
+    from app.research_web.automation.models import ResearchTaskDefinition
+    from app.research_web.store import StoreError
+
+    monkeypatch.setenv("RESEARCH_AUTOMATIONS_ENABLED", "1")
+    client, native, service = api
+    task = ResearchTaskDefinition(
+        description="每周跟踪基金净值",
+        model_provider="deepseek-official",
+        model_id="deepseek-flash",
+        output_requirements="仅输出核验后的净值摘要",
+        approved_data_sources=["datahub"],
+        approved_tools=["datahub_get_fund_data"],
+    )
+    session = client.portal.call(
+        service.create_automation_research_session,
+        "旧版基金跟踪",
+        task.model_dump(mode="json"),
+    )
+    sid = session["id"]
+    service.store.data["automation_runs"]["run-legacy-replay"] = {
+        "id": "run-legacy-replay",
+        "automation_id": "automation-legacy-replay",
+        "session_id": sid,
+        "trigger": "manual",
+        "definition_snapshot": {"definition_version": 1, "output_formats": []},
+    }
+    prompt_text = "每周跟踪基金净值"
+    pre_phase2_payload = {
+        "text": prompt_text,
+        "attachments": [],
+        "skill": None,
+        "expected_formats": [],
+        "capability": None,
+        "tool_ids": ["datahub_get_fund_data"],
+        "methods": [],
+        "tabbit_tabs": [],
+        "tabbit_live_confirmed": False,
+    }
+    pre_phase2_digest = hashlib.sha256(
+        json.dumps(pre_phase2_payload, sort_keys=True).encode()
+    ).hexdigest()
+    service.store.reserve(sid, "automation:run-legacy-replay", pre_phase2_digest)
+    service.store.receipt(sid, "automation:run-legacy-replay")["capability_catalog"] = []
+    service.store.receipt(sid, "automation:run-legacy-replay", "accepted")
+
+    replayed = client.portal.call(
+        partial(
+            service.send,
+            sid,
+            prompt_text,
+            "automation:run-legacy-replay",
+            tool_ids=["datahub_get_fund_data"],
+            formats=[],
+        )
+    )
+    assert replayed == {"accepted": True}
+    http_replayed = client.post(
+        f"/api/research/sessions/{sid}/messages",
+        json={"text": prompt_text, "expected_formats": []},
+        headers={"Idempotency-Key": "automation:run-legacy-replay"},
+    )
+    assert http_replayed.status_code == 202
+    assert not any(method == "session.prompt" for method, _ in native.calls)
+
+    with pytest.raises(StoreError, match="幂等键不能用于不同问题"):
+        client.portal.call(
+            partial(
+                service.send,
+                sid,
+                "改写为完全不同的问题",
+                "automation:run-legacy-replay",
+                tool_ids=["datahub_get_fund_data"],
+                formats=[],
+            )
+        )
+
+    followup = client.post(
+        f"/api/research/sessions/{sid}/messages",
+        json={"text": "补充最新一期净值", "expected_formats": []},
+        headers={"Idempotency-Key": "post-phase2-followup"},
+    )
+    assert followup.status_code == 202, followup.text
+    followup_replay = client.post(
+        f"/api/research/sessions/{sid}/messages",
+        json={"text": "补充最新一期净值", "expected_formats": []},
+        headers={"Idempotency-Key": "post-phase2-followup"},
+    )
+    assert followup_replay.status_code == 202
+    assert len([call for call in native.calls if call[0] == "session.prompt"]) == 1
