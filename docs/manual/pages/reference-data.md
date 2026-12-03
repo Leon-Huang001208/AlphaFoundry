@@ -94,6 +94,15 @@ DataHub 路由层（`app/research_web/datahub/broker.py`）通过声明式规则
 - **圣路易斯联储 FRED（`ext_fred`）**：已接入 `economic_data` 域 `get_economic_series`，提供 `us_dff`（`DFF`）、`us_dgs10`（`DGS10`）、`us_cpi`（`CPIAUCSL`）、`us_unrate`（`UNRATE`）四项美国官方宏观序列（单次最多 366 天，复用原件冻结快照，不声明历史 PIT）。
 - **扩展七域工具与适配器状态（`company_profile`、`market_intraday`、`risk_metrics`、`bond_data`、`analytics_data`）**：`get_stock_basicinfo`、`get_stock_company_profile`、`get_fund_*` 与 `get_risk_metrics` 等 52 项七域工具已全部登记；其中 `bond_data`（4 项债券工具）及需商业凭据的 `get_financial_data` 在缺少 Wind/外部商业连接或本地组合持仓时按 fail-closed 返回显式缺失原因。
 
+## WorkDisk 本地化行情仓（local_store）与优先读链路
+
+`app/research_web/local_store/` 提供面向 Mac mini 外置 WorkDisk 的隔离式本地 SQLite 分区仓（默认路径 `/Volumes/WorkDisk/Data/RWB/market-data`，强制校验 APFS 与卷 UUID，与 `~/.research-workbench/research-web` 状态目录完全隔离），共注册 **4 大类 18 个规范数据集**（行情日线/1m/5m/复权因子/指数/ETF/快照/交易日历、财务基本面、宏观/EDB、资讯/公告/研报/KB）。
+
+- **读链路与开关**：默认关闭；配置 `RWB_LOCAL_DATA_READ_ENABLED=1` 后，所有经由 `DataHub.query`（含 7 域 52 个 Wind MCP 业务工具与 `DataHub.query_system` 系统调用）的查询按 `_warehouse_read → LocalDataReader → Session Cache → Live` 优先命中本地仓，未命中或传 `refresh=true` 时无缝回源实时上游。
+- **已衔接能力**：`market_bars`、`market_intraday`（股票/ETF 分钟线及 `[begin, end]` 窗口过滤）、`fund_data`（兼容 `510300.SH` 与 6 位代码 `510300`）、`trading_calendar`、`financials`、`market_activity`、`factor_macro`、`external_data`、`index_data`、`market_snapshot`、`search_assets`、`search_news`、`search_announcements`、`search_research`。
+- **强门禁与口径**：每次本地命中均强制执行 `_authorize_query(..., storage_read=True)`、`source_configuration_digest` 凭据失效校验、复权枚举 `none | qfq | hfq | na`、`required_semantics="cn_stock_daily_cny_share_v1"`（拒绝未认证价格单位源）、`as_of` PIT 门禁（不以 `ingested_at` 冒充 `available_at`）及 `quality="strict"` 缺口与新鲜度校验。
+- **管理入口**：HTTP 提供 `GET /api/research/data/local-store/status`、`GET /api/research/data/local-store/datasets/{dataset_id}/gaps`、`POST /api/research/data/local-store/sync`；CLI 提供 `rwb local-data {estimate,init,sync,import-cache,backfill,gaps,status,read}`。完整设计与容量建模见[本地数据存储设计](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-local-data-store.md)与[存储容量估算](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-storage-estimation.md)。
+
 ## 数据字段字典的范围
 
 本页先定义当前目录与快照的阅读口径。各业务域字段表在 [API 参考](../../../outputs/research-web-architecture/reference-api.html) 中；未登记的响应结构明确缺失。
