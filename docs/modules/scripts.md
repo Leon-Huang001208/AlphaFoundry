@@ -531,3 +531,5 @@ Git管理面新增 closeout-recover：默认预览不fetch；执行绑定预览�
 已正式完成的其他任务分支/worktree退休仅作为另一种独立证据接纳：唯一精确managed归属、同仓库/remote、CI与独评、最终证明和资源回执均complete、旧提交至声明tip/最终候选/主线祖先链成立；四原件字节与哈希固定到epoch。pending/未知owner、目录重现、归属不唯一仍拒绝，不递归调用他任务status或操作其资源。preview同时禁止Git隐式lazy fetch及replace映射；fsck失败输出退出码/信号与输出摘要哈希，不输出对象内容。
 
 `scripts/setup_web.py` 在项目 wheel 安装前，依次调用 `build_qa_assets()` 与 `build_shell_assets()`，以锁定 Node 和 npm 从隔离构建目录（`.qa-build-*` / `.shell-build-*`）生成并核对 AlphaDesk 问答组件与 Research Web 壳层前端（`app/research_web/ui_frontend/` -> `app/research_web/ui/shell-dist/`，含 `source_sha256` 清单 `build.json`）静态资源。
+
+- 2026-12-03：`scripts/select_ci_pytest_shard.py` 登记 5 份 `tests/research_web/test_local_store_*.py` 模块（总数 285）；`scripts/ci_scope.py` 新增 `app/research_web/local_store/` 域映射并在 `app/research_web/market_` 补充 `test_local_store_` 覆盖。

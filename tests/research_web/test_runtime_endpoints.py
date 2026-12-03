@@ -6,6 +6,7 @@ import socket
 from contextlib import contextmanager
 
 import pytest
+from test_api import isolated_keyring  # noqa: F401
 
 from research_workbench_entrypoint.runtime_endpoints import (
     EndpointError,

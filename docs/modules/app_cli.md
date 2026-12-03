@@ -140,3 +140,17 @@ When files in this module change, check:
 - `docs/FILE_GUIDE.md`
 - `docs/CHANGELOG.md`
 - `docs/generated/py_file_index.md`
+
+## `rwb local-data`（WorkDisk 本地数据存储）
+
+- **Lazy 注册入口**：`app/cli/main.py` 中的 `LAZY_COMMANDS["local-data"]` 指向 `app.cli.commands.local_data:local_data_group`。
+- **子命令**：
+  - `rwb local-data estimate [--json]`：输出 1y/5y/10y 全量与轻量化容量估算。
+  - `rwb local-data init [--root PATH] [--no-require-workdisk] [--json]`：初始化 `catalog.sqlite3`、manifest 与分区目录结构。
+  - `rwb local-data sync [--category ...] [--dataset ...] [--cadence ...] [--source ...] [--symbol ...] [--start-date ...] [--end-date ...] [--all-universe] [--dry-run] [--json]`：按条件执行增量同步。
+  - `rwb local-data import-cache [--data-home PATH] [--zq-archive PATH] [--json]`：只读导入既有缓存与归档。
+  - `rwb local-data backfill --dataset ID --symbol SYM --start-date YYYY-MM-DD --end-date YYYY-MM-DD [--source ...] [--json]`：回补历史缺口。
+  - `rwb local-data gaps --dataset ID [--symbol ...] [--limit N] [--detect --start-date ... --end-date ...] [--json]`：查询或重算开放缺口。
+  - `rwb local-data status [--no-disk-usage] [--json]`：输出 WorkDisk 就绪状态、数据集汇总、水位线与占用统计。
+  - `rwb local-data read --dataset ID [--symbol ...] [--start-date ...] [--end-date ...] [--as-of ...] [--source ...] [--limit N] [--json]`：只读查询本地分区记录。
+- 详细合同见 [WorkDisk 本地存储合同](../research-web-local-data-store.md)。

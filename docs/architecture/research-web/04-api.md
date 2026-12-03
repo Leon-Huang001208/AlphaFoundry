@@ -1007,6 +1007,16 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 <!-- 2026-12-02 统一 DataHub API 与旧路由下线 -->
 2026-12-02 新增 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `GET /api/research/data/system/{scope_key}/{did}/export`，同步扩展 `POST /api/research/data/queries` 与 `POST /api/research/internal/data/business-query`；移除 `app/research_web/intel_routes.py`（`/api/research/intel/*`）及旧 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}`，仅保留 `GET /api/research/market`（只读 `{inflight, market_state}` 证人）与 `/api/research/market/portfolios*`；移除 MCP `rwb_datahub_query` / `rwb_datahub_business_query`。OpenAPI 总计 446 个操作，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
 
+## WorkDisk 本地存储控制接口（2026-12-02）
+
+| 方法 | 路径 | 合同 |
+| --- | --- | --- |
+| GET | `/api/research/data/local-store/status` | 返回脱敏 WorkDisk 就绪状态、数据集汇总、水位线、最近同步与占用；`service_only` 拒绝 |
+| GET | `/api/research/data/local-store/datasets/{dataset_id}/gaps` | 查询开放缺口（支持 `symbol`、`limit`）；`service_only` 拒绝 |
+| POST | `/api/research/data/local-store/sync` | 要求 `X-Research-User-Action: ?1` 与 `<= 16 KiB` 严格 JSON，执行受限增量同步；`service_only` 拒绝 |
+
+`GET /api/research/resident` 的 `observations` 新增 `local_data_sync` 活动观测字段。详细接口与 CLI 说明见 [WorkDisk 本地存储合同](../../research-web-local-data-store.md)。
+
 <!-- 2026-12-03 UI Phase 2 设置工作台后端 API 闭环 -->
 2026-12-03 新增及扩展 7 项设置与状态管理 HTTP 契约（均已同步登记至 `architecture-map.json`、`api_parameter_docs.py` 与 API Atlas）：
 

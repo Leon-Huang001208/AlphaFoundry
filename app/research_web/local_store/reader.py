@@ -1,0 +1,1281 @@
+"""Read-only priority hit layer for WorkDisk-backed LocalDataStore."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import sqlite3
+import uuid
+import zlib
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from core.observability import get_logger
+
+from ..datahub import providers
+from ..datahub.contracts import RAW_STOCK_SEMANTICS, BusinessQuery
+from ..datahub.providers import ProviderError, cn_stock_identity
+from ..datahub.providers_akshare import (
+    CHINA_MACRO_SCHEMA,
+    FUND_FLOW_SCHEMA,
+    SINA_FINANCIAL_SCHEMA,
+)
+from ..datahub.providers_baostock import FINANCIAL_SCHEMA as BAOSTOCK_FINANCIAL_SCHEMA
+from ..datahub.providers_baostock_cashflow import CASH_FLOW_SCHEMA
+from ..datahub.providers_bea_archive import SCHEMA as BEA_ARCHIVE_SCHEMA
+from ..datahub.providers_external import (
+    EXTERNAL_ENVELOPE_CONTRACT,
+    EXTERNAL_ENVELOPES,
+    OFFICIAL_NUMERIC,
+    SPDR_NUMERIC_CONTRACT,
+    official_numeric_contract,
+)
+from ..datahub.providers_kapsarc import KAPSARC_NUMERIC_CONTRACT
+from ..datahub.providers_wgc import WGC_DATASETS, WGC_NUMERIC_CONTRACT
+from .models import (
+    BEA_ARCHIVE_SERIES,
+    LocalStoreError,
+    canonical_json_bytes,
+    normalize_date_str,
+    parse_utc_datetime,
+)
+from .storage import LocalDataStore
+
+log = get_logger(__name__)
+
+_SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+
+_CN_STOCK_VERIFIED_SOURCES = frozenset({"akshare", "baostock", "wind", "ext_finance_mcp"})
+_SOURCE_PRIORITY: tuple[str, ...] = (
+    "akshare",
+    "baostock",
+    "ext_finance_mcp",
+    "wind",
+    "eastmoney_fund",
+    "eastmoney",
+    "bea_archive",
+    "ext_fred",
+    "ext_nyfed",
+    "ext_treasury",
+    "ext_worldbank",
+    "ext_wgc",
+    "ext_spdr",
+    "ext_kapsarc",
+    "ext_bls",
+    "cls",
+    "ext_wallstreetcn",
+    "ext_jin10",
+    "ext_fed",
+    "ext_eastmoney",
+    "ext_aihot",
+    "akshare_minute",
+    "tinysoft",
+    "local_cache",
+    "local_archive",
+)
+
+_CNY_STOCK_FIELDS: dict[str, dict[str, str | None]] = {
+    "open": {"unit": "currency_per_share", "currency": "CNY"},
+    "high": {"unit": "currency_per_share", "currency": "CNY"},
+    "low": {"unit": "currency_per_share", "currency": "CNY"},
+    "close": {"unit": "currency_per_share", "currency": "CNY"},
+    "volume": {"unit": "share", "currency": None},
+    "turnover": {"unit": "currency", "currency": "CNY"},
+}
+
+
+def _utc_now(clock: Callable[[], datetime] | None = None) -> datetime:
+    dt = clock() if clock is not None else datetime.now(UTC)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _weekday_dates(start_str: str, end_str: str) -> list[str]:
+    start = date.fromisoformat(start_str)
+    end = date.fromisoformat(end_str)
+    out: list[str] = []
+    cur = start
+    while cur <= end:
+        if cur.weekday() < 5:
+            out.append(cur.isoformat())
+        cur += timedelta(days=1)
+    return out
+
+
+def _all_dates(start_str: str, end_str: str) -> list[str]:
+    start = date.fromisoformat(start_str)
+    end = date.fromisoformat(end_str)
+    out: list[str] = []
+    cur = start
+    while cur <= end:
+        out.append(cur.isoformat())
+        cur += timedelta(days=1)
+    return out
+
+
+def _units_dict(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            return {}
+    return {}
+
+
+def _unit_name_and_currency(val: Any) -> tuple[str | None, str | None]:
+    if isinstance(val, dict):
+        unit = val.get("unit")
+        cur = val.get("currency")
+        return (
+            str(unit).strip() if unit is not None else None,
+            str(cur).strip() if cur is not None else None,
+        )
+    if isinstance(val, str):
+        text = val.strip()
+        return (text, "CNY" if text in {"CNY", "CNY/share"} else None)
+    return (None, None)
+
+
+def _is_verified_cny_stock_record(row: dict[str, Any]) -> bool:
+    if row.get("source") not in _CN_STOCK_VERIFIED_SOURCES:
+        return False
+    units = _units_dict(row.get("units_json"))
+    if not units:
+        return False
+    price_spec = units.get("price") if "price" in units else units.get("close")
+    price_unit, price_cur = _unit_name_and_currency(price_spec)
+    if price_unit not in {"CNY", "CNY/share", "currency_per_share"}:
+        return False
+    if price_cur is not None and price_cur != "CNY":
+        return False
+    for key in ("open", "high", "low", "close"):
+        if key in units:
+            k_unit, k_cur = _unit_name_and_currency(units[key])
+            if k_unit not in {"CNY", "CNY/share", "currency_per_share"}:
+                return False
+            if k_cur is not None and k_cur != "CNY":
+                return False
+    vol_unit, _ = _unit_name_and_currency(units.get("volume"))
+    if vol_unit != "share":
+        return False
+    for amt_key in ("amount", "turnover"):
+        if amt_key in units:
+            a_unit, a_cur = _unit_name_and_currency(units[amt_key])
+            if a_unit not in {"CNY", "currency"}:
+                return False
+            if a_cur is not None and a_cur != "CNY":
+                return False
+    for val in units.values():
+        u_name, _ = _unit_name_and_currency(val)
+        if u_name in {"unverified", "provider_defined", None, ""}:
+            return False
+    for key in ("open", "high", "low", "close", "volume"):
+        val = row.get(key)
+        if (
+            val is None
+            or isinstance(val, bool)
+            or not isinstance(val, (int, float))
+            or not math.isfinite(float(val))
+            or float(val) < 0
+        ):
+            return False
+    try:
+        cn_stock_identity(row.get("symbol"))
+    except ProviderError:
+        return False
+    return True
+
+
+def _source_rank(source: str) -> tuple[int, str]:
+    try:
+        idx = _SOURCE_PRIORITY.index(source)
+    except ValueError:
+        idx = len(_SOURCE_PRIORITY)
+    return (idx, source)
+
+
+class LocalDataReader:
+    """Fast, read-only WorkDisk local-store reader with strict PIT, semantics, and TTL gates."""
+
+    def __init__(
+        self,
+        root: Path | str | None = None,
+        *,
+        enabled: bool | None = None,
+        require_workdisk: bool | None = None,
+        market_ttl_seconds: float = 900.0,
+        news_ttl_seconds: float = 60.0,
+        allow_stale_ttl_seconds: float = 7 * 86400.0,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        if enabled is None:
+            env_val = os.environ.get("RWB_LOCAL_DATA_READ_ENABLED", "").strip().lower()
+            self.enabled = env_val not in {"0", "false", "no", "off"}
+        else:
+            self.enabled = bool(enabled)
+
+        self._store = LocalDataStore(root, require_workdisk=require_workdisk)
+        self.root = self._store.root
+        self.require_workdisk = require_workdisk
+        self.market_ttl_seconds = max(1.0, float(market_ttl_seconds))
+        self.news_ttl_seconds = max(1.0, float(news_ttl_seconds))
+        self.allow_stale_ttl_seconds = max(1.0, float(allow_stale_ttl_seconds))
+        self.clock = clock or (lambda: datetime.now(UTC))
+
+    def _store_ready(self) -> bool:
+        if not self.enabled:
+            return False
+        try:
+            self._store.verify_root(use_cache=True)
+            manifest = self._store.manifest_path
+            catalog = self._store.catalog_path
+            if (
+                manifest.is_symlink()
+                or catalog.is_symlink()
+                or not manifest.is_file()
+                or not catalog.is_file()
+            ):
+                return False
+            return self._store._read_manifest_store_id() is not None
+        except (LocalStoreError, OSError) as exc:
+            log.debug("local_data_reader_unavailable", error=str(exc))
+            return False
+
+    def _read_raw_originals(
+        self, records: Sequence[dict[str, Any]], fallback_rows: list[dict[str, Any]]
+    ) -> list[bytes]:
+        raw_list: list[bytes] = []
+        seen_hashes: set[str] = set()
+        for rec in records:
+            raw_hash = str(rec.get("raw_hash") or "").strip().lower()
+            if not raw_hash or raw_hash in seen_hashes:
+                continue
+            seen_hashes.add(raw_hash)
+            orig_path = self._store.root / "originals" / raw_hash[:2] / f"{raw_hash}.zlib"
+            try:
+                if orig_path.is_file() and not orig_path.is_symlink():
+                    raw_list.append(zlib.decompress(orig_path.read_bytes()))
+            except (OSError, zlib.error):
+                continue
+        if not raw_list:
+            raw_list.append(canonical_json_bytes(fallback_rows))
+        return raw_list
+
+    def _calendar_dates_from_store(
+        self, start_str: str, end_str: str
+    ) -> tuple[list[str], list[str]] | None:
+        try:
+            cal = self._store.query_records(
+                "market_quotes_indices.trading_calendar",
+                symbol="CN",
+                start_date=start_str,
+                end_date=end_str,
+                limit=5000,
+                table_name="trading_calendar",
+            )
+        except (LocalStoreError, sqlite3.Error, OSError):
+            return None
+        if not cal.records:
+            return None
+        trading: set[str] = set()
+        non_trading: set[str] = set()
+        for row in cal.records:
+            day = str(row["trade_date"])
+            if int(row.get("is_trading_day", 0)) == 1:
+                trading.add(day)
+            else:
+                non_trading.add(day)
+        if not (trading | non_trading):
+            return None
+        return sorted(trading), sorted(non_trading)
+
+    def _has_open_gaps(
+        self,
+        dataset_id: str,
+        scope_key: str | None,
+        source: str,
+        start_str: str | None,
+        end_str: str | None,
+        expected_set: set[str] | None,
+    ) -> bool:
+        try:
+            gaps = self._store.list_open_gaps(
+                dataset_id,
+                scope_key=scope_key,
+                source=source,
+                limit=1000,
+            )
+            if not gaps and scope_key is not None:
+                gaps = self._store.list_open_gaps(
+                    dataset_id,
+                    scope_key="*",
+                    source=source,
+                    limit=1000,
+                )
+        except (LocalStoreError, sqlite3.Error, OSError):
+            return False
+        for g in gaps:
+            day = str(g.get("missing_date") or "")
+            if not day:
+                continue
+            if expected_set is not None and day in expected_set:
+                return True
+            if start_str is not None and end_str is not None and start_str <= day <= end_str:
+                return True
+            if expected_set is None and start_str is None and end_str is None:
+                return True
+        return False
+
+    def _resolve_targets(
+        self, query: BusinessQuery, exact_source: str | None
+    ) -> list[dict[str, Any]]:
+        """Map a BusinessQuery to candidate `(dataset_id, table_name, symbol, start, end, extra)`."""
+        params = query.parameters
+        cap = query.capability
+
+        if cap == "market_bars":
+            asset_type = str(params.get("asset_type", "stock")).lower()
+            freq = str(params.get("frequency", "daily")).lower()
+            adj = str(params.get("adjustment", "none")).lower()
+            asset = str(params.get("asset", "")).strip() or None
+            start_d = params.get("start_date")
+            end_d = params.get("end_date")
+            if freq in {"1m", "5m", "15m", "30m", "60m", "120m"}:
+                prefix = "etf_minute" if asset_type == "etf" else "stock_minute"
+                return [
+                    {
+                        "dataset_id": f"market_quotes_indices.{prefix}.{freq}.{adj}",
+                        "table_name": "bars_minute",
+                        "symbol": asset,
+                        "start_date": start_d,
+                        "end_date": end_d,
+                        "cycle": freq,
+                        "adjustment": adj,
+                        "asset_type": asset_type,
+                    }
+                ]
+            if freq in {"daily", "day", "1d"}:
+                prefix = (
+                    "etf_daily"
+                    if asset_type == "etf"
+                    else ("index_daily" if asset_type == "index" else "stock_daily")
+                )
+                return [
+                    {
+                        "dataset_id": f"market_quotes_indices.{prefix}.{adj}",
+                        "table_name": "bars_daily",
+                        "symbol": asset,
+                        "start_date": start_d,
+                        "end_date": end_d,
+                        "frequency": freq,
+                        "adjustment": adj,
+                        "asset_type": asset_type,
+                    }
+                ]
+            return []
+
+        if cap == "trading_calendar":
+            return [
+                {
+                    "dataset_id": "market_quotes_indices.trading_calendar",
+                    "table_name": "trading_calendar",
+                    "symbol": str(params.get("market", "CN")).strip() or "CN",
+                    "start_date": params.get("start_date"),
+                    "end_date": params.get("end_date"),
+                }
+            ]
+
+        if cap == "financials":
+            return [
+                {
+                    "dataset_id": "financials_fundamentals.financial_statements",
+                    "table_name": "financial_records",
+                    "symbol": str(params.get("asset", "")).strip() or None,
+                    "start_date": None,
+                    "end_date": None,
+                    "statements": params.get("statements"),
+                    "periods": params.get("periods"),
+                }
+            ]
+
+        if cap == "market_activity":
+            ds_name = str(params.get("dataset", "")).strip() or None
+            dates = params.get("dates")
+            start_d = min(dates) if isinstance(dates, list) and dates else params.get("start_date")
+            end_d = max(dates) if isinstance(dates, list) and dates else params.get("end_date")
+            asset = str(params.get("asset", "")).strip() or None
+            return [
+                {
+                    "dataset_id": "financials_fundamentals.financial_statements",
+                    "table_name": "financial_records",
+                    "symbol": asset,
+                    "start_date": start_d,
+                    "end_date": end_d,
+                    "statements": [ds_name] if ds_name else None,
+                    "activity_dataset": ds_name,
+                },
+                {
+                    "dataset_id": "market_quotes_indices.market_overview",
+                    "table_name": "market_snapshots",
+                    "symbol": ds_name,
+                    "start_date": start_d,
+                    "end_date": end_d,
+                    "asset": asset,
+                },
+            ]
+
+        if cap == "fund_data":
+            code = str(params.get("code", "")).strip() or None
+            ds_param = str(params.get("dataset", "fund_nav")).strip()
+            rec_type_map = {
+                "fund_nav": "nav",
+                "fund_profile": "profile",
+                "fund_distributions": "distributions",
+                "fund_holdings": "holdings",
+            }
+            return [
+                {
+                    "dataset_id": "financials_fundamentals.fund_nav",
+                    "table_name": "fund_records",
+                    "symbol": code,
+                    "start_date": params.get("start_date"),
+                    "end_date": params.get("end_date"),
+                    "record_type": rec_type_map.get(ds_param, ds_param),
+                    "limit": int(params.get("limit") or 100),
+                }
+            ]
+
+        if cap == "factor_macro":
+            series = params.get("series")
+            if series in {"adjustment_metadata", "listing_date", "adjustment_factors"}:
+                assets = params.get("assets")
+                sym = (
+                    str(assets[0]).strip()
+                    if isinstance(assets, list) and len(assets) == 1
+                    else None
+                )
+                dates = params.get("dates")
+                return [
+                    {
+                        "dataset_id": "market_quotes_indices.adjustment_factors",
+                        "table_name": "adjustment_factors",
+                        "symbol": sym,
+                        "start_date": (
+                            min(dates)
+                            if isinstance(dates, list) and dates
+                            else params.get("start_date")
+                        ),
+                        "end_date": (
+                            max(dates)
+                            if isinstance(dates, list) and dates
+                            else params.get("end_date")
+                        ),
+                        "dates": dates,
+                        "series": series,
+                    }
+                ]
+            if series == BEA_ARCHIVE_SERIES or exact_source == "bea_archive":
+                return [
+                    {
+                        "dataset_id": "macro_edb.bea_archive",
+                        "table_name": "macro_series",
+                        "symbol": str(series) if series else BEA_ARCHIVE_SERIES,
+                        "start_date": params.get("start_date"),
+                        "end_date": params.get("end_date"),
+                    }
+                ]
+            if series in {"cpi", "gdp", "pmi", "m2"} or exact_source == "akshare":
+                return [
+                    {
+                        "dataset_id": "macro_edb.cn_macro",
+                        "table_name": "macro_series",
+                        "symbol": str(series) if series else None,
+                        "start_date": params.get("start_date"),
+                        "end_date": params.get("end_date"),
+                    }
+                ]
+            return [
+                {
+                    "dataset_id": "macro_edb.global_edb",
+                    "table_name": "macro_series",
+                    "symbol": str(series) if series else None,
+                    "start_date": params.get("start_date"),
+                    "end_date": params.get("end_date"),
+                }
+            ]
+
+        if cap == "external_data":
+            ds_param = str(params.get("dataset", "")).strip()
+            series_key: str | None = None
+            args_raw = params.get("arguments_json")
+            if isinstance(args_raw, str) and args_raw.strip():
+                try:
+                    parsed_args = json.loads(args_raw)
+                    if isinstance(parsed_args, dict):
+                        p_obj = parsed_args.get("params") or parsed_args.get("query") or parsed_args
+                        if isinstance(p_obj, dict) and p_obj.get("series"):
+                            series_key = str(p_obj["series"]).strip()
+                except ValueError:
+                    series_key = None
+            limit_val = int(params.get("limit") or 500)
+            targets: list[dict[str, Any]] = []
+            if ds_param in {"lives", "hot", "news", "items"} or exact_source in {
+                "cls",
+                "ext_wallstreetcn",
+                "ext_jin10",
+                "ext_fed",
+                "ext_eastmoney",
+                "ext_aihot",
+                "aihot",
+            }:
+                targets.append(
+                    {
+                        "dataset_id": "news_text_kb.news_telegraph",
+                        "table_name": "text_items",
+                        "symbol": None,
+                        "start_date": None,
+                        "end_date": None,
+                        "limit": limit_val,
+                    }
+                )
+            else:
+                targets.append(
+                    {
+                        "dataset_id": "macro_edb.global_edb",
+                        "table_name": "macro_series",
+                        "symbol": series_key,
+                        "start_date": None,
+                        "end_date": None,
+                        "limit": limit_val,
+                        "ext_dataset": ds_param,
+                    }
+                )
+            return targets
+
+        if cap in {"index_data", "market_snapshot", "search_assets"}:
+            snap_key = None
+            if cap == "index_data":
+                snap_key = str(params.get("dataset") or "indices").strip()
+            elif cap == "search_assets":
+                snap_key = "asset_directory"
+            return [
+                {
+                    "dataset_id": "market_quotes_indices.market_overview",
+                    "table_name": "market_snapshots",
+                    "symbol": snap_key,
+                    "start_date": params.get("date"),
+                    "end_date": params.get("date"),
+                    "assets": params.get("assets"),
+                    "index": params.get("index"),
+                    "keyword": params.get("query"),
+                }
+            ]
+
+        if cap in {"search_news", "search_announcements", "search_research"}:
+            start_d = params.get("start_date")
+            end_d = params.get("end_date")
+            asset = str(params.get("asset", "")).strip() or None
+            keyword = str(params.get("query", "")).strip() or None
+            limit_val = int(params.get("limit") or 50)
+            if cap == "search_news":
+                return [
+                    {
+                        "dataset_id": "news_text_kb.news_telegraph",
+                        "table_name": "text_items",
+                        "symbol": asset,
+                        "start_date": start_d,
+                        "end_date": end_d,
+                        "keyword": keyword,
+                        "limit": limit_val,
+                    },
+                    {
+                        "dataset_id": "news_text_kb.knowledge_archive",
+                        "table_name": "text_items",
+                        "symbol": asset,
+                        "start_date": start_d,
+                        "end_date": end_d,
+                        "keyword": keyword,
+                        "limit": limit_val,
+                    },
+                ]
+            return [
+                {
+                    "dataset_id": "news_text_kb.knowledge_archive",
+                    "table_name": "text_items",
+                    "symbol": asset,
+                    "start_date": start_d,
+                    "end_date": end_d,
+                    "keyword": keyword,
+                    "limit": limit_val,
+                    "document_type": params.get("document_type"),
+                }
+            ]
+
+        return []
+
+    def _filter_target_records(
+        self,
+        records: Sequence[dict[str, Any]],
+        query: BusinessQuery,
+        target: dict[str, Any],
+        *,
+        allowed_sources: set[str] | None,
+    ) -> list[dict[str, Any]]:
+        table_name = target["table_name"]
+        as_of_dt = parse_utc_datetime(query.as_of) if query.as_of is not None else None
+        out: list[dict[str, Any]] = []
+
+        for rec in records:
+            src = str(rec.get("source") or "")
+            if allowed_sources is not None and src not in allowed_sources:
+                continue
+
+            # Strict PIT check when as_of is provided
+            if as_of_dt is not None:
+                avail_raw = rec.get("available_at")
+                if avail_raw is None or int(rec.get("historical_pit_verified", 0)) != 1:
+                    continue
+                avail_dt = parse_utc_datetime(str(avail_raw))
+                if avail_dt is None or avail_dt > as_of_dt:
+                    continue
+
+            # Strict semantics check for raw CNY/share stock daily
+            if query.required_semantics == RAW_STOCK_SEMANTICS and (
+                table_name != "bars_daily" or not _is_verified_cny_stock_record(rec)
+            ):
+                continue
+
+            if table_name == "bars_minute":
+                req_cycle = target.get("cycle")
+                req_adj = target.get("adjustment")
+                if req_cycle and rec.get("cycle") != req_cycle:
+                    continue
+                if req_adj and rec.get("adjustment") != req_adj:
+                    continue
+
+            if table_name == "bars_daily":
+                req_adj = target.get("adjustment")
+                if req_adj and rec.get("adjustment") != req_adj:
+                    continue
+
+            if table_name == "financial_records":
+                stmts = target.get("statements")
+                if isinstance(stmts, list) and stmts and rec.get("statement") not in stmts:
+                    continue
+                periods = target.get("periods")
+                if (
+                    isinstance(periods, list)
+                    and periods
+                    and rec.get("report_period") not in periods
+                ):
+                    continue
+
+            if table_name == "fund_records":
+                rec_type = target.get("record_type")
+                if rec_type and rec.get("record_type") != rec_type:
+                    continue
+
+            if table_name == "macro_series":
+                ext_ds = str(target.get("ext_dataset") or "").strip()
+                if ext_ds:
+                    uid = str(rec.get("upstream_id") or "")
+                    if uid != f"{src}:{ext_ds}" and not uid.endswith(f":{ext_ds}"):
+                        continue
+
+            if table_name == "adjustment_factors":
+                dates = target.get("dates")
+                if isinstance(dates, list) and dates and rec.get("trade_date") not in dates:
+                    continue
+
+            if table_name == "market_snapshots":
+                assets = target.get("assets")
+                if (
+                    isinstance(assets, list)
+                    and assets
+                    and rec.get("item_key") not in set(map(str, assets))
+                ):
+                    continue
+                idx_id = target.get("index")
+                if idx_id and rec.get("item_key") != str(idx_id):
+                    payload = _units_dict(rec.get("payload_json"))
+                    if payload.get("index_id") != idx_id and payload.get("code") != idx_id:
+                        continue
+                kw = target.get("keyword")
+                if kw:
+                    needle = str(kw).strip().casefold()
+                    haystack = f"{rec.get('item_key', '')} {rec.get('payload_json', '')}".casefold()
+                    if needle not in haystack:
+                        continue
+
+            if table_name == "text_items":
+                kw = target.get("keyword")
+                if kw:
+                    needle = str(kw).strip().casefold()
+                    haystack = " ".join(
+                        str(rec.get(k) or "") for k in ("title", "summary", "body_text", "symbol")
+                    ).casefold()
+                    if needle not in haystack:
+                        continue
+                doc_type = target.get("document_type")
+                if doc_type and rec.get("category") != doc_type:
+                    continue
+
+            out.append(rec)
+        return out
+
+    def _ranked_source_candidates(
+        self,
+        records: list[dict[str, Any]],
+        exact_source: str | None,
+        preferred_source: str | None = None,
+    ) -> list[tuple[str, list[dict[str, Any]]]]:
+        if not records:
+            return []
+        if exact_source is not None:
+            matched = [r for r in records if r.get("source") == exact_source]
+            return [(exact_source, matched)] if matched else []
+
+        by_source: dict[str, list[dict[str, Any]]] = {}
+        for rec in records:
+            src = str(rec.get("source") or "")
+            if src:
+                by_source.setdefault(src, []).append(rec)
+        if not by_source:
+            return []
+
+        ranked_sources = sorted(
+            by_source.keys(),
+            key=lambda s: (
+                0 if preferred_source is not None and s == preferred_source else 1,
+                _source_rank(s)[0],
+                -len(by_source[s]),
+                s,
+            ),
+        )
+        return [(src, by_source[src]) for src in ranked_sources]
+
+    def _check_coverage_and_freshness(
+        self,
+        query: BusinessQuery,
+        target: dict[str, Any],
+        chosen_source: str,
+        chosen_records: Sequence[dict[str, Any]],
+        expected_dates: Sequence[date | str] | None,
+    ) -> bool:
+        table_name = target["table_name"]
+        dataset_id = target["dataset_id"]
+        start_d = target.get("start_date")
+        end_d = target.get("end_date")
+        start_str = normalize_date_str(start_d) if start_d else None
+        end_str = normalize_date_str(end_d) if end_d else None
+        scope_key = target.get("symbol")
+
+        date_col_map = {
+            "bars_daily": "trade_date",
+            "bars_minute": "trade_date",
+            "trading_calendar": "trade_date",
+            "fund_records": "business_date",
+            "macro_series": "business_date",
+            "financial_records": "business_date",
+            "market_snapshots": "business_date",
+            "text_items": "business_date",
+            "adjustment_factors": "trade_date",
+        }
+        d_col = date_col_map.get(table_name, "business_date")
+        present_dates = {str(r.get(d_col)) for r in chosen_records if r.get(d_col)}
+
+        exp_list: list[str] | None = None
+        if expected_dates is not None and len(expected_dates) > 0:
+            exp_list = sorted({normalize_date_str(d) for d in expected_dates})
+        elif (
+            query.quality == "strict"
+            and start_str is not None
+            and end_str is not None
+            and table_name in {"bars_daily", "bars_minute", "trading_calendar"}
+        ):
+            if table_name == "trading_calendar":
+                exp_list = _all_dates(start_str, end_str)
+            else:
+                cal = self._calendar_dates_from_store(start_str, end_str)
+                if cal is not None and cal[0]:
+                    exp_list = cal[0]
+                else:
+                    exp_list = _weekday_dates(start_str, end_str)
+
+        if query.quality == "strict":
+            if self._has_open_gaps(
+                dataset_id,
+                scope_key,
+                chosen_source,
+                start_str,
+                end_str,
+                set(exp_list) if exp_list is not None else None,
+            ):
+                return False
+            if exp_list is not None and not set(exp_list).issubset(present_dates):
+                return False
+
+        # Freshness TTL check when as_of is None
+        if query.as_of is None:
+            now_utc = _utc_now(self.clock)
+            today_sh = now_utc.astimezone(_SHANGHAI_TZ).date().isoformat()
+            is_current_or_unbounded = (
+                end_str is None
+                or end_str >= today_sh
+                or query.capability in {"market_snapshot", "index_data", "search_assets"}
+            )
+            if is_current_or_unbounded:
+                ingested_times = [
+                    dt
+                    for r in chosen_records
+                    if r.get("ingested_at")
+                    and (dt := parse_utc_datetime(str(r["ingested_at"]))) is not None
+                ]
+                if not ingested_times:
+                    return False
+                newest = max(ingested_times)
+                age_seconds = (now_utc - newest).total_seconds()
+                if age_seconds < 0:
+                    age_seconds = 0.0
+                if query.quality == "strict":
+                    ttl = (
+                        self.news_ttl_seconds
+                        if (table_name == "text_items" or query.capability == "search_news")
+                        else self.market_ttl_seconds
+                    )
+                    if age_seconds > ttl:
+                        return False
+                else:
+                    if age_seconds > self.allow_stale_ttl_seconds:
+                        return False
+
+        return True
+
+    def _build_provider_result(
+        self,
+        query: BusinessQuery,
+        target: dict[str, Any],
+        chosen_source: str,
+        chosen_records: list[dict[str, Any]],
+    ) -> providers.Result:
+        table_name = target["table_name"]
+        dataset_id = target["dataset_id"]
+        rows: list[dict[str, Any]] = []
+        fields: dict[str, dict[str, str | None]] = {}
+        schema_version: str | None = None
+
+        if table_name == "bars_daily":
+            for r in chosen_records:
+                extra = _units_dict(r.get("extra_json"))
+                row = {
+                    "asset": r["symbol"],
+                    "date": r["trade_date"],
+                    "open": r.get("open"),
+                    "high": r.get("high"),
+                    "low": r.get("low"),
+                    "close": r.get("close"),
+                    "volume": r.get("volume"),
+                    "turnover": r.get("amount"),
+                    "turnover_rate_pct": r.get("turnover_rate_pct"),
+                    "adjustment": r.get("adjustment"),
+                    **extra,
+                }
+                rows.append(row)
+            if query.required_semantics == RAW_STOCK_SEMANTICS or _is_verified_cny_stock_record(
+                chosen_records[0]
+            ):
+                fields = dict(_CNY_STOCK_FIELDS)
+            else:
+                units = _units_dict(chosen_records[0].get("units_json"))
+                fields = {
+                    k: {"unit": str(v), "currency": "CNY" if v == "CNY" else None}
+                    for k, v in units.items()
+                }
+            status = "complete"
+            as_of_val = max((r["date"] for r in rows), default=None)
+
+        elif table_name == "bars_minute":
+            for r in chosen_records:
+                rows.append(
+                    {
+                        "asset": r["symbol"],
+                        "bar_ts": r["bar_ts"],
+                        "date": r["trade_date"],
+                        "cycle": r["cycle"],
+                        "open": r.get("open"),
+                        "high": r.get("high"),
+                        "low": r.get("low"),
+                        "close": r.get("close"),
+                        "volume": r.get("volume"),
+                        "amount": r.get("amount"),
+                        "vwap": r.get("vwap"),
+                        "adjustment": r.get("adjustment"),
+                    }
+                )
+            fields = {
+                "open": {"unit": "currency_per_share", "currency": "CNY"},
+                "close": {"unit": "currency_per_share", "currency": "CNY"},
+                "volume": {"unit": "provider_defined", "currency": None},
+            }
+            status = "complete"
+            as_of_val = max((r["bar_ts"] for r in rows), default=None)
+
+        elif table_name == "trading_calendar":
+            for r in chosen_records:
+                rows.append(
+                    {
+                        "market": r["market"],
+                        "date": r["trade_date"],
+                        "is_trading_day": bool(int(r.get("is_trading_day", 0))),
+                    }
+                )
+            fields = {"is_trading_day": {"unit": "boolean", "currency": None}}
+            status = "complete"
+            as_of_val = max((r["date"] for r in rows), default=None)
+
+        elif table_name == "adjustment_factors":
+            for r in chosen_records:
+                extra = _units_dict(r.get("extra_json"))
+                rows.append(
+                    {
+                        "asset": r["symbol"],
+                        "date": r["trade_date"],
+                        "factor": r["factor"],
+                        "factor_contract": r.get("factor_contract"),
+                        "listing_date": r.get("listing_date"),
+                        **extra,
+                    }
+                )
+            fields = {"factor": {"unit": "ratio", "currency": None}}
+            status = "complete"
+            as_of_val = max((r["date"] for r in rows), default=None)
+
+        elif table_name == "financial_records":
+            grouped: dict[tuple[str, str], dict[str, Any]] = {}
+            for r in chosen_records:
+                gk = (str(r["report_period"]), str(r["statement"]))
+                entry = grouped.setdefault(
+                    gk,
+                    {
+                        "asset": r["symbol"],
+                        "report_period": r["report_period"],
+                        "statement": r["statement"],
+                        "pub_date": r.get("pub_date"),
+                    },
+                )
+                entry[str(r["metric"])] = (
+                    r["value_num"] if r.get("value_num") is not None else r.get("value_text")
+                )
+            rows = list(grouped.values())
+            if chosen_source == "baostock":
+                stmt = chosen_records[0].get("statement")
+                schema_version = (
+                    CASH_FLOW_SCHEMA if stmt == "cash_flow" else BAOSTOCK_FINANCIAL_SCHEMA
+                )
+            elif chosen_source == "akshare":
+                stmt = chosen_records[0].get("statement")
+                if stmt == "income_statement":
+                    schema_version = SINA_FINANCIAL_SCHEMA
+                elif stmt == "fund_flow":
+                    schema_version = FUND_FLOW_SCHEMA
+            status = "complete"
+            as_of_val = max((r["report_period"] for r in rows), default=None)
+
+        elif table_name == "fund_records":
+            limit_val = int(target.get("limit") or 100)
+            for r in chosen_records[-limit_val:]:
+                payload = _units_dict(r.get("payload_json"))
+                if payload:
+                    rows.append(payload)
+                else:
+                    rows.append(
+                        {
+                            "fund_code": r["fund_code"],
+                            "record_type": r["record_type"],
+                            "date": r["business_date"],
+                        }
+                    )
+            fields = {
+                "unit_nav": {"unit": "currency/share", "currency": "CNY"},
+                "cumulative_nav": {"unit": "currency/share", "currency": "CNY"},
+            }
+            status = (
+                "complete" if (target.get("start_date") and target.get("end_date")) else "snapshot"
+            )
+            as_of_val = max((str(r.get("date") or "") for r in rows), default=None) or None
+
+        elif table_name == "macro_series":
+            for r in chosen_records:
+                payload = _units_dict(r.get("payload_json"))
+                val = r["value_num"] if r.get("value_num") is not None else r.get("value_text")
+                row = dict(payload) if payload else {}
+                row.setdefault("series", r["series_key"])
+                row.setdefault("date", r["business_date"])
+                row.setdefault("report_period", r["reference_period"])
+                row.setdefault("release_id", r["release_version"])
+                if "value" not in row and val is not None:
+                    row["value"] = val
+                if r.get("available_at"):
+                    row.setdefault("published_at", r["available_at"])
+                rows.append(row)
+            if chosen_source == "bea_archive":
+                schema_version = BEA_ARCHIVE_SCHEMA
+            elif chosen_source == "akshare":
+                schema_version = CHINA_MACRO_SCHEMA
+            elif chosen_source == "ext_spdr":
+                schema_version = SPDR_NUMERIC_CONTRACT
+            elif chosen_source == "ext_wgc" and target.get("ext_dataset") in WGC_DATASETS:
+                schema_version = WGC_NUMERIC_CONTRACT
+            elif chosen_source == "ext_kapsarc" and target.get("ext_dataset") == "production":
+                schema_version = KAPSARC_NUMERIC_CONTRACT
+            elif (chosen_source, target.get("ext_dataset")) in OFFICIAL_NUMERIC:
+                schema_version = official_numeric_contract(chosen_source, target.get("ext_dataset"))
+            elif (chosen_source, target.get("ext_dataset")) in EXTERNAL_ENVELOPES:
+                schema_version = EXTERNAL_ENVELOPE_CONTRACT
+            units = _units_dict(chosen_records[0].get("units_json"))
+            fields = {
+                "value": {"unit": str(units.get("value") or "provider_native"), "currency": None}
+            }
+            status = "snapshot"
+            as_of_val = max(
+                (str(r.get("published_at") or r.get("date") or "") for r in rows), default=None
+            )
+
+        elif table_name == "market_snapshots":
+            for r in chosen_records:
+                payload = _units_dict(r.get("payload_json"))
+                row = dict(payload) if payload else {}
+                row.setdefault("item_key", r["item_key"])
+                row.setdefault("date", r["business_date"])
+                rows.append(row)
+            status = "snapshot"
+            as_of_val = max((str(r.get("date") or "") for r in rows), default=None) or None
+
+        elif table_name == "text_items":
+            limit_val = int(target.get("limit") or 50)
+            sorted_recs = sorted(
+                chosen_records,
+                key=lambda r: str(r.get("published_at") or r.get("business_date") or ""),
+                reverse=True,
+            )[:limit_val]
+            for r in sorted_recs:
+                rows.append(
+                    {
+                        "id": r["item_id"],
+                        "category": r.get("category"),
+                        "symbol": r.get("symbol"),
+                        "title": r.get("title"),
+                        "publisher": r.get("publisher"),
+                        "content": r.get("body_text") or r.get("summary") or r.get("title"),
+                        "summary": r.get("summary"),
+                        "published_at": r.get("published_at"),
+                        "date": r.get("business_date"),
+                        "source_url": r.get("url") or "",
+                    }
+                )
+            fields = {
+                "title": {"unit": "text", "currency": None},
+                "content": {"unit": "text", "currency": None},
+            }
+            status = "snapshot"
+            as_of_val = max(
+                (str(r.get("published_at") or r.get("date") or "") for r in rows), default=None
+            )
+        else:
+            status = "snapshot"
+            as_of_val = None
+
+        if query.as_of is not None:
+            as_of_val = query.as_of.astimezone(UTC).isoformat()
+
+        raw_bytes_list = self._read_raw_originals(chosen_records, rows)
+        all_pit_verified = all(
+            int(r.get("historical_pit_verified", 0)) == 1 and r.get("available_at") is not None
+            for r in chosen_records
+        )
+        metadata: dict[str, Any] = {
+            "local_store_hit": True,
+            "local_store_dataset_id": dataset_id,
+            "availability_basis": str(chosen_records[0].get("basis") or "first_observed"),
+            "historical_point_in_time": all_pit_verified,
+            "quality_accepted": True,
+        }
+        if schema_version is not None:
+            metadata["schema_version"] = schema_version
+
+        return providers.Result(
+            rows=rows,
+            raw=raw_bytes_list,
+            source_url=f"local-store://{dataset_id}/{chosen_source}",
+            status=status,
+            pages_fetched=1,
+            provider_total=len(rows),
+            pagination_complete=True,
+            fields=fields,
+            as_of=as_of_val,
+            raw_bytes=sum(len(b) for b in raw_bytes_list),
+            provider_id=chosen_source,
+            metadata=metadata,
+        )
+
+    def read_for_business_query(
+        self,
+        query: BusinessQuery,
+        *,
+        allowed_sources: set[str] | None = None,
+        expected_dates: Sequence[date | str] | None = None,
+    ) -> providers.Result | None:
+        """Attempt to satisfy a BusinessQuery from WorkDisk LocalDataStore; return None on miss."""
+        if not isinstance(query, BusinessQuery) or query.refresh or not self.enabled:
+            return None
+        if not self._store_ready():
+            return None
+
+        exact_source = (
+            query.source if (query.source != "auto" and not query.allow_fallback) else None
+        )
+        if (
+            exact_source is not None
+            and allowed_sources is not None
+            and exact_source not in allowed_sources
+        ):
+            return None
+
+        targets = self._resolve_targets(query, exact_source)
+        if not targets:
+            return None
+
+        for target in targets:
+            try:
+                read_res = self._store.query_records(
+                    target["dataset_id"],
+                    symbol=target.get("symbol"),
+                    start_date=target.get("start_date"),
+                    end_date=target.get("end_date"),
+                    as_of=query.as_of,
+                    source=exact_source,
+                    limit=max(int(target.get("limit") or 5000), 5000),
+                    table_name=target["table_name"],
+                )
+            except (LocalStoreError, sqlite3.Error, OSError, ValueError) as exc:
+                log.debug(
+                    "local_data_reader_query_miss",
+                    dataset_id=target["dataset_id"],
+                    error=str(exc),
+                )
+                continue
+
+            if not read_res.records:
+                continue
+
+            filtered = self._filter_target_records(
+                read_res.records,
+                query,
+                target,
+                allowed_sources=allowed_sources,
+            )
+            if not filtered:
+                continue
+
+            preferred_source = (
+                query.source if (query.source != "auto" and query.allow_fallback) else None
+            )
+            candidates = self._ranked_source_candidates(
+                filtered, exact_source, preferred_source=preferred_source
+            )
+            if not candidates:
+                continue
+
+            for chosen_source, chosen_records in candidates:
+                if not self._check_coverage_and_freshness(
+                    query,
+                    target,
+                    chosen_source,
+                    chosen_records,
+                    expected_dates,
+                ):
+                    continue
+
+                result = self._build_provider_result(query, target, chosen_source, chosen_records)
+                if not result.rows:
+                    continue
+                return result
+
+        return None
+
+    def read_market_overview(self, section: str, key: str = "*") -> dict[str, Any] | None:
+        """Cold-start read fallback for MarketService from local market_snapshots."""
+        if not self.enabled or not self._store_ready():
+            return None
+        snapshot_key = key if key and key != "*" else section
+        try:
+            read_res = self._store.query_records(
+                "market_quotes_indices.market_overview",
+                symbol=snapshot_key,
+                limit=20000,
+                table_name="market_snapshots",
+            )
+        except (LocalStoreError, sqlite3.Error, OSError, ValueError) as exc:
+            log.debug("local_data_reader_overview_miss", key=snapshot_key, error=str(exc))
+            return None
+
+        if not read_res.records:
+            return None
+
+        latest_date = max(str(r.get("business_date") or "") for r in read_res.records)
+        day_rows = [r for r in read_res.records if str(r.get("business_date") or "") == latest_date]
+        if not day_rows:
+            return None
+
+        rows: list[dict[str, Any]] = []
+        summary: dict[str, Any] = {}
+        for rec in day_rows:
+            payload = _units_dict(rec.get("payload_json"))
+            if rec.get("item_key") == "summary" and isinstance(payload.get("summary"), dict):
+                summary.update(payload["summary"])
+            elif payload:
+                rows.append(payload)
+
+        raw_snap_id = str(day_rows[0].get("snapshot_id") or "")
+        try:
+            snap_uuid = str(uuid.UUID(raw_snap_id))
+        except ValueError:
+            snap_uuid = str(
+                uuid.uuid5(uuid.NAMESPACE_URL, f"local-store:{snapshot_key}:{latest_date}")
+            )
+
+        newest_ingested = max(
+            (str(r.get("ingested_at") or "") for r in day_rows),
+            default=_utc_now(self.clock).isoformat(),
+        )
+        as_of_val = max(
+            (str(row.get("as_of") or "") for row in rows if row.get("as_of")),
+            default=f"{latest_date}T15:00:00+08:00",
+        )
+        result: dict[str, Any] = {
+            "snapshot_id": snap_uuid,
+            "provider": str(day_rows[0].get("source") or "local_cache"),
+            "source_url": f"local-store://market_quotes_indices.market_overview/{snapshot_key}",
+            "as_of": as_of_val,
+            "retrieved_at": newest_ingested,
+            "rows": rows,
+            "summary": summary,
+            "complete": True,
+            "pagination_complete": True,
+            "local_store_hit": True,
+        }
+        if ":" in snapshot_key and snapshot_key.startswith("indices:"):
+            result["index_set"] = snapshot_key.split(":", 1)[1]
+        return result
+
+
+__all__ = ["LocalDataReader"]

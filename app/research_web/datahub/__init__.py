@@ -101,6 +101,7 @@ class DataHub:
         monotonic_clock=time.monotonic,
         admission=None,
         warehouse=None,
+        local_reader=None,
     ):
         self.store = store
         self.snapshots = Snapshots(store)
@@ -130,6 +131,8 @@ class DataHub:
         self.closed = False
         self.admission = admission
         self.warehouse = warehouse
+        self.local_reader = local_reader
+        self._local_store_bound_digests: dict[tuple[str, str, str], str] = {}
         self.storage_runner = StorageRunner() if warehouse is not None else None
 
     def _storage(self) -> StorageRunner:
@@ -829,6 +832,75 @@ class DataHub:
                 raise
         return None, initial
 
+    async def _local_store_read(self, sid, query, initial, *, system_scope: bool = False):
+        if self.local_reader is None or not isinstance(query, BusinessQuery) or query.refresh:
+            return None, initial
+        excluded: set[str] = set()
+        for _ in range(16):
+            if not excluded:
+                result = await asyncio.to_thread(self.local_reader.read_for_business_query, query)
+            else:
+                catalog_sources = {
+                    item["id"] for item in self.admission_catalog().get("sources", [])
+                } - excluded
+                if not catalog_sources:
+                    return None, initial
+                result = await asyncio.to_thread(
+                    self.local_reader.read_for_business_query,
+                    query,
+                    allowed_sources=catalog_sources,
+                )
+            if result is None:
+                return None, initial
+            hit_source = result.provider_id or query.source
+            if not isinstance(hit_source, str) or not hit_source or hit_source == "auto":
+                return None, initial
+            try:
+                digest_before = self.source_configuration_digest(hit_source)
+                resolution = self._authorize_query(
+                    sid,
+                    query.model_copy(update={"source": hit_source, "allow_fallback": False}),
+                    storage_read=True,
+                    system_scope=system_scope,
+                )
+            except StoreError as exc:
+                log.info(
+                    "datahub_local_store_source_rejected",
+                    source=hit_source,
+                    code=exc.code,
+                )
+                if query.source == "auto" or query.allow_fallback:
+                    excluded.add(hit_source)
+                    continue
+                raise
+            if digest_before != self.source_configuration_digest(hit_source):
+                raise StoreError("本地存储来源授权已变化", "data_source_authorization_changed", 409)
+            meta = result.metadata or {}
+            expected_digest = meta.get("configuration_digest")
+            if expected_digest is not None:
+                if expected_digest != digest_before:
+                    log.info("datahub_local_store_digest_mismatch", source=hit_source)
+                    if query.source == "auto" or query.allow_fallback:
+                        excluded.add(hit_source)
+                        continue
+                    return None, initial
+            else:
+                bound_key = (
+                    str(getattr(self.local_reader, "root", "")),
+                    hit_source,
+                    str(meta.get("local_store_dataset_id") or ""),
+                )
+                prev_digest = self._local_store_bound_digests.get(bound_key)
+                if prev_digest is not None and prev_digest != digest_before:
+                    log.info("datahub_local_store_bound_digest_mismatch", source=hit_source)
+                    if query.source == "auto" or query.allow_fallback:
+                        excluded.add(hit_source)
+                        continue
+                    return None, initial
+                self._local_store_bound_digests[bound_key] = digest_before
+            return result, resolution
+        return None, initial
+
     async def _execute_business(self, sid, call_id, query, initial, *, system_scope=False):
         """Reauthorize each attempt; explicit fixed-source requests stay fixed."""
 
@@ -1271,7 +1343,7 @@ class DataHub:
         self._authorize_query(
             sid,
             query,
-            storage_read=self.warehouse is not None,
+            storage_read=(self.warehouse is not None or self.local_reader is not None),
             system_scope=_system_scope,
         )
         key = (sid, call_id)
@@ -1286,14 +1358,17 @@ class DataHub:
                     raise StoreError(
                         "规范历史不能替代普通供应商查询缓存", "data_cache_not_equivalent", 409
                     )
+                meta = manifest.get("provider_metadata", {})
                 self._authorize_query(
                     sid,
                     query,
                     provider=manifest.get("provider"),
                     cached=True,
                     authorization_fingerprint=manifest.get("authorization_fingerprint"),
-                    storage_read=self.warehouse is not None
-                    and manifest.get("provider_metadata", {}).get("warehouse_hit") is True,
+                    storage_read=(
+                        (self.warehouse is not None and meta.get("warehouse_hit") is True)
+                        or (self.local_reader is not None and meta.get("local_store_hit") is True)
+                    ),
                     system_scope=_system_scope,
                 )
                 return self.short(sid, manifest, cache_hit=receipt["cache_hit"])
@@ -1850,10 +1925,11 @@ class DataHub:
             resolution = self._authorize_query(
                 sid,
                 query,
-                storage_read=self.warehouse is not None,
+                storage_read=(self.warehouse is not None or self.local_reader is not None),
                 system_scope=system_scope,
             )
             warehouse_result = None
+            local_store_result = None
             prepare = getattr(self.warehouse, "prepare", None)
             if callable(prepare):
                 calendar_version = await prepare(
@@ -1873,7 +1949,11 @@ class DataHub:
                 warehouse_result, resolution = await self._warehouse_read(
                     sid, query, resolution, system_scope=system_scope
                 )
-            if not query.refresh and warehouse_result is None:
+                if warehouse_result is None:
+                    local_store_result, resolution = await self._local_store_read(
+                        sid, query, resolution, system_scope=system_scope
+                    )
+            if not query.refresh and warehouse_result is None and local_store_result is None:
                 for candidate in self.list(sid):
                     if (
                         isinstance(query, BusinessQuery)
@@ -2009,11 +2089,12 @@ class DataHub:
                 isinstance(query, BusinessQuery)
                 and query.as_of is not None
                 and warehouse_result is None
+                and local_store_result is None
             ):
                 # Live providers cannot prove historical availability. Only a
-                # warehouse as-of view may satisfy this contract.
+                # warehouse or PIT-verified local store view may satisfy this contract.
                 raise StoreError("该历史时点尚无已验证的数据仓库视图", "data_pit_unavailable", 409)
-            if warehouse_result is None:
+            if warehouse_result is None and local_store_result is None:
                 resolution = self._authorize_query(
                     sid,
                     query,
@@ -2028,6 +2109,8 @@ class DataHub:
             )
             if warehouse_result is not None:
                 result = warehouse_result
+            elif local_store_result is not None:
+                result = local_store_result
             else:
                 result, resolution = await self._execute_business(
                     sid, call_id, query, resolution, system_scope=system_scope
@@ -2055,7 +2138,11 @@ class DataHub:
                     if before and not result.rows:
                         result.status = "empty"
                         result.limitations.append("来源快照已取得，但没有匹配关键词的电报。")
-                if self.warehouse is not None and warehouse_result is None:
+                if (
+                    self.warehouse is not None
+                    and warehouse_result is None
+                    and local_store_result is None
+                ):
                     try:
                         version = await self._storage().run(
                             self.warehouse.ingest,

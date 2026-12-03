@@ -4,6 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
+from test_api import isolated_keyring  # noqa: F401
 
 from app.research_web.automation.models import AutomationError
 from app.research_web.automation.routes import router
