@@ -37,7 +37,7 @@ RETIRED_STOCK_TOOLS = {
     "get_stock_activity",
     "get_industry_snapshot",
 }
-SCOPES = ["rwb.read", "rwb.data.query"]
+SCOPES = ["rwb.read", "rwb.data.configured"]
 ORIGIN = "http://127.0.0.1:18443"
 WK_ORIGIN = "http://127.0.0.1:18181"
 PASSWORD = "correct horse battery staple"
@@ -85,7 +85,7 @@ def test_data_scope_is_explicit_persistent_and_revocable(tmp_path):
     refreshed = reopened.rotate_refresh(
         tokens.refresh_token, client_id="rwb-weknora", scopes=SCOPES
     )
-    assert refreshed.scope == "rwb.read rwb.data.query"
+    assert refreshed.scope == "rwb.read rwb.data.configured"
     reopened.revoke_grant(record.grant_id, user_id=user.id)
     with pytest.raises(AccountError):
         reopened.verify_access(refreshed.access_token, resource=store.resource)
@@ -102,6 +102,7 @@ def test_refresh_cannot_upgrade_an_old_readonly_grant(tmp_path):
 def test_data_scope_requires_base_read_and_registered_weknora_client(tmp_path):
     _, user, store = oauth(tmp_path)
     for client_id, scopes, callback in (
+        ("rwb-weknora", ["rwb.data.configured"], WK_ORIGIN + "/api/v1/mcp-oauth/callback"),
         ("rwb-weknora", ["rwb.data.query"], WK_ORIGIN + "/api/v1/mcp-oauth/callback"),
         ("rwb-codex-native", SCOPES, "http://127.0.0.1/callback"),
     ):
@@ -116,14 +117,14 @@ def test_data_scope_requires_base_read_and_registered_weknora_client(tmp_path):
             )
 
 
-def test_oauth_http_consent_names_public_provider_execution(tmp_path):
+def test_oauth_http_consent_names_configured_datahub_execution(tmp_path):
     accounts, user, store = oauth(tmp_path)
     session, _ = accounts.login(user.username, PASSWORD)
     with TestClient(
         Starlette(routes=create_oauth_routes(OAuthProvider(store))), base_url=ORIGIN
     ) as client:
         metadata = client.get("/.well-known/oauth-authorization-server").json()
-        assert metadata["scopes_supported"] == [*SCOPES, "rwb.data.configured"]
+        assert metadata["scopes_supported"] == SCOPES
         response = client.get(
             "/authorize",
             params={
@@ -142,7 +143,7 @@ def test_oauth_http_consent_names_public_provider_execution(tmp_path):
             response.headers["location"], headers={"Cookie": "rwb_session=" + session}
         )
         assert page.status_code == 200
-        assert "FRED" in page.text and "BLS" in page.text and "快照" in page.text
+        assert "DataHub" in page.text and "凭据" in page.text and "快照" in page.text
         request_id = parse_qs(urlsplit(response.headers["location"]).query)["request_id"][0]
         denied = client.post(
             "/mcp/consent",
@@ -407,9 +408,9 @@ def completed(env, token, query_id):
 
 def test_mcp_public_query_reuses_datahub_and_preserves_frozen_evidence(gateway):
     env = gateway
-    query_only_token = grant(env.store, env.user).access_token
+    query_only_token = grant(env.store, env.user, ["rwb.read", "rwb.data.query"]).access_token
     assert len(mcp(env, query_only_token)["tools"]) == 6
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     tools = mcp(env, token)["tools"]
     assert len(tools) == 59
     assert not next(t for t in tools if t["name"] == "get_economic_series")["annotations"][
@@ -466,14 +467,14 @@ def test_old_readonly_token_cannot_discover_or_execute_query_tools(gateway):
 def test_resource_metadata_advertises_optional_scope_without_requiring_it(gateway):
     env = gateway
     metadata = env.client.get("/.well-known/oauth-protected-resource/mcp").json()
-    assert metadata["scopes_supported"] == [*SCOPES, "rwb.data.configured"]
+    assert metadata["scopes_supported"] == SCOPES
     readonly = grant(env.store, env.user, ["rwb.read"]).access_token
     assert len(mcp(env, readonly)["tools"]) == 4
 
 
 def test_query_results_are_grant_bound_and_revocation_withholds_bytes(gateway, monkeypatch):
     env = gateway
-    scopes = [*SCOPES, "rwb.data.configured"]
+    scopes = SCOPES
     pair = grant(env.store, env.user, scopes)
     token = pair.access_token
     other = grant(env.store, env.user, scopes).access_token
@@ -508,7 +509,7 @@ def test_query_results_are_grant_bound_and_revocation_withholds_bytes(gateway, m
 
 def test_provider_403_is_reported_without_successful_snapshot(gateway):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     query = content(
         mcp(
             env,
@@ -638,21 +639,184 @@ async def test_real_service_only_launcher_reaches_datahub_without_dsh(tmp_path):
 
 def test_configured_scope_needs_fresh_explicit_authorization(gateway):
     env = gateway
-    pair = grant(env.store, env.user)
-    assert len(mcp(env, pair.access_token)["tools"]) == 6
-    denied = mcp(env, pair.access_token, "rwb_datahub_catalog")
-    assert denied.get("isError") is True
+    pair = grant(env.store, env.user, ["rwb.read"])
+    assert len(mcp(env, pair.access_token)["tools"]) == 4
+    denied_catalog = mcp(env, pair.access_token, "rwb_datahub_catalog")
+    assert denied_catalog.get("isError") is True
+    denied_status = mcp(env, pair.access_token, "rwb_datahub_status", query_id=str(uuid4()))
+    assert denied_status.get("isError") is True
+    with pytest.raises(AccountError, match="invalid_scope"):
+        env.store.rotate_refresh(pair.refresh_token, client_id="rwb-weknora", scopes=SCOPES)
+
+
+def test_legacy_data_query_alias_remains_accepted_without_escalation(gateway):
+    from app.research_web.mcp_facade.backend import public_data_query
+
+    env = gateway
+    # Discovery metadata advertises only the 2 primary scopes, while client registration
+    # still accepts legacy rwb.data.query grants/refreshes.
+    assert (
+        env.client.get("/.well-known/oauth-authorization-server").json()["scopes_supported"]
+        == SCOPES
+    )
+    assert (
+        env.client.get("/.well-known/oauth-protected-resource/mcp").json()["scopes_supported"]
+        == SCOPES
+    )
+    loaded = asyncio.run(OAuthProvider(env.store).get_client("rwb-weknora"))
+    assert loaded is not None and "rwb.data.query" in (loaded.scope or "").split()
+
+    accounts = env.store.accounts
+    session, _ = accounts.login(env.user.username, PASSWORD)
+    legacy_scopes = ["rwb.read", "rwb.data.query"]
+    auth_resp = env.client.get(
+        "/authorize",
+        params={
+            "client_id": "rwb-weknora",
+            "response_type": "code",
+            "scope": " ".join(legacy_scopes),
+            "redirect_uri": WK_ORIGIN + "/api/v1/mcp-oauth/callback",
+            "code_challenge": CHALLENGE,
+            "code_challenge_method": "S256",
+        },
+        headers={"Cookie": "rwb_session=" + session},
+        follow_redirects=False,
+    )
+    assert auth_resp.status_code == 302
+    consent_page = env.client.get(
+        auth_resp.headers["location"], headers={"Cookie": "rwb_session=" + session}
+    )
+    assert consent_page.status_code == 200
+    assert (
+        "FRED" in consent_page.text
+        and "BLS" in consent_page.text
+        and "快照" in consent_page.text
+        and "DataHub" not in consent_page.text
+    )
+    request_id = parse_qs(urlsplit(auth_resp.headers["location"]).query)["request_id"][0]
+    allowed = env.client.post(
+        "/mcp/consent",
+        data={"request_id": request_id, "decision": "allow"},
+        headers={"Cookie": "rwb_session=" + session, "Origin": ORIGIN},
+        follow_redirects=False,
+    )
+    code = parse_qs(urlsplit(allowed.headers["location"]).query)["code"][0]
+    exchanged = env.client.post(
+        "/token",
+        data={
+            "grant_type": "authorization_code",
+            "client_id": "rwb-weknora",
+            "code": code,
+            "code_verifier": VERIFIER,
+            "redirect_uri": WK_ORIGIN + "/api/v1/mcp-oauth/callback",
+        },
+    )
+    assert exchanged.status_code == 200, exchanged.text
+    pair = exchanged.json()
+    assert pair["scope"] == "rwb.read rwb.data.query"
+
+    refreshed = env.client.post(
+        "/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": "rwb-weknora",
+            "refresh_token": pair["refresh_token"],
+            "scope": "rwb.read rwb.data.query",
+        },
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    legacy_pair = refreshed.json()
+    assert legacy_pair["scope"] == "rwb.read rwb.data.query"
+
+    # Legacy grant exposes exactly 6 tools (4 base + status + cancel), not catalog or 52 tasks.
+    listed_names = {t["name"] for t in mcp(env, legacy_pair["access_token"])["tools"]}
+    assert listed_names == {
+        "rwb_capabilities_list",
+        "rwb_datasets_list",
+        "rwb_dataset_read",
+        "rwb_source_read",
+        "rwb_datahub_status",
+        "rwb_datahub_cancel",
+    }
+    assert mcp(env, legacy_pair["access_token"], "rwb_datahub_catalog").get("isError") is True
+    assert (
+        mcp(
+            env,
+            legacy_pair["access_token"],
+            "get_economic_series",
+            request_id="legacy-blocked-1",
+            series="us_dff",
+            start_date="2024-01-02",
+            end_date="2024-01-08",
+        ).get("isError")
+        is True
+    )
+    # Cannot silently escalate legacy rwb.data.query grant to rwb.data.configured via refresh.
     with pytest.raises(AccountError, match="invalid_scope"):
         env.store.rotate_refresh(
-            pair.refresh_token, client_id="rwb-weknora", scopes=[*SCOPES, "rwb.data.configured"]
+            legacy_pair["refresh_token"], client_id="rwb-weknora", scopes=SCOPES
         )
+    escalate_http = env.client.post(
+        "/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": "rwb-weknora",
+            "refresh_token": legacy_pair["refresh_token"],
+            "scope": " ".join(SCOPES),
+        },
+    )
+    assert escalate_http.status_code == 400 and escalate_http.json()["error"] == "invalid_scope"
+
+    # Existing public external_data query under this legacy grant remains readable/cancellable.
+    legacy_record = env.store.verify_access(
+        legacy_pair["access_token"], resource=env.store.resource
+    )
+
+    async def submit_and_finish_public_query():
+        result = await env.datahub._submit_business_query(
+            legacy_record,
+            "legacy-existing-fred",
+            public_data_query("ext_fred", "DFF", "2024-01-02", "2024-01-08"),
+        )
+        for _ in range(30):
+            current = await env.datahub.status(legacy_record, result["id"])
+            if current["status"] != "running":
+                break
+            await asyncio.sleep(0.01)
+        return result
+
+    submitted = asyncio.run(submit_and_finish_public_query())
+    status = completed(env, legacy_pair["access_token"], submitted["id"])
+    assert status["status"] == "completed" and status["data_success"] is True
+    cancelled = content(
+        mcp(env, legacy_pair["access_token"], "rwb_datahub_cancel", query_id=submitted["id"])
+    )
+    assert cancelled["id"] == submitted["id"]
 
 
 def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
+    from app.research_web.mcp_facade.config import RESPONSE_BYTES
+
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     assert len(mcp(env, token)["tools"]) == 59
-    catalog = content(mcp(env, token, "rwb_datahub_catalog"))
+    raw_response = env.client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "rwb_datahub_catalog", "arguments": {}},
+        },
+        headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2025-11-25",
+        },
+    )
+    assert raw_response.status_code == 200, raw_response.text
+    assert len(raw_response.content) < RESPONSE_BYTES
+    catalog = content(raw_response.json()["result"])
     sources = {item["id"] for item in catalog["sources"]}
     assert "ext_worldbank" in sources
     assert "ext_finance_mcp" not in sources
@@ -680,7 +844,7 @@ def test_configured_catalog_reuses_account_readiness_without_fetch(gateway):
 
 def test_business_tools_list_is_grouped_by_domain_without_scope_changes(gateway):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     listed = mcp(env, token)
     tools = {tool["name"]: tool for tool in listed["tools"]}
     assert len(tools) == 59
@@ -737,7 +901,7 @@ def test_stock_source_views_preserve_omission_through_mcp_sdk(gateway, monkeypat
         return {"id": "stock-source-view-fixture"}
 
     monkeypatch.setattr(env.datahub, "_submit_business_query", record_query)
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     asset = "002242.SZ"
     cases = (
         (
@@ -804,7 +968,7 @@ def test_stock_source_views_preserve_omission_through_mcp_sdk(gateway, monkeypat
 
 def test_configured_scope_rejects_direct_calls_to_hidden_raw_and_retired_tools(gateway):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     for name, arguments in (
         *((name, {"request_id": "retired"}) for name in sorted(RETIRED_STOCK_TOOLS)),
         ("rwb_datahub_query", query_args()),
@@ -844,7 +1008,7 @@ def test_configured_scope_rejects_direct_calls_to_hidden_raw_and_retired_tools(g
 
 def test_business_kline_uses_original_query_status_and_gangtise_binding(gateway, monkeypatch):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     described = {item["name"]: item for item in mcp(env, token)["tools"]}
     macro_schema = described["get_economic_series"]["inputSchema"]
     assert {"start_date", "end_date"} <= set(macro_schema["required"])
@@ -946,7 +1110,7 @@ def test_business_kline_uses_original_query_status_and_gangtise_binding(gateway,
 
 def test_business_financial_news_uses_cls_telegraph_and_canonical_fields(gateway):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     calls = []
 
     def provider(request):
@@ -1007,7 +1171,7 @@ def test_business_financial_news_uses_cls_telegraph_and_canonical_fields(gateway
 )
 def test_phase6_documents_freeze_a_single_verified_page(gateway, tool, operation, id_key, date_key):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     env.service.datahub.connections.save_source("ext_finance_mcp", {"api_key": "fixture"})
     calls = []
 
@@ -1084,7 +1248,7 @@ def test_phase6_documents_freeze_a_single_verified_page(gateway, tool, operation
 
 def test_phase6_news_and_calendar_reuse_frozen_results(gateway):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     responses = {
         "http://47.92.168.126/vibe-research/api/news?code=600519": {
             "data": [
@@ -1131,7 +1295,7 @@ def test_phase6_news_and_calendar_reuse_frozen_results(gateway):
 
 def test_business_economic_series_routes_us_fred_through_frozen_snapshot(gateway):
     env = gateway
-    token = grant(env.store, env.user, [*SCOPES, "rwb.data.configured"]).access_token
+    token = grant(env.store, env.user, SCOPES).access_token
     calls = []
 
     def provider(request):

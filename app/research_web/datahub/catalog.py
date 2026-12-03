@@ -1192,7 +1192,7 @@ def build_catalog(
         "needs_configuration": sum(not source["readiness"]["configured"] for source in sources),
         "unavailable": sum(source["readiness"]["health"] == "unavailable" for source in sources),
     }
-    from ..mcp_facade.domains import DOMAINS
+    from .domains import DOMAINS
 
     business_domains = [
         {

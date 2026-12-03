@@ -6,7 +6,7 @@
 
 ## 来源不可用
 
-在「能力中心 → 连接器 → 全部连接器」找到来源，打开「查看详情」。检查「DataHub 已适配」「配置齐备」「依赖齐备」「允许调用」和「当前可调用」，再查看最近的健康结果。具体步骤见[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)。
+在 Research Web 打开「设置 → 数据源」（或调用 `GET /api/research/data/catalog`）找到对应来源，检查「DataHub 已适配」「配置齐备」「依赖齐备」「允许调用」和「当前可调用」，再查看最近的健康状态。具体步骤见[确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)。
 
 ## 查询超时或一直运行
 
@@ -22,7 +22,7 @@
 
 ## MCP 工具找不到或无权
 
-先核对 RWB 实例地址、应用身份与当前授权，再执行 `tools/list`。只有 `rwb.read` 时，先完成已授权资料读取。需要发起新的数据查询时，请管理员核对取数权限和来源配置；可调用工具以当前授权返回的列表为准。见 [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)。
+先核对 RWB 实例地址、应用身份与当前授权，再执行 `tools/list`。只有 `rwb.read` 时，先完成已授权资料读取。需要发起新的数据查询时，请管理员核对 `rwb.data.configured` 授权与来源配置；可调用工具以当前授权返回的列表为准。见 [数据工具（DataHub Tools）](../../../outputs/research-web-architecture/reference-mcp.html)。
 
 ## 搜索没有结果
 

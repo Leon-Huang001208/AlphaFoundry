@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from ..market_store import MarketStoreError
 from ..mcp_facade.read_policy import HEADER, VERSION, strict_read
-from ..mcp_facade.task_contracts import TASKS, business_directory
 from ..scenario_handoffs import trusted_context as scenario_context
 from ..store import StoreError
 from .connections import (
@@ -26,6 +25,7 @@ from .contracts import (
     ToolExecutionRequest,
 )
 from .snapshots import SYSTEM_SCOPES
+from .task_contracts import TASKS, business_directory
 
 router = APIRouter(prefix="/api/research")
 
@@ -569,6 +569,7 @@ async def business_query(
             allow_fallback=False,
             purpose="research",
             quality="strict",
+            limit_before_search=True,
             parameters=parameters,
         )
     try:

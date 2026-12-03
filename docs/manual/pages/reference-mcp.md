@@ -1,33 +1,37 @@
-先在客户端执行 `tools/list`，确认当前令牌能看到的工具，或通过 Web/内部接口 `GET /api/research/data/tools` 查看完整业务工具目录。按任务选择入口：
+**数据工具（DataHub Tools）**是 Research Workbench 的统一金融数据契约底座：HTTP API（`GET /api/research/data/tools`、`POST /api/research/data/tools/{tool_name}/execute`）、入站 MCP（`/mcp`）与后续 CLI 共用同一套 **7 个 Wind 业务域共 52 个业务工具** 契约（`rwb.business_directory.v1`）；另有 **7 个 `rwb_*` MCP 协议配套工具**仅用于入站 MCP 的只读材料发现、快照读取、状态查询与取消。
 
-- **读取已授权资料**。持有 `rwb.read` 时，使用冻结档案共享工具查数据行、清单或原文。操作见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。
-- **发起新的数据查询**。按 Wind 七个业务域选择工具。MCP 客户端提交后保存返回的查询 `id`，用 `rwb_datahub_status(query_id=id)` 读取状态和冻结结果；Web 工作台与内部调用统一使用 `POST /api/research/data/tools/{tool_name}/execute` 或 `POST /api/research/data/queries`。
+按任务选择入口：
 
-Wind 七域目录（`rwb.business_directory.v1`）是入站 MCP 与 DataHub 的唯一对外取数入口，共 7 个激活业务域、52 个已注册业务工具。旧版 raw 查询工具已彻底移除，不再保留并行取数通道。下文记录全部已注册工具的签名、参数契约、返回口径与底层来源；当前部署和授权以实际发现结果为准。
+- **读取已授权冻结材料（MCP `rwb.read`）**。持有基础只读权限时，使用 `rwb_capabilities_list`、`rwb_datasets_list`、`rwb_dataset_read`、`rwb_source_read` 读取批准共享的数据行、清单或原文（不触发外部数据源调用）。操作见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。
+- **发起新的数据查询（`rwb.data.configured` / HTTP API）**。按 Wind 七个业务域选择 52 个数据工具之一：
+  - **HTTP API**：调用 `POST /api/research/data/tools/{tool_name}/execute` 直接提交并取得冻结结果与 `rows`。
+  - **MCP `/mcp`**：提交业务工具后保存返回的查询 `id`，再调用 `rwb_datahub_status(query_id=id)` 读取状态、分页与冻结快照，或用 `rwb_datahub_catalog` 查看当前账号可调用来源与可用性，用 `rwb_datahub_cancel(query_id=id)` 取消在途查询。
+
+旧版 raw 查询工具及旧 `/api/research/intel/*`、旧 `/api/research/market/*` 取数接口已彻底下线。每个业务工具的静态四态可用性（`available` 35 项、`credential_required` 11 项、`qa_only` 5 项、`planned` 1 项）由源码 `app/research_web/datahub/task_contracts.py` 与 `catalog.py` 自动派生，当前实例实际权限仍以 `tools/list` 与 `GET /api/research/data/tools` 返回为准。
 
 ## `stock_data` · 股票数据
 
-状态：`available` · 覆盖沪深京 A 股与美股（`.US`）条件筛选、行情指标、日/分/复权 K 线、快照、公司档案、财务基本面、股东、事件、技术面、风险度量与交易日历。
+状态：`available` · 覆盖沪深京 A 股与美股（`.US`）条件筛选、行情指标、日/分/复权 K 线、快照、公司档案、财务基本面、股东、事件、资金流/技术面、风险度量与交易日历（16 项 `available`，3 项 `credential_required`）。
 
 | 工具 | 一句话用途 |
 | --- | --- |
 | `search_stocks` | 按自然语言条件或交易所/板块筛选沪深京股票池，或按关键字检索标的 |
-| `get_stock_price_indicators` | 获取指定股票的截面行情与估值指标（支持 `windcode`+`indexes` 或标准字段） |
+| `get_stock_price_indicators` | 获取指定股票的截面行情与估值指标（支持 `windcode`+`indexes` 或 `assets`+`fields`） |
 | `get_stock_kline` | 获取单只沪深 A 股（不复权/分钟 K/近端样本）或美股（`.US`）K 线 |
 | `get_stock_quote` | 获取 1–20 只沪深 A 股快照、交易所/板块分页快照、分钟线或新浪报价原文 |
-| `get_stock_basicinfo` | 获取股票基本档案、上市板块与东财 F10 概况（支持结构化或自然语言） |
-| `get_stock_fundamentals` | 获取股票多期财务基本面与业绩指标（支持结构化或自然语言） |
+| `get_stock_basicinfo` | 获取东财 F10 基本档案/经营要点，或经自然语言 `question` 走金融 MCP 问答 |
+| `get_stock_fundamentals` | 获取股票多期财务基本面与业绩指标，支持结构化参数或自然语言提问 |
 | `get_stock_equity_holders` | 获取股东户数、最新前十名股东或历史前十大流通股东（支持自然语言） |
-| `get_stock_events` | 获取停复牌、分红送转等股票事件数据（需已配置供应商） |
-| `get_stock_technicals` | 获取股票资金流向与技术面统计数据 |
-| `get_risk_metrics` | 获取股票波动率、回撤、Beta 等风险度量（需已配置风险适配器） |
+| `get_stock_events` | 获取停复牌、分红送转等股票事件数据（`credential_required`，需天软 CJPY 或 `question`） |
+| `get_stock_technicals` | 默认取近 60 个日历日内个股资金流向（`dataset="fund_flow"`，必填 `start_date`/`end_date`）；技术指标（MACD/RSI/BOLL）待接入 |
+| `get_risk_metrics` | 获取股票波动率、回撤、Beta 等风险度量（`credential_required`，需 `ext_finance_mcp`） |
 | `get_stock_financials` | 获取 A 股财务摘要/利润表/比率/东财主要指标，或美股 `.US` 报表与比率 |
 | `get_stock_market_snapshot` | 分页获取新浪沪深 A 股全市场行情快照原生字段 |
 | `get_stock_limit_up_pool` | 获取指定交易日的东财沪深 A 股涨停池 |
 | `get_stock_billboard` | 按证券分页获取东财个股龙虎榜上榜日期、原因与净买入 |
 | `get_stock_company_profile` | 获取东财 F10 公司概况或经营要点 |
 | `get_stock_fund_flow` | 获取沪深个股资金流（区间少于 60 天） |
-| `get_stock_margin_trading` | 获取沪深个股融资融券（区间少于 60 天） |
+| `get_stock_margin_trading` | 获取沪深个股融资融券（`credential_required`，区间少于 60 天） |
 | `search_assets` | 按代码或中文简称检索沪深 A 股证券身份 |
 | `get_trading_calendar` | 查询 CN 权威已发布开闭市交易日历 |
 
@@ -53,7 +57,7 @@ search_stocks(
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `wind` / `ext_finance_mcp` 适配器，未配置时拒绝。 |
+| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `ext_finance_mcp`（`alpha_query`），未配置时拒绝。 |
 | `lang` | `string` | 可选，默认 `'中文'` | 枚举：`"中文"` / `"English"`（部分工具含 `"CNS"` / `"ENS"`） | 自然语言查询或返回语言设置。 |
 | `version` | `string \| null` | 可选，默认 `None` | 长度 `<= 64` | 可选目录或接口版本标识。 |
 | `exchange` | `string \| null` | 可选，默认 `None` | 枚举：`"ALL"` / `"SH"` / `"SZ"` / `"BJ"` | 按交易所筛选标的池。 |
@@ -89,8 +93,7 @@ search_stocks(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 池筛选 | `eastmoney_market` | 免费公开接口 | 沪深京股票池（`exchange`/`board`/`query`） | `asset`, `code`, `name`, `exchange`, `board`, `price` | 传 `exchange`/`board` 或纯 `query` 时自动使用。 |
-| 身份检索 | `tinysoft` / `akshare` / `baostock` | 按目录配置 | 沪深 A 股证券目录 | `asset_id`, `code`, `name`, `market`, `asset_type` | 按优先级解析代码与中文名称。 |
-| NL 筛选 | `wind` / `ext_finance_mcp` | 需已配置凭据 | 自然语言 `question` 选股 | 匹配股票列表及指标 | 未配置对应供应商时拒绝，返回 `data_capability_unavailable`。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 选股（`alpha_query`） | 依上游问答返回 | 仅传 `question` 时路由至 `alpha_query`；未配置时返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -102,24 +105,22 @@ get_stock_price_indicators(
     windcode: str | None = None,
     indexes: str | list[str] | None = None,
     assets: list[str] | None = None,
-    index_set: Literal['core-v1', 'terminal-v2', 'global-v1'] | None = None,
     fields: list[str] | None = None,
     refresh: bool = False,
 ) -> dict
 ```
 
-获取指定股票的截面行情与估值指标（支持 windcode+indexes 或标准字段列表）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取指定股票的截面行情与估值指标（支持 `windcode`+`indexes` 或 `assets`+`fields`；独立使用 `StockPriceIndicators` 契约，不接受指数专用的 `index_set` 参数）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_stock_price_indicators）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
-| `indexes` | `string \| list[str] \| null` | 可选，默认 `None` | 逗号分隔字符串或字符串列表 | 待读取的指标名称列表。 |
+| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券代码（如 `600519.SH`），须与 `indexes` 搭配使用。 |
+| `indexes` | `string \| list[str] \| null` | 条件必填（默认 `None`） | 逗号分隔字符串或字符串列表 | 待读取的指标名称列表（与 `windcode` 搭配使用）。 |
 | `assets` | `list[str] \| null` | 条件必填（默认 `None`） | 长度 `1..20`、不重复的证券代码列表 | 批量查询的证券代码列表。 |
-| `index_set` | `string \| null` | 条件必填（默认 `None`） | 枚举：`"core-v1"` / `"terminal-v2"` / `"global-v1"` | 预置指数集合标识。 |
-| `fields` | `list[str] \| null` | 可选，默认 `None` | 受支持的标准化行情字段列表 | 请求返回的快照字段子集。 |
+| `fields` | `list[str] \| null` | 可选，默认 `None` | 受支持的标准化行情字段列表 | 请求返回的快照字段子集（默认 `["price"]`）。 |
 | `refresh` | `boolean` | 可选，默认 `False` | 布尔值（严格 `bool`） | 是否跳过缓存强制从源刷新。 |
 
 #### 返回字段（get_stock_price_indicators）
@@ -154,7 +155,10 @@ get_stock_price_indicators(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `tinysoft` / `wind` / `akshare` | 依账号配置 | 对应市场与标的 | 依 `manifest.fields` 声明 | 未配置或无匹配源时明确返回可用性错误，不补造数据。 |
+| 1（公开优先） | `eastmoney_market` | 免费公开接口 | 沪深北 A 股（`quotes`） | `price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | 免费公开优先源，支持实时/延迟估值快照；非完整历史 PIT。 |
+| 2（账户） | `tinysoft` | `CJ_KEY` + `cjpy` | 单只沪深 A 股快照 | `price`, `change_pct`, `volume`, `turnover`, `pe_ttm`, `pb`, `total_shares` | 单只支持；多股自动跳过。 |
+| 3（账户） | `wind` | 本机 Wind Excel | 1–20 只沪深 A 股 | `price`（映射 `close`）, `pe_ttm`, `pb`, `total_shares` | 不提供成交额 `turnover`。 |
+| 4（公开回退） | `akshare` | 免费 + `akshare` SDK | 1–20 只沪深 A 股 | `price`, `change_pct`, `volume`, `turnover` | **不提供 `pe_ttm` / `pb`**；取最近日线报价。 |
 
 ---
 
@@ -235,7 +239,8 @@ get_stock_kline(
 | 4（A 股） | `akshare` | 免费 + `akshare` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 受上游公开口限流影响。 |
 | 5（A 股） | `baostock` | 免费 + `baostock` SDK | 沪深 A 股历史日 K | `date`, `open`, `high`, `low`, `close`, `volume`, `turnover`, `turnover_rate_pct` | 偶发连接超时（12s 预算）。 |
 | 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` | 美股 `.US` 日 K（`cboe`） | `date`, `open`, `high`, `low`, `close`, `volume` | 独立子进程（8–10s）；币种与 PIT 未认证。 |
-| 专用 | `ext_sina` / `ext_tencent` | 公开接口 | `sina_recent` / `tencent_qfq_recent` | 近端日线或腾讯 `qfqday` | 仅单股近端样本；复权锚点未认证。 |
+| 专用（`sina_recent`） | `ext_sina` | 公开接口 | 单股新浪近端日线样本 | 近端 `date`, `open`, `high`, `low`, `close`, `volume` | 仅单股近端样本；复权锚点未认证。 |
+| 专用（`tencent_qfq_recent`） | `ext_tencent` | 公开接口 | 单股腾讯近端前复权日线 | 腾讯 `qfqday` 原生列 | 仅单股近端样本；复权锚点未认证。 |
 
 ---
 
@@ -378,9 +383,8 @@ get_stock_basicinfo(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | A 股档案（`profile`） | 公司基础档案字段 | 需有效天软配置。 |
-| 2 | `wind` | 本机 Wind Excel | A 股基本档案（`basicinfo`） | 证券代码、简称、上市板块等 | 需本机 Wind 会话。 |
-| 专用 | `ext_eastmoney` | 免费公开接口 | 东财 F10 概况与经营要点 | `ORG_PROFILE`, `KEYWORD`, `MAINPOINT_CONTENT` | 当前快照，历史 PIT 未认证。 |
+| 1（结构化） | `ext_eastmoney` | 免费公开接口 | 东财 F10 概况与经营要点（`stock-company-profile` / `stock-company-operations`） | `ORG_PROFILE`, `KEYWORD`, `MAINPOINT_CONTENT` | 当前快照，历史 PIT 未认证；`wind`/`tinysoft` 尚未接入 `company_profile`。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 查询（`alpha_query`） | 依上游问答返回 | 仅传 `question` 时路由至 `alpha_query`；未配置时返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -445,7 +449,11 @@ get_stock_fundamentals(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `tinysoft` / `wind` / `akshare` | 依账号配置 | 对应市场与标的 | 依 `manifest.fields` 声明 | 未配置或无匹配源时明确返回可用性错误，不补造数据。 |
+| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | A 股财务摘要 | 依 `manifest.fields` 声明 | 需有效天软配置，仅摘要非完整三大表。 |
+| 2 | `wind` | 本机 Wind Excel | A 股财务指标 | 依 `manifest.fields` 声明 | 仅支持最新或单期。 |
+| 3 | `akshare` | 免费 + `akshare` SDK | A 股利润表与财务摘要 | 依 `manifest.fields` 声明 | 受上游公开接口限流影响。 |
+| 4 | `baostock` | 免费 + `baostock` SDK | 季末盈利能力与现金流比率 | `roeAvg`, `netProfit`, `MBRevenue` 等 | 现金流仅原生比率，不保证 PIT。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 传 `question` 且未传 `statements` 时路由至 `alpha_query`。 |
 
 ---
 
@@ -530,23 +538,23 @@ get_stock_events(
 ) -> dict
 ```
 
-获取停复牌、分红送转等股票事件数据（需已配置对应供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取停复牌、分红送转等股票事件数据（`credential_required`，需已配置 `tinysoft` CJPY，或传 `question` 走 `ext_finance_mcp` 问答）。未传 `start_date`/`end_date` 时默认回填最近 30 个日历日（以 `Asia/Shanghai` 当日为基准，单次跨度严格少于 60 天）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_stock_events）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `wind` / `ext_finance_mcp` 适配器，未配置时拒绝。 |
+| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言查询；路由至已配置的 `ext_finance_mcp`（`alpha_query`），未配置时拒绝。 |
 | `lang` | `string` | 可选，默认 `'中文'` | 枚举：`"中文"` / `"English"`（部分工具含 `"CNS"` / `"ENS"`） | 自然语言查询或返回语言设置。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
-| `asset` | `string \| null` | 条件必填（默认 `None`） | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `*.US`（视工具） | 单个规范证券代码，如 `600519.SH`。 |
-| `code` | `string \| null` | 条件必填（默认 `None`） | 6 位数字代码（基金/东财代码）或规范代码 | 证券或基金代码（如 `110022`）。 |
-| `dataset` | `string \| null` | 条件必填（默认 `None`） | 各工具允许的子数据集枚举（长度 `<= 64`） | 指定要读取的数据集切片。 |
-| `start_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），须满足 `start_date <= end_date`。 |
-| `end_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
-| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 报告期字符串列表或整数期数 | 财务报告期或返回期数上限。 |
-| `statements` | `list[str] \| null` | 可选，默认 `None` | 报表类别名称列表 | 指定财务报表类型（如 `indicators`）。 |
+| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券代码（如 `600519.SH`）。 |
+| `asset` | `string \| null` | 条件必填（默认 `None`） | 沪深 `^[0-9]{6}\.(SH\|SZ\|BJ)$` | 单个规范证券代码，如 `600519.SH`。 |
+| `code` | `string \| null` | 条件必填（默认 `None`） | 规范证券代码 | 证券代码。 |
+| `dataset` | `string \| null` | 可选，默认 `"events"` | 固定 `"events"` | 指定读取事件切片。 |
+| `start_date` | `string \| null` | 可选，默认近 30 个日历日 | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含）；省略时按 `Asia/Shanghai` 近 30 日自动补全，跨度须 `< 60` 天。 |
+| `end_date` | `string \| null` | 可选，默认当日（`Asia/Shanghai`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含），不得晚于上海今日，跨度须 `< 60` 天。 |
+| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 保留兼容字段 | 结构化事件不使用此字段。 |
+| `statements` | `list[str] \| null` | 可选，默认 `None` | 保留兼容字段 | 结构化事件不使用此字段。 |
 
 #### 返回字段（get_stock_events）
 
@@ -573,7 +581,8 @@ get_stock_events(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `tinysoft` / `wind` / `akshare` | 依账号配置 | 对应市场与标的 | 依 `manifest.fields` 声明 | 未配置或无匹配源时明确返回可用性错误，不补造数据。 |
+| 1（结构化） | `tinysoft` | `CJ_KEY` + `cjpy`（`credential_required`） | 沪深 A 股停复牌、分红送转等公告事件（`events`） | 依 `manifest.fields` 声明 | 起止跨度 `< 60` 天（省略时默认近 30 天）；`wind` 与 `akshare` 均不支持 `events`。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 仅传 `question` 时路由至 `alpha_query`。 |
 
 ---
 
@@ -595,23 +604,23 @@ get_stock_technicals(
 ) -> dict
 ```
 
-获取股票资金流向与技术面统计数据。 具体数据源与凭据约束见下方「底层已接入数据源」。
+默认取近 60 个日历日内个股资金流向（`dataset="fund_flow"`，结构化调用必填 `start_date`/`end_date` 且跨度 `< 60` 天）；技术指标（如 MACD/RSI/BOLL）尚待接入（规划中）；也可传 `question` 走已配置的金融 MCP 问答。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_stock_technicals）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `wind` / `ext_finance_mcp` 适配器，未配置时拒绝。 |
+| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言查询；路由至已配置的 `ext_finance_mcp`（`alpha_query`），未配置时拒绝。 |
 | `lang` | `string` | 可选，默认 `'中文'` | 枚举：`"中文"` / `"English"`（部分工具含 `"CNS"` / `"ENS"`） | 自然语言查询或返回语言设置。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
-| `asset` | `string \| null` | 条件必填（默认 `None`） | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `*.US`（视工具） | 单个规范证券代码，如 `600519.SH`。 |
-| `code` | `string \| null` | 条件必填（默认 `None`） | 6 位数字代码（基金/东财代码）或规范代码 | 证券或基金代码（如 `110022`）。 |
-| `dataset` | `string \| null` | 条件必填（默认 `None`） | 各工具允许的子数据集枚举（长度 `<= 64`） | 指定要读取的数据集切片。 |
-| `start_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），须满足 `start_date <= end_date`。 |
-| `end_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
-| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 报告期字符串列表或整数期数 | 财务报告期或返回期数上限。 |
-| `statements` | `list[str] \| null` | 可选，默认 `None` | 报表类别名称列表 | 指定财务报表类型（如 `indicators`）。 |
+| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券代码（如 `600519.SH`）。 |
+| `asset` | `string \| null` | 条件必填（默认 `None`） | 沪深 `^[0-9]{6}\.(SH\|SZ\|BJ)$` | 单个规范证券代码，如 `600519.SH`。 |
+| `code` | `string \| null` | 条件必填（默认 `None`） | 规范证券代码 | 证券代码。 |
+| `dataset` | `string \| null` | 可选，默认 `"fund_flow"` | 当前支持 `"fund_flow"`（技术指标待接入） | 指定要读取的数据集切片。 |
+| `start_date` | `string \| null` | 结构化必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），结构化调用必填且跨度 `< 60` 天。 |
+| `end_date` | `string \| null` | 结构化必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含），结构化调用必填且 `start_date <= end_date`。 |
+| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 保留兼容字段 | 当前资金流查询不使用此字段。 |
+| `statements` | `list[str] \| null` | 可选，默认 `None` | 保留兼容字段 | 当前资金流查询不使用此字段。 |
 
 #### 返回字段（get_stock_technicals）
 
@@ -629,7 +638,9 @@ get_stock_technicals(
   "name": "get_stock_technicals",
   "arguments": {
     "request_id": "get-stock-technicals-001",
-    "asset": "600519.SH"
+    "asset": "600519.SH",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-20"
   }
 }
 ```
@@ -638,8 +649,9 @@ get_stock_technicals(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `akshare` | 免费 + `akshare` SDK | 东财个股资金流 | 日期及主力/分档净流入额与占比 | 受上游限流影响。 |
-| 2 | `wind` | 本机 Wind Excel | 沪深资金流 | 资金流指标 | 受 Excel 会话与区间限制。 |
+| 1 | `akshare` | 免费 + `akshare` SDK | 东财个股资金流（`fund_flow`） | 日期及主力/分档净流入额与占比 | 需起止日期且跨度 `< 60` 天；受上游限流影响；技术指标（MACD/RSI/BOLL）尚未接入。 |
+| 2 | `wind` | 本机 Wind Excel | 沪深资金流（`fund_flow`） | 资金流指标 | 受 Excel 会话与 `< 60` 天区间限制。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 传 `question` 且未传 `dataset` 时路由至 `alpha_query`。 |
 
 ---
 
@@ -661,23 +673,23 @@ get_risk_metrics(
 ) -> dict
 ```
 
-获取股票波动率、回撤、Beta 等风险度量（需已配置供应商或风险适配器）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取股票波动率、回撤、Beta 等风险度量（`credential_required`，仅接入 `ext_finance_mcp`，未配置时显式返回 `data_capability_unavailable`）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_risk_metrics）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `wind` / `ext_finance_mcp` 适配器，未配置时拒绝。 |
+| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；路由至已配置的 `ext_finance_mcp`，未配置时拒绝。 |
 | `lang` | `string` | 可选，默认 `'中文'` | 枚举：`"中文"` / `"English"`（部分工具含 `"CNS"` / `"ENS"`） | 自然语言查询或返回语言设置。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
+| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券代码（如 `600519.SH`）。 |
 | `asset` | `string \| null` | 条件必填（默认 `None`） | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `*.US`（视工具） | 单个规范证券代码，如 `600519.SH`。 |
-| `code` | `string \| null` | 条件必填（默认 `None`） | 6 位数字代码（基金/东财代码）或规范代码 | 证券或基金代码（如 `110022`）。 |
-| `dataset` | `string \| null` | 条件必填（默认 `None`） | 各工具允许的子数据集枚举（长度 `<= 64`） | 指定要读取的数据集切片。 |
-| `start_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），须满足 `start_date <= end_date`。 |
-| `end_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
-| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 报告期字符串列表或整数期数 | 财务报告期或返回期数上限。 |
-| `statements` | `list[str] \| null` | 可选，默认 `None` | 报表类别名称列表 | 指定财务报表类型（如 `indicators`）。 |
+| `code` | `string \| null` | 条件必填（默认 `None`） | 规范证券代码 | 证券代码。 |
+| `dataset` | `string \| null` | 可选，默认 `None` | 长度 `<= 64` | 保留兼容字段。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），须满足 `start_date <= end_date`。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
+| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 报告期字符串列表或整数期数 | 保留兼容字段。 |
+| `statements` | `list[str] \| null` | 可选，默认 `None` | 报表类别名称列表 | 保留兼容字段。 |
 
 #### 返回字段（get_risk_metrics）
 
@@ -704,7 +716,7 @@ get_risk_metrics(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `tinysoft` / `wind` / `akshare` | 依账号配置 | 对应市场与标的 | 依 `manifest.fields` 声明 | 未配置或无匹配源时明确返回可用性错误，不补造数据。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 沪深 A 股风险指标（`risk_metrics`）及 `alpha_query` | Beta、波动率、Sharpe 等风险字段 | `wind`/`tinysoft`/`akshare` 未接入；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -764,7 +776,8 @@ get_stock_financials(
 | --- | --- | --- | --- | --- | --- |
 | 1（摘要） | `tinysoft` | `CJ_KEY` + `cjpy` | A 股财务摘要 | `report_period`, `revenue`, `net_profit`, `eps`, `roe` | 仅摘要，非完整三大表。 |
 | 2（摘要） | `wind` | 本机 Wind Excel | A 股财务摘要 | `revenue`, `net_profit`, `eps`, `roe` | 仅支持最新或单期。 |
-| 专用 | `akshare` / `baostock` | 免费 SDK | 新浪利润表 / 季末盈利与现金流比率 | 各自原生字段 | 现金流仅原生比率，不可当作元。 |
+| 专用（`income_statement`） | `akshare` | 免费 + `akshare` SDK | 新浪利润表（最多 8 期） | `report_period`, `item_title`, `item_value` | 单位与累计口径未知，不得换算。 |
+| 专用（`profitability`/`cash_flow`） | `baostock` | 免费 + `baostock` SDK | 季末盈利能力与现金流比率 | `roeAvg`, `netProfit`, `MBRevenue`, `CFOToOR` 等 | 现金流仅原生比率，不可当作元。 |
 | 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` | 美股 `.US` 四类基本面 | `equity_income`/`balance`/`cash`/`ratios` | 币种与 PIT 未认证；约 8–10s。 |
 | 专用 | `ext_eastmoney` | 免费公开接口 | `financial_highlights` | `REPORTDATE`、营收、归母净利、ROE | 每页最多 20 行。 |
 
@@ -960,9 +973,7 @@ get_stock_company_profile(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `tinysoft` | `CJ_KEY` + `cjpy` | A 股档案（`profile`） | 公司基础档案字段 | 需有效天软配置。 |
-| 2 | `wind` | 本机 Wind Excel | A 股基本档案（`basicinfo`） | 证券代码、简称、上市板块等 | 需本机 Wind 会话。 |
-| 专用 | `ext_eastmoney` | 免费公开接口 | 东财 F10 概况与经营要点 | `ORG_PROFILE`, `KEYWORD`, `MAINPOINT_CONTENT` | 当前快照，历史 PIT 未认证。 |
+| 固定 | `ext_eastmoney` | 免费公开接口 | 东财 F10 概况（`profile`）与经营要点（`operations`） | `ORG_PROFILE`, `KEYWORD`, `MAINPOINT_CONTENT` | 当前快照，历史 PIT 未认证；`tinysoft`/`wind` 未接入 `company_profile`。 |
 
 ---
 
@@ -1185,21 +1196,21 @@ get_trading_calendar(
 
 ## `fund_data` · 基金数据
 
-状态：`available` · 覆盖中国公募基金（6 位代码）净值、档案、分红、披露持仓（`eastmoney_fund`）及需要已配置基金供应商的筛选/指标/业绩/持有人/基金公司接口。
+状态：`available` · 覆盖中国公募基金（6 位代码）净值、档案、分红、披露持仓（`eastmoney_fund`，6 项 `available`）、仅自然语言问答（`search_funds`、`get_fund_performance`、`get_fund_holders`、`get_fund_company_info`，4 项 `qa_only`）以及规划待接入（`get_fund_price_indicators`，1 项 `planned`）。
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `search_funds` | 按条件或自然语言筛选基金池（需已配置对应基金供应商） |
-| `get_fund_price_indicators` | 获取基金净值/二级市场行情截面指标（需已配置基金供应商） |
-| `get_fund_kline` | 获取基金日线或历史净值走势（支持 6 位基金代码或 `windcode`） |
-| `get_fund_quote` | 获取基金最新估值、净值快照或场内分钟行情 |
-| `get_fund_info` | 获取基金基本档案、管理人/托管人与费率结构 |
-| `get_fund_financials` | 获取基金单位净值、累计净值与分红拆分记录 |
-| `get_fund_holdings` | 获取基金定期披露的重仓股票与持仓明细 |
-| `get_fund_performance` | 获取基金阶段收益、业绩排名与风控表现（需已配置供应商） |
-| `get_fund_holders` | 获取基金持有人户数与份额结构（需已配置供应商） |
-| `get_fund_company_info` | 获取基金管理公司档案与管理规模信息（需已配置供应商） |
-| `get_fund_detail` | 获取单只公募基金净值、档案、分红或已披露持仓 |
+| `search_funds` | 基金筛选（`qa_only`，当前仅支持 `question` 走 `ext_finance_mcp` 问答） |
+| `get_fund_price_indicators` | 基金行情截面指标（`planned`，结构化与问答均尚未接入） |
+| `get_fund_kline` | 获取基金日线或历史净值走势（`eastmoney_fund`，支持 6 位基金代码） |
+| `get_fund_quote` | 获取基金最新净值快照（`eastmoney_fund`，支持 6 位基金代码） |
+| `get_fund_info` | 获取基金基本档案、管理人/托管人与费率结构（`eastmoney_fund` 或 `question` 问答） |
+| `get_fund_financials` | 获取基金单位净值、累计净值与分红拆分记录（`eastmoney_fund` 或 `question` 问答） |
+| `get_fund_holdings` | 获取基金定期披露的重仓股票与持仓明细（`eastmoney_fund` 或 `question` 问答） |
+| `get_fund_performance` | 基金业绩与排名（`qa_only`，当前仅支持 `question` 走 `ext_finance_mcp` 问答） |
+| `get_fund_holders` | 基金持有人户数与份额结构（`qa_only`，当前仅支持 `question` 走 `ext_finance_mcp` 问答） |
+| `get_fund_company_info` | 基金管理公司档案与管理规模（`qa_only`，当前仅支持 `question` 走 `ext_finance_mcp` 问答） |
+| `get_fund_detail` | 获取单只公募基金净值、档案、分红或已披露持仓（`eastmoney_fund`） |
 
 ### search_funds
 
@@ -1216,20 +1227,20 @@ search_funds(
 ) -> dict
 ```
 
-按条件或自然语言筛选基金池（需已配置对应基金供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+按自然语言条件筛选基金（当前可用状态为 **`qa_only`**：结构化基金筛选尚未接入供应商，仅支持传 `question` 路由至已配置的 `ext_finance_mcp` `alpha_query` 问答）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（search_funds）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `wind` / `ext_finance_mcp` 适配器，未配置时拒绝。 |
+| `question` | `string \| null` | 条件必填（默认 `None`） | 长度 `<= 500` 非空字符串 | 自然语言基金筛选问题；路由至已配置的 `ext_finance_mcp`（`alpha_query`），未配置时拒绝。 |
 | `lang` | `string` | 可选，默认 `'中文'` | 枚举：`"中文"` / `"English"`（部分工具含 `"CNS"` / `"ENS"`） | 自然语言查询或返回语言设置。 |
-| `version` | `string \| null` | 可选，默认 `None` | 长度 `<= 64` | 可选目录或接口版本标识。 |
-| `exchange` | `string \| null` | 可选，默认 `None` | 枚举：`"ALL"` / `"SH"` / `"SZ"` / `"BJ"` | 按交易所筛选标的池。 |
-| `board` | `string \| null` | 可选，默认 `None` | 枚举：`"all"` / `"main"` / `"chinext"` / `"star"` / `"bse"` | 按上市板块筛选标的池。 |
-| `query` | `string \| null` | 条件必填（默认 `None`） | 字符串（长度上限见模型，通常 `<= 128` 或 `<= 256`） | 证券代码、名称关键词或检索词。 |
-| `limit` | `integer \| null` | 可选，默认 `None` | 正整数有界上限（如 `1..50`、`1..100`、`1..500` 或 `1..5000`） | 单次返回条数上限。 |
+| `version` | `string \| null` | 可选，默认 `None` | 长度 `<= 64` | 保留兼容字段。 |
+| `exchange` | `string \| null` | 可选，默认 `None` | 枚举：`"ALL"` / `"SH"` / `"SZ"` / `"BJ"` | 结构化基金筛选尚未接入（仅校验占位）。 |
+| `board` | `string \| null` | 可选，默认 `None` | 枚举：`"all"` / `"main"` / `"chinext"` / `"star"` / `"bse"` | 结构化基金筛选尚未接入（仅校验占位）。 |
+| `query` | `string \| null` | 可选，默认 `None` | 长度 `<= 128` | 结构化关键字筛选尚未接入（仅校验占位）。 |
+| `limit` | `integer \| null` | 可选，默认 `None` | 整数 `1..500` | 保留兼容字段。 |
 
 #### 返回字段（search_funds）
 
@@ -1247,8 +1258,8 @@ search_funds(
   "name": "search_funds",
   "arguments": {
     "request_id": "search-funds-001",
-    "query": "沪深300",
-    "limit": 20
+    "question": "筛选近一年收益表现较好的沪深300指数增强基金",
+    "lang": "中文"
   }
 }
 ```
@@ -1257,9 +1268,7 @@ search_funds(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 问答（`qa_only`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 筛选基金（`alpha_query`） | 依上游问答返回 | 结构化基金检索尚未接入；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -1277,17 +1286,17 @@ get_fund_price_indicators(
 ) -> dict
 ```
 
-获取基金净值/二级市场行情截面指标（需已配置对应基金供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取基金净值/二级市场行情截面指标（当前可用状态为 **`planned`**：结构化 `fund_data/price_indicators` 尚未接入任何数据源，且 schema 不包含 `question` 字段，执行将返回 `data_capability_not_integrated`）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_fund_price_indicators）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
+| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范基金代码（如 `510300.SH`）。 |
 | `indexes` | `string \| list[str] \| null` | 可选，默认 `None` | 逗号分隔字符串或字符串列表 | 待读取的指标名称列表。 |
-| `assets` | `list[str] \| null` | 条件必填（默认 `None`） | 长度 `1..20`、不重复的证券代码列表 | 批量查询的证券代码列表。 |
-| `index_set` | `string \| null` | 条件必填（默认 `None`） | 枚举：`"core-v1"` / `"terminal-v2"` / `"global-v1"` | 预置指数集合标识。 |
+| `assets` | `list[str] \| null` | 条件必填（默认 `None`） | 长度 `1..20`、不重复的代码列表 | 批量查询的基金代码列表。 |
+| `index_set` | `string \| null` | 可选，默认 `None` | 枚举：`"core-v1"` / `"terminal-v2"` / `"global-v1"` | 复用 `PriceIndicators` 契约保留字段。 |
 | `fields` | `list[str] \| null` | 可选，默认 `None` | 受支持的标准化行情字段列表 | 请求返回的快照字段子集。 |
 | `refresh` | `boolean` | 可选，默认 `False` | 布尔值（严格 `bool`） | 是否跳过缓存强制从源刷新。 |
 
@@ -1295,10 +1304,10 @@ get_fund_price_indicators(
 
 | 字段名 | 类型 | 单位 / 口径 | 说明 |
 | --- | --- | --- | --- |
-| `id` | `string` | 查询 ID | 提交后用 `rwb_datahub_status` 读取冻结行与清单（HTTP `/tools/{tool_name}/execute` 直接返回 `rows`）。 |
-| `manifest.fields` | `object` | 依 `source` 与 `dataset` 声明 | 返回每一列的单位、币种及口径字典，未知项保持 `null`。 |
-| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 源观测/截止日期与实际取得时间（不自动代表 PIT）。 |
-| `limitations` / `missing` | `list[str]` | 状态清单 | 如实记录缺口、采样截断或权限不足原因。 |
+| `id` | `string` | 查询 ID | 当前为 `planned`，执行时 fail-closed 返回 `data_capability_not_integrated`。 |
+| `manifest.fields` | `object` | 依 `source` 与 `dataset` 声明 | 尚未接入，保留未知占位。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 源观测/截止日期与实际取得时间。 |
+| `limitations` / `missing` | `list[str]` | 状态清单 | 如实记录未接入状态。 |
 
 #### 调用示例（get_fund_price_indicators）
 
@@ -1321,9 +1330,7 @@ get_fund_price_indicators(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 规划待接入 | `planned` | — | 尚未接入（`fund_data` `price_indicators`） | — | 结构化来源与自然语言问答均尚未接入，执行显式返回 `data_capability_not_integrated`。 |
 
 ---
 
@@ -1390,9 +1397,7 @@ get_fund_kline(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金历史净值（`nav`） | `date`, `unit_nav`, `cumulative_nav`, `daily_return` | 仅支持 6 位基金 `code`；场内分钟线及 `windcode` 尚未接入结构化源。 |
 
 ---
 
@@ -1445,9 +1450,7 @@ get_fund_quote(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金最新净值快照（`nav`） | `date`, `unit_nav`, `cumulative_nav` | 仅支持 6 位基金 `code`（不传 `begin`/`end`）；场内分钟行情尚未接入。 |
 
 ---
 
@@ -1512,9 +1515,8 @@ get_fund_info(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 1（结构化） | `eastmoney_fund` | 免费免配置 | 中国公募基金基本档案（`profile`） | `code`, `name`, `manager`, `custodian`, `fee_structure` | 仅支持 6 位 `code` 结构化查询；同时传 `code` 时不走问答。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 仅传 `question`（不传 `code`）时路由至 `alpha_query`。 |
 
 ---
 
@@ -1579,9 +1581,8 @@ get_fund_financials(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 1（结构化） | `eastmoney_fund` | 免费免配置 | 中国公募基金净值与分红（`nav` / `distributions`） | `date`, `unit_nav`, `cumulative_nav`, `dividend` | 仅支持 6 位 `code` 结构化查询；未认证 PIT。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 仅传 `question`（不传 `code`）时路由至 `alpha_query`。 |
 
 ---
 
@@ -1646,9 +1647,8 @@ get_fund_holdings(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 1（结构化） | `eastmoney_fund` | 免费免配置 | 中国公募基金定期披露持仓（`holdings`） | `stock_code`, `stock_name`, `weight`, `report_period` | 仅支持 6 位 `code` 结构化查询；持仓按披露报告期返回。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 仅传 `question`（不传 `code`）时路由至 `alpha_query`。 |
 
 ---
 
@@ -1670,7 +1670,7 @@ get_fund_performance(
 ) -> dict
 ```
 
-获取基金阶段收益、业绩排名与风控表现（需已配置供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取基金阶段收益、业绩排名与风控表现（当前可用状态为 **`qa_only`**：结构化 `performance` 数据集尚未接入任何数据源，仅支持不传 `code` 时通过 `question` 路由至已配置的 `ext_finance_mcp` `alpha_query` 问答）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_fund_performance）
 
@@ -1704,7 +1704,8 @@ get_fund_performance(
   "name": "get_fund_performance",
   "arguments": {
     "request_id": "get-fund-performance-001",
-    "code": "110022"
+    "question": "易方达消费行业(110022)近三年阶段收益与同类排名表现如何？",
+    "lang": "中文"
   }
 }
 ```
@@ -1713,9 +1714,7 @@ get_fund_performance(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 问答（`qa_only`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 结构化 `code` 业绩查询尚未接入；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -1737,7 +1736,7 @@ get_fund_holders(
 ) -> dict
 ```
 
-获取基金持有人户数与份额结构（需已配置供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取基金持有人户数与份额结构（当前可用状态为 **`qa_only`**：结构化 `holders` 数据集尚未接入任何数据源，仅支持不传 `code` 时通过 `question` 路由至已配置的 `ext_finance_mcp` `alpha_query` 问答）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_fund_holders）
 
@@ -1771,7 +1770,8 @@ get_fund_holders(
   "name": "get_fund_holders",
   "arguments": {
     "request_id": "get-fund-holders-001",
-    "code": "110022"
+    "question": "易方达消费行业(110022)最新机构与个人持有人份额占比是多少？",
+    "lang": "中文"
   }
 }
 ```
@@ -1780,9 +1780,7 @@ get_fund_holders(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 问答（`qa_only`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 结构化 `code` 持有人查询尚未接入；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -1804,7 +1802,7 @@ get_fund_company_info(
 ) -> dict
 ```
 
-获取基金管理公司档案与管理规模信息（需已配置供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取基金管理公司档案与管理规模信息（当前可用状态为 **`qa_only`**：结构化 `company_info` 数据集尚未接入任何数据源，仅支持不传 `code` 时通过 `question` 路由至已配置的 `ext_finance_mcp` `alpha_query` 问答）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_fund_company_info）
 
@@ -1838,7 +1836,8 @@ get_fund_company_info(
   "name": "get_fund_company_info",
   "arguments": {
     "request_id": "get-fund-company-info-001",
-    "code": "110022"
+    "question": "易方达基金最新的公募管理规模和核心投研团队概况如何？",
+    "lang": "中文"
   }
 }
 ```
@@ -1847,9 +1846,7 @@ get_fund_company_info(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `eastmoney_fund` | 免费免配置 | 中国公募基金净值/档案/持仓（对应数据集） | `nav`, `profile`, `distributions`, `holdings` | 结构化 `code` 查询 `nav`/`profile`/`holdings` 时直达东财基金；NL `question` 拒绝。 |
-| 2 | `wind` | 本机 Wind Excel | 公募/场内基金信息与净值 | `fund_info`, `fund_nav` | 需本机已登录 Wind 会话。 |
-| 3 | `tinysoft` / `akshare`（待配置） | 需对应基金适配器 | 基金筛选/业绩/持有人/基金公司 | 依供应商能力 | 未配置对应供应商时显式返回 `data_capability_unavailable`。 |
+| 问答（`qa_only`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 结构化 `code` 基金公司查询尚未接入；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -1914,16 +1911,16 @@ get_fund_detail(
 
 ## `index_data` · 指数与板块数据
 
-状态：`available` · 覆盖沪深指数、`core-v1` / `terminal-v2` / `global-v1` 九指数快照与历史 K 线、东方财富行业/概念板块列表与成分/资金流、新浪行业分组。
+状态：`available` · 覆盖沪深指数、`core-v1` / `terminal-v2` / `global-v1` 九指数快照与历史 K 线、东方财富行业/概念板块列表与成分/资金流、新浪行业分组（6 项 `available`，1 项 `qa_only`：`get_index_fundamentals`）。
 
 | 工具 | 一句话用途 |
 | --- | --- |
 | `get_index_price_indicators` | 获取 `core-v1`/`terminal-v2`/`global-v1` 指数集快照或指定指数指标 |
 | `get_index_kline` | 获取单个沪深指数或全球指数不复权历史日 K 线 |
-| `get_index_quote` | 获取单个沪深指数或全球指数最新可得快照或分钟线 |
-| `get_index_basicinfo` | 获取指数基本档案或东财行业/概念板块列表及板块成分股 |
-| `get_index_fundamentals` | 获取指数基本面与估值指标（需已配置供应商） |
-| `get_index_technicals` | 获取东财行业/概念板块资金流向及指数技术指标 |
+| `get_index_quote` | 获取单个沪深指数或全球九指数最新可得快照，或沪深指数分钟线 |
+| `get_index_basicinfo` | 获取东财行业/概念板块列表及成分股（`board_id`），或 `question` 问答 |
+| `get_index_fundamentals` | 指数基本面与估值指标（`qa_only`，结构化估值未接入，支持 `question` 问答） |
+| `get_index_technicals` | 获取东财行业/概念板块资金流向，或 `question` 问答 |
 | `get_industry_classification_snapshot` | 获取采用新浪分类的沪深行业分组原生列表 |
 
 ### get_index_price_indicators
@@ -1980,8 +1977,7 @@ get_index_price_indicators(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1（`global-v1`） | `global_indices` | 免费公开接口（腾讯） | 全球九指数（SSE/CSI300/CHINEXT/SP500/NASDAQ/DJI/HSI/HSCEI/HSTECH） | `price`, `previous_close`, `change`, `change_pct`, `daily_bars` | 成交量单位未认证；今日历史不代表 PIT。 |
-| 2（`core-v1`/`terminal-v2`） | `eastmoney_market` | 免费公开接口 | 核心 12 指数 / 终端 24 指数快照 | `asset`, `name`, `price`, `change_pct`, `daily_bars` | 公开行情快照；依赖网络可达性。 |
-| 3（单指数指标） | `tinysoft` / `wind` | 按配置凭据 | 沪深主要指数 | 指数点位与请求指标 | 需有效配置或本机 Wind 会话。 |
+| 2（`core-v1`/`terminal-v2`） | `eastmoney_market` | 免费公开接口 | 核心 12 指数 / 终端 24 指数快照及指定指数集合 | `asset`, `name`, `price`, `change_pct`, `daily_bars` | 公开行情快照；依赖网络可达性。 |
 
 ---
 
@@ -2053,7 +2049,11 @@ get_index_kline(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1（`global-v1`） | `global_indices` | 免费公开接口 | 全球九指数近期日线（最多 100 条） | `date`, `open`, `high`, `low`, `close`, `volume` | 仅覆盖九指数近期窗口；成交量单位未认证。 |
-| 2（A 股指数） | `akshare` / `tinysoft` / `wind` | 按配置（AKShare 免配置） | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 受公开接口限流或本地会话限制。 |
+| 2（A 股指数） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 需有效天软账户配置。 |
+| 3（A 股指数） | `wind` | 本机 Wind Excel | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 受本机 Wind 会话与 60 日区间限制。 |
+| 4（A 股指数） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 沪深指数/市场日线（`market_bars`） | `date`, `open`, `high`, `low`, `close`, `volume` | 需配置金融 MCP 令牌。 |
+| 5（A 股指数） | `akshare` | 免费 + `akshare` SDK | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 受上游公开接口限流影响。 |
+| 6（A 股指数） | `baostock` | 免费 + `baostock` SDK | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 偶发连接超时（12s 预算）。 |
 
 ---
 
@@ -2069,17 +2069,17 @@ get_index_quote(
 ) -> dict
 ```
 
-获取单个沪深指数或全球指数最新可得快照；传 begin/end 时取分钟线。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取单个沪深指数（`000/93*.SH`、`399*.SZ`）或全球九指数（`global-v1`：`SSE`、`CSI300`、`CHINEXT`、`SP500`、`NASDAQ`、`DJI`、`HSI`、`HSCEI`、`HSTECH`）最新可得快照；传 `begin`/`end` 时取沪深指数分钟线（**`begin`/`end` 分时仅支持沪深指数，全球指数传 `begin`/`end` 会返回 `global_index_intraday_unsupported`**）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_index_quote）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `index` | `string \| null` | 条件必填（默认 `None`） | 沪深指数 `000/93*.SH`/`399*.SZ` 或全球九指数 ID（如 `SP500`） | 指数标识。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
-| `begin` | `string \| null` | 可选，默认 `None` | 时间戳/日期字符串 | 分时或分钟行情起始时间，须与 `end` 成对提供。 |
-| `end` | `string \| null` | 可选，默认 `None` | 时间戳/日期字符串 | 分时或分钟行情截止时间，须与 `begin` 成对提供。 |
+| `index` | `string \| null` | 条件必填（默认 `None`） | 沪深指数 `000/93*.SH`/`399*.SZ` 或全球九指数 ID（`SSE`/`CSI300`/`CHINEXT`/`SP500`/`NASDAQ`/`DJI`/`HSI`/`HSCEI`/`HSTECH`） | 指数标识（与 `windcode` 二选一）。 |
+| `windcode` | `string \| null` | 条件必填（默认 `None`） | 沪深指数 `000/93*.SH`/`399*.SZ` 或全球九指数 ID，禁止逗号或空格拼接 | Wind 规范指数代码或全球指数 ID（与 `index` 二选一）。 |
+| `begin` | `string \| null` | 可选，默认 `None` | 时间戳/日期字符串（仅沪深指数支持） | 分时或分钟行情起始时间，须与 `end` 成对提供；全球指数禁传。 |
+| `end` | `string \| null` | 可选，默认 `None` | 时间戳/日期字符串（仅沪深指数支持） | 分时或分钟行情截止时间，须与 `begin` 成对提供；全球指数禁传。 |
 
 #### 返回字段（get_index_quote）
 
@@ -2097,7 +2097,7 @@ get_index_quote(
   "name": "get_index_quote",
   "arguments": {
     "request_id": "get-index-quote-001",
-    "index": "000300.SH"
+    "index": "SP500"
   }
 }
 ```
@@ -2106,8 +2106,9 @@ get_index_quote(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1（`global-v1`） | `global_indices` | 免费公开接口 | 全球九指数快照 | `price`, `previous_close`, `change`, `change_pct` | 仅当 `index` 属于九指数集合时走此源。 |
-| 2（A 股指数） | `tinysoft` / `wind` | 按配置凭据 | 沪深指数快照/分时 | 指数代码、名称、点位、涨跌幅或分时 | 传 `begin`/`end` 时转 `market_intraday`。 |
+| 1（`global-v1`） | `global_indices` | 免费公开接口（腾讯） | 全球九指数快照（`SSE`/`CSI300`/`CHINEXT`/`SP500`/`NASDAQ`/`DJI`/`HSI`/`HSCEI`/`HSTECH`） | `price`, `previous_close`, `change`, `change_pct` | 不支持 `begin`/`end` 分钟线（传则报 `global_index_intraday_unsupported`）。 |
+| 2（A 股指数） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深指数最新快照与分钟线（`market_intraday`） | 指数代码、名称、点位、涨跌幅或分时 | 传 `begin`/`end` 时转 `market_intraday`。 |
+| 3（A 股指数） | `wind` | 本机 Wind Excel | 沪深指数快照（`quotes`）与分时 | 指数代码、点位、涨跌幅 | 需本机 Wind Excel 会话。 |
 
 ---
 
@@ -2178,8 +2179,8 @@ get_index_basicinfo(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1（板块/成分/资金） | `eastmoney_market` | 免费公开接口 | 东财行业/概念板块、成分股及板块资金流 | 板块列表、成分股或今日/5日/10日资金流 | 传 `kind`/`board_id`/`period` 时直达东财市场接口。 |
-| 2（指数档案/技术） | `wind` / `ext_csindex` | 按配置 | 中证/国证及指数信息 | 指数基础信息/估值/技术指标 | NL 或高级指数数据集需已配置供应商。 |
+| 1（板块/成分） | `eastmoney_market` | 免费公开接口 | 东财行业/概念板块及成分股（`boards` / `members`） | 板块代码、名称、领涨股与成分股列表 | 传 `kind`/`board_id` 时直达东财市场接口。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 查询（`alpha_query`） | 依上游问答返回 | 仅传 `question`（且未传 `kind`/`board_id`）时路由至 `alpha_query`。 |
 
 ---
 
@@ -2204,26 +2205,26 @@ get_index_fundamentals(
 ) -> dict
 ```
 
-获取指数基本面与估值指标（需已配置供应商）。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取指数基本面与估值指标（当前可用状态为 **`qa_only`**：结构化 `index_data/fundamentals` 尚未接入任何数据源，调用时应传 `question` 路由至已配置的 `ext_finance_mcp` `alpha_query` 问答；规范代码字段为 `windcode`，不接受 `index`）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_index_fundamentals）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `question` | `string \| null` | 可选，默认 `None` | 长度 `<= 500` 非空字符串 | 自然语言筛选/查询条件；仅路由至已配置的 `wind` / `ext_finance_mcp` 适配器，未配置时拒绝。 |
+| `question` | `string \| null` | 条件必填（默认 `None`） | 长度 `<= 500` 非空字符串 | 自然语言指数估值查询；路由至已配置的 `ext_finance_mcp`（`alpha_query`），未配置时拒绝。 |
 | `lang` | `string` | 可选，默认 `'中文'` | 枚举：`"中文"` / `"English"`（部分工具含 `"CNS"` / `"ENS"`） | 自然语言查询或返回语言设置。 |
-| `windcode` | `string \| null` | 条件必填（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | Wind 规范证券/指数/基金/债券代码（如 `600519.SH`）。 |
-| `asset` | `string \| null` | 条件必填（默认 `None`） | 沪深 `^[0-9]{6}\.(SH\|SZ)$` 或美股 `*.US`（视工具） | 单个规范证券代码，如 `600519.SH`。 |
-| `code` | `string \| null` | 条件必填（默认 `None`） | 6 位数字代码（基金/东财代码）或规范代码 | 证券或基金代码（如 `110022`）。 |
-| `dataset` | `string \| null` | 条件必填（默认 `None`） | 各工具允许的子数据集枚举（长度 `<= 64`） | 指定要读取的数据集切片。 |
-| `start_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），须满足 `start_date <= end_date`。 |
-| `end_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
-| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 报告期字符串列表或整数期数 | 财务报告期或返回期数上限。 |
-| `statements` | `list[str] \| null` | 可选，默认 `None` | 报表类别名称列表 | 指定财务报表类型（如 `indicators`）。 |
-| `kind` | `string \| null` | 可选，默认 `None` | 枚举：`"industry"` / `"concept"` | 板块分类（行业板块或概念板块）。 |
-| `period` | `string \| null` | 可选，默认 `None` | Wind 周期代码（`1`..`15`/`day`/`week`/`month`）或板流周期（`today`/`5d`/`10d`） | K 线频率映射或板块资金周期。 |
-| `board_id` | `string \| null` | 可选，默认 `None` | 正则 `^BK[0-9]{4,6}$` | 东方财富板块代码（用于拉取成分股）。 |
+| `windcode` | `string \| null` | 条件可选（默认 `None`） | 单只规范代码，禁止逗号或空格拼接多代码 | 规范指数代码（如 `"000300.SH"`）；不可传 `index`。 |
+| `asset` | `string \| null` | 可选，默认 `None` | 规范证券/指数代码 | 目标代码别名。 |
+| `code` | `string \| null` | 可选，默认 `None` | 代码字符串 | 代码别名。 |
+| `dataset` | `string \| null` | 可选，默认 `None` | 长度 `<= 64` | 指定读取切片（结构化 `fundamentals` 尚未接入）。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含）。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
+| `periods` | `list[str] \| int \| null` | 可选，默认 `None` | 报告期列表 | 保留兼容字段。 |
+| `statements` | `list[str] \| null` | 可选，默认 `None` | 报表类别列表 | 保留兼容字段。 |
+| `kind` | `string \| null` | 可选，默认 `None` | 枚举：`"industry"` / `"concept"` | 板块分类。 |
+| `period` | `string \| null` | 可选，默认 `None` | 枚举：`"today"` / `"5d"` / `"10d"` | 板块资金周期。 |
+| `board_id` | `string \| null` | 可选，默认 `None` | 正则 `^BK[0-9]{4,6}$` | 东方财富板块代码（传则转查 `members` 成分股）。 |
 
 #### 返回字段（get_index_fundamentals）
 
@@ -2241,7 +2242,9 @@ get_index_fundamentals(
   "name": "get_index_fundamentals",
   "arguments": {
     "request_id": "get-index-fundamentals-001",
-    "index": "000300.SH"
+    "windcode": "000300.SH",
+    "question": "沪深300当前滚动市盈率 PE-TTM 与近五年分位数是多少？",
+    "lang": "中文"
   }
 }
 ```
@@ -2250,7 +2253,7 @@ get_index_fundamentals(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `wind` / `ext_csindex` / `ext_danjuan` | 需已配置供应商 | 指数基本面与估值 | PE/PB/股息率等估值指标 | 未配置对应供应商时返回 `data_capability_unavailable`。 |
+| 问答（`qa_only`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 指数基本面/估值问答（`alpha_query`） | 依上游问答返回 | 结构化 `index_data/fundamentals` 尚未接入（不可传 `index`）；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -2322,8 +2325,8 @@ get_index_technicals(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1（板块/成分/资金） | `eastmoney_market` | 免费公开接口 | 东财行业/概念板块、成分股及板块资金流 | 板块列表、成分股或今日/5日/10日资金流 | 传 `kind`/`board_id`/`period` 时直达东财市场接口。 |
-| 2（指数档案/技术） | `wind` / `ext_csindex` | 按配置 | 中证/国证及指数信息 | 指数基础信息/估值/技术指标 | NL 或高级指数数据集需已配置供应商。 |
+| 1（板块资金流） | `eastmoney_market` | 免费公开接口 | 东财行业/概念板块资金流（`flows`） | 板块名称、今日/5日/10日主力净流入与涨跌幅 | 传 `kind`/`period` 时直达东财市场接口；指数技术指标尚未接入。 |
+| 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 仅传 `question`（且未传 `kind`/`period`/`board_id`）时路由至 `alpha_query`。 |
 
 ---
 
@@ -2373,7 +2376,7 @@ get_industry_classification_snapshot(
 
 ## `bond_data` · 债券数据
 
-状态：`available` · 覆盖债券基本档案、发债主体信息、债券行情估值与发债主体财务数据；需已配置债券供应商（如 `ext_finance_mcp` / Wind 适配器），未配置时执行显式返回 `data_source_unavailable`。
+状态：`credential_required` · 覆盖债券基本档案、发债主体信息、债券行情估值与发债主体财务数据（4 项均需已配置 `ext_finance_mcp` 金融 MCP 凭据），未配置时执行显式 fail-closed 返回 `data_capability_unavailable`。
 
 | 工具 | 一句话用途 |
 | --- | --- |
@@ -2442,8 +2445,7 @@ get_bond_basicinfo(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `wind` | 本机 Wind Excel / 债券适配器 | 债券档案、主体信息、估值与财务 | 依请求数据集 | 未配置债券适配器时 fail-closed 返回 `data_source_unavailable`。 |
-| 2 | `ext_finance_mcp` | 金融 MCP 凭据 | 债券数据接口（若账号开通） | 依厂商返回 | 需金融 MCP 有效令牌与债券工具权限。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 债券基本档案（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -2507,8 +2509,7 @@ get_bond_issuer_info(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `wind` | 本机 Wind Excel / 债券适配器 | 债券档案、主体信息、估值与财务 | 依请求数据集 | 未配置债券适配器时 fail-closed 返回 `data_source_unavailable`。 |
-| 2 | `ext_finance_mcp` | 金融 MCP 凭据 | 债券数据接口（若账号开通） | 依厂商返回 | 需金融 MCP 有效令牌与债券工具权限。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 发债主体基本资料（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -2572,8 +2573,7 @@ get_bond_market_data(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `wind` | 本机 Wind Excel / 债券适配器 | 债券档案、主体信息、估值与财务 | 依请求数据集 | 未配置债券适配器时 fail-closed 返回 `data_source_unavailable`。 |
-| 2 | `ext_finance_mcp` | 金融 MCP 凭据 | 债券数据接口（若账号开通） | 依厂商返回 | 需金融 MCP 有效令牌与债券工具权限。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 债券行情与估值（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -2637,8 +2637,7 @@ get_bond_financial_data(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `wind` | 本机 Wind Excel / 债券适配器 | 债券档案、主体信息、估值与财务 | 依请求数据集 | 未配置债券适配器时 fail-closed 返回 `data_source_unavailable`。 |
-| 2 | `ext_finance_mcp` | 金融 MCP 凭据 | 债券数据接口（若账号开通） | 依厂商返回 | 需金融 MCP 有效令牌与债券工具权限。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 发债主体财务数据（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
@@ -2712,7 +2711,7 @@ get_company_announcements(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `ext_finance_mcp`（岗底斯） | 金融 MCP Bearer 令牌 | 沪深 A 股公告检索 | `id`, `asset`, `title`, `document_date`, `published_at`, `url`, `summary` | 支持 `query` 关键词或 `asset`+日期范围（最多 31 天）；受账号权限约束。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 岗底斯沪深 A 股公告检索 | `id`, `asset`, `title`, `document_date`, `published_at`, `url`, `summary` | 支持 `query` 关键词或 `asset`+日期范围（最多 31 天）；受账号权限约束。 |
 
 ---
 
@@ -2727,16 +2726,16 @@ get_financial_news(
 ) -> dict
 ```
 
-获取最近 1–100 条财经电报快讯快照，附原始链接与发布时间；支持可选关键词与 top_k。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取最近 1–100 条财经电报快讯快照，附原始链接与发布时间；当传入 `query` 时，对本次拉取的财联社电报快照（最多 100 条）执行**本地不区分大小写关键词过滤**，并用 `top_k` / `limit` 限制最终返回条数（**不代表服务端全库或历史日期检索**）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_financial_news）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `query` | `string \| null` | 条件必填（默认 `None`） | 字符串（长度上限见模型，通常 `<= 128` 或 `<= 256`） | 证券代码、名称关键词或检索词。 |
-| `top_k` | `integer \| null` | 可选，默认 `None` | 整数 `1..100` | 关键词检索返回条数上限。 |
-| `limit` | `integer \| null` | 可选，默认 `30` | 正整数有界上限（如 `1..50`、`1..100`、`1..500` 或 `1..5000`） | 单次返回条数上限。 |
+| `query` | `string \| null` | 可选，默认 `None` | 字符串（长度 `<= 256`） | 本地关键词过滤词；传则先取最多 100 条财联社电报快照再在本地做不区分大小写匹配，非服务端历史全库搜索。 |
+| `top_k` | `integer \| null` | 可选，默认 `None` | 整数 `1..100` | 返回条数上限；与 `limit` 同时传入时取两者较小值。 |
+| `limit` | `integer \| null` | 可选，默认 `30` | 整数 `1..100` | 单次返回条数上限（未传 `query` 时同步作为拉取批次大小）。 |
 
 #### 返回字段（get_financial_news）
 
@@ -2756,7 +2755,9 @@ get_financial_news(
   "name": "get_financial_news",
   "arguments": {
     "request_id": "get-financial-news-001",
-    "limit": 10
+    "query": "降准",
+    "top_k": 10,
+    "limit": 30
   }
 }
 ```
@@ -2765,7 +2766,7 @@ get_financial_news(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `cls`（财联社电报） | 免费免配置 | 最近 1–100 条实时电报 | `id`, `content`, `published_at`, `source_url`, `doc_type`, `source` | 非完整历史，不具备回测 PIT 资格。 |
+| 1 | `cls` | 免费免配置 | 最近 1–100 条财联社实时电报快照 | `id`, `content`, `published_at`, `source_url`, `doc_type`, `source` | `query` 仅在本次拉取的最多 100 条快照内做本地过滤，非完整历史检索，不具备回测 PIT 资格。 |
 
 ---
 
@@ -2878,7 +2879,7 @@ search_announcements(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `ext_finance_mcp`（岗底斯） | 金融 MCP 凭据 | 沪深 A 股公告 / 内资研报 | `id`, `asset`, `title`, `document_date`, `published_at`, `publisher`, `summary`, `url` | 单次区间最多 31 天；无历史时点保证。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 岗底斯沪深 A 股公告（`gangtise_documents`） | `id`, `asset`, `title`, `document_date`, `published_at`, `publisher`, `summary`, `url` | 单次区间最多 31 天；无历史时点保证。 |
 
 ---
 
@@ -2928,7 +2929,7 @@ get_stock_news(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `ext_golddata`（Golddata） | 免费免配置 | 沪深 A 股关联资讯快照 | `asset`, `title`, `published_at`, `publisher`, `summary`, `url` | 可能含仅提及该证券的市场报道；无 PIT 保证。 |
+| 1 | `ext_golddata` | 免费免配置 | Golddata 沪深 A 股关联资讯快照 | `asset`, `title`, `published_at`, `publisher`, `summary`, `url` | 可能含仅提及该证券的市场报道；无 PIT 保证。 |
 
 ---
 
@@ -2986,7 +2987,7 @@ search_research_reports(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `ext_finance_mcp`（岗底斯） | 金融 MCP 凭据 | 沪深 A 股公告 / 内资研报 | `id`, `asset`, `title`, `document_date`, `published_at`, `publisher`, `summary`, `url` | 单次区间最多 31 天；无历史时点保证。 |
+| 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 岗底斯沪深 A 股内资研报（`gangtise_documents`） | `id`, `asset`, `title`, `document_date`, `published_at`, `publisher`, `summary`, `url` | 单次区间最多 31 天；无历史时点保证。 |
 
 ---
 
@@ -3055,11 +3056,11 @@ get_intel_feed(
 
 ## `economic_data` · 宏观与行业数据
 
-状态：`available` · 覆盖 Wind 宏观 EDB/外部宏观数据集、中美与世界银行标准宏观序列、Forex Factory 跨市场财经日历与美联储 FOMC / 美国 BLS 官方发布日程。
+状态：`available` · 覆盖中美与世界银行标准宏观序列、BEA 官方发布档案、外部公开宏观数据集（`ext_*`）、Forex Factory 跨市场财经日历与美联储 FOMC / 美国 BLS 官方发布日程，以及经 `tinysoft` 接入的复权因子序列。
 
 | 工具 | 一句话用途 |
 | --- | --- |
-| `get_economic_data` | 获取 Wind 宏观 EDB 指标、中美/全球宏观序列或官方外部宏观数据集 |
+| `get_economic_data` | 获取标准中美/全球宏观序列、官方外部宏观数据集（`source`+`dataset`）或 `factor_macro` 指标 |
 | `get_economic_series` | 获取中国 CPI/GDP/PMI/M2、美国 FRED/SOFR/TGA 或世界银行全球 CPI 序列 |
 | `get_economic_calendar` | 筛选 Forex Factory 跨市场经济事件或 FOMC / BLS 官方发布日程 |
 
@@ -3083,23 +3084,23 @@ get_economic_data(
 ) -> dict
 ```
 
-获取 Wind 宏观 EDB 指标、标准中美/全球宏观序列或官方外部宏观数据集。 具体数据源与凭据约束见下方「底层已接入数据源」。
+获取标准中美/全球宏观序列（`series`）、官方外部宏观数据集（`source`+`dataset`，含 `ext_fred`/`ext_nyfed`/`ext_treasury`/`ext_worldbank` 等）或已接入的 `factor_macro` 指标（`akshare`/`bea_archive`/`tinysoft`；注：Wind EDB 尚未接入，调用将 fail-closed）。 具体数据源与凭据约束见下方「底层已接入数据源」。
 
 #### 输入参数（get_economic_data）
 
 | 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
 | --- | --- | --- | --- | --- |
 | `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识；同键同参复用原查询，改参拒绝。 |
-| `metricIdsStr` | `string \| null` | 条件必填（默认 `None`） | 长度 `<= 500` | Wind EDB 指标 ID 字符串（逗号分隔）。 |
-| `beginDate` | `string \| null` | 可选，默认 `None` | Wind 格式 `yyyyMMdd` 或 `YYYY-MM-DD` | EDB 起始日期。 |
-| `endDate` | `string \| null` | 可选，默认 `None` | Wind 格式 `yyyyMMdd` 或 `YYYY-MM-DD` | EDB 截止日期。 |
-| `freq` | `string \| null` | 可选，默认 `None` | 长度 `<= 16` | Wind EDB 频率参数。 |
-| `magnitude` | `string \| null` | 可选，默认 `None` | 长度 `<= 16` | Wind EDB 量纲参数。 |
-| `currency` | `string \| null` | 可选，默认 `None` | 长度 `<= 16` | Wind EDB 币种参数。 |
+| `metricIdsStr` | `string \| null` | 条件必填（默认 `None`） | 长度 `<= 500` | 指标 ID 字符串（经 `factor_macro` 路由；Wind EDB 尚未接入）。 |
+| `beginDate` | `string \| null` | 可选，默认 `None` | 格式 `yyyyMMdd` 或 `YYYY-MM-DD` | 起始日期。 |
+| `endDate` | `string \| null` | 可选，默认 `None` | 格式 `yyyyMMdd` 或 `YYYY-MM-DD` | 截止日期。 |
+| `freq` | `string \| null` | 可选，默认 `None` | 长度 `<= 16` | 频率参数。 |
+| `magnitude` | `string \| null` | 可选，默认 `None` | 长度 `<= 16` | 量纲参数。 |
+| `currency` | `string \| null` | 可选，默认 `None` | 长度 `<= 16` | 币种参数。 |
 | `series` | `string \| null` | 条件必填（默认 `None`） | 宏观序列 ID（`cn_cpi`..`world_cpi`） | 标准宏观时间序列标识。 |
 | `start_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 起始日期（含），须满足 `start_date <= end_date`。 |
 | `end_date` | `string \| null` | 条件必填（默认 `None`） | ISO 日期 `YYYY-MM-DD`（或 `yyyyMMdd`） | 截止日期（含）。 |
-| `source` | `string \| null` | 条件必填（默认 `None`） | 正则 `^[a-z0-9_]{1,64}$`（`get_financial_data` 限 `ext_finance_mcp`/`ext_daole`） | 外部来源 ID。 |
+| `source` | `string \| null` | 条件必填（默认 `None`） | 正则 `^[a-z0-9_]{1,64}$` | 外部来源 ID（如 `ext_fred`、`ext_nyfed`、`ext_wgc` 等）。 |
 | `dataset` | `string \| null` | 条件必填（默认 `None`） | 各工具允许的子数据集枚举（长度 `<= 64`） | 指定要读取的数据集切片。 |
 | `arguments_json` | `string \| dict \| null` | 可选，默认 `None` | JSON 字符串或字典（`<= 16384` 字节） | 外部数据集查询参数包。 |
 
@@ -3130,9 +3131,15 @@ get_economic_data(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1（`series`） | `akshare` / `ext_fred` / `ext_nyfed` / `ext_treasury` / `ext_worldbank` | 免费免配置 | 标准中美及全球宏观序列 | 同 `get_economic_series` 原生列 | 直接复用标准序列通道。 |
-| 2（`source`+`dataset`） | `ext_wgc` / `ext_spdr` / `ext_kapsarc` / `bea_archive` 等 | 按外部目录 | 大宗黄金、GDP 发布版本等外部宏观集 | 依外部源声明字段 | 仅接受 `external_sources.json` 已登记数据集。 |
-| 3（`metricIdsStr`） | `wind` / `ext_finance_mcp` | 需已配置 EDB 凭据 | Wind 宏观 EDB 指标 | EDB 序列值与口径 | 未配置 EDB 供应商时返回 `data_capability_unavailable`。 |
+| 1（`series`） | `akshare` | 免费 + `akshare` SDK | 中国 CPI/GDP/PMI/M2（`cn_*`） | `NATIONAL_SAME`, `SUM_SAME`, `MAKE_INDEX`, `BASIC_CURRENCY_SAME` | 不提供历史修订 PIT。 |
+| 1（`series`） | `ext_fred` | 免费免 Key | 美国 FRED 序列（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`） | `observation_date` + 对应序列列 | 单次最多 366 自然日。 |
+| 1（`series`） | `ext_nyfed` | 免费免 Key | 纽约联储 SOFR / SOFRAI（`us_sofr`） | `effectiveDate`, `percentRate`, `volumeInBillions` | 单次最多 366 自然日。 |
+| 1（`series`） | `ext_treasury` | 免费免 Key | 美国财政部 TGA 现金余额（`us_tga`） | `record_date`, `open_today_bal`, `close_today_bal` | 单页上限 100 行。 |
+| 1（`series`） | `ext_worldbank` | 免费免 Key | 世界银行全球年度 CPI（`world_cpi`） | `date`, `value`, `country`, `indicator` | 固定 `WLD` / `FP.CPI.TOTL.ZG`。 |
+| 2（`factor_macro`） | `bea_archive` | 免费官方档案 | 2024Q2 美国实际 GDP 初值与二版 | `us_real_gdp_qoq_saar` | 限定历史截止区间，不代表终值。 |
+| 3（`factor_macro`） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深 A 股复权因子、上市日期（`factor_macro`） | 复权定义与指定日复权因子 | 仅封闭复权因子与上市日，**不支持 Wind EDB**（Wind `factor_macro` 未接入）。 |
+
+另可通过 `source` + `dataset` 显式调用 `external_sources.json` 中已登记的其他公开外部数据集（如 `ext_wgc`、`ext_spdr`、`ext_kapsarc`、`ext_wallstreetcn` 等）。
 
 ---
 
@@ -3251,7 +3258,7 @@ get_economic_calendar(
 
 ## `analytics_data` · 通用结构化取数
 
-状态：`available` · 覆盖受严格参数校验约束的只读单表/库表结构查询（`mysql`）、自然语言结构化取数及已配置外部结构化取数（`ext_finance_mcp` / `ext_daole`）。
+状态：`credential_required` · 覆盖受严格参数校验约束的只读单表/库表结构查询（`mysql`）、自然语言结构化取数（`ext_finance_mcp`）及已配置外部结构化取数（`ext_daole`），均需本机数据库或外部供应商凭据。
 
 | 工具 | 一句话用途 |
 | --- | --- |
@@ -3327,45 +3334,39 @@ get_financial_data(
 
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
-| 1（库表结构/只读表） | `mysql` | 已配置本机 MySQL 凭据 | 用户授权 MySQL 数据库与单表 | 白名单 `columns`、排序与分页结果 | 严格参数化只读查询，禁止任意 SQL 字符串。 |
-| 2（外部结构化） | `ext_finance_mcp` / `ext_daole` | 对应供应商凭据 | 金融 MCP `alpha_query` 或外部结构化源 | 依上游返回结构 | 未配置对应凭据时 fail-closed 返回 `data_capability_unavailable`。 |
+| 1（库表结构/只读表） | `mysql` | 已配置本机 MySQL 凭据（`credential_required`） | 用户授权 MySQL 数据库与单表 | 白名单 `columns`、排序与分页结果 | 严格参数化只读查询，禁止任意 SQL 字符串。 |
+| 2（问答/外部结构化） | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | `alpha_query` 问答或 `source="ext_finance_mcp"` | 依上游返回结构 | 未配置对应凭据时 fail-closed 返回 `data_capability_unavailable`。 |
+| 3（外部结构化） | `ext_daole` | Daole 外部凭据（`credential_required`） | `source="ext_daole"` 结构化取数 | 依上游返回结构 | 未配置对应凭据时 fail-closed 返回 `data_capability_unavailable`。 |
 
 ---
 
 ## 后续工具与数据源接入规划（Roadmap）
 
-以下为 DataHub 面向 Wind 七域统一底座的演进状态与后续规划（**未配置外部厂商凭据的接口均保持 fail-closed，不虚构实时可用性**）：
+以下为 DataHub 面向 Wind 七域统一底座的演进状态与后续规划（**四态可用性严格区分 `available` / `credential_required` / `qa_only` / `planned`，未配置外部厂商凭据的接口均保持 fail-closed**）：
 
 | 阶段 | 所属域 / 底座 | 规划目标与交付内容 | 当前状态 |
 | --- | --- | --- | --- |
 | **Phase 1–6** | 核心行情、`index_data`、`financial_docs`、`economic_data` | A 股日 K/快照/F10/股东/龙虎榜/涨停池、OpenBB 美股、九指数 `global-v1`、岗底斯公告/研报、Golddata 资讯与情报雷达、中美及官方宏观日历。 | **已完成源码并统一经 DataHub 执行** |
-| **七域统一与旧通道退出** | 全七域（52 工具）+ `/api/research/data/*` | 激活 `bond_data`（4 工具）与 `analytics_data`（`get_financial_data`），补齐 `stock_data`/`fund_data`/`index_data`/`financial_docs`/`economic_data` 全 52 工具契约；退出 `/api/research/intel/*` 与旧市场取数接口。 | **本轮交付（待同候选 CI 与真实供应商按账号验权）** |
-| **后续持续增强** | 复权因子、PIT 与跨源对拍 | 扩大 Wind/iFinD/天软债券与风险指标实源覆盖、完善 `DuckDB + Parquet` 历史缓存及付费源 vs 公开源自动化对拍。 | **规划中（不宣称已具备回测 PIT）** |
+| **Phase 1（SSOT 收敛）** | 全七域 52 工具 + `datahub/{domains,task_contracts,public_data}.py` | 契约所有权收敛至 `app/research_web/datahub/`，启用代码派生四态可用性与 OAuth 两级主 scope（`rwb.read` + `rwb.data.configured`），补齐 6 项工具契约与 WorkDisk `local_store` 路由登记。 | **本轮交付（待同候选 CI 门禁核验）** |
+| **后续持续增强** | `get_fund_price_indicators`、`qa_only` 结构化化、PIT 对拍 | 补齐基金截面/业绩/持有人/基金公司与指数估值结构化来源、扩大 Wind/iFinD/天软债券与风险指标实源覆盖、完善 `local_store` 与付费源自动化对拍。 | **规划中（不宣称已具备回测 PIT）** |
 
 ---
 
-## 异步任务控制与目录（配套工具）
+## 入站 MCP 协议配套工具与 OAuth 权限分级
 
-七域业务工具均返回异步查询 `id`，经以下 3 个配套工具读取结果、取消任务或查看当前账号已配置来源（需 `rwb.read` + `rwb.data.query` + `rwb.data.configured`）：
+入站 MCP（`/mcp`）对外暴露两级主 OAuth scope（不再在发现元数据中主动广告已废弃的 `rwb.data.query`；为保持已有授权兼容，服务端继续识别旧 `rwb.data.query` 别名用于 `rwb_datahub_status` / `rwb_datahub_cancel`，但旧 `rwb.data.query` 令牌不会静默升级为 `rwb.data.configured`）。除 52 个七域业务工具外，协议层固定提供以下 **7 个 `rwb_*` 配套工具**：
 
-| 工具 | 输入概要 | 效果 |
-| --- | --- | --- |
-| `rwb_datahub_status` | `query_id`、`offset=0`、`limit=100` | 读取状态与冻结快照；`completed` 后仍须核对 `data_success`、单位与缺失。 |
-| `rwb_datahub_cancel` | `query_id` | 取消待完成查询，保留已完成数据。 |
-| `rwb_datahub_catalog` | 无参数 | 列出当前账号可调用来源、绑定与 `business_domains` 七域分组；不取源。 |
+| 工具 | 所需 Scope | 参数概要 | 返回与效果 |
+| --- | --- | --- | --- |
+| `rwb_capabilities_list` | `rwb.read` | 无参数 | 返回 `tools`、`scope`、`execution=false`、`contexts` 与已批准资料能力元数据（不触发外部取数）。 |
+| `rwb_datasets_list` | `rwb.read` | `context_id` | 列出指定授权上下文内已获准分享的冻结数据集 `object_id` 列表。 |
+| `rwb_dataset_read` | `rwb.read` | `context_id`、`dataset_id`、`offset=0`、`limit=100`、`view="rows"` | 读取已冻结行或 `manifest`（`limit` 最多 500），读取前校验原件与行文件 SHA-256。 |
+| `rwb_source_read` | `rwb.read` | `context_id`、`file_id`（可选）、`offset=0`、`limit=12000` | 省略 `file_id` 列批准原文；传入时读取已校验冻结 UTF-8 原文片段。 |
+| `rwb_datahub_catalog` | `rwb.read` + `rwb.data.configured` | 无参数 | 列出当前账号 `callable` 且 `allowed` 的来源、已实现绑定与 `business_domains` 七域目录（不调用供应商、不返回凭据）。 |
+| `rwb_datahub_status` | `rwb.read` + `rwb.data.configured`（兼容旧别名 `rwb.data.query`） | `query_id`、`offset=0`、`limit=100` | 读取当前授权查询状态与冻结结果分页；`status=completed` 仅代表执行结束，须单独核对 `data_success`、单位与缺失。 |
+| `rwb_datahub_cancel` | `rwb.read` + `rwb.data.configured`（兼容旧别名 `rwb.data.query`） | `query_id` | 取消当前授权的准确在途查询，保留已完成数据且不自动重取。 |
 
-同一个 `request_id` 仅用于相同输入；超时先查 `rwb_datahub_status`，不盲目重复提交。旧底层 raw 查询接口已彻底退出并从工具集移除。
-
-## 只读冻结档案共享工具（`rwb.read` 场景）
-
-以下 4 个工具**不触发任何联网取数**，仅用于最低权限（`rwb.read`）下将 RWB 中已批准分享的冻结快照与研究原文提供给外部客户端。完整设计背景见[DataHub 工具与技能层设计](../../../outputs/research-web-architecture/design-weknora-datahub.html#41-工具面)。
-
-| 工具 | 输入 | 返回与效果 |
-| --- | --- | --- |
-| `rwb_capabilities_list` | 无参数 | 返回 tools、scope、execution、contexts 与批准能力元数据。 |
-| `rwb_datasets_list` | `context_id` | 返回该上下文下获准数据集的 `object_id` 列表。 |
-| `rwb_dataset_read` | `context_id`、`dataset_id`、`offset=0`、`limit=100`、`view="rows"` | 读取已冻结行或 manifest（`limit` 最多 500），读取前校验原件 SHA-256。 |
-| `rwb_source_read` | `context_id`、`file_id`（可选）、`offset=0`、`limit=12000` | 不给 `file_id` 列批准原文；给定时读取已冻结文本。 |
+同一个 `request_id` 仅用于完全相同的输入参数；超时先查 `rwb_datahub_status`，不盲目重复提交。旧版 raw 查询入口已彻底移除。以下以 `rwb_dataset_read` 作为只读冻结档案读取契约样本：
 
 ### rwb_dataset_read
 
@@ -3379,7 +3380,7 @@ rwb_dataset_read(
 ) -> dict
 ```
 
-读取一个已获准数据集的冻结行或 manifest；返回 `items`、`offset`、`limit`、`total`、`partial`（只要 `offset > 0` 即可能为 `true`，不等同于 `has_more`）、`manifest`、`manifest_sha256`、`rows_sha256`、`fragment_sha256`、`fragment_encoding`（`utf8_json_compact`）。原件损坏或变更时返回 `frozen_rows_changed` / `frozen_rows_invalid`，不降级。
+读取一个已获准数据集的冻结行或 manifest（所需 Scope：`rwb.read`）；返回 `items`、`offset`、`limit`、`total`、`partial`（只要 `offset > 0` 即可能为 `true`，不等同于 `has_more`）、`manifest`、`manifest_sha256`、`rows_sha256`、`fragment_sha256`、`fragment_encoding`（`utf8_json_compact`）。原件损坏或变更时返回 `frozen_rows_changed` / `frozen_rows_invalid`，不降级。
 
 ```json
 {

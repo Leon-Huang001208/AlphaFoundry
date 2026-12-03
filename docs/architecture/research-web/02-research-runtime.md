@@ -86,7 +86,7 @@ APFS 修复只更新已登记根的设备号。Web 和 DSH 的所有权检查、
 
 ## 入站 MCP 不承担研究执行
 
-原 `rwb.read` 四项工具仅发现批准材料及读取冻结原件，不调用 Provider。新增 `rwb.data.query` 只委托公开 FRED／BLS 取数：Host 的 `/api/research/data/contexts` 为当前 OAuth grant 建立 Store-only 上下文，不经 `ResearchService.create`、native RPC 或 DSH；查询、状态和准确取消复用原 workbench／DataHub 任务、幂等与冻结链。MCP 仍只选择已存活账号后端，不冷启实例或 scheduler，不发送模型或提交工作流；执行 `completed` 与数据 `data_success`、金融质量分别判断。原 RuntimePool、固定 DSH、受理未知及恢复语义保持。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
+原 `rwb.read` 四项工具仅发现批准材料及读取冻结原件，不调用 Provider。显式登记的 `rwb-weknora` 可另经本人同意申请 `rwb.data.configured`（主发现范围收敛为 `["rwb.read", "rwb.data.configured"]`，旧 `rwb.data.query` 仅保留作为历史授予兼容别名用于 `status`/`cancel`）：Host 的 `/api/research/data/contexts` 为当前 OAuth grant 建立 Store-only 上下文，不经 `ResearchService.create`、native RPC 或 DSH；查询、状态和准确取消复用原 workbench／DataHub 任务、幂等与冻结链。MCP 仍只选择已存活账号后端，不冷启实例或 scheduler，不发送模型或提交工作流；执行 `completed` 与数据 `data_success`、金融质量分别判断。原 RuntimePool、固定 DSH、受理未知及恢复语义保持。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
 
 ## 测试运行与研究任务隔离（2026-10-31）
 

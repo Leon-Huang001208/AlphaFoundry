@@ -133,6 +133,7 @@ def documentation_paths():
         "scripts/documentation_ci_scope.py",
         "docs/manual/navigation.json",
         "docs/manual/api-reference.json",
+        "docs/manual/datahub-tools-catalog.json",
         "tests/research_web/test_documentation_center.py",
         "app/research_web/ui/settings.mjs",
         "tests/javascript/research_web_settings_ui.test.mjs",
