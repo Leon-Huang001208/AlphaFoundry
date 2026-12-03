@@ -9,7 +9,7 @@
 ## 选源与数据口径
 
 - [数据源清单](../../../outputs/research-web-architecture/reference-data-sources.html)列出行情和文本来源（含 `eastmoney_market`、`global_indices`、`ext_golddata_intel`、`ext_official_schedule` 与待配置商业源）、覆盖边界、访问条件以及清单维护规则。
-- [当前账号的数据目录](../../../outputs/research-web-architecture/guide-data.html)用于检查绑定、配置、授权及来源是否可调用。[数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)说明单位、数据时点、PIT 与缺失结果。
+- [当前账号的数据目录](../../../outputs/research-web-architecture/guide-data.html)用于检查绑定、配置、授权及来源是否可调用。[数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)说明单位、数据时点、PIT、缺失结果与 [WorkDisk 本地化行情仓（local_store）](../../../outputs/research-web-architecture/reference-data.html#workdisk-本地化行情仓local_store与优先读链路)优先读链路。
 
 ## 股票 K 线与快照
 

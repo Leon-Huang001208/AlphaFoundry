@@ -16,7 +16,8 @@ A 股行情样本、公司研究资料、行业分组和公告在七域中各有
 
 DataHub 业务工具复用原账号 Host 与查询/快照链；Wind 七域目录、岗底斯正式不复权行情绑定、
 仓库交易日缺口合并及财务字段边界见[业务工具合同](research-web-business-tools.md)。
-源码变化尚未更新常驻服务；安装依赖与原固定 DSH 保持不变。
+开启 `RWB_LOCAL_DATA_READ_ENABLED=1` 时，`LocalDataReader` 同步衔接 `market_intraday`（股票/ETF 分钟线及 `[begin, end]` 窗口过滤）与带交易所后缀的 `fund_data` 代码（如 `510300.SH` 回落命中 6 位 `fund_records`），未命中或传 `refresh=true` 仍沿原链回源实时上游；详见[本地数据存储设计](research-web-local-data-store.md)。
+安装依赖与原固定 DSH 保持不变。
 
 金融数据 MCP 作为 `ext_finance_mcp` 接入原 `external_data` 能力，使用当前账号的一份
 客户端令牌，复用原查询、原件和快照。WeKnora 经新确认的 configured scope 查询当前

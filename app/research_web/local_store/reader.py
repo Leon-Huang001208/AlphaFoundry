@@ -49,6 +49,24 @@ log = get_logger(__name__)
 
 _SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 
+
+def _parse_intraday_bound(raw: str | None) -> datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if len(text) == 10 and text[4:5] == "-" and text[7:8] == "-":
+        return None
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return parse_utc_datetime(text)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_SHANGHAI_TZ)
+    return dt.astimezone(UTC)
+
+
 _CN_STOCK_VERIFIED_SOURCES = frozenset({"akshare", "baostock", "wind", "ext_finance_mcp"})
 _SOURCE_PRIORITY: tuple[str, ...] = (
     "akshare",
@@ -383,6 +401,41 @@ class LocalDataReader:
                 ]
             return []
 
+        if cap == "market_intraday":
+            asset_type = str(params.get("asset_type", "stock")).lower()
+            if asset_type not in {"stock", "etf", "fund"}:
+                return []
+            freq = str(params.get("cycle") or params.get("frequency") or "1m").lower()
+            if freq not in {"1m", "5m", "15m", "30m", "60m", "120m"}:
+                return []
+            adj = str(params.get("adjustment", "none")).lower()
+            if adj not in {"none", "qfq", "hfq"}:
+                return []
+            asset = str(params.get("asset", "")).strip() or None
+            begin_raw = str(params.get("begin") or "").strip() or None
+            end_raw = str(params.get("end") or "").strip() or None
+            start_d = params.get("start_date") or (
+                begin_raw[:10] if begin_raw and len(begin_raw) >= 10 else None
+            )
+            end_d = params.get("end_date") or (
+                end_raw[:10] if end_raw and len(end_raw) >= 10 else None
+            )
+            prefix = "etf_minute" if asset_type in {"etf", "fund"} else "stock_minute"
+            return [
+                {
+                    "dataset_id": f"market_quotes_indices.{prefix}.{freq}.{adj}",
+                    "table_name": "bars_minute",
+                    "symbol": asset,
+                    "start_date": start_d,
+                    "end_date": end_d,
+                    "begin_ts": begin_raw,
+                    "end_ts": end_raw,
+                    "cycle": freq,
+                    "adjustment": adj,
+                    "asset_type": asset_type,
+                }
+            ]
+
         if cap == "trading_calendar":
             return [
                 {
@@ -442,16 +495,22 @@ class LocalDataReader:
                 "fund_distributions": "distributions",
                 "fund_holdings": "holdings",
             }
+            candidate_codes: list[str | None] = [code]
+            if code and "." in code:
+                bare_code = code.split(".", 1)[0].strip()
+                if bare_code and bare_code not in candidate_codes:
+                    candidate_codes.append(bare_code)
             return [
                 {
                     "dataset_id": "financials_fundamentals.fund_nav",
                     "table_name": "fund_records",
-                    "symbol": code,
+                    "symbol": sym,
                     "start_date": params.get("start_date"),
                     "end_date": params.get("end_date"),
                     "record_type": rec_type_map.get(ds_param, ds_param),
                     "limit": int(params.get("limit") or 100),
                 }
+                for sym in candidate_codes
             ]
 
         if cap == "factor_macro":
@@ -661,6 +720,16 @@ class LocalDataReader:
                     continue
                 if req_adj and rec.get("adjustment") != req_adj:
                     continue
+                begin_dt = _parse_intraday_bound(target.get("begin_ts"))
+                end_dt = _parse_intraday_bound(target.get("end_ts"))
+                if begin_dt is not None or end_dt is not None:
+                    bar_dt = _parse_intraday_bound(str(rec.get("bar_ts") or ""))
+                    if bar_dt is None:
+                        continue
+                    if begin_dt is not None and bar_dt < begin_dt:
+                        continue
+                    if end_dt is not None and bar_dt > end_dt:
+                        continue
 
             if table_name == "bars_daily":
                 req_adj = target.get("adjustment")
