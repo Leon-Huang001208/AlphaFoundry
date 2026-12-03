@@ -1,13 +1,15 @@
-**数据工具（DataHub Tools）**是 Research Workbench 的统一金融数据契约底座：HTTP API（`GET /api/research/data/tools`、`POST /api/research/data/tools/{tool_name}/execute`）、入站 MCP（`/mcp`）与后续 CLI 共用同一套 **7 个 Wind 业务域共 52 个业务工具** 契约（`rwb.business_directory.v1`）；另有 **7 个 `rwb_*` MCP 协议配套工具**仅用于入站 MCP 的只读材料发现、快照读取、状态查询与取消。
+**数据工具（DataHub Tools）**是 Research Workbench 的统一金融数据契约底座：**HTTP API**（`GET /api/research/data/tools`、`POST /api/research/data/tools/{tool_name}/execute`）、**入站 MCP**（`/mcp`）、**内部 DSH Agent**（`runtime/public-data.mjs` + `datahub-tools-schema.json`）与 **`./rwb data` CLI**（`app/cli/commands/data.py`）四条通道共用同一套 **7 个 Wind 业务域共 52 个业务工具**契约（`rwb.business_directory.v1`）；另有 **7 个 `rwb_*` MCP 协议配套工具**仅用于入站 MCP 的只读材料发现、快照读取、状态查询与取消。
 
 按任务选择入口：
 
 - **读取已授权冻结材料（MCP `rwb.read`）**。持有基础只读权限时，使用 `rwb_capabilities_list`、`rwb_datasets_list`、`rwb_dataset_read`、`rwb_source_read` 读取批准共享的数据行、清单或原文（不触发外部数据源调用）。操作见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。
-- **发起新的数据查询（`rwb.data.configured` / HTTP API）**。按 Wind 七个业务域选择 52 个数据工具之一：
+- **发起新的数据查询（四通道统一 52 工具）**。按 Wind 七个业务域选择 52 个数据工具之一：
   - **HTTP API**：调用 `POST /api/research/data/tools/{tool_name}/execute` 直接提交并取得冻结结果与 `rows`。
   - **MCP `/mcp`**：提交业务工具后保存返回的查询 `id`，再调用 `rwb_datahub_status(query_id=id)` 读取状态、分页与冻结快照，或用 `rwb_datahub_catalog` 查看当前账号可调用来源与可用性，用 `rwb_datahub_cancel(query_id=id)` 取消在途查询。
+  - **内部 DSH Agent（研究会话 / QA）**：研究运行时直接通过 `app/research_web/runtime/datahub-tools-schema.json`（由 `task_contracts.py::dsh_schema_document` 导出且不含 `$defs`/`anyOf`）注册全部 52 个规范工具并经 `POST /api/research/internal/data/business-query` 执行（`get_economic_data`/`get_financial_data` 通过 `datahub_source` 区分路由覆盖与业务 `source` 参数）；另有内部 DSH 专属 CLS 快照包装工具作为 `get_financial_news` 的窄封装在内部运行时保留兼容（不作为外部 MCP 工具暴露，内置能力参考见[内置技能与研究方法目录](../../../outputs/research-web-architecture/reference-skills.html)）。
+  - **`./rwb data` CLI**：无需启动 Web 服务，在终端通过 `./rwb data domains|tools|describe|run|catalog` 进程内直接执行（快照写入隔离 `datahub_system/cli/` 作用域），详细示例见下方 [CLI 调用入口（./rwb data）](#cli-调用入口rwb-data)。
 
-旧版 raw 查询工具及旧 `/api/research/intel/*`、旧 `/api/research/market/*` 取数接口已彻底下线。每个业务工具的静态四态可用性（`available` 35 项、`credential_required` 11 项、`qa_only` 5 项、`planned` 1 项）由源码 `app/research_web/datahub/task_contracts.py` 与 `catalog.py` 自动派生，当前实例实际权限仍以 `tools/list` 与 `GET /api/research/data/tools` 返回为准。
+旧版粗粒度 `datahub_*` 业务工具名、旧 `/api/research/intel/*`、旧 `/api/research/market/*` 取数接口及旧 `rwb data` connector 子命令均已下线或迁移（仅保留历史会话、Automation 与 QA 的只读兼容）。每个业务工具的静态四态可用性（`available` 35 项、`credential_required` 11 项、`qa_only` 5 项、`planned` 1 项）由源码 `app/research_web/datahub/task_contracts.py` 与 `catalog.py` 自动派生，当前实例实际权限仍以 `tools/list`、`GET /api/research/data/tools` 与 `./rwb data catalog --json` 返回为准。
 
 ## `stock_data` · 股票数据
 
@@ -3452,6 +3454,32 @@ get_financial_data(
 
 ---
 
+## CLI 调用入口（./rwb data）
+
+`./rwb data` 在进程内构造 `Store` 与 `DataHub`（无需启动 Web 服务），支持与 HTTP API、MCP `/mcp` 及内部 DSH Agent 完全一致的 7 域 52 工具契约；所有子命令均支持 `--json` 机器输出（`--data-home` / `RESEARCH_DATA_HOME` 指定数据根，默认 `~/.research-workbench/research-web`，不泄露凭据或本地绝对路径）：
+
+```bash
+# 1. 查看 7 大 Wind 业务域目录
+./rwb data domains --json
+
+# 2. 按业务域或四态可用性离线筛选 52 个工具（零网络探测）
+./rwb data tools --domain stock_data --status available --json
+
+# 3. 查看指定工具的域归属、可用来源与完整输入 Schema
+./rwb data describe get_fund_detail --json
+
+# 4. 进程内执行 DataHub 查询（--param 自动保留 000001 等前导零字符串）
+./rwb data run get_stock_kline --params '{"asset":"600519.SH","start_date":"2026-11-10","end_date":"2026-11-13"}' --limit 20 --json
+./rwb data run get_fund_detail --param code=000001 --param dataset=nav --limit 10 --json
+
+# 5. 只读检查本地数据源配置、凭据就绪态与 52 工具可用性摘要
+./rwb data catalog --json
+```
+
+> **提示**：未配置商业凭据的 `credential_required` / `qa_only` 工具及处于 `planned` 状态的 `get_fund_price_indicators` 会按 `data_capability_unavailable` / `data_capability_not_integrated` fail-closed 报错并退出非零状态码。
+
+---
+
 ## 后续工具与数据源接入规划（Roadmap）
 
 以下为 DataHub 面向 Wind 七域统一底座的演进状态与后续规划（**四态可用性严格区分 `available` / `credential_required` / `qa_only` / `planned`，未配置外部厂商凭据的接口均保持 fail-closed**）：
@@ -3459,7 +3487,8 @@ get_financial_data(
 | 阶段 | 所属域 / 底座 | 规划目标与交付内容 | 当前状态 |
 | --- | --- | --- | --- |
 | **Phase 1–6** | 核心行情、`index_data`、`financial_docs`、`economic_data` | A 股日 K/快照/F10/股东/龙虎榜/涨停池、OpenBB 美股、九指数 `global-v1`、岗底斯公告/研报、Golddata 资讯与情报雷达、中美及官方宏观日历。 | **已完成源码并统一经 DataHub 执行** |
-| **Phase 1（SSOT 收敛）** | 全七域 52 工具 + `datahub/{domains,task_contracts,public_data}.py` | 契约所有权收敛至 `app/research_web/datahub/`，启用代码派生四态可用性与 OAuth 两级主 scope（`rwb.read` + `rwb.data.configured`），补齐 6 项工具契约与 WorkDisk `local_store` 路由登记。 | **本轮交付（待同候选 CI 门禁核验）** |
+| **Phase 1（SSOT 收敛）** | 全七域 52 工具 + `datahub/{domains,task_contracts,public_data}.py` | 契约所有权收敛至 `app/research_web/datahub/`，启用代码派生四态可用性与 OAuth 两级主 scope（`rwb.read` + `rwb.data.configured`），补齐 6 项工具契约与 WorkDisk `local_store` 路由登记。 | **已合入主线** |
+| **Phase 2（四通道统一）** | HTTP API + MCP + 内部 DSH Agent + `./rwb data` CLI | 内部 DSH 运行时（`public-data.mjs`、`guard.mjs`）、能力中心、`qa_tools.py` 与 `./rwb data` CLI 全部收敛至同一 7 域 52 工具契约；退役旧 `datahub_*` 主动工具注册与旧 connector CLI 子命令（保留历史只读回放兼容）。 | **本轮交付（待同候选 CI 门禁核验）** |
 | **后续持续增强** | `get_fund_price_indicators`、`qa_only` 结构化化、PIT 对拍 | 补齐基金截面/业绩/持有人/基金公司与指数估值结构化来源、扩大 Wind/iFinD/天软债券与风险指标实源覆盖、完善 `local_store` 与付费源自动化对拍。 | **规划中（不宣称已具备回测 PIT）** |
 
 ---

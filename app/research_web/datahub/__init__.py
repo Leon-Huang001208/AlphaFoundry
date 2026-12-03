@@ -1283,10 +1283,20 @@ class DataHub:
         except ValueError as exc:
             raise StoreError("业务工具参数校验失败", "invalid_data_query", 400) from exc
         if overrides:
-            allowed_overrides = {"refresh", "purpose", "quality", "source", "allow_fallback"}
+            allowed_overrides = {
+                "refresh",
+                "purpose",
+                "quality",
+                "source",
+                "allow_fallback",
+                "as_of",
+            }
             if set(overrides) - allowed_overrides:
                 raise StoreError("业务工具覆盖字段不受支持", "invalid_data_query", 400)
-            query = BusinessQuery.model_validate({**query.model_dump(), **overrides})
+            try:
+                query = BusinessQuery.model_validate({**query.model_dump(), **overrides})
+            except ValueError as exc:
+                raise StoreError("业务工具覆盖字段校验失败", "invalid_data_query", 400) from exc
         return await self.query(sid, call_id, query)
 
     async def query_system(
@@ -1297,6 +1307,7 @@ class DataHub:
         *,
         refresh: bool = False,
         call_id: str | None = None,
+        overrides: dict[str, Any] | None = None,
     ):
         """System/workspace-scoped DataHub query under datahub_system/{scope_key}."""
         from .task_contracts import business_query
@@ -1311,8 +1322,24 @@ class DataHub:
             _, query = business_query(tool_name, payload)
         except ValueError as exc:
             raise StoreError("系统业务工具参数校验失败", "invalid_data_query", 400) from exc
+        merged_overrides = dict(overrides or {})
         if refresh:
-            query = query.model_copy(update={"refresh": True})
+            merged_overrides["refresh"] = True
+        if merged_overrides:
+            allowed_overrides = {
+                "refresh",
+                "purpose",
+                "quality",
+                "source",
+                "allow_fallback",
+                "as_of",
+            }
+            if set(merged_overrides) - allowed_overrides:
+                raise StoreError("业务工具覆盖字段不受支持", "invalid_data_query", 400)
+            try:
+                query = BusinessQuery.model_validate({**query.model_dump(), **merged_overrides})
+            except ValueError as exc:
+                raise StoreError("系统业务工具覆盖字段校验失败", "invalid_data_query", 400) from exc
         return await self.query(scope_key, effective_call_id, query, _system_scope=True)
 
     def _cached_system_index_snapshot(self, sid: str, query: BusinessQuery) -> dict:

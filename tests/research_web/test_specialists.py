@@ -106,6 +106,7 @@ def test_registry_is_immutable_and_has_frozen_model():
     assert "unpublished" not in catalog()["roles"]["industry"]["skills"]
     assert len(catalog()["digest"]) == 64
     assert catalog()["roles"]["quant"]["model"] == "inherit_frozen"
+    assert catalog()["roles"]["industry"]["tools"] == ["get_financial_news"]
 
 
 @pytest.mark.parametrize(

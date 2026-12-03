@@ -571,3 +571,376 @@ def test_web_status_exits_zero_with_safe_service_issues(monkeypatch):
     assert result.exit_code == 0, result.output
     assert "runtime_state_invalid" in result.output
     assert private_path not in result.output
+
+
+def test_data_cli_retires_legacy_connector_registry_and_exposes_52_tool_commands():
+    import ast
+
+    from app.cli.commands.data import data_group
+
+    project_root = Path(__file__).resolve().parents[2]
+    data_py = project_root / "app" / "cli" / "commands" / "data.py"
+    source = data_py.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+
+    imported_modules: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported_modules.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported_modules.append(node.module)
+
+    forbidden_prefixes = (
+        "core.connectors",
+        "connectors",
+        "core.source_registry",
+        "services.",
+        "workers.",
+    )
+    for mod in imported_modules:
+        assert not mod.startswith(forbidden_prefixes), f"forbidden legacy import: {mod}"
+    assert "core.connectors" not in source
+
+    assert set(data_group.commands) == {"domains", "tools", "describe", "run", "catalog"}
+    for retired in (
+        "list",
+        "ingest",
+        "backfill",
+        "validate",
+        "status",
+        "file",
+        "schedule",
+        "workers",
+        "stream",
+    ):
+        assert retired not in data_group.commands
+
+
+def test_data_resolve_data_root_precedence(tmp_path, monkeypatch):
+    from app.cli.commands.data import _resolve_data_root
+
+    explicit = tmp_path / "explicit-home"
+    env_home = tmp_path / "env-home"
+    fake_home = tmp_path / "user-home"
+
+    monkeypatch.setenv("RESEARCH_DATA_HOME", str(env_home))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+
+    assert _resolve_data_root(explicit) == explicit
+    assert _resolve_data_root(None) == env_home
+
+    monkeypatch.delenv("RESEARCH_DATA_HOME", raising=False)
+    assert _resolve_data_root(None) == fake_home / ".research-workbench" / "research-web"
+
+
+def test_data_domains_command_json_and_human():
+    from app.cli import main as cli_module
+    from app.research_web.datahub.domains import DOMAINS
+
+    json_result = CliRunner().invoke(cli_module.cli, ["data", "domains", "--json"])
+    assert json_result.exit_code == 0, json_result.output
+    payload = json.loads(json_result.stdout)
+    assert payload["ok"] is True
+    assert payload["domain_count"] == 9
+    assert payload["tool_count"] == 63
+    assert [dom["id"] for dom in payload["domains"]] == [dom.id for dom in DOMAINS]
+    assert sum(dom["tool_count"] for dom in payload["domains"]) == 63
+
+    human_result = CliRunner().invoke(cli_module.cli, ["data", "domains"])
+    assert human_result.exit_code == 0, human_result.output
+    assert "stock_data" in human_result.output
+    assert "63 tools" in human_result.output
+
+
+def test_data_tools_command_filters_and_invalid_filters():
+    from app.cli import main as cli_module
+
+    all_result = CliRunner().invoke(cli_module.cli, ["data", "tools", "--json"])
+    assert all_result.exit_code == 0, all_result.output
+    all_payload = json.loads(all_result.stdout)
+    assert all_payload["ok"] is True
+    assert all_payload["count"] == 63
+
+    filtered = CliRunner().invoke(
+        cli_module.cli,
+        ["data", "tools", "--domain", "stock_data", "--status", "available", "--json"],
+    )
+    assert filtered.exit_code == 0, filtered.output
+    filtered_payload = json.loads(filtered.stdout)
+    assert filtered_payload["ok"] is True
+    assert filtered_payload["count"] > 0
+    assert all(
+        item["domain"] == "stock_data" and item["availability"] == "available"
+        for item in filtered_payload["tools"]
+    )
+
+    bad_domain = CliRunner().invoke(
+        cli_module.cli, ["data", "tools", "--domain", "nonexistent_domain", "--json"]
+    )
+    assert bad_domain.exit_code == 1
+    assert json.loads(bad_domain.stdout)["error"]["code"] == "invalid_domain"
+
+    bad_status = CliRunner().invoke(
+        cli_module.cli, ["data", "tools", "--status", "bogus_status", "--json"]
+    )
+    assert bad_status.exit_code == 1
+    assert json.loads(bad_status.stdout)["error"]["code"] == "invalid_status"
+
+
+def test_data_describe_command_valid_and_unknown():
+    from app.cli import main as cli_module
+
+    ok_result = CliRunner().invoke(
+        cli_module.cli, ["data", "describe", "get_fund_detail", "--json"]
+    )
+    assert ok_result.exit_code == 0, ok_result.output
+    payload = json.loads(ok_result.stdout)
+    assert payload["ok"] is True
+    assert payload["name"] == "get_fund_detail"
+    assert payload["domain"] == "fund_data"
+    assert payload["availability"] == "available"
+    assert "eastmoney_fund" in payload["public_sources"]
+    assert payload["supports_qa"] is False
+    assert "code" in payload["parameters"]["properties"]
+
+    bad_result = CliRunner().invoke(
+        cli_module.cli, ["data", "describe", "datahub_get_fund_data", "--json"]
+    )
+    assert bad_result.exit_code == 1
+    assert json.loads(bad_result.stdout)["error"]["code"] == "unknown_business_tool"
+
+
+def test_data_run_preserves_zero_prefix_and_reads_bounded_snapshot_rows(tmp_path, monkeypatch):
+    from app.cli import main as cli_module
+    from app.cli.commands import data as data_cmd
+    from app.research_web.store import StoreError
+
+    calls: list[dict] = []
+    rows_fixture = [{"idx": i, "code": "000001"} for i in range(5)]
+
+    class FakeSnapshots:
+        def __init__(self, fail_read: bool = False) -> None:
+            self.fail_read = fail_read
+
+        def read(self, sid: str, did: str, name: str) -> bytes:
+            assert sid == "cli"
+            assert name == "rows.json"
+            if self.fail_read:
+                raise StoreError("missing_snapshot")
+            return json.dumps(rows_fixture).encode("utf-8")
+
+    class FakeHub:
+        def __init__(self, fail_read: bool = False) -> None:
+            self.snapshots = FakeSnapshots(fail_read=fail_read)
+
+        async def query_system(
+            self,
+            scope_key: str,
+            tool_name: str,
+            arguments: dict | None = None,
+            *,
+            refresh: bool = False,
+            call_id: str | None = None,
+            overrides: dict | None = None,
+        ) -> dict:
+            logging.getLogger("data-run-noise").warning("should-not-hit-stdout")
+            calls.append(
+                {
+                    "scope_key": scope_key,
+                    "tool_name": tool_name,
+                    "arguments": dict(arguments or {}),
+                    "refresh": refresh,
+                    "overrides": overrides,
+                }
+            )
+            return {
+                "dataset_id": "11111111-1111-1111-1111-111111111111",
+                "capability": "fund_data",
+                "status": "complete",
+                "provider": "eastmoney_fund",
+                "cache_hit": False,
+                "data_success": True,
+                "row_count": len(rows_fixture),
+                "as_of": None,
+                "limitations": [],
+                "missing": [],
+                "sample": rows_fixture[:2],
+            }
+
+    monkeypatch.setattr(data_cmd, "_build_datahub", lambda data_home=None: FakeHub(fail_read=False))
+
+    res = CliRunner().invoke(
+        cli_module.cli,
+        [
+            "data",
+            "run",
+            "get_fund_detail",
+            "--params",
+            '{"code": "999999", "dataset": "nav", "limit": 10}',
+            "--param",
+            "code=000001",
+            "--param",
+            "limit=3",
+            "--limit",
+            "2",
+            "--data-home",
+            str(tmp_path),
+            "--json",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["ok"] is True
+    assert payload["row_count"] == 5
+    assert payload["returned_count"] == 2
+    assert payload["rows"] == rows_fixture[:2]
+    assert "should-not-hit-stdout" not in res.stdout
+
+    assert len(calls) == 1
+    assert calls[0]["scope_key"] == "cli"
+    assert calls[0]["tool_name"] == "get_fund_detail"
+    assert calls[0]["arguments"] == {"code": "000001", "dataset": "nav", "limit": 3}
+    assert isinstance(calls[0]["arguments"]["code"], str)
+    assert isinstance(calls[0]["arguments"]["limit"], int)
+    assert calls[0]["overrides"] is None
+
+    # Verify string preservation on stock kline (asset + aftime) and non-colliding source on get_financial_data
+    res_kline = CliRunner().invoke(
+        cli_module.cli,
+        [
+            "data",
+            "run",
+            "get_stock_kline",
+            "--param",
+            "asset=000001.SH",
+            "--param",
+            "start_date=2025-01-01",
+            "--param",
+            "end_date=2025-01-10",
+            "--param",
+            "aftime=0",
+            "--source",
+            "akshare",
+            "--refresh",
+            "--json",
+        ],
+    )
+    assert res_kline.exit_code == 0, res_kline.output
+    assert calls[-1]["arguments"]["asset"] == "000001.SH"
+    assert calls[-1]["arguments"]["aftime"] == "0"
+    assert calls[-1]["refresh"] is True
+    assert calls[-1]["overrides"] == {"source": "akshare", "refresh": True}
+
+    res_fin = CliRunner().invoke(
+        cli_module.cli,
+        [
+            "data",
+            "run",
+            "get_financial_data",
+            "--param",
+            "source=ext_daole",
+            "--param",
+            "dataset=gdp",
+            "--source",
+            "ext_finance_mcp",
+            "--json",
+        ],
+    )
+    assert res_fin.exit_code == 0, res_fin.output
+    assert calls[-1]["arguments"]["source"] == "ext_daole"
+    assert calls[-1]["overrides"] == {"source": "ext_finance_mcp"}
+
+    # Fallback to result["sample"] when snapshot read is unavailable
+    monkeypatch.setattr(data_cmd, "_build_datahub", lambda data_home=None: FakeHub(fail_read=True))
+    res_fallback = CliRunner().invoke(
+        cli_module.cli,
+        [
+            "data",
+            "run",
+            "get_fund_detail",
+            "--param",
+            "code=000001",
+            "--param",
+            "dataset=nav",
+            "--limit",
+            "1",
+            "--json",
+        ],
+    )
+    assert res_fallback.exit_code == 0, res_fallback.output
+    fallback_payload = json.loads(res_fallback.stdout)
+    assert fallback_payload["rows"] == rows_fixture[:1]
+
+
+def test_data_run_fail_closed_cases(tmp_path):
+    from app.cli import main as cli_module
+
+    unknown = CliRunner().invoke(cli_module.cli, ["data", "run", "unknown_tool_xyz", "--json"])
+    assert unknown.exit_code == 1
+    assert json.loads(unknown.stdout)["error"]["code"] == "unknown_business_tool"
+
+    bad_params = CliRunner().invoke(
+        cli_module.cli,
+        ["data", "run", "get_fund_detail", "--params", "{not-json", "--json"],
+    )
+    assert bad_params.exit_code == 1
+    assert json.loads(bad_params.stdout)["error"]["code"] == "invalid_data_query"
+
+    planned = CliRunner().invoke(
+        cli_module.cli,
+        [
+            "data",
+            "run",
+            "get_fund_price_indicators",
+            "--params",
+            '{"windcode":"000001.OF"}',
+            "--data-home",
+            str(tmp_path),
+            "--json",
+        ],
+    )
+    assert planned.exit_code == 1
+    assert json.loads(planned.stdout)["error"]["code"] == "data_capability_not_integrated"
+
+    unconfigured = CliRunner().invoke(
+        cli_module.cli,
+        [
+            "data",
+            "run",
+            "get_bond_basicinfo",
+            "--param",
+            "windcode=110059.SH",
+            "--data-home",
+            str(tmp_path),
+            "--json",
+        ],
+    )
+    assert unconfigured.exit_code == 1
+    assert json.loads(unconfigured.stdout)["error"]["code"] == "data_capability_unavailable"
+
+
+def test_data_catalog_isolated_no_probes_no_secrets(tmp_path, monkeypatch):
+    from app.cli import main as cli_module
+    from app.research_web.datahub import DataHub
+
+    secret_token = "super-secret-token-value-98765"
+    monkeypatch.setenv("TUSHARE_TOKEN", secret_token)
+
+    def fail_if_probed(*_args, **_kwargs):
+        raise AssertionError("rwb data catalog must never trigger live vendor probes")
+
+    monkeypatch.setattr(DataHub, "start_probe", fail_if_probed)
+    monkeypatch.setattr(DataHub, "run_probe", fail_if_probed)
+
+    res = CliRunner().invoke(
+        cli_module.cli,
+        ["data", "catalog", "--data-home", str(tmp_path), "--json"],
+    )
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["ok"] is True
+    assert payload["summary"]["domains"] == 9
+    assert payload["summary"]["tools"] == 63
+    assert len(payload["sources"]) > 0
+    assert secret_token not in res.stdout
+    assert str(tmp_path) not in res.stdout

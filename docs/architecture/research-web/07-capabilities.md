@@ -1,5 +1,7 @@
 # 能力包、版本与原生调用
 
+> **2026-12-03 Phase 2 52 工具与 UI 守卫同步**：`capabilities/tools.py` 从 `datahub-tools-schema.json` + `guard.mjs` 投影全部 52 个规范七域工具（`get_fund_price_indicators` 因 `planned` 保持 `selectable=False`），`rwb_query_latest_cls_news` 改为依赖 `get_financial_news`；`models.py::data_preflight` 对 52 工具、`rwb_query_latest_cls_news` 与历史 `datahub_*` 统一执行 `data_contract_missing` 预检；`datahub/catalog.py` 通过 `CAPABILITY_PRIMARY_TOOL` 与 `canonical_tools` 绑定主工具（`database_schema` 为 `""`，`data-catalog.mjs` / `capability-workspace.mjs` / `capability-actions.mjs` 禁用空 `tool_id` 加入草稿）。
+
 投资大师 Skill 从 `app/research_web/skills/investor-perspectives/` 进入既有种子发布。目录复用不可变版本、会话快照和 DSH 只读脚本范围。原稿第一人称内容作为方法资料，RWB 按具名公开视角开展研究。目录一次读取种子供初始化和历史迁移共用。
 
 Docker 发布属于管理员管理能力，经原 release 入口使用，不增加研究 Agent 工具授权或 Docker socket 权限。发布维护为现有执行链的生命周期门，不产生新 Skill、数据库或研究模型。

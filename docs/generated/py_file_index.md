@@ -2598,72 +2598,56 @@ Functions:
 ## `app/cli/commands/data.py`
 
 Module docstring:
-> 统一数据命令组 — rwb data ingest|backfill|validate|status|list|file|schedule|workers
+> Unified 52-tool DataHub CLI (`rwb data domains|tools|describe|run|catalog`).
 
 Imports:
 - `__future__`
+- `asyncio`
 - `click`
+- `collections.abc`
+- `contextlib`
 - `core.observability`
+- `inspect`
+- `json`
+- `logging`
+- `os`
 - `pathlib`
+- `re`
+- `sys`
+- `types`
 - `typing`
 
+Classes:
+- `_CliDataError`
+  - Fail-closed CLI validation or capability gating error.
+  - methods: __init__
+
 Functions:
-- `_ensure_registry`
-  - 延迟加载 connector 注册表，优先使用 ConnectorRegistry.discover_all().
-- `_get_connector`
-  - 获取 connector 实例.
-- `_get_available_sources`
-  - 获取所有可用数据源及其元信息.
+- `_emit_json`
+- `_json_output_guard`
+  - Keep all stdlib/structlog logging and accidental stdout writes off stdout.
+- `_handle_error`
+- `_resolve_data_root`
+  - Resolve Research Web data root: --data-home > RESEARCH_DATA_HOME > default.
+- `_build_datahub`
+  - Construct Store + DataHub in-process (no running Web server required).
+- `_availability_detail`
+- `_annotation_types`
+- `_coerce_param_value`
+  - Coerce CLI --param string using Pydantic field types while preserving zero-padded codes.
+- `_parse_run_arguments`
 - `data_group`
-  - 统一数据命令组 — 数据摄入、回填、验证、状态管理
-- `data_list_command`
-  - 列出所有可用数据源及其支持的数据集
-- `data_ingest_command`
-  - 执行数据摄入任务
-- `data_backfill_command`
-  - 历史数据回填
-- `_resolve_source_spec`
-  - 将 source 字符串解析为 SourceSpec，支持 SourceType 枚举值和 connector 名称。
-- `_backfill_single_source`
-  - 回补单个数据源。
-- `_backfill_via_connector`
-  - 通过 connector.run() 回补文档源。
-- `_backfill_all_document_sources`
-  - 回补所有启用的文档数据源。
-- `_show_backfill_status`
-  - 显示所有文档源的数据覆盖状态。
-- `data_validate_command`
-  - 校验已有数据
-- `data_status_command`
-  - 查看数据采集和加工的整体状态
-- `data_file_command`
-  - 摄入单个文件并提取断言和事件
-- `data_stream_command`
-  - 启动 Cjpy 实时行情订阅
-- `schedule_group`
-  - 采集调度器管理
-- `schedule_start_command`
-  - 启动采集调度器（后台进程）
-- `schedule_stop_command`
-  - 停止采集调度器
-- `schedule_status_command`
-  - 查看采集调度器状态
-- `schedule_market_group`
-  - 市场数据自动调度管理
-- `market_schedule_start_command`
-  - 启动市场数据调度器（后台进程）
-- `market_schedule_stop_command`
-  - 停止市场数据调度器
-- `market_schedule_status_command`
-  - 查看市场数据调度器状态
-- `workers_group`
-  - 知识加工 Worker 管理
-- `workers_start_command`
-  - 启动知识加工 Worker（后台进程）
-- `workers_stop_command`
-  - 停止所有知识加工 Worker 进程
-- `workers_status_command`
-  - 查看所有知识加工 Worker 状态
+  - 统一 52 工具 DataHub CLI — 域目录、工具发现、Schema 说明、取数与本地就绪检查。
+- `data_domains_command`
+  - 列出 7 大 Wind 业务域及所辖工具清单。
+- `data_tools_command`
+  - 列出并筛选 52 个规范 DataHub 业务工具（纯本地离线检查）。
+- `data_describe_command`
+  - 查看指定 DataHub 工具的域归属、来源就绪态与完整输入 Schema。
+- `data_run_command`
+  - 进程内执行指定 DataHub 业务工具并返回有界结果行。
+- `data_catalog_command`
+  - 只读检查本地 DataHub 源配置、凭据就绪态与 52 工具可用性摘要（不触发上游探针）。
 
 
 ## `app/cli/commands/ingest.py`
@@ -3771,7 +3755,7 @@ Imports:
 
 Classes:
 - `CapabilityCatalog`
-  - methods: __init__, _from_template_clone, _installed_module_distributions, _stock_distribution_projection_supported, _stock_meta_path_resolvers_supported, _project_installed_module_distributions, _metadata_package_path, _replace_script_tool, _contains_legacy_tool, _workflow_bindings_stale, _migrate_legacy_tool_ids, _migrate_data_scope_builtins, _record_script_digest, _migrate_stage2_builtins, _migrate_stage3_builtins, _migrate_known_builtins, _withdraw_native_projections, _audit_enabled_receipt_gates, _pack_read_equivalence_ready, _migrate_pack_runtime_relocations, save, _receipt_key, _sha256_file, _comparison_path, _strict_sha256, _verified_result_digest, _comparison_registrar_key, _verify_registrar_signature, _comparison_results_equal, _verify_comparison_evidence, _validate_comparison_receipt, record_comparison_receipt, comparison_receipt, _require_comparison_receipt, row, assert_consistent, version_path, summary, list, data_readiness, detail, _unique, _draft, _create, create, edit, copy, import_bytes, validate, check, _compile, publish, _write_bundle, _activate, transition, selection, snapshot, versions, version_detail, prepare_native_root, snapshot_catalog, export
+  - methods: __init__, _from_template_clone, _installed_module_distributions, _stock_distribution_projection_supported, _stock_meta_path_resolvers_supported, _project_installed_module_distributions, _metadata_package_path, _replace_script_tool, _contains_legacy_tool, _workflow_bindings_stale, _contains_legacy_datahub_tool, _migrate_datahub_canonical_tools, _migrate_legacy_tool_ids, _migrate_data_scope_builtins, _record_script_digest, _migrate_stage2_builtins, _migrate_stage3_builtins, _migrate_known_builtins, _withdraw_native_projections, _audit_enabled_receipt_gates, _pack_read_equivalence_ready, _migrate_pack_runtime_relocations, save, _receipt_key, _sha256_file, _comparison_path, _strict_sha256, _verified_result_digest, _comparison_registrar_key, _verify_registrar_signature, _comparison_results_equal, _verify_comparison_evidence, _validate_comparison_receipt, record_comparison_receipt, comparison_receipt, _require_comparison_receipt, row, assert_consistent, version_path, summary, list, data_readiness, detail, _unique, _draft, _create, create, edit, copy, import_bytes, validate, check, _compile, publish, _write_bundle, _activate, transition, selection, snapshot, versions, version_detail, prepare_native_root, snapshot_catalog, export
 
 Functions:
 - `_function_fingerprint`
@@ -3835,6 +3819,7 @@ Classes:
 - `ArtifactInput`
 
 Functions:
+- `_is_datahub_tool`
 - `data_preflight`
   - Read fresh authoritative facts without querying vendors or inferring by name.
 - `issue`
@@ -4183,7 +4168,8 @@ Module docstring:
 Imports:
 - `datahub.catalog`
 - `datahub.connections`
-- `datahub.contracts`
+- `datahub.task_contracts`
+- `json`
 - `models`
 - `pathlib`
 - `re`
@@ -6373,11 +6359,13 @@ Module docstring:
 Imports:
 - `__future__`
 - `contracts`
+- `copy`
 - `core.observability`
 - `dataclasses`
 - `datetime`
 - `domains`
 - `json`
+- `pathlib`
 - `providers`
 - `public_data`
 - `pydantic`
@@ -6466,6 +6454,13 @@ Functions:
 - `tool_availability`
   - Return the code-derived 4-state availability for one business tool.
 - `_schema_document`
+- `_normalize_dsh_node`
+- `dsh_schema_document`
+  - Project a TaskArguments model into DSH's pinned JSON Schema subset.
+- `dsh_tool_definitions`
+  - Return the deterministic 52-tool DSH manifest derived from TASKS.
+- `export_runtime_tool_manifest`
+  - Write the checked-in DSH runtime tool manifest deterministically.
 - `business_directory`
   - Return the seven-domain catalog with every registered tool and its metadata.
 - `domain_metadata`
@@ -9008,8 +9003,8 @@ Imports:
 - `capabilities.catalog`
 - `collections.abc`
 - `core.observability`
-- `datahub.contracts`
 - `datahub.security`
+- `datahub.task_contracts`
 - `hashlib`
 - `json`
 - `mcp_runtime.authorization`
@@ -9055,7 +9050,7 @@ Functions:
 - `validate_tabbit_node`
   - Enforce the reviewed package's exact Node engine floor.
 - `enabled_datahub_tools`
-  - Keep all stable tools registered; the Broker decides availability per call.
+  - Keep all 52 canonical tools registered; the Broker decides availability per call.
 - `prepare_runtime_module_fallback`
   - Heal DSH profile module links and reject dependencies outside the pinned tree.
 - `validated_model_instance`
@@ -12631,6 +12626,7 @@ Module docstring:
 
 Imports:
 - `core.observability`
+- `datahub.task_contracts`
 - `itertools`
 - `json`
 - `re`
@@ -12839,6 +12835,7 @@ Imports:
 - `core.observability`
 - `datahub.contracts`
 - `datahub.providers`
+- `datahub.task_contracts`
 - `datetime`
 - `json`
 - `pydantic`
@@ -14983,7 +14980,7 @@ Functions:
 - `_arguments`
 - `_text`
 - `adapt_query_news`
-  - Return only existing datahub_search_news inputs, never a source URL.
+  - Return only existing get_financial_news inputs, never a source URL.
 - `adapt_research_question`
   - Prepare an owned-method preset from a current Host selection.
 
@@ -15235,6 +15232,7 @@ Imports:
 - `datahub`
 - `datahub.broker`
 - `datahub.contracts`
+- `datahub.task_contracts`
 - `datetime`
 - `delivery`
 - `discovery.service`
@@ -15242,8 +15240,7 @@ Imports:
 - `frameworks`
 - `hashlib`
 - `integrations`
-- `json`
-- ... 38 more
+- ... 39 more
 
 Classes:
 - `_SessionOwnedMCPRuntime`

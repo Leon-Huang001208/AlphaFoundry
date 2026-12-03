@@ -7,7 +7,7 @@
 | `mcp_registry` | `app/research_web/mcp_registry/`：只读维护第三方 MCP 市场与目录元数据（ETag、游标与非秘密缓存），**不安装进程**、**不持有运行态**、**不执行工具**。 |
 | `mcp_runtime` | `app/research_web/mcp_runtime/`：管理出站第三方 MCP 服务器的本机安装、沙箱化运行、会话级上游审批与工具执行（RWB 作为客户端调用外部 MCP 工具）。 |
 | `mcp_facade` | `app/research_web/mcp_facade/`：RWB 作为服务端的**入站 MCP（`/mcp`）协议外壳**，负责 OAuth 2.1/PKCE 鉴权与 `rwb_*` / DataHub 业务工具投影；数据工具契约权威位于 `app/research_web/datahub/`。 |
-| DataHub | `app/research_web/datahub/`：统一的数据能力目录（`catalog.py`）、7 域 52 工具契约（`domains.py` / `task_contracts.py`）、声明式选源路由（`broker.py`）与冻结快照执行层。 |
+| DataHub | `app/research_web/datahub/`：统一的数据能力目录（`catalog.py`）、7 域 52 工具契约（`domains.py` / `task_contracts.py`）、声明式选源路由（`broker.py`）与冻结快照执行层，为 HTTP API、入站 MCP、内部 DSH Agent 与 `./rwb data` CLI 四通道提供同一套业务契约。 |
 | 上游金融 MCP（`ext_finance_mcp`） | RWB 作为客户端通过 `datahub/providers_finance_mcp.py` 调用的外部商业金融数据源，依赖账号级 Bearer 凭据，未配置时 fail-closed。 |
 
 ## 三套授权机制对比
@@ -26,7 +26,7 @@
 | **Skill / 技能** | 产品内置 **75 项**研究方法包（含 **33 位**投资大师视角），规定任务输入、工具依赖与输出约定；**不同于**仓库 `.agents/skills/` 下的开发/Agent 工程技能。 |
 | **Workflow / 工作流** | 能力中心内置 **4 项**有序研究步骤模板（`kind="workflow"`），定义推荐阶段与关联 Skill，模板本身不代表步骤已执行。 |
 | **Method / 推理方法** | 能力中心内置 **10 项**结构化推理程序规范（`kind="method"`），由研究过程或策略政策显式绑定，可复制为普通 Skill 草稿。 |
-| **Tool / 数据工具** | 对外统一暴露的 **52 项** DataHub 七域业务工具契约（HTTP `/api/research/data/tools/*`、MCP `/mcp` 与后续 CLI 共用），以及仅面向入站 MCP 协议的 **7 项** `rwb_*` 配套工具（含 4 项 `rwb.read` 冻结读取与 3 项 `rwb_datahub_*` 控制工具）。 |
+| **Tool / 数据工具** | 对外统一暴露的 **52 项** DataHub 七域业务工具契约（HTTP `/api/research/data/tools/*`、入站 MCP `/mcp`、内部 DSH Agent `runtime/public-data.mjs` 与 `./rwb data` CLI 四通道共用同一契约），以及仅面向入站 MCP 协议的 **7 项** `rwb_*` 配套工具（含 4 项 `rwb.read` 冻结读取与 3 项 `rwb_datahub_*` 控制工具）。 |
 
 ## 产物、档案与数据层高频术语
 
@@ -38,7 +38,7 @@
 | **Artifact / 产物** | 研究会话或报告交付流水线生成的版本化输出文件（如 DOCX、HTML、XLSX、PDF、图表），受交付清单与哈希校验管理，与上传输入（`inputs/`）分开。 |
 | **Dossier / 长期研究档案** | 跨会话持续追踪单一标的或研究主题的持久档案，记录论点、证据链、时间线与预警信号扫描结果（`/api/research/dossiers/*`）。 |
 | **Source / 数据源** | 在 `datahub/catalog.py` 与 `external_sources.json` 中登记的原始上游或公开数据来源（如 `eastmoney_market`、`akshare`、`wind`、`tinysoft`、`cls`、`ext_finance_mcp`），由 `ProviderBinding` 映射到具体数据能力。 |
-| **System Scope** | `DataHub.query_system` 与 `/api/research/data/system/{scope_key}/*` 使用的系统级只读缓存分区（如 `market`、`intel`），与用户个人研究会话隔离。 |
+| **System Scope** | `DataHub.query_system`、`./rwb data run` 与 `/api/research/data/system/{scope_key}/*` 使用的系统级只读缓存与隔离快照分区（如 `market`、`intel`、`cli`），与用户个人研究会话隔离。 |
 | **Local Store** | `app/research_web/local_store/` 管理的 Mac mini WorkDisk 本地 SQLite 增量行情/基本面/宏观/文本仓库（`/Volumes/WorkDisk/Data/RWB/market-data`），开启 `RWB_LOCAL_DATA_READ_ENABLED=1` 后按本地优先链路读取并执行严格语义与 PIT 门禁。 |
 
 ## 如何组合使用

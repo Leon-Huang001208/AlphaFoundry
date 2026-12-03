@@ -7,7 +7,7 @@ author: Skill Forge
 
 # cnstock - 中国证券网爬取技能
 
-本 Skill 只覆盖项目内 legacy crawler。当前 Research Web 是否可调用中国证券网来源，必须以 DataHub Provider 状态、合同测试和真实验收为准。
+本 Skill 只覆盖项目内 legacy crawler（不经过已迁移为 52 工具 DataHub CLI 的 `./rwb data`）。当前 Research Web 是否可调用中国证券网或 DataHub 新闻来源，必须以 DataHub Provider 状态（`./rwb data catalog --json`）、合同测试和真实验收为准。
 
 ## 更新记录
 

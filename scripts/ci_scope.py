@@ -477,6 +477,7 @@ DOMAIN_PREFIX_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "test_automation_",
             "test_research_bots.py",
             "test_api.py",
+            "test_capabilities_admission.py",
             "test_discovery.py",
             "test_discovery_tracking.py",
             "test_dossier_scans.py",

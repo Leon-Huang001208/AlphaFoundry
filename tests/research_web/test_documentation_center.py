@@ -825,3 +825,55 @@ def test_builder_consumes_one_json_line_without_waiting_for_pipe_eof(tmp_path):
             process.stderr.close()
     generated = json.loads((tmp_path / "generated.json").read_text())
     assert "guide-data.html" in generated
+
+
+def test_four_channel_unification_and_cli_examples_documented():
+    reference_mcp = (ROOT / "docs/manual/pages/reference-mcp.md").read_text()
+    reference_html = (ARTIFACTS / "reference-mcp.html").read_text()
+    for channel_marker in (
+        "/api/research/data/tools",
+        "/mcp",
+        "datahub-tools-schema.json",
+        "./rwb data",
+    ):
+        assert channel_marker in reference_mcp, channel_marker
+        assert channel_marker in reference_html, channel_marker
+
+    for subcommand in (
+        "./rwb data domains",
+        "./rwb data tools",
+        "./rwb data describe",
+        "./rwb data run",
+        "./rwb data catalog",
+    ):
+        assert subcommand in reference_mcp, subcommand
+        assert subcommand in reference_html, subcommand
+
+    assert "cli-调用入口rwb-data" in set(document("reference-mcp.html").ids)
+    sample_tool_html = (ARTIFACTS / "reference-mcp-get-fund-detail.html").read_text()
+    assert 'href="reference-mcp.html#cli-调用入口rwb-data"' in sample_tool_html
+
+    glossary = (ROOT / "docs/manual/pages/glossary.md").read_text()
+    guide_data = (ROOT / "docs/manual/pages/guide-data.md").read_text()
+    ops_guide = (ROOT / "docs/manual/pages/operations-guide.md").read_text()
+    design_guide_md = (ROOT / "docs/manual/pages/design-weknora-datahub.md").read_text()
+    for text in (glossary, guide_data, ops_guide, design_guide_md):
+        assert "./rwb data" in text
+
+    data_sources_md = (ROOT / "docs/DATA_SOURCES.md").read_text()
+    assert "datahub_get_external_data" not in data_sources_md
+
+    app_cli_md = (ROOT / "docs/modules/app_cli.md").read_text()
+    for sub in ("domains", "tools", "describe", "run", "catalog"):
+        assert sub in app_cli_md
+
+
+def test_skill_reference_has_no_legacy_datahub_tool_dependencies():
+    source = (ROOT / "docs/manual/skill-reference.md").read_text()
+    entries = json.loads(source.split("```json\n", 1)[1].rsplit("```", 1)[0])
+    for cid, entry in entries.items():
+        for tool in entry.get("required_tools", []):
+            assert not tool.startswith("datahub_"), (cid, tool)
+        for step in entry.get("steps", []):
+            for tool in step.get("tools", []):
+                assert not tool.startswith("datahub_"), (cid, tool)

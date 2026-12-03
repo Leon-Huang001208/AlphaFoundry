@@ -16,9 +16,13 @@ test('six searches maximum and no subagent',()=>{
 });
 test('all native DataHub search aliases share the same six-search allowance',()=>{
   const rows=[],budget=createBudget(x=>rows.push(x));
-  for(const name of ['web_search','datahub_search_web','datahub_search_news','datahub_search_announcements','datahub_search_research','get_news_flash'])budget.before(name);
-  assert.throws(()=>budget.before('datahub_search_assets'),/budget_exhausted/);
+  for(const name of ['web_search','get_financial_news','search_announcements','search_research_reports','get_intel_feed','get_news_flash'])budget.before(name);
+  assert.throws(()=>budget.before('search_stocks'),/budget_exhausted/);
   assert.equal(rows.filter(x=>x.event==='tool_admitted').at(-1).searches,6);
+
+  const legacyBudget=createBudget(()=>{});
+  for(const name of ['web_search','datahub_search_web','datahub_search_news','datahub_search_announcements','datahub_search_research','get_stock_news'])legacyBudget.before(name);
+  assert.throws(()=>legacyBudget.before('search_assets'),/budget_exhausted/);
 });
 test('model seam leaves chat client and original tool body intact',()=>{
   const source='prefix\nexport function getTiers() { return 1; }\n\nexport function publicTiers(){return getTiers();}\nclient';

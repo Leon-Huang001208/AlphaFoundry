@@ -128,7 +128,7 @@ function detailAttribute(item) {
 
 function useAttribute(item) {
   if (item.kind === 'tool') return `data-use-tool="${e(item.id)}"`;
-  if (item.kind === 'data') return `data-use-data-tool="${e(item.raw.tool_id || '')}"`;
+  if (item.kind === 'data') return item.raw.tool_id ? `data-use-data-tool="${e(item.raw.tool_id)}"` : '';
   if (item.kind === 'method') return `data-use-method="${e(item.id)}"`;
   return `data-use-skill="${e(item.id)}"`;
 }

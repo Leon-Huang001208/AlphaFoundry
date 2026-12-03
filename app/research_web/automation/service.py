@@ -380,10 +380,16 @@ class AutomationService:
         return self.target_resolver(body.target_kind, body.target_id, body.target_version)
 
     @staticmethod
-    def _validate_research_tools(tools: Sequence[str]) -> None:
-        from ..capabilities.tools import SELECTABLE
+    def _validate_research_tools(
+        tools: Sequence[str], *, allow_legacy_datahub: bool = False
+    ) -> None:
+        from ..capabilities.tools import LEGACY_TO_CANONICAL_DEFAULT, SELECTABLE
 
-        if any(tool not in SELECTABLE for tool in tools):
+        if any(
+            tool not in SELECTABLE
+            and not (allow_legacy_datahub and tool in LEGACY_TO_CANONICAL_DEFAULT)
+            for tool in tools
+        ):
             raise AutomationError(
                 "研究日程只能批准可选择的研究工具，不能授予管理或外部 MCP 权限",
                 "automation_tool_scope_denied",
@@ -581,7 +587,7 @@ class AutomationService:
             from .models import ResearchTaskDefinition
 
             definition = ResearchTaskDefinition.model_validate(row.get("research_task"))
-            self._validate_research_tools(definition.approved_tools)
+            self._validate_research_tools(definition.approved_tools, allow_legacy_datahub=True)
             digest = _canonical_sha(definition.model_dump(mode="json"))
             if digest != target["sha256"]:
                 raise AutomationError("研究定义已变化", "blocked_version", 409)

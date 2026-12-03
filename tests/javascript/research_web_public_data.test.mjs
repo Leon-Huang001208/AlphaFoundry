@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, realpath, writeFile, chmod, symlink, link, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,24 +8,11 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const moduleURL = new URL('../../app/research_web/runtime/public-data.mjs', import.meta.url);
+const manifest = JSON.parse(
+  readFileSync(new URL('../../app/research_web/runtime/datahub-tools-schema.json', import.meta.url), 'utf8'),
+);
 const reply = data => new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
-const BUSINESS_TOOL_IDS = [
-  'datahub_search_assets',
-  'datahub_get_trading_calendar',
-  'datahub_get_market_bars',
-  'datahub_get_market_snapshot',
-  'datahub_get_index_data',
-  'datahub_get_financials',
-  'datahub_get_market_activity',
-  'datahub_get_factor_macro',
-  'datahub_get_fund_data',
-  'datahub_search_news',
-  'datahub_search_announcements',
-  'datahub_search_research',
-  'datahub_search_web',
-  'datahub_get_database_schema',
-  'datahub_query_table',
-];
+const BUSINESS_TOOL_IDS = Object.keys(manifest.tools);
 const dataset = {dataset_id:randomUUID(),source:'fund_nav',status:'complete',row_count:243,
   retrieved_at:'2026-09-02T00:00:00Z',as_of:'2025-12-31',pagination_complete:true,
   requested_range:{start_date:'2025-01-01',end_date:'2025-12-31'},actual_range:{start_date:'2025-01-02',end_date:'2025-12-31'},
@@ -42,20 +30,22 @@ async function fixture(options = {}) {
   const config=options.omitEnabledTools ? {researchRoot:root} : {researchRoot:root,enabledTools:options.enabledTools ?? BUSINESS_TOOL_IDS};
   apply(ctx,config);
   const exec={agent:{session:{header:{id:sid,cwd}}},signal:new AbortController().signal,callId:'call-1'};
-  return {root,sid,cwd,control,tool:tools.get('datahub_get_fund_data'),tools,ctx,exec,
+  return {root,sid,cwd,control,tool:tools.get('get_fund_detail'),tools,ctx,exec,
     approvalReads(){return approvalReads;},approvalRequests(){return approvalRequests;}};
 }
 
-test('all fifteen original business tools and only the fixed owned CLS wrapper are registered',async()=>{
+test('all 63 canonical business tools and only the fixed owned CLS wrapper are registered',async()=>{
   const f=await fixture();
-  assert.equal(f.tools.size,16);
+  assert.equal(BUSINESS_TOOL_IDS.length,63);
+  assert.equal(f.tools.size,64);
   assert.deepEqual([...f.tools.keys()].sort(),[...BUSINESS_TOOL_IDS,'rwb_query_latest_cls_news'].sort());
-  assert.ok(f.tools.has('datahub_get_market_bars'));
+  assert.ok(f.tools.has('get_stock_kline'));
   assert.ok(!f.tools.has('research_public_data'));
-  assert.ok(f.tools.has('datahub_search_news'));
-  assert.ok(f.tools.has('datahub_get_fund_data'));
-  assert.ok(f.tools.has('datahub_get_database_schema'));
-  assert.ok(f.tools.has('datahub_query_table'));
+  assert.ok(f.tools.has('get_financial_news'));
+  assert.ok(f.tools.has('get_fund_detail'));
+  assert.ok(f.tools.has('get_financial_data'));
+  assert.ok(!f.tools.has('datahub_get_fund_data'));
+  assert.ok(!f.tools.has('datahub_search_news'));
 });
 
 test('Office bridge binds the trusted session and uses only the existing private loopback endpoint', async () => {
@@ -106,7 +96,7 @@ test('Office transport waits for the existing native supervisor without extendin
 test('mysql table tool validates nested filters and ordering before HTTP',async()=>{
   const f=await fixture();let calls=0;const original=globalThis.fetch;
   globalThis.fetch=async()=>{calls++;return reply({...dataset,source:'mysql'});};
-  const tool=f.tools.get('datahub_query_table');
+  const tool=f.tools.get('get_financial_data');
   const valid={database:'factor_db',table:'daily_factor',columns:['code','bp'],filters:[{column:'bp',operator:'gte',value:0.1}],order_by:[{column:'bp',direction:'desc'}]};
   try {
     await tool.execute(valid,f.exec);assert.equal(calls,1);
@@ -121,14 +111,15 @@ test('mysql table tool validates nested filters and ordering before HTTP',async(
 });
 
 test('enabledTools registers only fixed business tools and invalid configuration fails closed',async()=>{
-  const f=await fixture({enabledTools:['datahub_search_news','datahub_get_fund_data']});
-  assert.deepEqual([...f.tools.keys()],['datahub_get_fund_data','datahub_search_news','rwb_query_latest_cls_news']);
-  const withoutNews=await fixture({enabledTools:['datahub_get_fund_data']});
-  assert.deepEqual([...withoutNews.tools.keys()],['datahub_get_fund_data']);
+  const f=await fixture({enabledTools:['get_financial_news','get_fund_detail']});
+  assert.deepEqual([...f.tools.keys()],['get_fund_detail','get_financial_news','rwb_query_latest_cls_news']);
+  const withoutNews=await fixture({enabledTools:['get_fund_detail']});
+  assert.deepEqual([...withoutNews.tools.keys()],['get_fund_detail']);
   for(const invalid of [
     {omitEnabledTools:true},
-    {enabledTools:'datahub_get_fund_data'},
-    {enabledTools:['datahub_get_fund_data','datahub_get_fund_data']},
+    {enabledTools:'get_fund_detail'},
+    {enabledTools:['get_fund_detail','get_fund_detail']},
+    {enabledTools:['datahub_get_fund_data']},
     {enabledTools:['datahub_not_registered']},
     {enabledTools:['toString']},
     {enabledTools:['rwb_query_latest_cls_news']},
@@ -157,8 +148,8 @@ test('fixed CLS wrapper has a closed bounded schema and rejects unknown argument
   const f=await fixture();const wrapper=f.tools.get('rwb_query_latest_cls_news');
   assert.deepEqual(wrapper.parameters,{type:'object',properties:{query:{type:'string',maxLength:2000},limit:{type:'integer',minimum:1,maximum:100}},required:[],additionalProperties:false});
   assert.match(wrapper.description,/先limit后/);
-  const originalNews=f.tools.get('datahub_search_news').parameters.properties;
-  assert.ok(Object.hasOwn(originalNews,'start_date'));assert.ok(Object.hasOwn(originalNews,'end_date'));assert.ok(Object.hasOwn(originalNews,'source'));
+  const originalNews=f.tools.get('get_financial_news').parameters.properties;
+  assert.ok(Object.hasOwn(originalNews,'query'));assert.ok(Object.hasOwn(originalNews,'top_k'));assert.ok(Object.hasOwn(originalNews,'limit'));assert.ok(Object.hasOwn(originalNews,'source'));
   let requests=0;const original=globalThis.fetch;globalThis.fetch=async()=>{requests++;throw Error('HTTP must not be sent');};
   try {
     for(const args of [{limit:true},{limit:1.5},{limit:0},{limit:101},{query:'q'.repeat(2001)},{query:'https://example.com'},
@@ -211,10 +202,10 @@ test('automatic business query uses the stable DataHub contract without reading 
   const f=await fixture();const requests=[];const original=globalThis.fetch;
   globalThis.fetch=async(url,options)=>{requests.push({url,options});return reply({...dataset,provider:'eastmoney_fund',capability:'fund_data',attempted_sources:[{source:'eastmoney_fund',status:'selected',reason:null}]});};
   try{
-    const result=await f.tools.get('datahub_get_fund_data').execute({dataset:'nav',code:'000001',start_date:'2025-01-01',end_date:'2025-12-31'},f.exec);
+    const result=await f.tools.get('get_fund_detail').execute({dataset:'nav',code:'000001',start_date:'2025-01-01',end_date:'2025-12-31'},f.exec);
     assert.ok(requests[0].url.endsWith('/api/research/internal/data/business-query'));
     const body=JSON.parse(requests[0].options.body);
-    assert.deepEqual(body.query,{capability:'fund_data',source:'auto',allow_fallback:false,parameters:{dataset:'nav',code:'000001',start_date:'2025-01-01',end_date:'2025-12-31'},refresh:false});
+    assert.deepEqual(body,{session_id:f.sid,call_id:`${f.sid}:call-1`,tool_name:'get_fund_detail',arguments:{dataset:'nav',code:'000001',start_date:'2025-01-01',end_date:'2025-12-31'}});
     assert.equal(JSON.parse(result.manifest_json).provider,'eastmoney_fund');
     assert.ok(!JSON.stringify(result).includes('t'.repeat(43)));
     assert.equal(f.approvalReads(),0);
@@ -226,11 +217,12 @@ test('business policy forwards historical cutoff outside provider parameters',as
   const f=await fixture();const requests=[];const original=globalThis.fetch;
   globalThis.fetch=async(url,options)=>{requests.push({url,options});return reply({...dataset,provider:'wind',capability:'market_bars',data_success:true,provider_metadata:{warehouse_hit:true,warehouse_snapshot_sha256:'a'.repeat(64)}});};
   try {
-    const tool=f.tools.get('datahub_get_market_bars');
-    const result=await tool.execute({asset:'600519.SH',asset_type:'stock',start_date:'2025-01-02',end_date:'2025-01-03',purpose:'backtest',as_of:'2025-01-06T00:00:00Z'},f.exec);
-    const query=JSON.parse(requests[0].options.body).query;
-    assert.equal(query.purpose,'backtest');assert.equal(query.as_of,'2025-01-06T00:00:00Z');
-    assert.ok(!Object.hasOwn(query.parameters,'as_of'));
+    const tool=f.tools.get('get_stock_kline');
+    const result=await tool.execute({asset:'600519.SH',start_date:'2025-01-02',end_date:'2025-01-03',purpose:'backtest',as_of:'2025-01-06T00:00:00Z'},f.exec);
+    const body=JSON.parse(requests[0].options.body);
+    assert.equal(body.tool_name,'get_stock_kline');
+    assert.equal(body.purpose,'backtest');assert.equal(body.as_of,'2025-01-06T00:00:00Z');
+    assert.ok(!Object.hasOwn(body.arguments,'as_of'));
     const manifest=JSON.parse(result.manifest_json);
     assert.equal(manifest.data_success,true);assert.equal(manifest.provider_metadata.warehouse_hit,true);
     await assert.rejects(tool.execute({asset:'600519.SH',start_date:'2025-01-02',end_date:'2025-01-03',purpose:'research',quality:'allow_stale'},f.exec));
@@ -245,7 +237,7 @@ test('native snapshot metadata keeps capture and backtest limits without arbitra
       formal_backtest_eligible:false,observed_at:'2026-01-20T10:00:00+00:00',captured_as_of:null,
       secret:'never-forward'}});
   try {
-    const result=await f.tools.get('datahub_get_financials').execute({asset:'000001.SZ',source:'akshare'},f.exec);
+    const result=await f.tools.get('get_stock_financials').execute({asset:'000001.SZ',dataset:'summary',source:'akshare'},f.exec);
     const metadata=JSON.parse(result.manifest_json).provider_metadata;
     assert.equal(metadata.formal_backtest_eligible,false);
     assert.equal(metadata.availability_basis,'first_observed');
@@ -254,27 +246,31 @@ test('native snapshot metadata keeps capture and backtest limits without arbitra
   } finally {globalThis.fetch=original;}
 });
 
-test('market bars forwards explicit asset type context to DataHub',async()=>{
+test('market bars forwards canonical tool arguments and policy overrides to DataHub',async()=>{
   const f=await fixture();const requests=[];const original=globalThis.fetch;
   globalThis.fetch=async(url,options)=>{requests.push({url,options});return reply({...dataset,provider:'wind',capability:'market_bars'});};
   try {
-    const tool=f.tools.get('datahub_get_market_bars');
-    await tool.execute({asset:'600519.SH',asset_type:'stock',start_date:'2026-09-01',end_date:'2026-09-11'},f.exec);
+    const tool=f.tools.get('get_stock_kline');
+    await tool.execute({asset:'600519.SH',start_date:'2026-09-01',end_date:'2026-09-11',source:'wind',refresh:true},f.exec);
     assert.equal(requests.length,1);
     const body=JSON.parse(requests[0].options.body);
-    assert.equal(body.query.parameters.asset_type,'stock');
+    assert.equal(body.tool_name,'get_stock_kline');
+    assert.equal(body.source,'wind');
+    assert.equal(body.refresh,true);
+    assert.deepEqual(body.arguments,{asset:'600519.SH',start_date:'2026-09-01',end_date:'2026-09-11'});
   } finally {globalThis.fetch=original;}
 });
 
-test('market snapshot forwards explicit asset type context to DataHub',async()=>{
+test('market snapshot forwards canonical quote fields to DataHub',async()=>{
   const f=await fixture();const requests=[];const original=globalThis.fetch;
   globalThis.fetch=async(url,options)=>{requests.push({url,options});return reply({...dataset,provider:'wind',capability:'market_snapshot'});};
   try {
-    const tool=f.tools.get('datahub_get_market_snapshot');
-    await tool.execute({assets:['600519.SH'],asset_type:'stock',fields:['close']},f.exec);
+    const tool=f.tools.get('get_stock_quote');
+    await tool.execute({assets:['600519.SH'],fields:['price']},f.exec);
     assert.equal(requests.length,1);
     const body=JSON.parse(requests[0].options.body);
-    assert.equal(body.query.parameters.asset_type,'stock');
+    assert.equal(body.tool_name,'get_stock_quote');
+    assert.deepEqual(body.arguments,{assets:['600519.SH'],fields:['price']});
   } finally {globalThis.fetch=original;}
 });
 
@@ -291,7 +287,7 @@ test('business query ignores inherited schema and common properties',async()=>{
   try{
     await f.tool.execute(args,f.exec);
     assert.equal(inheritedReads,0);
-    assert.deepEqual(JSON.parse(requests[0].options.body).query,{capability:'fund_data',source:'auto',allow_fallback:false,parameters:{dataset:'nav',code:'000001'},refresh:false});
+    assert.deepEqual(JSON.parse(requests[0].options.body),{session_id:f.sid,call_id:`${f.sid}:call-1`,tool_name:'get_fund_detail',arguments:{dataset:'nav',code:'000001'}});
   }finally{globalThis.fetch=original;}
 });
 
@@ -322,7 +318,7 @@ test('invalid schema arguments send zero HTTP',async()=>{
       return [key,'value'];
     }));
     invalid.push({tool:arrayTool,args:{...required,[arrayProperty]:['value',2]}});
-    invalid.push({tool:f.tools.get('datahub_get_market_snapshot'),args:{assets:new Array(1)}});
+    invalid.push({tool:f.tools.get('get_stock_quote'),args:{assets:new Array(1)}});
     for(const entry of invalid){
       const {tool=f.tool,args=entry}=entry && entry.tool ? entry : {args:entry};
       await assert.rejects(tool.execute(args,f.exec));
@@ -372,11 +368,20 @@ test('bridge rejects upstream-shaped data failed HTTP and oversized BFF response
   finally{globalThis.fetch=original;}
 });
 
-test('business tool schemas conform to pinned DSH',{skip:!process.env.DSH_SOURCE_ROOT},async()=>{
-  const {assertSupportedJsonSchema,validateJsonSchemaValue}=await import(pathToFileURL(join(process.env.DSH_SOURCE_ROOT,'packages/core/tools/lib/index.js')));
-  const f=await fixture();assertSupportedJsonSchema(f.tool.parameters);assertSupportedJsonSchema(f.tool.output.schema);
+test('all 52 business tool schemas conform to pinned DSH',{skip:!process.env.DSH_SOURCE_ROOT},async()=>{
+  const {assertObjectJsonSchema,assertSupportedJsonSchema,validateJsonSchemaValue}=await import(pathToFileURL(join(process.env.DSH_SOURCE_ROOT,'packages/core/tools/lib/index.js')));
+  const f=await fixture();
+  for (const toolName of BUSINESS_TOOL_IDS) {
+    const tool=f.tools.get(toolName);
+    assertSupportedJsonSchema(tool.parameters);
+    assertObjectJsonSchema(tool.parameters);
+    assertSupportedJsonSchema(tool.output.schema);
+  }
   assert.deepEqual(validateJsonSchemaValue(f.tool.parameters,{dataset:'nav',code:'000001',start_date:'2025-01-01',end_date:'2025-12-31'}),[]);
   assert.deepEqual(validateJsonSchemaValue(f.tool.parameters,{dataset:'holdings',code:'000001',year:2025}),[]);
+  assert.deepEqual(validateJsonSchemaValue(f.tools.get('get_economic_data').parameters,{source:'bea_archive',dataset:'nipa',arguments_json:{params:{table:'T10101'}},datahub_source:'bea_archive'}),[]);
+  assert.deepEqual(validateJsonSchemaValue(f.tools.get('get_financial_data').parameters,{database:'factor_db',table:'daily_factor',columns:['code'],filters:[{column:'bp',operator:'gte',value:0.1}],order_by:[{column:'bp',direction:'desc'}],source:'ext_finance_mcp',datahub_source:'mysql'}),[]);
+  assert.deepEqual(validateJsonSchemaValue(f.tools.get('get_stock_price_indicators').parameters,{assets:['600519.SH'],refresh:true}),[]);
 });
 
 test('non-2xx DataHub responses expose only allowlisted stable codes within a small JSON envelope', async () => {
@@ -455,7 +460,7 @@ test('tool descriptions separate registration from current readiness and identif
     assert.match(tool.description, /data_source_unavailable/);
     assert.match(tool.description, /不要重复相同请求/);
   }
-  assert.match(f.tools.get('datahub_get_market_bars').description, /000001\.SH/);
+  assert.match(f.tools.get('get_stock_kline').description, /日 K|history/);
 });
 
 test('error envelope enforces streamed and declared 4KiB caps and rejects redirects before reading', async () => {
@@ -560,10 +565,10 @@ test('unsettled error-body cleanup stays within the existing deadline', async ()
 
 test('index schema states exact provider semantics and does not claim live availability', async()=>{
   const f=await fixture();
-  const tool=f.tools.get('datahub_get_index_data');
-  assert.match(tool.parameters.properties.dataset.description,/quotes/);
-  assert.match(tool.parameters.properties.date.description,/历史/);
-  assert.doesNotMatch(tool.description,/目录可调用/);
+  const quoteTool=f.tools.get('get_index_quote');
+  assert.match(quoteTool.parameters.properties.index.description,/000\/93/);
+  assert.match(quoteTool.parameters.properties.index.description,/begin\/end/);
+  assert.doesNotMatch(quoteTool.description,/目录可调用/);
 });
 
 test('manifest keeps query identity and bounded business error code',async()=>{
@@ -709,24 +714,69 @@ test('knowledge native caller metadata cannot be supplied through model argument
   } finally {globalThis.fetch=original;}
 });
 
-test('new DataHub business tools register with matching capability schemas', async () => {
-  const newTools = [
-    'datahub_get_market_intraday',
-    'datahub_get_company_profile',
-    'datahub_get_risk_metrics',
-    'datahub_get_bond_data',
+test('canonical 7-domain business tools register with matching capability schemas and non-colliding source/refresh routing', async () => {
+  const selected = [
+    'get_stock_quote',
+    'get_stock_company_profile',
+    'get_risk_metrics',
+    'get_bond_basicinfo',
+    'get_economic_data',
+    'get_financial_data',
+    'get_stock_price_indicators',
+    'get_index_price_indicators',
   ];
-  const f = await fixture({ enabledTools: newTools });
-  for (const id of newTools) {
+  const f = await fixture({ enabledTools: selected });
+  for (const id of selected) {
     assert.ok(f.tools.has(id), `expected ${id} to register`);
   }
-  const intraday = f.tools.get('datahub_get_market_intraday');
-  assert.deepEqual(intraday.parameters.required, ['asset']);
-  assert.deepEqual(intraday.parameters.properties.asset_type.enum, ['stock', 'index', 'etf']);
-  const profile = f.tools.get('datahub_get_company_profile');
-  assert.ok('dataset' in profile.parameters.properties && 'question' in profile.parameters.properties);
-  const risk = f.tools.get('datahub_get_risk_metrics');
+  const quote = f.tools.get('get_stock_quote');
+  assert.deepEqual(quote.parameters.required, []);
+  const profile = f.tools.get('get_stock_company_profile');
+  assert.ok('dataset' in profile.parameters.properties && 'asset' in profile.parameters.properties);
+  const risk = f.tools.get('get_risk_metrics');
   assert.ok('start_date' in risk.parameters.properties && 'end_date' in risk.parameters.properties);
-  const bond = f.tools.get('datahub_get_bond_data');
+  const bond = f.tools.get('get_bond_basicinfo');
   assert.ok('code' in bond.parameters.properties && 'dataset' in bond.parameters.properties);
+
+  const requests = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    requests.push(JSON.parse(options.body));
+    return reply({ ...dataset, source: 'ext_finance_mcp', provider: 'ext_finance_mcp' });
+  };
+  try {
+    // B1 non-collision: EconomicData & FinancialData preserve business `source` inside arguments and route `datahub_source` to top-level `source`.
+    await f.tools.get('get_economic_data').execute(
+      { source: 'bea_archive', dataset: 'nipa', arguments_json: { params: { table: 'T10101' } }, datahub_source: 'bea_archive' },
+      f.exec,
+    );
+    assert.deepEqual(requests.at(-1), {
+      session_id: f.sid,
+      call_id: `${f.sid}:call-1`,
+      tool_name: 'get_economic_data',
+      arguments: { source: 'bea_archive', dataset: 'nipa', arguments_json: { params: { table: 'T10101' } } },
+      source: 'bea_archive',
+    });
+
+    await f.tools.get('get_financial_data').execute(
+      { source: 'ext_finance_mcp', dataset: 'alpha_query', arguments_json: '{"query":"test"}' },
+      f.exec,
+    );
+    assert.equal(requests.at(-1).source, undefined);
+    assert.equal(requests.at(-1).arguments.source, 'ext_finance_mcp');
+    await assert.rejects(
+      f.tools.get('get_financial_data').execute({ source: 'invalid_source', dataset: 'alpha_query' }, f.exec),
+    );
+
+    // StockPriceIndicators & PriceIndicators preserve business `refresh` inside arguments AND set InternalToolQuery.refresh.
+    await f.tools.get('get_stock_price_indicators').execute({ assets: ['600519.SH'], refresh: true }, f.exec);
+    assert.equal(requests.at(-1).refresh, true);
+    assert.equal(requests.at(-1).arguments.refresh, true);
+
+    await f.tools.get('get_index_price_indicators').execute({ index_set: 'core-v1', refresh: false }, f.exec);
+    assert.equal(requests.at(-1).refresh, undefined);
+    assert.equal(requests.at(-1).arguments.refresh, false);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

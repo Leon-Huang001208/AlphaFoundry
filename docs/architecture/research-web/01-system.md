@@ -573,7 +573,7 @@ Stage 2 六包输出 schema 的 parameters、dataset refs 与 provenance 现与 
 公共契约；event-review 回归在同一计算节点先对齐共同交易日，再计算相邻共同日的配对收益。该修正
 不新增 API、状态、执行器或数据源，也不改变能力默认 disabled 与 receipt 门禁。
 
-Research Runtime 固定注册 15 个品牌无关 `datahub_*` 工具。DataHub Broker 在每次调用时读取最新的
+Research Runtime 从 `datahub-tools-schema.json` 注册全部 52 个规范七域业务工具（取代旧 15 个 `datahub_*` 工具，保留 `rwb_query_latest_cls_news`）。DataHub Broker 在每次调用时读取最新的
 配置、授权、探测与 Provider 状态，因此来源可用性变化无需重启 Runtime；没有可调用来源时明确失败，
 显式指定来源且禁止回退时不会静默换源。AKShare、天软等同步 Provider 的单次截止时间为 15 秒，
 低于桥接层 22 秒；超时保存 `failed` 数据集，并以单线程门闩把仍未返回的第三方调用隔离为

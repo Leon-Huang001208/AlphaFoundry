@@ -155,7 +155,9 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     assert tinysoft["readiness"]["integration_state"] == "blocked_config"
     assert tinysoft["readiness"]["callable"] is False
     fund = next(cap for cap in catalog["capabilities"] if cap["id"] == "fund_data")
-    assert fund["tool_id"] == "datahub_get_fund_data"
+    assert fund["tool_id"] == "get_fund_detail"
+    assert "get_fund_detail" in fund["canonical_tools"]
+    assert len(fund["canonical_tools"]) == 11
     assert fund["source_count"] == 4 and fund["callable_source_count"] == 1
     tinysoft_bindings = {
         row["capability_id"]: row["implemented"]
@@ -192,10 +194,11 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     assert mysql["name"] == "用户 MySQL 数据库"
     assert mysql["readiness"]["integration_state"] == "blocked_config"
     assert {
-        item["tool_id"]
+        item["id"]: item["tool_id"]
         for item in catalog["capabilities"]
         if item["id"] in {"database_schema", "table_query"}
-    } == {"datahub_get_database_schema", "datahub_query_table"}
+    } == {"database_schema": "", "table_query": "get_financial_data"}
+    assert sum(len(item["canonical_tools"]) for item in catalog["capabilities"]) == 63
 
 
 def test_provider_deadlines_are_unified_below_bridge_timeout():

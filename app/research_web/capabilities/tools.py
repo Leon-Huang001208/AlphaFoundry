@@ -4,6 +4,7 @@ Schemas are verified against the native registrations by test_capabilities_nativ
 This catalog never installs tools or grants execution authority.
 """
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -11,17 +12,39 @@ from typing import Any
 from .. import RUNTIME_CONTRACT
 from ..datahub.catalog import build_catalog
 from ..datahub.connections import MySQLConnectionStore
-from ..datahub.contracts import BUSINESS_TOOLS
+from ..datahub.task_contracts import TASKS, dsh_schema_document, tool_availability_detail
 from .models import CapabilityError
 
 PIN = RUNTIME_CONTRACT.dsh_commit
+LEGACY_TO_CANONICAL_DEFAULT: dict[str, str] = {
+    "datahub_search_assets": "search_assets",
+    "datahub_get_trading_calendar": "get_trading_calendar",
+    "datahub_get_market_bars": "get_stock_kline",
+    "datahub_get_market_snapshot": "get_stock_price_indicators",
+    "datahub_get_market_intraday": "get_stock_quote",
+    "datahub_get_index_data": "get_index_quote",
+    "datahub_get_financials": "get_stock_financials",
+    "datahub_get_market_activity": "get_stock_fund_flow",
+    "datahub_get_company_profile": "get_stock_company_profile",
+    "datahub_get_risk_metrics": "get_risk_metrics",
+    "datahub_get_bond_data": "get_bond_basicinfo",
+    "datahub_get_factor_macro": "get_economic_series",
+    "datahub_get_fund_data": "get_fund_detail",
+    "datahub_search_news": "get_financial_news",
+    "datahub_search_announcements": "search_announcements",
+    "datahub_search_research": "search_research_reports",
+    "datahub_search_web": "web_search",
+    "datahub_get_database_schema": "get_financial_data",
+    "datahub_query_table": "get_financial_data",
+    "datahub_get_external_data": "get_stock_market_snapshot",
+}
 DECLARATIONS = {
     "rwb_query_latest_cls_news": (
         "CLS最新有界快照",
         "runtime/public-data.mjs",
         {"query": "string", "limit": "integer"},
         [],
-        "仅底层datahub_search_news及CLS来源/任务scope获准时；limit先行再正文子串筛选，empty不等于全市场无新闻",
+        "仅底层get_financial_news及CLS来源/任务scope获准时；limit先行再正文子串筛选，empty不等于全市场无新闻",
     ),
     "specialist_plan": (
         "专业研究计划",
@@ -205,7 +228,7 @@ SELECTABLE = {
     "research_run_script",
     "research_document_operation",
     "web_search",
-    *BUSINESS_TOOLS.values(),
+    *TASKS,
 }
 
 DATA_PROPERTIES = {
@@ -414,7 +437,8 @@ WORKFLOW_TOOL_DECLARATIONS = {
 
 
 def tool_catalog(data_root: Path | None = None):
-    guard = (Path(__file__).parents[1] / "runtime/guard.mjs").read_text(encoding="utf-8")
+    runtime_dir = Path(__file__).parents[1] / "runtime"
+    guard = (runtime_dir / "guard.mjs").read_text(encoding="utf-8")
     match = re.search(
         r"(?:export\s+)?const\s+RESEARCH_TOOLS\s*=\s*new Set\(\[(.*?)\]\)",
         guard,
@@ -423,6 +447,19 @@ def tool_catalog(data_root: Path | None = None):
     if not match:
         raise CapabilityError("原生工具 guard 声明不可核对", "tool_registry_unavailable", 503)
     allowed = set(re.findall(r"'([^']+)'", match[1]))
+    try:
+        manifest = json.loads(
+            (runtime_dir / "datahub-tools-schema.json").read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CapabilityError(
+            "原生工具 schema 声明不可核对", "tool_registry_unavailable", 503
+        ) from exc
+    manifest_tools = manifest.get("tools")
+    if not isinstance(manifest_tools, dict):
+        raise CapabilityError("原生工具 schema 声明不可核对", "tool_registry_unavailable", 503)
+    if "...DATAHUB_TOOLS" in match[1]:
+        allowed.update(manifest_tools)
     items = []
     for name, (label, source, fields, required, condition) in DECLARATIONS.items():
         if name not in allowed:
@@ -464,7 +501,7 @@ def tool_catalog(data_root: Path | None = None):
                 "execution_surface": "dsh_native",
                 "data_sources": {},
                 **(
-                    {"required_tools": ["datahub_search_news"]}
+                    {"required_tools": ["get_financial_news"]}
                     if name == "rwb_query_latest_cls_news"
                     else {}
                 ),
@@ -473,52 +510,21 @@ def tool_catalog(data_root: Path | None = None):
     statuses = MySQLConnectionStore(data_root).statuses() if data_root is not None else None
     data_catalog = build_catalog(connection_statuses=statuses)
     capabilities = {item["id"]: item for item in data_catalog["capabilities"]}
-    for capability_id, tool_id in BUSINESS_TOOLS.items():
-        if tool_id not in allowed:
+    for tool_id, task in TASKS.items():
+        if tool_id not in allowed or tool_id not in manifest_tools:
             continue
-        capability = capabilities[capability_id]
-        fields, required = DATA_PROPERTIES[capability_id]
-        properties: dict[str, dict[str, Any]] = {
-            key: {"type": value} for key, value in fields.items()
-        }
-        for key in ("assets", "fields", "statements", "periods", "series", "columns"):
-            if key in properties:
-                properties[key]["items"] = {"type": "string"}
-        properties.update(
-            source={"type": "string", "description": "目录来源 ID；默认 auto"},
-            allow_fallback={"type": "boolean"},
-            refresh={"type": "boolean"},
-            purpose={"type": "string", "enum": ["display", "research", "backtest"]},
-            quality={"type": "string", "enum": ["strict", "allow_stale"]},
-            as_of={
-                "type": "string",
-                "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替",
-            },
-        )
-        if capability_id == "fund_data":
-            properties["dataset"]["enum"] = [
-                "nav",
-                "profile",
-                "distributions",
-                "holdings",
-            ]
-        elif capability_id in {"market_bars", "market_snapshot"}:
-            properties["asset_type"]["enum"] = ["stock", "index", "etf"]
-        selectable = capability["callable_source_count"] > 0
+        capability = capabilities[task.capability]
+        availability_detail = tool_availability_detail(tool_id, _catalog=data_catalog)
+        selectable = availability_detail["status"] != "planned"
         items.append(
             {
                 "id": tool_id,
-                "name": capability["name"],
+                "name": f"{capability['name']} · {tool_id}",
                 "kind": "tool",
-                "description": capability["description"],
+                "description": task.description,
                 "selectable": selectable,
                 "read_only": True,
-                "parameters": {
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                    "additionalProperties": False,
-                },
+                "parameters": dsh_schema_document(task.schema),
                 "source": "runtime/public-data.mjs",
                 "source_commit": None,
                 "approval": "automatic",
@@ -526,12 +532,13 @@ def tool_catalog(data_root: Path | None = None):
                     "已配置且可用的 DataHub 来源自动执行，无逐次确认",
                     "无可调用来源的能力不会注册到 Runtime",
                 ],
-                "availability": "ready" if selectable else "blocked_no_provider",
+                "availability": availability_detail["status"],
+                "availability_detail": availability_detail,
                 "execution_surface": "dsh_native",
                 "data_sources": {
                     binding["source_id"]: binding["datasets"]
                     for binding in data_catalog["bindings"]
-                    if binding["capability_id"] == capability_id
+                    if binding["capability_id"] == task.capability
                 },
             }
         )

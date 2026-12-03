@@ -103,6 +103,31 @@
       ]
     },
     {
+      "id": "datahub-channels-phase2",
+      "module": "数据与工具",
+      "title": "DataHub 四通道 52 工具统一与 ./rwb data CLI 迁移（Phase 2）",
+      "summary": "将内部 DSH Agent、能力中心、QA 工具与 ./rwb data CLI 全部统一至与 HTTP API 及入站 MCP 一致的 7 域 52 个规范 Wind 工具契约，退役旧 datahub_* 主动工具注册与旧 connector CLI 子命令。",
+      "scope": "dsh_schema_document 与 runtime/datahub-tools-schema.json 52 工具 DSH 投影（含 datahub_source 路由非冲突隔离）；guard.mjs / launch_runtime.py / projection.py / qa_tools.py 收敛及历史会话/Automation 只读兼容；./rwb data domains|tools|describe|run|catalog 进程内执行与隔离 cli 快照；文档中心 SSOT 同步与四通道使用说明。",
+      "next": "完成全量顺序 pytest、Node 契约、同候选 macOS 干净安装 CI 并合入主线。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "disabled",
+      "limitations": "商业凭据工具（bond_data、get_financial_data、get_risk_metrics 等）与 planned 工具（get_fund_price_indicators）在未配置凭据或未接入时保持 fail-closed；尚待全量回归与 macOS CI 核验，Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "Phase 2 设计、架构评审与交付报告",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/.ai/reports/2026-12-03-datahub-channels-phase2.md"
+        }
+      ]
+    },
+    {
       "id": "ui-phase3-full-componentization",
       "module": "产品体验",
       "title": "磨砂通透工作台（第三阶段：全量业务工作台与全局浮层 React 化）",

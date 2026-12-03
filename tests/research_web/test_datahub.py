@@ -674,6 +674,7 @@ def test_launcher_prepares_private_bridge_config_without_secret_environment(tmp_
 
 def test_launcher_keeps_all_business_datahub_tools_registered(tmp_path, monkeypatch):
     from app.research_web import launch_runtime
+    from app.research_web.datahub.task_contracts import TASKS
 
     source = tmp_path / "source"
     cli = source / "apps/cli/lib/bin.js"
@@ -688,16 +689,15 @@ def test_launcher_keeps_all_business_datahub_tools_registered(tmp_path, monkeypa
     launch_runtime.prepare(source, data, "/usr/bin/node", 3081, research_tools=True)
 
     preset = (data / "runtime/home/.agent-presets/research-web/agent.cordis.yml").read_text()
-    for tool_id in launch_runtime.BUSINESS_TOOLS.values():
+    for tool_id in TASKS:
         assert tool_id in preset
 
 
 def test_launcher_tool_registration_does_not_read_connection_credentials(tmp_path, monkeypatch):
     from app.research_web import launch_runtime
+    from app.research_web.datahub.task_contracts import TASKS
 
-    assert launch_runtime.enabled_datahub_tools(tmp_path) == list(
-        launch_runtime.BUSINESS_TOOLS.values()
-    )
+    assert launch_runtime.enabled_datahub_tools(tmp_path) == list(TASKS)
 
 
 def test_launcher_datahub_tool_catalog_is_stable_without_provider_state(tmp_path, monkeypatch):
@@ -715,7 +715,79 @@ def test_launcher_datahub_tool_catalog_is_stable_without_provider_state(tmp_path
     data = tmp_path / "data"
     launch_runtime.prepare(source, data, "/usr/bin/node", 3081, research_tools=True)
     preset = (data / "runtime/home/.agent-presets/research-web/agent.cordis.yml").read_text()
-    assert "datahub_search_web" in preset
+    assert "get_stock_kline" in preset
+    assert "datahub_search_web" not in preset
+
+
+def test_dsh_tool_manifest_has_no_drift_and_preserves_business_fields():
+    from app.research_web.datahub.task_contracts import TASKS, dsh_tool_definitions
+
+    root = Path(__file__).parents[2]
+    checked_in = json.loads(
+        (root / "app/research_web/runtime/datahub-tools-schema.json").read_text(encoding="utf-8")
+    )
+    generated = dsh_tool_definitions()
+    assert checked_in == generated
+    assert list(checked_in["tools"]) == list(TASKS)
+    assert len(checked_in["tools"]) == 63
+
+    forbidden = {
+        "$defs",
+        "$ref",
+        "anyOf",
+        "pattern",
+        "minLength",
+        "maxLength",
+        "minimum",
+        "maximum",
+        "minItems",
+        "maxItems",
+        "format",
+    }
+
+    def walk(node):
+        if isinstance(node, dict):
+            assert not (forbidden & node.keys()), forbidden & node.keys()
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    for name, spec in checked_in["tools"].items():
+        assert not name.startswith("datahub_")
+        params = spec["parameters"]
+        assert "request_id" not in params["required"]
+        assert "request_id" in params["properties"]
+        assert params["additionalProperties"] is False
+        walk(params)
+
+    econ = checked_in["tools"]["get_economic_data"]
+    assert econ["policy_source_field"] == "datahub_source"
+    assert "source" in econ["business_fields"]
+    assert "datahub_source" in econ["parameters"]["properties"]
+    assert econ["parameters"]["properties"]["source"]["oneOf"][0] == {"type": "string"}
+
+    fin = checked_in["tools"]["get_financial_data"]
+    assert fin["policy_source_field"] == "datahub_source"
+    assert "source" in fin["business_fields"]
+    assert "datahub_source" in fin["parameters"]["properties"]
+    assert fin["parameters"]["properties"]["source"]["oneOf"][0]["enum"] == [
+        "ext_finance_mcp",
+        "ext_daole",
+        "ext_gjresearch",
+    ]
+    assert fin["parameters"]["properties"]["filters"]["oneOf"][0]["items"]["type"] == "object"
+
+    for refresh_tool in (
+        "get_stock_price_indicators",
+        "get_fund_price_indicators",
+        "get_index_price_indicators",
+    ):
+        entry = checked_in["tools"][refresh_tool]
+        assert "refresh" in entry["business_fields"]
+        assert entry["parameters"]["properties"]["refresh"]["type"] == "boolean"
+        assert entry["parameters"]["properties"]["refresh"]["default"] is False
 
 
 @pytest.mark.asyncio

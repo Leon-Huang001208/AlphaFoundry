@@ -1,5 +1,7 @@
 # DataHub、研究资料与实际文件
 
+> **2026-12-03 Phase 2 快照作用域与目录迁移边界**：`datahub/snapshots.py` 新增 `"cli"` 至 `SYSTEM_SCOPES`，使 `./rwb data run` 将冻结快照与行数据隔离写入 `datahub_system/cli/`；`app/research_web/runtime/datahub-tools-schema.json` 作为 checked-in manifest 承载 52 工具的 DSH 合法 JSON Schema 投影；`CapabilityCatalog._migrate_datahub_canonical_tools` 在加载时按 Skill 先于 Workflow 顺序将内置旧 `datahub_*` 工具依赖迁移至规范 52 工具并保留 `RECEIPT_GATED_SKILLS` 禁用态与历史会话/Automation 只读回放兼容性。
+
 在 `<home>`（可通过 `RESEARCH_HOME` 指定）下引入不可变发布布局与单源运维配置：`<home>/releases/<sha8>-<ts>/`（内含只读槽位元数据 `.rwb-release.json`、已安装 `.venv` 与 `qa-dist`）、原子符号链接 `<home>/current` 与 `<home>/previous`、单源运维配置 `<home>/resident/service.json`（同步至 `install/manifest.json` 与 `server/resident.json`，空 `weknora_origin`/`weknora_oauth_origin` 不落盘）以及 Phase 2 切换事务日志 `<home>/resident/deploy-journal.json`。`.rwb-release.json` 同时登记在仓库 `.gitignore` 与槽位 `.git/info/exclude` 中以保持源码树干净检查通过。
 
 联合升级可显式核对落后的受管验收基线。原 journal 同时记录正在运行的提交和上次验收基线，
