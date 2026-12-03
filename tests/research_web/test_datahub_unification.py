@@ -652,5 +652,21 @@ async def test_cls_telegraph_filters_keyword_case_insensitively_and_caps_top_k(t
         assert captured_params[-1]["rn"] == "1"
         assert pre_sliced["status"] == "empty"
         assert pre_sliced["row_count"] == 0
+
+        default_bq = BusinessQuery(
+            capability="search_news",
+            source="cls",
+            allow_fallback=False,
+            parameters={"query": "Maotai", "limit": 1},
+        )
+        pre_slice_bq = BusinessQuery(
+            capability="search_news",
+            source="cls",
+            allow_fallback=False,
+            limit_before_search=True,
+            parameters={"query": "Maotai", "limit": 1},
+        )
+        assert "limit_before_search" not in default_bq.model_dump()
+        assert default_bq.fingerprint() != pre_slice_bq.fingerprint()
     finally:
         await hub.close()

@@ -302,7 +302,7 @@ class BusinessQuery(BaseModel):
     quality: Literal["strict", "allow_stale"] = "strict"
     as_of: datetime | None = None
     required_semantics: Literal["cn_stock_daily_cny_share_v1"] | None = None
-    limit_before_search: bool = Field(default=False, strict=True)
+    limit_before_search: bool = Field(default=False, strict=True, exclude=True)
 
     @model_validator(mode="after")
     def safe_parameters(self):
@@ -385,10 +385,11 @@ class BusinessQuery(BaseModel):
             ("quality", "strict"),
             ("as_of", None),
             ("required_semantics", None),
-            ("limit_before_search", False),
         ):
             if value.get(key) == default:
                 value.pop(key, None)
+        if self.limit_before_search:
+            value["limit_before_search"] = True
         if self.as_of is not None:
             value["as_of"] = self.as_of.isoformat()
         return hashlib.sha256(
