@@ -1,28 +1,32 @@
-# Research Web UI Phase 1 待确认后端与产品事项清单
+# Research Web UI 阶段演进与待确认事项清单
 
-本文档记录 Research Web 第一阶段磨砂玻璃工作台（M1–M5）改造后，受后端接口或权限边界限制、尚未开放或仍待确认的功能清单，区分「前端已完成接入的现役能力」与「待后端/产品确认的后续项」。
+本文档记录 Research Web 磨砂玻璃工作台第一阶段（M1–M5）与第二阶段（R1–R4）改造的交付状态，区分「已完成闭环的能力」与「留待第三阶段（桌面端重启后）或产品确认的后续项」。
 
-## 一、第一阶段已交付的设置工作台能力（零后端改动）
+## 一、已完成交付的能力（Phase 1 + Phase 2）
 
-| 模块 / 设置页签 | 已交付前端能力 | 对应后端契约 / 本地持久化 |
+| 模块 / 能力域 | 已交付实现 | 对应后端契约 / 本地持久化 |
 | --- | --- | --- |
-| 通用设置 (`#/settings/general`) | 主题（跟随系统/浅色/深色）、玻璃质感（磨砂/通透/不透明）、界面动效、界面密度、对比度、字号缩放、主导航栏模式、恢复默认外观 | 浏览器本地 `localStorage`（`theme.js` + `rwb-appearance-change` 跨组件同步） |
-| 通用设置 · 运行与发现诊断 (`#/settings/general`) | 单机模式（未登录多用户会话）直接显示「单机运行模式」，不发起无效请求且零控制台报错；多用户模式读取 `/api/server/discovery-tracking-status`（并兼容 `404`/`401`/`403` 降级） | `GET /api/server/discovery-tracking-status`（仅多用户网关挂载） |
-| 模型连接与 Runtime 诊断 (`#/settings/model`) | `Research Runtime` 诊断卡片（连接状态、版本、执行引擎/模式、归属、服务商/模型、凭据与保存状态、联网/Bot 开关）与 `[data-model-profiles-root]` 连接管理 | `GET /api/research/runtime`、`GET/PUT /api/research/runtime/model`、`/api/research/model-profiles` |
-| 数据源中心 (`#/settings/data`) | 补齐 `ext_finance_mcp` 单秘密 `api_key` 配置、只读状态探测（`probe`）与清除（`verify` 仍仅限 `ext_ths`） | `GET/PUT/DELETE /api/research/data/sources/{id}/configuration` |
-| 本机集成与 Tabbit CLI (`#/settings/local`) | 将 Tabbit CLI 从折叠 `<details>` 提升为显式诊断与配置卡片，展示 `saved_config` / `applied_config` 与 `restart_required` 提示，兼容租户模式 `403` | `GET/PUT /api/research/runtime/tabbit` |
-| 渠道与偏好 (`#/settings/channels`) | 外发交付渠道列表、新建、按 `id` 编辑、启用开关与 5 类渠道字段校验（`webhook`/`smtp`/`feishu`/`wecom`/`dingtalk`），优雅处理 `404 automation_disabled` 与 `403` 租户模式；账号级资产图表默认偏好编辑与校验 | `GET/PUT /api/research/delivery-channels`、`GET/PUT /api/research/assets/chart-preferences` |
-| 热点与事件 (`#/settings/hot`) | 保留独立 `[data-hot-workspace]` 原生插槽宿主与设置导航接入，沿用 Hot 非秘密配置与开关边界 | `GET/PUT /api/research/hot/*`（仅启用 Hot 时） |
-| 账户管理 (`#/settings/users`) | 保持管理员专属门控（`adminOnly`）及 `[data-account-management-slot]` | `/api/server/accounts*`（多用户网关模式） |
-| 架构文档 (`#/settings/docs`) | 只读查看当前架构中心与实现文档入口，不修改后端或运行时配置 | `/api/research/documentation/{name}`（只读静态产物） |
+| 通用设置 · 外观偏好同步 (`#/settings/general`) | 主题（跟随系统/浅色/深色）与 6 维 `APPEARANCE_OPTIONS`（玻璃质感/动效/密度/对比度/字号缩放/主导航栏模式）及一键恢复默认外观；支持当前账号服务端同步与 `data-appearance-sync-status` 徽标（`synced`/`saving`/`local`），离线或未登录自动降级本机 `localStorage`，`<=1050px` 移动端抽屉不覆盖桌面 `railMode` | `GET/PUT /api/research/appearance`（严格校验 + `reset` 重置）+ `theme.js`（`applyPreferences` + `rwb-appearance-change`） |
+| 通用设置 · 运行与发现诊断 (`#/settings/general`) | 单机模式显示「单机运行模式」不发无效请求；多用户模式读取状态并支持管理员对非主实例托管账号执行受控刷新/暂停/恢复（主常驻 `3081/8088` 显示受保护徽标并拒写 `409`）；支持进程内安全刷新运行时诊断（`data-runtime-refresh=""`） | `GET /api/server/discovery-tracking-status`、`POST /api/server/discovery-tracking/control`、`POST /api/research/runtime/refresh`（受 `tenant_policy._BLOCKED` 与 `X-Research-User-Action: ?1` 门控） |
+| 模型连接与 Runtime 诊断 (`#/settings/model`) | `Research Runtime` 诊断卡片（支持安全刷新诊断）与 `[data-model-profiles-root]` 连接管理 | `GET /api/research/runtime`、`POST /api/research/runtime/refresh`、`GET/PUT /api/research/runtime/model`、`/api/research/model-profiles` |
+| 数据源中心 (`#/settings/data`) | `ext_finance_mcp` 单秘密 `api_key` 配置、探测、清除及在线握手校验按钮 `data-verify-source-auth="ext_finance_mcp"`（「验证 MCP 连接（不取数据）」）与 `authorization_check` 状态展示（不轮换密钥、不下载业务数据） | `GET/PUT/DELETE /api/research/data/sources/{id}/configuration`、`POST /api/research/data/sources/{id}/configuration/verify`（`ext_ths` + `ext_finance_mcp`） |
+| 本机集成与 Tabbit CLI (`#/settings/local`) | 显式 Tabbit CLI 诊断与配置卡片，展示 `saved_config` / `applied_config` 与 `restart_required` 提示，兼容租户模式 `403` | `GET/PUT /api/research/runtime/tabbit` |
+| 渠道与偏好 (`#/settings/channels`) | 外发交付渠道列表、新建、编辑、启停、测试发送（5 次/60s 滑窗限流、DNS-rebinding-safe SSRF IP 固定、幂等键与脱敏错误）与删除二次确认（自动化引用保护 `409`、坏密钥容错）；账号级资产图表默认偏好 | `GET/PUT/DELETE /api/research/delivery-channels*`、`POST /api/research/delivery-channels/{channel_id}/test`、`GET/PUT /api/research/assets/chart-preferences` |
+| 热点与事件 (`#/settings/hot`) | 独立 `[data-hot-workspace]` 原生插槽宿主与设置导航接入 | `GET/PUT /api/research/hot/*`（仅启用 Hot 时） |
+| 账户管理 (`#/settings/users`) | 管理员专属门控（`adminOnly`）及 `[data-account-management-slot]` | `/api/server/accounts*`（多用户网关模式） |
+| 架构文档 (`#/settings/docs`) | 只读查看当前架构中心与实现文档入口 | `/api/research/documentation/{name}`（只读静态产物） |
+| 核心业务页面 React 化 (`ui_frontend/src/`) | 第二阶段完成 `FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`（含全部 6 个 `marketView` 视图与 ECharts）、`AssetWorkspace.tsx`（含 Chart.js 资金流与 `rwb-watchlist-import`）迁移，保留原生 WeKnora `preserveFinGPT` iframe、IME 组合输入安全、SSE 流与全部 `data-*` 测试钩子 | `workbench.tsx`（`settings` → `reactFinGPT` → `market` → `assets` → `LegacyMarkup`）+ `shell-bridge.mjs` |
+| 历史 `app/web/` 分阶段退场 | 第一阶段删除 2 个 Class A 死文件（34 -> 32）；第二阶段删除 10 个归档/过渡模块（**32 -> 22 个文件**：17 JS + 5 模板/静态资源），同步清理 `index.html`/`app.js` 并更新静态契约回归 | 详见 [app_web 模块文档](modules/app_web.md#legacy-appweb-inventory-34-original-files-12-deleted-22-retained-17-js-5-templatesstatic) |
 
 ## 二、待确认事项清单（Pending Confirmation）
 
-| 序号 | 项目 | 当前边界与限制 | 待确认内容 |
+> 注：序号 1、2、3、5 已于 Phase 2 完成交付，下表保留原始编号以对照 Phase 1 闭环结果与 Phase 3 剩余待办。
+
+| 序号 | 项目 | 当前状态与边界 | 后续确认内容 |
 | --- | --- | --- | --- |
-| 1 | 交付渠道删除与测试发送 (`#/settings/channels`) | 后端仅提供 `GET/PUT /api/research/delivery-channels`；UI 已显式标注仅支持新增、编辑与启停 | 确认是否新增 `DELETE /api/research/delivery-channels/{id}` 以及测试发送接口（需明确 SSRF 校验、限流、幂等与审计日志规范） |
-| 2 | 浏览器外观偏好跨设备同步 (`#/settings/general`) | 玻璃质感、动效、密度、对比度、字号与主导航模式仅保存在当前浏览器 `localStorage` | 确认是否需要升级为账号级持久化接口，及与多设备不同屏幕尺寸的合并优先级策略 |
-| 3 | 运行环境与发现追踪写操作 (`#/settings/general`, `#/settings/model`) | 当前诊断卡片仅提供只读状态查询（`GET /api/research/runtime`、`GET /api/server/discovery-tracking-status`） | 如需在设置页直接触发 Runtime 重启或发现追踪开关切换，请确认权限级别、并发任务保护与审计范围 |
-| 4 | 历史 `app/web/` 工作台退场 | M1 + M5 已完成 34 项全量盘点并删除 2 个零引用 Class A 死文件（`static/script.js`、`static/js/closed-loop.js`）；其余 32 项（21 Class B + 11 Class C）仍服务 `app/api/main.py`、桌面 sidecar（`scripts/desktop/build_sidecar.py`）与 18+ 回归测试。详见 [app_web 模块文档](modules/app_web.md#legacy-appweb-inventory-34-original-files-class-a-b-c) | 确认 Phase 2（裁撤 `ARCHIVED_SECTIONS` 与过渡模块）及 Phase 3（桌面 sidecar 迁往 Research Web 后整体退役 `app/web/`）的执行时间表 |
-| 5 | 外部 MCP 数据源在线校验（`ext_finance_mcp`） | 后端当前仅对 `ext_ths` 开放 `verify` 校验能力，`ext_finance_mcp` 仅支持保存 `api_key` 与探测 | 如需为 `ext_finance_mcp` 增加凭据在线校验按钮，请先确认后端 `verify` 接口与错误码契约 |
-| 6 | 第二阶段业务页面组件化迁移 (`app/research_web/ui/*.mjs`) | 第一阶段已完成核心壳层、导航、设计 Token、基础组件库与设置工作台迁移；FinGPT、Claw、全市场概览、资产观察、研究情报、研究框架、策略模拟、能力中心、定时任务、运行与用量等仍通过插槽宿主兼容运行 | 确认第二阶段各业务模块的 React 组件化迁移优先级与排期 |
+| 1 | 交付渠道删除与测试发送 (`#/settings/channels`) | **Phase 2 已完成**：已交付 `DELETE /api/research/delivery-channels/{channel_id}`、`POST .../test`（SSRF IP 固定 + 5 次/60s 限流 + 幂等键 + 脱敏错误）及 UI 闭环 | 闭环完成；上线前仅需在真实常驻环境按目标渠道复验外部连通性 |
+| 2 | 浏览器外观偏好跨设备同步 (`#/settings/general`) | **Phase 2 已完成**：已交付 `GET/PUT /api/research/appearance`、`localStorage` 降级与 `<=1050px` 移动端 `railMode` 隔离 | 闭环完成；保持单机与多用户各账号隔离存储边界 |
+| 3 | 运行环境与发现追踪控制 (`#/settings/general`, `#/settings/model`) | **Phase 2 已完成**：已交付 `POST /api/research/runtime/refresh` 进程内诊断刷新与 `POST /api/server/discovery-tracking/control`（受控非主账号暂停/恢复，主常驻 `3081/8088` 保持受保护 `409`） | 若未来需要在 Web 端直接触发主常驻服务重启，须经单独运维安全方案审批（当前按边界明确禁止） |
+| 4 | 历史 `app/web/` 第三阶段整体退场 | **Phase 2 已完成**（34 -> 32 -> 22 个文件）；现存 22 个 Class B/C 文件仍服务 `app/api/main.py`、桌面 sidecar（`scripts/desktop/build_sidecar.py`）与回归测试 | 待桌面端工作显式重启后，执行 Phase 3 将桌面 sidecar 与 `app/api/main.py` 切往 Research Web 并移除剩余 22 个文件 |
+| 5 | 外部 MCP 数据源在线校验（`ext_finance_mcp`） | **Phase 2 已完成**：已开放 `POST /api/research/data/sources/ext_finance_mcp/configuration/verify` 握手校验与前端按钮 | 闭环完成；实际厂商 `api_key` 连通性在真实账号环境按需验证 |
+| 6 | 其余辅助业务模块 React 迁移 (`app/research_web/ui/*.mjs`) | **Phase 2 已迁移三大核心业务页**（`FinGPTWorkspace`、`MarketWorkspace`、`AssetWorkspace`）；其余辅助页面（`discovery`、`signals`、`simulation`、`skills`、`reports`、`research-bot`、`progress`、`frameworks`、`operations`）通过 `LegacyMarkup` 插槽宿主兼容运行 | 确认第三阶段对其余辅助业务模块继续组件化的优先级与排期 |

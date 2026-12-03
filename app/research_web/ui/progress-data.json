@@ -3,6 +3,31 @@
   "asOf": "2026-12-03",
   "features": [
     {
+      "id": "ui-phase2-core-pages-settings",
+      "module": "产品体验",
+      "title": "磨砂通透工作台（第二阶段：三大核心业务页与设置闭环）",
+      "summary": "将 FinGPT、全市场概览与资产观察三大核心业务工作台迁入 React 19 组件，补齐账号级外观偏好同步、投递渠道删除与测试发送、ext_finance_mcp 在线握手验证及运行时/发现追踪受控操作，并完成历史 app/web/ 第二阶段退场（32 -> 22 文件）。",
+      "scope": "FinGPTWorkspace / MarketWorkspace（6 视图与 ECharts）/ AssetWorkspace（Chart.js 与自选导入）；外观同步 GET/PUT /api/research/appearance、渠道 DELETE/POST test（SSRF IP 固定与限流）、ext_finance_mcp verify、runtime/refresh 与管理员 discovery-tracking/control；app/web/ 移除 10 个归档与过渡 JS 模块。",
+      "next": "完成同候选必需 CI、macOS 干净安装与浏览器端到端验收并合入主线；剩余辅助页面与桌面 sidecar 退场留待第三阶段。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "本机单元、契约与隔离 Chromium 夹具浏览器验证待同候选全量复核；尚待 GitHub Actions 必需门禁与 macOS 干净安装验证，未变更常驻服务（3081/8088），Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "第二阶段设计、架构评审与交付记录",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/.ai/reports/2026-12-03-research-web-ui-phase2.md"
+        }
+      ]
+    },
+    {
       "id": "william-oneil-perspective",
       "module": "研究能力",
       "title": "威廉·欧奈尔 CAN SLIM 研究视角",

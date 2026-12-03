@@ -420,12 +420,12 @@ function renderGroupTabs(connections, activeGroup) {
   return `<div class="connection-group-tabs" role="tablist" aria-label="数据源分类">${groups.map((group) => `<button type="button" role="tab" id="connection-group-${e(group.id)}" data-connection-group="${e(group.id)}" aria-controls="connection-source-grid" aria-selected="${group.id === activeGroup}" tabindex="${group.id === activeGroup ? '0' : '-1'}">${e(group.label || group.name || group.id)}</button>`).join('')}</div>`;
 }
 
-function renderDataWorkbench(connections, selectedId, source, configuration, detailOpen) {
+function renderDataWorkbench(connections, selectedId, source, configuration, detailOpen, busy = false) {
   const sources = Array.isArray(connections?.sources) ? connections.sources : [];
   const selectedGroup = source?.group && source.group !== 'local' ? source.group : '';
   const activeGroup = selectedGroup || normalizedGroups(connections).find((group) => group.id !== 'local' && sources.some((item) => item.group === group.id))?.id || 'professional';
   const visibleCount = filterConnectionSources(sources, { group: activeGroup }).length;
-  const detail = renderDetail(source, configuration, connections, { drawer: true });
+  const detail = renderDetail(source, configuration, connections, { drawer: true, busy });
   const renderedDetail = detailOpen ? detail : detail.replace(' data-connection-drawer', ' data-connection-drawer hidden');
   return `<div class="connection-workbench" data-connection-workbench data-active-group="${e(activeGroup)}">${renderConnectionSummary(sources)}<div class="connection-toolbar"><label class="connection-search"><span class="sr-only">搜索数据源</span><input type="search" data-connection-search placeholder="搜索数据源" autocomplete="off"></label><label class="connection-status-filter"><span class="sr-only">筛选连接状态</span><select data-connection-status><option value="all">全部状态</option><option value="connected">已连接</option><option value="pending">待配置</option><option value="attention">需处理</option></select></label><a class="button primary connection-add-source" href="#/skills?kind=data">添加数据源</a></div>${renderGroupTabs(connections, activeGroup)}<div class="connection-workbench-stage"><section class="connection-source-panel" aria-labelledby="connection-results-label"><div class="connection-results-heading"><p id="connection-results-label"><strong data-connection-result-count>${visibleCount}</strong> 个来源</p><p class="muted small" data-connection-search-scope hidden>正在跨全部分类搜索</p></div><div class="connection-card-grid" id="connection-source-grid" role="tabpanel" aria-labelledby="connection-group-${e(activeGroup)}">${sources.map((item) => renderSourceButton(item, item.id === selectedId, { card: true, visible: item.group === activeGroup })).join('')}</div><div class="connection-empty" data-connection-empty hidden><strong>没有匹配的数据源</strong><p class="muted small">尝试清除搜索词或调整状态筛选。</p></div></section>${renderedDetail}</div></div>`;
 }
@@ -465,11 +465,30 @@ function renderAccountPool(source, configuration, kind) {
   return `<form class="connection-config-form" data-connection-config="${e(kind)}" autocomplete="off"><div class="section-heading compact"><div><h3>账号池</h3><p class="muted small">每个账号的密码独立保存在系统凭据库，读取接口只返回是否已配置。</p></div><button class="button small" type="button" data-account-add="${e(kind)}">添加账号</button></div><div class="connection-account-list">${accounts.map((account, index) => `<fieldset class="connection-account"><legend>账号 ${index + 1}</legend>${field('账号 ID', `accounts.${index}.id`, account.id || `account-${index + 1}`, { required: true })}${field('用户名', `accounts.${index}.username`, account.username, { required: true })}${field('密码', `accounts.${index}.password`, '', { type: 'password', hint: account.secret_configured ? '（已保存，留空保留）' : '（尚未保存）' })}</fieldset>`).join('')}</div>${isIFind ? selectField('接入方式', 'backend', options, backend) : ''}${isIFind ? field('HTTP 地址', 'http_base_url', c.http_base_url || '', { placeholder: '仅 http_api 使用' }) : ''}${formActions(source, c, { metered: true })}</form>`;
 }
 
-function renderToken(source, configuration) {
+function renderAuthorizationCheckBanner(check) {
+  if (!check || typeof check !== 'object') return '';
+  if (check.status === 'authenticated' || check.status === 'verified') {
+    const tools = Number.isInteger(check.tool_count) ? ` · 工具数 ${e(check.tool_count)}` : '';
+    const checked = check.checked_at ? ` · <time datetime="${e(check.checked_at)}">${e(check.checked_at)}</time>` : '';
+    const msg = check.message || '公开金融 MCP 授权与握手验证通过（未下载业务数据）';
+    return `<div role="status" class="notice success" data-source-auth-status="verified"><span class="badge live">verified</span> <strong>${e(msg)}</strong>${tools}${checked}</div>`;
+  }
+  if (check.status === 'failed') {
+    const checked = check.checked_at ? ` · <time datetime="${e(check.checked_at)}">${e(check.checked_at)}</time>` : '';
+    const msg = check.message || '公开金融 MCP 授权未验证，请核对 API Key 或网络连接';
+    return `<div role="alert" class="notice error" data-source-auth-status="failed"><span class="badge danger">failed</span> <strong>${e(msg)}</strong>${checked}</div>`;
+  }
+  return '';
+}
+
+function renderToken(source, configuration, { busy = false } = {}) {
   const c = configuration || {};
-  if (source.id === 'ext_ths') return `<p>Mac 使用同花顺官方 HTTP 接口。已有 Windows SDK 账号可先在超级命令“工具 → refresh_token 查询”或<a href="https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/super-command-web/index.html#/AccountDetails" target="_blank" rel="noopener noreferrer">官方账号详情</a>查看现有值。先不要更新 token，以免影响其他环境。</p><form class="connection-config-form" data-connection-config="ext_ths" autocomplete="off">${field('现有 refresh_token','refresh_token','',{type:'password',hint:c.secret_configured?'（已保存，留空保留）':'',placeholder:'只在本机提交，不进入聊天或日志'})}<details><summary>已有 access_token / 兼容配置</summary>${field('Access Token 或凭据 JSON','api_key','',{type:'password'})}</details>${formActions(source,c,{metered:true})}<button class="button" type="button" data-verify-source-auth="ext_ths">验证 HTTP 授权（不取数据）</button>${c.authorization_check?.status === 'authenticated' ? '<p role="status" class="notice success">HTTP 授权交换成功；尚未验证具体数据权限，未执行取数或更新 token。</p>' : ''}</form>`;
+  if (source.id === 'ext_ths') return `<p>Mac 使用同花顺官方 HTTP 接口。已有 Windows SDK 账号可先在超级命令“工具 → refresh_token 查询”或<a href="https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/super-command-web/index.html#/AccountDetails" target="_blank" rel="noopener noreferrer">官方账号详情</a>查看现有值。先不要更新 token，以免影响其他环境。</p><form class="connection-config-form" data-connection-config="ext_ths" autocomplete="off">${field('现有 refresh_token','refresh_token','',{type:'password',hint:c.secret_configured?'（已保存，留空保留）':'',placeholder:'只在本机提交，不进入聊天或日志'})}<details><summary>已有 access_token / 兼容配置</summary>${field('Access Token 或凭据 JSON','api_key','',{type:'password'})}</details>${formActions(source,c,{metered:true})}<button class="button" type="button" data-verify-source-auth="ext_ths" ${busy ? 'disabled aria-busy="true"' : ''}>验证 HTTP 授权（不取数据）</button>${c.authorization_check?.status === 'authenticated' ? '<p role="status" class="notice success">HTTP 授权交换成功；尚未验证具体数据权限，未执行取数或更新 token。</p>' : ''}</form>`;
   const label = tokenLabels[source.id] || 'API Key';
-  return `<form class="connection-config-form" data-connection-config="${e(source.id)}" autocomplete="off">${field(label, tokenFields[source.id], '', { type: 'password', hint: c.secret_configured ? '（已保存，留空保留）' : '（留空保留）', placeholder: '仅本次提交使用' })}${formActions(source, c, { metered: ['tushare', 'tavily', 'bing', 'ext_finance_mcp'].includes(source.id) })}</form>`;
+  const mcpVerify = source.id === 'ext_finance_mcp'
+    ? `<button class="button" type="button" data-verify-source-auth="ext_finance_mcp" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? '验证中…' : '验证 MCP 连接（不取数据）'}</button>${renderAuthorizationCheckBanner(c.authorization_check)}`
+    : '';
+  return `<form class="connection-config-form" data-connection-config="${e(source.id)}" autocomplete="off">${field(label, tokenFields[source.id], '', { type: 'password', hint: c.secret_configured ? '（已保存，留空保留）' : '（留空保留）', placeholder: '仅本次提交使用' })}${formActions(source, c, { metered: ['tushare', 'tavily', 'bing', 'ext_finance_mcp'].includes(source.id) })}${mcpVerify}</form>`;
 }
 
 function renderIntegration(platform) {
@@ -591,14 +610,14 @@ function renderSourceFailure(source) {
   return `<section class="notice error small" data-source-failure="${e(code)}"><strong>${e(title)}</strong><p>${e(description)}</p></section>`;
 }
 
-function renderDetail(source, configuration, connections, { drawer = false } = {}) {
+function renderDetail(source, configuration, connections, { drawer = false, busy = false } = {}) {
   if (!source) return '<section class="connection-detail"><p class="muted">请选择一个数据源。</p></section>';
   let body;
   if (source.id === 'mysql') body = renderMysql(source, configuration);
   else if (source.id === 'wind') body = renderWind(source, configuration);
   else if (source.id === 'ifind') body = renderAccountPool(source, configuration, 'ifind');
   else if (zhiqiuSources.has(source.id)) body = renderAccountPool(source, configuration, source.id);
-  else if (tokenLabels[source.id]) body = renderToken(source, configuration);
+  else if (tokenLabels[source.id]) body = renderToken(source, configuration, { busy });
   else if (source.id === 'local_cache' || source.group === 'local') body = renderIntegration(connections?.platform);
   else body = renderUnavailable(source);
   const close = drawer ? '<button class="connection-detail-close" type="button" data-connection-detail-close aria-label="关闭数据源详情">×</button>' : '';
@@ -658,6 +677,6 @@ export function renderConnectionCenter({ connections, selectedId, configuration,
   const resolved = sources.some((source) => source.id === selectedId) ? selectedId : (sources[0]?.id || '');
   const source = sources.find((item) => item.id === resolved);
   const local = scope === 'local';
-  if (!local) return `<section class="connection-center" data-connection-scope="${e(scope)}" data-selected-connection="${e(resolved)}">${renderMigration(connections?.migration, migrationOpen)}${renderDataWorkbench(scopedConnections, resolved, source, configuration, detailOpen)}</section>`;
+  if (!local) return `<section class="connection-center" data-connection-scope="${e(scope)}" data-selected-connection="${e(resolved)}">${renderMigration(connections?.migration, migrationOpen)}${renderDataWorkbench(scopedConnections, resolved, source, configuration, detailOpen, busy)}</section>`;
   return `<section class="connection-center local-connection-center" data-connection-scope="${e(scope)}" data-selected-connection="${e(resolved)}">${renderLocalDiagnostics(connections, sources, resolved, busy)}</section>`;
 }

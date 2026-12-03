@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "Add the William O’Neil CAN SLIM perspective to the built-in skills and documentation center, alongside the upstream LocalDataReader and documentation updates.",
-  "reason": "The existing skill seed, versioned resources and search index support CAN SLIM. The upstream local-store bridge and documentation updates preserve the top-level architecture and the README entry points."
+  "summary": "根 README 未受本次合并后的威廉·欧奈尔 CAN SLIM 研究视角与文档中心同步（#402）、WorkDisk 本地存储与 LocalDataReader 桥接（#399/#401）及 Research Web UI Phase 2（核心业务页面 React 迁移、设置工作台后端闭环与 app/web/ Phase 2 退场）影响，产品定位、启动入口与说明保持准确。",
+  "reason": "本次合并涵盖新增 built-in 技能 `william-oneil-perspective` 与文档中心更新（#402）、WorkDisk LocalDataStore/LocalDataReader 桥接与文档同步（#399/#401），以及 UI Phase 2（FinGPT/Market/Asset 迁入 ui_frontend/、设置后端接口与安全门控、app/web/ 由 32 个文件精简至 22 个），均在既有技能/DataHub/文档/UI 模块边界内实现，未改变根 README 中的产品定位、安装命令与常规用户入口。"
 }

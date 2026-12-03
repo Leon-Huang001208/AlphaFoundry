@@ -8,7 +8,9 @@ import os
 import re
 import stat
 from contextlib import AsyncExitStack, asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -145,6 +147,11 @@ class UserStatus(StrictBody):
 
 class NewPassword(StrictBody):
     password: str = Field(max_length=1024)
+
+
+class DiscoveryTrackingControl(StrictBody):
+    action: Literal["refresh_status", "pause", "resume"]
+    target_user_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 def _weknora_oauth_navigation(request: Request, facade) -> bool:
@@ -671,6 +678,94 @@ def create_gateway(
         return getattr(private_pool, "discovery_restoration", {}).get(
             user_id, {"status": "not_required"}
         )
+
+    @app.post("/api/server/discovery-tracking/control")
+    async def discovery_tracking_control(body: DiscoveryTrackingControl, request: Request):
+        user = admin(request)
+        if request.headers.get("X-Research-User-Action") != "?1":
+            return error("discovery_tracking_control_not_admitted", 403)
+        primary_user_id = getattr(pool, "primary_user_id", None)
+        target_user_id = body.target_user_id or user.id
+        if body.target_user_id is not None and body.target_user_id != primary_user_id:
+            await asyncio.to_thread(accounts.get_user, target_user_id)
+        checked_at = datetime.now(UTC).isoformat()
+        if primary_user_id is not None and target_user_id == primary_user_id:
+            if body.action in {"pause", "resume"}:
+                log.warning(
+                    "discovery_tracking_resident_protected",
+                    action=body.action,
+                    target_user_id=target_user_id,
+                )
+                return JSONResponse(
+                    {
+                        "error": {
+                            "code": "resident_discovery_protected",
+                            "message": "主实例（3081/8088）发现追踪由宿主常驻服务管理，受保护不可在 Web 端暂停或恢复",
+                        }
+                    },
+                    status_code=409,
+                )
+            log.info("discovery_tracking_controlled", action=body.action, scope="resident_owned")
+            return {
+                "ok": True,
+                "action": body.action,
+                "target_user_id": target_user_id,
+                "status": "resident_owned",
+                "controlled": True,
+                "paused": False,
+                "checked_at": checked_at,
+            }
+        private_pool = getattr(pool, "private_pool", pool)
+        paused_map = getattr(private_pool, "discovery_tracking_paused", None)
+        if not isinstance(paused_map, dict):
+            paused_map = {}
+            private_pool.discovery_tracking_paused = paused_map
+        restoration = getattr(private_pool, "discovery_restoration", None)
+        if not isinstance(restoration, dict):
+            restoration = {}
+            private_pool.discovery_restoration = restoration
+        current = dict(restoration.get(target_user_id) or {"status": "not_required"})
+        if body.action == "pause":
+            paused_map[target_user_id] = True
+            status_value = "paused"
+            restoration[target_user_id] = {
+                **current,
+                "status": status_value,
+                "paused": True,
+                "checked_at": checked_at,
+            }
+            paused = True
+        elif body.action == "resume":
+            paused_map[target_user_id] = False
+            status_value = (
+                "restored"
+                if current.get("status") in {"paused", "restored"}
+                else current.get("status", "not_required")
+            )
+            restoration[target_user_id] = {
+                **current,
+                "status": status_value,
+                "paused": False,
+                "checked_at": checked_at,
+            }
+            paused = False
+        else:
+            paused = bool(paused_map.get(target_user_id, current.get("status") == "paused"))
+            status_value = "paused" if paused else current.get("status", "not_required")
+        log.info(
+            "discovery_tracking_controlled",
+            action=body.action,
+            target_user_id=target_user_id,
+            paused=paused,
+        )
+        return {
+            "ok": True,
+            "action": body.action,
+            "target_user_id": target_user_id,
+            "status": status_value,
+            "paused": paused,
+            "checked_at": checked_at,
+        }
 
     @app.post("/api/server/users", status_code=201)
     async def create_user(body: NewUser, request: Request):

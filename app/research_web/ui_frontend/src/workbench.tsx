@@ -5,7 +5,16 @@ import { Field, GlassCard, Select } from './components';
 import { ContextPanel, type ContextPanelProps } from './ContextPanel';
 import { PrimaryRail, type PrimaryRailProps } from './PrimaryRail';
 import { SecondarySidebar, type SecondarySidebarProps } from './SecondarySidebar';
+import { AssetWorkspace } from './AssetWorkspace';
+import { FinGPTWorkspace } from './FinGPTWorkspace';
+import { MarketWorkspace } from './MarketWorkspace';
 import { SettingsWorkbench, type SettingsWorkbenchProps } from './SettingsWorkbench';
+import type {
+  AssetWorkspaceProps,
+  FinGPTWorkspaceProps,
+  MarketWorkspaceProps,
+  WorkspaceNotice,
+} from './workspace-types';
 import { Topbar, type SearchResultsModel, type TopbarProps } from './Topbar';
 
 type AppearanceField = { name: string; label: string; choices: [string, string][] };
@@ -22,6 +31,10 @@ export interface WorkbenchProps {
   preserveFinGPT: boolean;
   appearance: { picker: string; fields: AppearanceField[] } | null;
   settings?: SettingsWorkbenchProps | null;
+  fingpt?: FinGPTWorkspaceProps | null;
+  market?: MarketWorkspaceProps | null;
+  assets?: AssetWorkspaceProps | null;
+  notices?: WorkspaceNotice[];
   noticesHtml?: string;
 }
 
@@ -114,6 +127,10 @@ function Workbench({
   preserveFinGPT,
   appearance,
   settings = null,
+  fingpt = null,
+  market = null,
+  assets = null,
+  notices = [],
   noticesHtml = '',
 }: WorkbenchProps) {
   const content = useRef<HTMLDivElement>(null);
@@ -125,8 +142,11 @@ function Workbench({
     appearanceHost.current.className = 'workbench-appearance';
   }
   const settingsHost = appearanceHost.current;
+  const reactFinGPT = Boolean(fingpt && !preserveFinGPT);
+  const reactManaged = Boolean(settings || reactFinGPT || market || assets);
+
   useLayoutEffect(() => {
-    if (settings) {
+    if (reactManaged) {
       lastPainted.current = null;
       return;
     }
@@ -137,7 +157,7 @@ function Workbench({
       lastPainted.current = { node, page };
     }
     if (appearance) node.querySelector('[data-workbench-appearance]')?.replaceWith(settingsHost);
-  }, [page, preserveFinGPT, appearance, settingsHost, settings]);
+  }, [page, preserveFinGPT, appearance, settingsHost, reactManaged]);
 
   const topbarProps = normalizeTopbar(topbar);
   const sidebarProps = normalizeSidebar(sidebar);
@@ -156,6 +176,18 @@ function Workbench({
             <div className="page-content" key="rwb-settings-page">
               {noticesHtml ? <LegacyMarkup markup={noticesHtml} /> : null}
               <SettingsWorkbench {...settings} />
+            </div>
+          ) : reactFinGPT && fingpt ? (
+            <div className="page-content" key="rwb-fingpt-page">
+              <FinGPTWorkspace {...fingpt} notices={[...notices, ...(fingpt.notices || [])]} />
+            </div>
+          ) : market ? (
+            <div className="page-content" key="rwb-market-page">
+              <MarketWorkspace {...market} notices={[...notices, ...(market.notices || [])]} />
+            </div>
+          ) : assets ? (
+            <div className="page-content" key="rwb-asset-page">
+              <AssetWorkspace {...assets} notices={[...notices, ...(assets.notices || [])]} />
             </div>
           ) : (
             <div className="page-content" ref={content} key="rwb-legacy-page" />

@@ -134,6 +134,12 @@ export function createAssetPageBridge({
 
   function paintAssetTopic() {
     const page = root.querySelector('[data-asset-identity]');
+    if (page?.dataset?.rwbReactAsset === 'true') {
+      mountTopicIndicators(page);
+      const newsSlot = page.querySelector('[data-asset-news-slot]');
+      if (newsSlot) newsSlot.innerHTML = renderAssetNews(assetNews.state);
+      return true;
+    }
     if (!updateAssetTopic(page, topicProps())) return false;
     mountTopicIndicators(page);
     return true;
@@ -198,6 +204,7 @@ export function createAssetPageBridge({
     const route = getState().route;
     const state = getState();
     const page = root.querySelector('[data-asset-identity]');
+    if (page?.dataset?.rwbReactAsset === 'true') return false;
     if (!updateAssetSummary(page, topicProps()) || !paintAssetTopic()) return false;
     configureTerminal();
     syncAssetResearch();
@@ -255,6 +262,10 @@ export function createAssetPageBridge({
         assetState.preferences,
       );
       mountTopicIndicators(page);
+      const newsSlot = page.querySelector('[data-asset-news-slot]');
+      if (newsSlot && !newsSlot.childElementCount) {
+        newsSlot.innerHTML = renderAssetNews(assetNews.state);
+      }
     } catch (error) {
       safeLog('asset_indicators_mount_failed', { error: error.name });
     }

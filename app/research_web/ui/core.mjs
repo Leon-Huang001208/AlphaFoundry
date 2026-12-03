@@ -216,7 +216,7 @@ export function safeLog(event, metadata = {}) {
 }
 
 export function createAPI({ fetcher = globalThis.fetch.bind(globalThis), EventSourceClass = globalThis.EventSource, logger = safeLog, requestTimeoutMs = 120000 } = {}) {
-  async function request(path, { method = 'GET', body, key, userAction = false, readOnly = false, signal } = {}) {
+  async function request(path, { method = 'GET', body, key, userAction = false, readOnly = false, signal, prefix = API_ROOT } = {}) {
     const reading = method === 'GET' || readOnly;
     const abort = new AbortController();
     let timer;
@@ -229,11 +229,12 @@ export function createAPI({ fetcher = globalThis.fetch.bind(globalThis), EventSo
       }, reading ? Math.min(requestTimeoutMs, 30000) : requestTimeoutMs);
     });
     const combined = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
-    try { return await Promise.race([performRequest(path, { method, body, key, userAction, signal: combined }), timeout]); }
+    try { return await Promise.race([performRequest(path, { method, body, key, userAction, signal: combined, prefix }), timeout]); }
     finally { clearTimeout(timer); }
   }
-  async function performRequest(path, { method, body, key, userAction, signal }) {
+  async function performRequest(path, { method, body, key, userAction, signal, prefix = API_ROOT }) {
     const headers = { Accept: 'application/json' };
+    if (globalThis.__RWB_USER_ID__) headers['X-RWB-Page-User'] = String(globalThis.__RWB_USER_ID__);
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     const isBlob = typeof Blob !== 'undefined' && body instanceof Blob;
     if (body !== undefined && !isForm) headers['Content-Type'] = isBlob ? body.type || 'application/octet-stream' : 'application/json';
@@ -241,7 +242,7 @@ export function createAPI({ fetcher = globalThis.fetch.bind(globalThis), EventSo
     if (userAction) headers['X-Research-User-Action'] = '?1';
     let response;
     try {
-      response = await fetcher(`${API_ROOT}${path}`, { method, signal, credentials: 'same-origin', cache: 'no-store', headers, body: body === undefined ? undefined : isForm || isBlob ? body : JSON.stringify(body) });
+      response = await fetcher(`${prefix}${path}`, { method, signal, credentials: 'same-origin', cache: 'no-store', headers, body: body === undefined ? undefined : isForm || isBlob ? body : JSON.stringify(body) });
     } catch (error) {
       if (signal.aborted) throw new DOMException('读取已取消', 'AbortError');
       logger('request_failed', { method });
@@ -353,6 +354,14 @@ export function createAPI({ fetcher = globalThis.fetch.bind(globalThis), EventSo
     automationRuns: () => request('/automation-runs'),
     deliveryChannels: () => request('/delivery-channels'),
     saveDeliveryChannel: (body) => request('/delivery-channels', { method: 'PUT', body }),
+    deleteDeliveryChannel: (id, key) => request(`/delivery-channels/${segment(id)}`, { method: 'DELETE', key }),
+    testDeliveryChannel: (id, key) => request(`/delivery-channels/${segment(id)}/test`, { method: 'POST', body: {}, key, userAction: true }),
+    getAppearance: () => request('/appearance'),
+    updateAppearance: (body) => request('/appearance', { method: 'PUT', body }),
+    refreshRuntime: () => request('/runtime/refresh', { method: 'POST', body: {}, userAction: true }),
+    discoveryTrackingStatus: () => request('/api/server/discovery-tracking-status', { prefix: '' }),
+    controlDiscoveryTracking: (body) => request('/api/server/discovery-tracking/control', { method: 'POST', body, userAction: true, prefix: '' }),
+    serverUsers: () => request('/api/server/users', { prefix: '' }),
     createAutomation: (body) => request('/automations', { method: 'POST', body }),
     updateAutomation: (id, body) => request(`/automations/${segment(id)}`, { method: 'PATCH', body }),
     deleteAutomation: (id) => request(`/automations/${segment(id)}`, { method: 'DELETE' }),

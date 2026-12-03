@@ -336,14 +336,15 @@ ETF工程模拟由Host内 `portfolio_decisions/` 完成确定性信号、组合�
 | Web Host 与协议 | `app/research_web/*.py` | API、SSE、会话投影、文件和安全边界 | [系统与运行时](architecture/research-web/README.md) |
 | 双运行时入口 | `research_workbench_entrypoint/`、`runtimes/research_web.json`、`scripts/setup_web.py` | stdlib 模式选择、统一依赖合同和两条安装链 | [安装指南](research-web-installation.md) |
 | Docker 部署 | `Dockerfile`、`compose.yaml`、`docker/` | 固定镜像、单容器监督、健康和隔离挂载 | [部署与职责](architecture/research-web/01-system.md) |
-| Web UI | `app/research_web/ui_frontend/`、`app/research_web/ui/` | React 磨砂通透壳层、8 页签设置工作台、共享原语/令牌与原生业务模块插槽 | [UI 合同](research-web-ui.md) |
+| Web UI | `app/research_web/ui_frontend/`、`app/research_web/ui/` | React 磨砂通透工作台（壳层、8 页签设置、FinGPT/Market/Asset 核心业务工作台）、共享原语/令牌与其余原生模块插槽 | [UI 合同](research-web-ui.md) |
 | DataHub | `app/research_web/datahub/`、`integrations/` | 静态目录、Provider、动态选源、探测和会话快照 | [DataHub](research-web-datahub.md) |
 | 研究框架 | `app/research_web/frameworks/` | Gold／Dollar 专用定义、采集、快照、评分与 Bot 绑定 | [研究框架](architecture/research-web/08-research-frameworks.md) |
 | 能力与方法 | `app/research_web/capabilities/`、`skills/` | Skill、Method、Tool、Workflow 的版本与发现 | [能力管理](architecture/research-web/07-capabilities.md) |
 | MCP 与自动化 | `mcp_registry/`、`mcp_runtime/`、`automation/` | 目录、受控安装/调用和定时执行 | [Research Web 架构](architecture/research-web/README.md) |
 | 报告 Workflow | `report_workflows/` | 模板、底稿、运行、Excel 刷新和独立交付 | [文件与交付](architecture/research-web/03-data-files.md) |
 
-- 第一阶段 UI（M1–M5）将壳层、导航、设计系统（`tokens.css` + T3 Code 冷色磨砂 `appearance.css` + 13 个基础组件）与 8 页签 `SettingsWorkbench.tsx` 迁入 `ui_frontend/`（编译至 `ui/shell-dist/` 并由 `shell_assets.py` 校验），通过空 DOM 插槽宿主与抽离后的 `.mjs` 控制器（`shell-bridge.mjs` 等 6 个模块）兼容既有 `.mjs` 业务模块与 `qa-dist/`，未新增后端服务、数据库或研究执行循环。历史 `app/web/` 已完成 34 文件盘点并清理 2 个零引用 Class A 死文件（`static/script.js`、`static/js/closed-loop.js`），其余 32 项及三阶段退场路线见 [app_web 模块文档](modules/app_web.md)。
+- 第一阶段 UI（M1–M5）将壳层、导航、设计系统（`tokens.css` + T3 Code 冷色磨砂 `appearance.css` + 13 个基础组件）与 8 页签 `SettingsWorkbench.tsx` 迁入 `ui_frontend/`（编译至 `ui/shell-dist/` 并由 `shell_assets.py` 校验），通过空 DOM 插槽宿主与抽离后的 `.mjs` 控制器（`shell-bridge.mjs` 等 6 个模块）兼容既有 `.mjs` 业务模块与 `qa-dist/`，未新增后端服务、数据库或研究执行循环。历史 `app/web/` 已完成 34 文件盘点并清理 2 个零引用 Class A 死文件（`static/script.js`、`static/js/closed-loop.js`），详见 [app_web 模块文档](modules/app_web.md)。
+- 第二阶段 UI（2026-12-03，R1–R4）将三大核心交互业务工作台（`FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`、`AssetWorkspace.tsx`）迁入 `ui_frontend/` 并保留 `preserveFinGPT` WeKnora iframe 与全部现有 `.mjs` 导出及 `data-*` 契约；补齐设置工作台后端闭环（投递渠道删除与 SSRF-safe/限流/幂等测试发送、账号级外观偏好 `GET/PUT /api/research/appearance`、`ext_finance_mcp` 在线握手验证、进程内安全 `POST /api/research/runtime/refresh` 与管理员受控 `POST /api/server/discovery-tracking/control`）；并完成 `app/web/` Phase 2 退场（32 -> 22 个文件：删除 10 个归档/过渡模块），未新增运行节点、数据库表或第二研究引擎。
 
 ## 数据与信任边界
 

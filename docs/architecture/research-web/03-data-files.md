@@ -1098,3 +1098,6 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 ## WorkDisk 本地数据存储布局（2026-12-02）
 
 `app/research_web/local_store/` 管理外部 WorkDisk（默认 `/Volumes/WorkDisk/Data/RWB/market-data`）的分年/分月 SQLite 分区（`partitions/market_bars/`、`partitions/financials/`、`partitions/macro_edb/`、`partitions/text_kb/`）、内容寻址 zlib 压缩原始载荷（`originals/<aa>/<sha256>.zlib`）与目录元数据（`catalog.sqlite3`、`.rwb-market-data-manifest.json`）。所有写操作校验 WorkDisk APFS UUID `2BC466D2-FD62-4395-86AC-45CFF653BC51`、拒绝符号链接并受 `.rwb-market-data.lock`（POSIX `flock`）保护；周期增量同步仅在 `RWB_LOCAL_DATA_SYNC_ENABLED=1` 或显式注入时复用既有 `APScheduler` 注册 `local-data-sync` 任务，并在 `ResearchService.close()` 中排空移除。详述见 [WorkDisk 本地存储合同](../../research-web-local-data-store.md)。
+
+<!-- 2026-12-03 UI Phase 2 存储与控制态边界复核 -->
+2026-12-03 Research Web UI Phase 2 仅在既有持久化边界内扩展四项受控记录，不新增数据库表或外部存储服务：（1）`Store` 在账号 `index.json` 新增 `appearance` 偏好对象（含 7 项闭合枚举字段、`customized` 与 `updated_at`，原子锁写且多用户按账号根隔离）；（2）`DeliveryChannelStore` 在原渠道存储与系统 keyring 上保留有界幂等删除/测试回执（坏/缺失密钥不阻断删除且按 digest 脱敏记日志）；（3）`DataHub` 在内存 `authorization_checks["ext_finance_mcp"]` 保存与 `source_configuration_digest` 绑定的在线握手状态（不落盘或轮换 `api_key`）；（4）多用户 `private_pool` 在内存记录受控非主账号的 `discovery_tracking_paused` / `discovery_restoration` 状态，不触碰常驻 `3081/8088` 与账号业务数据。详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。
