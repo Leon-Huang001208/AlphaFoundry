@@ -7881,6 +7881,42 @@ Functions:
 - `retire_fingpt_history`
 
 
+## `app/research_web/framework_evolution/__init__.py`
+
+Module docstring:
+> Dynamic research framework router, patch/major evolution, and wiki distillation.
+
+Imports:
+- `registry`
+
+
+## `app/research_web/framework_evolution/registry.py`
+
+Module docstring:
+> 13 cleaned investment frameworks with dynamic routing, patch/major evolution, and wiki distillation.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `json`
+- `pathlib`
+- `typing`
+
+Classes:
+- `ResearchFramework`
+
+Functions:
+- `route_frameworks`
+  - Dynamically select 1-3 best matching research frameworks for a user question.
+- `_bump_version`
+- `evolve_framework`
+  - Create a new versioned framework snapshot without overwriting prior versions.
+- `distill_framework_from_wiki`
+  - Distill a reusable framework directly from owned llm_wiki pages.
+
+
 ## `app/research_web/frameworks/__init__.py`
 
 Module docstring:
@@ -12827,6 +12863,43 @@ Functions:
 - `_source`
 
 
+## `app/research_web/quant_audit/__init__.py`
+
+Module docstring:
+> Independent-context R1-R10 quantitative compliance audit and single-release OOS gate.
+
+Imports:
+- `gate`
+
+
+## `app/research_web/quant_audit/gate.py`
+
+Module docstring:
+> R1-R10 compliance audit gate and single-release OOS guard (inspired by auto-quant).
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `json`
+- `pathlib`
+- `typing`
+
+Classes:
+- `OosAlreadyReleasedError`
+  - Raised when an agent attempts to re-read or repeatedly tune against OOS results.
+- `StrategySpec`
+- `StrategyAuditReport`
+- `OosReleaseGate`
+  - Persistently enforce single-release OOS evaluation only after R1-R10 audit passes.
+  - methods: __init__, _read_ledger, release_oos_once
+
+Functions:
+- `audit_strategy_spec`
+  - Evaluate R1-R10 anti-overfitting and data-integrity gates in an independent context.
+
+
 ## `app/research_web/report_documents.py`
 
 Module docstring:
@@ -13959,6 +14032,100 @@ Functions:
   - Resolve a download against Host-owned hashes, never a model manifest.
 - `check_quality`
   - Authenticated native check, with one durable repair authorization per task.
+
+
+## `app/research_web/research_skills/__init__.py`
+
+Module docstring:
+> Vertical research skills refactored onto ResearchWorkbench DataHub contracts.
+
+Imports:
+- `announcements_lhb`
+- `investment_masters`
+- `kb_classify`
+- `wyckoff`
+
+
+## `app/research_web/research_skills/announcements_lhb.py`
+
+Module docstring:
+> Announcement materiality filter and Dragon-Tiger List (LHB) breakdown on RWB DataHub rows.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `typing`
+
+Classes:
+- `AnnouncementFilterResult`
+- `LhbSummary`
+
+Functions:
+- `filter_important_announcements`
+  - Filter material corporate disclosures from RWB DataHub announcement rows.
+- `analyze_lhb_rows`
+  - Aggregate net buy and top buy/sell seats from RWB DataHub billboard rows.
+
+
+## `app/research_web/research_skills/investment_masters.py`
+
+Module docstring:
+> 4-school 10-master weighted equity evaluation consuming RWB DataHub A-share/HK metrics.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `typing`
+
+Classes:
+- `MasterEvaluation`
+
+Functions:
+- `_clamp`
+- `evaluate_with_investment_masters`
+  - Score an A-share or HK equity across 4 schools / 10 masters using DataHub metrics.
+
+
+## `app/research_web/research_skills/kb_classify.py`
+
+Module docstring:
+> Research text classification and CITIC/SW industry tagging via RWB industry snapshots.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `core.observability`
+- `dataclasses`
+- `re`
+
+Classes:
+- `ClassificationResult`
+
+Functions:
+- `classify_research_text`
+  - Classify research text and map codes to industries using an RWB lookup callback.
+
+
+## `app/research_web/research_skills/wyckoff.py`
+
+Module docstring:
+> Wyckoff price-volume event detector consuming RWB DataHub OHLCV bars.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `typing`
+
+Classes:
+- `WyckoffEvent`
+
+Functions:
+- `_num`
+- `detect_wyckoff_events`
+  - Detect core Wyckoff events (SC, BC, Spring, Upthrust, SOS, SOW) on RWB OHLCV rows.
 
 
 ## `app/research_web/research_web_numeric.py`

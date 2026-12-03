@@ -3,6 +3,31 @@
   "asOf": "2026-12-03",
   "features": [
     {
+      "id": "skills-frameworks-quant-audit-phase4",
+      "module": "研究工作流",
+      "title": "垂类 Skill 底层改造、方法中心自进化与量化审计门禁（Phase 4）",
+      "summary": "完成 4 个高频垂类投研 Skill 的 RWB DataHub 底层改造，导入 13 套清洗后的投研框架并上线动态路由、版本化自进化与 Wiki 蒸馏能力，同时在量化研究路径落地独立上下文 R1-R10 合规审计与 OOS 单次释放门禁。",
+      "scope": "新增 app/research_web/research_skills/（kb_classify/wyckoff/announcements_lhb/investment_masters）、app/research_web/framework_evolution/（13 套清洗框架、route_frameworks、evolve_framework、distill_framework_from_wiki）与 app/research_web/quant_audit/（R1-R10 audit_strategy_spec 与 OosReleaseGate 单次释放状态机）。",
+      "next": "依次推进 PR #406 → #407 → #408 → Phase 4 PR 的远端 CI 验收与合入主线，并按需执行受管 worktree 清理。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "已在 macOS 本地完成 Phase 1-4 定向回归与 ruff/black/isort 检查；尚待 GitHub Actions 必需 CI 与 macOS 干净安装验证，未变更常驻服务，Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "数据源清单与 Phase 1-4 演进记录",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/DATA_SOURCES.md"
+        }
+      ]
+    },
+    {
       "id": "productivity-loops-phase3",
       "module": "研究工作流",
       "title": "专题看板引擎、研究 Wiki 编译层与 Excel 模型更新闭环（Phase 3）",
