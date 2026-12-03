@@ -20,13 +20,17 @@ from mcp.types import (
 from pydantic import AnyHttpUrl
 from starlette.routing import Route
 
+from core.observability import get_logger
+
+from ..datahub.task_contracts import TASKS, business_directory
 from .authorization_store import AuthorizationStore
 from .backend import DataHubBackend, FrozenBackend
 from .http_policy import BoundedHTTP, BoundedMCPMethods
-from .models import CONFIGURED_DATA_SCOPE, DATA_SCOPE, SCOPE, WEKNORA_CLIENT_ID, client_scopes
+from .models import CONFIGURED_DATA_SCOPE, SCOPE, WEKNORA_CLIENT_ID, client_scopes, has_data_scope
 from .oauth import OAuthProvider, OAuthVerifier, create_oauth_routes
-from .task_contracts import TASKS, business_directory
 from .tools import CONFIGURED_TOOL_ARGUMENTS, DATA_TOOL_ARGUMENTS, TOOL_ARGUMENTS, register_tools
+
+log = get_logger(__name__)
 
 
 async def tools_only(ctx, call_next):
@@ -57,7 +61,7 @@ async def tools_only(ctx, call_next):
     if ctx.method == "tools/list":
         listed = ListToolsResult.model_validate(result, by_name=False)
         token = get_access_token()
-        data_enabled = token is not None and DATA_SCOPE in token.scopes
+        data_enabled = token is not None and has_data_scope(token.scopes)
         configured_enabled = token is not None and CONFIGURED_DATA_SCOPE in token.scopes
         tools = [
             tool.model_copy(

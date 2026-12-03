@@ -3,7 +3,6 @@
 import hashlib
 import json
 import re
-from datetime import date
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -12,49 +11,13 @@ import httpx
 from core.observability import get_logger
 
 from ..datahub.contracts import BusinessQuery
+from ..datahub.public_data import PUBLIC_DATA_SOURCES, public_data_query  # noqa: F401
 from ..multiuser.runtime import RuntimeErrorSafe
 from .config import MATERIAL_BYTES
-from .models import CONFIGURED_DATA_SCOPE
+from .models import CONFIGURED_DATA_SCOPE, has_data_scope
 from .read_policy import HEADER, VERSION
 
 log = get_logger(__name__)
-PUBLIC_DATA_SOURCES = frozenset({"ext_fred", "ext_bls"})
-
-
-def public_data_query(source: str, series_id: str, start_date: str, end_date: str) -> BusinessQuery:
-    """Build the two public inventory contracts, never accept caller URL or secrets."""
-    start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
-    if (
-        source not in PUBLIC_DATA_SOURCES
-        or not isinstance(series_id, str)
-        or not re.fullmatch(r"[A-Za-z0-9_]{1,64}", series_id)
-        or start > end
-        or (end - start).days > 366
-    ):
-        raise ValueError("unsupported_public_data_query")
-    arguments = (
-        {
-            "params": {"series": series_id},
-            "query": {"cosd": start.isoformat(), "coed": end.isoformat()},
-        }
-        if source == "ext_fred"
-        else {
-            "body": {
-                "seriesid": [series_id],
-                "startyear": str(start.year),
-                "endyear": str(end.year),
-            }
-        }
-    )
-    return BusinessQuery(
-        capability="external_data",
-        source=source,
-        allow_fallback=False,
-        parameters={"dataset": "series", "arguments_json": json.dumps(arguments), "limit": 500},
-        purpose="research",
-        quality="strict",
-        refresh=True,
-    )
 
 
 class ReadError(Exception):
@@ -270,27 +233,6 @@ class DataHubBackend(FrozenBackend):
             raise ReadError("data_context_mismatch")
         return canonical_id(value.get("session_id"))
 
-    async def query(self, record, request_id, source, series_id, start_date, end_date):
-        if not isinstance(request_id, str) or not re.fullmatch(
-            r"[A-Za-z0-9_.:-]{1,64}", request_id
-        ):
-            raise ValueError("invalid_query_request_id")
-        query = public_data_query(source, series_id, start_date, end_date)
-        backend = await self._backend(record.user_id)
-        sid = await self._context(backend, record, create=True)
-        key = hashlib.sha256((record.grant_id + ":" + request_id).encode()).hexdigest()
-        result = await self._request(
-            backend,
-            "POST",
-            "/api/research/data/queries",
-            key=key,
-            body={"session_id": sid, "section": "market", "query": query.model_dump(mode="json")},
-        )
-        if result.get("session_id") != sid:
-            raise ReadError("data_context_mismatch")
-        log.info("mcp_public_data_query_submitted", source=source)
-        return result
-
     async def configured_catalog(self, record):
         if CONFIGURED_DATA_SCOPE not in record.scopes:
             raise ReadError("access_denied")
@@ -336,7 +278,7 @@ class DataHubBackend(FrozenBackend):
         """Reuse the account's original query job; the Host selects the source."""
         if CONFIGURED_DATA_SCOPE not in record.scopes:
             raise ReadError("access_denied")
-        from .task_contracts import business_query
+        from ..datahub.task_contracts import business_query
 
         request_id, query = business_query(tool_name, arguments)
         return await self._submit_business_query(record, request_id, query)
@@ -365,11 +307,12 @@ class DataHubBackend(FrozenBackend):
         result = await self._request(
             backend, "GET", "/api/research/data/queries/" + canonical_id(query_id)
         )
-        if result.get("session_id") != sid or (
-            CONFIGURED_DATA_SCOPE not in record.scopes
-            and (
-                result.get("source") not in PUBLIC_DATA_SOURCES
-                or result.get("capability") != "external_data"
+        if result.get("session_id") != sid or not (
+            CONFIGURED_DATA_SCOPE in record.scopes
+            or (
+                has_data_scope(record.scopes)
+                and result.get("source") in PUBLIC_DATA_SOURCES
+                and result.get("capability") == "external_data"
             )
         ):
             raise ReadError("access_denied")

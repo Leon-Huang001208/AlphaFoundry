@@ -1,8 +1,12 @@
-按研究任务查找内置技能，再到能力中心核对当前账号能用的版本、所需资料和工具。本页也列出步骤模板（Workflow）和研究方法（Method）。需要开始使用时，见[把一个研究技能加入草稿](../../../outputs/research-web-architecture/guide-skills.html)。
+按研究任务查找产品内置研究能力包，再到能力中心核对当前账号能用的版本、所需资料和工具。需要开始使用时，见[把一个研究技能加入草稿](../../../outputs/research-web-architecture/guide-skills.html)。
+
+> **概念消歧（产品能力包 vs 仓库工程技能）**  
+> 本页收录的是 Research Workbench **产品内置研究能力包（共 89 项）**：包含 **75 项 `skill`**（其中投资大师 **33** 项）、**4 项 `workflow`** 与 **10 项 `method`**，面向研究会话与报告交付。它们**不同于**仓库 `.agents/skills/` 目录下的开发/Agent 工程工作流技能（仅供开发协作工具使用，不进入产品能力中心目录）。  
+> **接口入口区分**：`GET /api/research/capabilities`（支持 `?kind=skill|workflow|method`）是能力中心全量目录与版本管理 API，文档中心与前端能力页均读取该入口；`GET /api/research/skills` 仅返回当前工作区最近创建的非 AlphaDesk DSH 会话中的技能列表（无对应会话时返回 `{"items": []}`）。
 
 ## 内置技能分类
 
-能力中心的「分类」读取已发布版本的类别。「状态 → 当前可用」按当前账号的执行准入筛选。快览显示数据源、模型工具、关联版本和场景入口等使用条件。按类别打开参考页，再用条目链接或全文搜索直达详情。每项列出适用条件、输入字段、使用示例、输出及依赖。
+能力中心的「分类」读取已发布版本的类别。「状态 → 当前可用」按当前账号的执行准入筛选。快览显示数据源、模型工具、关联版本和场景入口等使用条件。按类别打开参考页，再用条目链接或全文搜索直达详情。每项列出适用条件、状态徽章、输入字段、使用示例、输出及依赖。
 
 | 分类 | 条目数 |
 | --- | --- |
@@ -25,11 +29,11 @@
 | 投资大师 · 国内 | |
 | 研究组合包 | |
 
-本版内置 Skill 共 75 项，其中投资大师 33 项。
+本版内置 Skill 共 75 项，其中投资大师 33 项；加上 4 项研究流程（`workflow`）与 10 项推理方法（`method`），产品内置能力包总计 **89 项**。
 
 ## 研究流程与推理方法
 
-通用步骤模板和推理方法也在能力中心的技能页，可按分类筛选。模型和依赖条件请查看对应能力详情。这两类分别为 Workflow 和 Method，独立于上面的 75 项内置 Skill 统计。
+通用步骤模板和推理方法也在能力中心的技能页，可按分类筛选。模型和依赖条件请查看对应能力详情。这两类分别为 Workflow（4 项）和 Method（10 项），独立于上面的 75 项内置 Skill 统计。
 
 | 分类 | 条目数 |
 | --- | --- |
@@ -38,9 +42,15 @@
 
 ## 使用条件
 
-资料解读、公司研究、市场解读和因子库研究当前种子仍有未声明的 DataHub 依赖，不能仅凭已发布状态运行。研究组合包、原件核验和框架深度验证从对应场景或框架入口进入。需要真实对照回执的计算技能默认停用，相关数据源仍按当前账号重新检查。
+根据 `app/research_web/capabilities/models.py::data_preflight` 对内置种子 `required_tools` 与 `data_requirements` 的静态检查，目前共有 **22 项内置 Skill** 处于 `data_contract_missing`（声明了 `datahub_*` 工具依赖但尚未声明具体 `data_requirements` 契约，数据预检返回 `unverified`）：
 
-投资大师 Skill 含原稿的判断步骤、案例、引语及来源资料，默认交付文字研究。选择前确认当前模型已验证工具调用。执行时通过 `research_run_script` 读取锁定版本的案例，当前事实依据本次获准的资料和来源。
+1. **4 项通用研究 Skill**：`document-reading`（资料解读）、`company-research`（公司研究）、`market-commentary`（市场解读）、`factor-database-research`（因子库研究）；
+2. **1 项研究框架 Skill**：`framework-research`（框架深度验证，从对应框架页面入口显式触发）；
+3. **17 项受控计算器 Skill（`RECEIPT_GATED_SKILLS` 除 `chanlun` 外的全部条目）**：`daily-market-brief`、`policy-sentinel`、`event-review`、`etf-flow-monitor`、`earnings-report-monitor`、`earnings-preview-monitor`、`fund-matcher`、`fund-penetration`、`portfolio-overlap`、`portfolio-benchmark-deviation`、`industry-prosperity`、`industry-quadrant-monitor`、`industry-crowding-monitor`、`rate-ma-timing-research`、`equity-risk-premium-timing`、`style-rotation-research`、`platform-breakout`。
+
+> **特别说明（`chanlun` 与其余内置技能）**：`chanlun`（缠论确认分型与笔研究）已完整声明 `market_bars` / `daily_quotes` 数据契约（不属于 `data_contract_missing`），仅在缺少本机或实盘对照回执时按 `RECEIPT_GATED_SKILLS` 保持待核验；所有分类子页均**逐项渲染各自的真实状态徽章**（不再使用误导性的整页停用横幅）。研究组合包（`research-pack-*`）与已声明契约的 `industry-research`、`fund-evaluation` 按当前账号数据探针与场景入口准入。
+
+投资大师 Skill（33 项）含原稿的判断步骤、案例、引语及来源资料，默认交付文字研究。选择前确认当前模型已验证工具调用。执行时通过 `research_run_script` 读取锁定版本的案例，当前事实依据本次获准的资料和来源。
 
 ## Skill 的输入与依赖
 

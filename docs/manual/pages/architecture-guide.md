@@ -19,7 +19,7 @@
 
 ## MCP 权限如何工作
 
-[入站 MCP 数据流](../../../outputs/research-web-architecture/15-inbound-mcp.html)展示客户端、账号授权与只读材料之间的关系。要从外部客户端实操，见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。要查当前账号可以调用的具体工具，先执行 `tools/list`，再查 [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)。
+[入站 MCP 数据流](../../../outputs/research-web-architecture/15-inbound-mcp.html)展示客户端、账号授权与只读材料之间的关系。要从外部客户端实操，见[连接 MCP 客户端并读取已授权资料](../../../outputs/research-web-architecture/guide-mcp.html)。要查当前账号可以调用的具体工具，先执行 `tools/list`，再查 [数据工具（DataHub Tools）](../../../outputs/research-web-architecture/reference-mcp.html)。
 
 <a id="接口与源码定位"></a>
 

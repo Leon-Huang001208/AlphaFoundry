@@ -1003,3 +1003,8 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 | `ext_finance_mcp` 校验 | 第二阶段已开放 `POST /api/research/data/sources/ext_finance_mcp/configuration/verify`（仅握手与工具列表探活，不下载业务数据、不轮换密钥）及前端验证按钮。 |
 | 历史工作台 | 第二阶段已完成 `app/web/` 10 个已归档/过渡 JS 文件退场（**32 -> 22 个文件**：17 JS + 5 模板/静态资源）；剩余 22 个文件留待第三阶段桌面 sidecar 切往 Research Web 后整体退役，详见 [app_web 模块文档](modules/app_web.md)。 |
 | 业务页面组件化 | 第二阶段已完成 `FinGPTWorkspace`、`MarketWorkspace`、`AssetWorkspace` 三大核心页面迁移；其余辅助模块（`discovery`、`signals`、`simulation`、`skills`、`reports`、`research-bot`、`progress`、`frameworks`、`operations`）仍走 `LegacyMarkup` 插槽，留待第三阶段按需迁入。 |
+
+### DataHub 契约归位与文档中心 SSOT 同步（2026-12-03，Phase 1）
+
+- `app/research_web/ui/progress-data.json` 同步 `33` 项投资大师统计并新增 `datahub-ssot-docs-unification-phase1` 进展条目；`docs/CHANGELOG.md` 自动生成区经 `node scripts/check_product_progress.mjs --write` 保持一致（前端壳层、路由与设置界面代码未作结构调整）。
+- 文档中心（`/api/research/documentation/`）同步展示「数据工具（DataHub Tools）」四态可用性徽章与「Skills（研究技能）」89 项内置能力包（75 项 Skill 含 33 位投资大师、4 项 Workflow、10 项 Method）逐项状态徽章，移除原先误导性的整页计算器停用横幅。

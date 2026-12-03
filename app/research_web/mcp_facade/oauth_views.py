@@ -122,19 +122,21 @@ def create_browser_routes(store: AuthorizationStore) -> list[Route]:
                 + "</label><br>"
                 for item in materials
             )
-            execution = (
-                "<p>本次另申请 FRED/BLS 免费公开序列取数：会访问供应商，创建本账号独立数据上下文与冻结快照；"
-                "仅允许读取本次授权产生的查询结果，并可取消查询。不允许调用模型、运行脚本或读取其他账号资料。</p>"
-                if DATA_SCOPE in pending.scopes
-                else ""
-            )
             if CONFIGURED_DATA_SCOPE in pending.scopes:
-                execution += (
-                    "<p>本次还申请使用当前账号已配置、依赖就绪且允许调用的 DataHub 数据源。"
+                execution = (
+                    "<p>本次还申请使用当前账号已配置、依赖就绪且允许调用的 DataHub 数据源"
+                    "（含 52 个业务工具及 rwb_datahub_catalog / rwb_datahub_status / rwb_datahub_cancel）。"
                     "查询复用本账号的供应商凭据、权限与额度，可能消耗现有付费额度；凭据不返回给应用。"
-                    "查询结果保存为本账号快照，仅允许读取本次授权创建的上下文；"
+                    "查询结果保存为本账号独立上下文与冻结快照，仅允许读取本次授权创建的上下文；"
                     "不允许修改数据源配置、调用模型、执行脚本或访问其他账号。</p>"
                 )
+            elif DATA_SCOPE in pending.scopes:
+                execution = (
+                    "<p>本次另申请 FRED/BLS 免费公开序列取数（兼容旧版公开查询授权）：会访问供应商，创建本账号独立数据上下文与冻结快照；"
+                    "仅允许读取本次授权产生的查询结果，并可取消查询。不允许调用模型、运行脚本或读取其他账号资料。</p>"
+                )
+            else:
+                execution = ""
             return HTMLResponse(
                 '<!doctype html><html lang="zh"><meta charset="utf-8"><title>RWB 授权</title>'
                 "<h1>授权 RWB 只读应用</h1><p>当前账号："

@@ -65,7 +65,7 @@
 
 ## 常见错误
 
-- 未认证、scope 不足：在客户端重新完成正确的授权，不用 Cookie 或代理绕过。
+- 未认证、scope 不足：在客户端重新完成正确的授权，不用 Cookie 或代理绕过。若需调用 52 项七域 DataHub 工具及 `rwb_datahub_catalog` / `status` / `cancel`，须申请主权限 `rwb.read` + `rwb.data.configured`（不再以旧别名作为主授权申请）。
 - 工具不存在：以当前 tools/list 为准；rwb.read 不会自动获得取数工具。
 - 后端未就绪、维护中或忙碌：按原错误处理；不能通过发现工具冷启动任意研究环境。
 - 原件校验失败：停止使用该结果，核对原件与来源，不用部分内容绕过校验。
@@ -73,6 +73,6 @@
 
 ## 相关参考
 
-- [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)
+- [数据工具（DataHub Tools）](../../../outputs/research-web-architecture/reference-mcp.html)
 - [入站 MCP 的授权数据流](../../../outputs/research-web-architecture/15-inbound-mcp.html)
 - [数据字段与口径](../../../outputs/research-web-architecture/reference-data.html)

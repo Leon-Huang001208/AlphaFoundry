@@ -453,7 +453,16 @@ def test_acceptance_all_7_domains_52_tools_and_fail_closed_execute(tmp_path):
         assert listing.status_code == 200
         domains = listing.json()["domains"]
         assert [item["id"] for item in domains] == expected_domains
-        assert all(item["status"] == "available" for item in domains)
+        expected_domain_statuses = {
+            "stock_data": "available",
+            "fund_data": "available",
+            "index_data": "available",
+            "bond_data": "credential_required",
+            "financial_docs": "available",
+            "economic_data": "available",
+            "analytics_data": "credential_required",
+        }
+        assert {item["id"]: item["status"] for item in domains} == expected_domain_statuses
         all_tools = [tool["name"] for item in domains for tool in item["tools"]]
         assert len(all_tools) == 52
 
@@ -566,3 +575,67 @@ def test_acceptance_documentation_center_serves_all_7_domains_and_guides(tmp_pat
             assert tool_links, page
             sample_tool = next(link for link in tool_links if link not in domain_pages)
             assert client.get(f"/api/research/documentation/{sample_tool}").status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_cls_telegraph_filters_keyword_case_insensitively_and_caps_top_k(tmp_path):
+    captured_params = []
+
+    def handler(request):
+        captured_params.append(dict(request.url.params))
+        return httpx.Response(
+            200,
+            json={
+                "errno": 0,
+                "data": {
+                    "roll_data": [
+                        {"id": 1, "ctime": 1788326831, "title": "早盘快讯", "content": "市场震荡"},
+                        {
+                            "id": 2,
+                            "ctime": 1788326832,
+                            "title": "公司动态",
+                            "content": "<p>贵州MAOTAI发布公告</p>",
+                        },
+                        {
+                            "id": 3,
+                            "ctime": 1788326833,
+                            "title": "maotai 跟踪",
+                            "content": "白酒板块走强",
+                        },
+                        {
+                            "id": 4,
+                            "ctime": 1788326834,
+                            "title": "公司动态",
+                            "content": "maotai 分红方案",
+                        },
+                    ]
+                },
+            },
+        )
+
+    store = Store(tmp_path)
+    sid = store.create("claw", "news-filter")["id"]
+    hub = DataHub(store, transport=httpx.MockTransport(handler))
+    try:
+        res = await hub.execute_tool(
+            sid,
+            "call-news-filter",
+            "get_financial_news",
+            {"query": "Maotai", "limit": 10, "top_k": 2},
+        )
+        assert captured_params[-1]["rn"] == "100"
+        assert res["status"] == "snapshot"
+        assert res["row_count"] == 2
+        assert [row["id"] for row in res["sample"]] == ["2", "3"]
+        assert any("本地不区分大小写过滤" in msg for msg in res["limitations"])
+
+        no_match = await hub.execute_tool(
+            sid,
+            "call-news-empty",
+            "get_financial_news",
+            {"query": "不存在关键词XYZ", "limit": 5},
+        )
+        assert no_match["status"] == "empty"
+        assert no_match["row_count"] == 0
+    finally:
+        await hub.close()

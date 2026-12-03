@@ -43,11 +43,11 @@ RWB 保留账户与权限、DataHub/Provider、冻结数据、来源证据、档
 ### 业务工具目录
 
 追加 `rwb.data.configured` 后，原账号目录还包含既有 DataHub 业务工具。其发现元数据由
-`mcp_facade/domains.py` 的 Wind 七域定义驱动：`tools/list` 在每个业务工具上标记
-`_meta.rwb.business`，并在结果级 `_meta.rwb.business_domains` 给出按域分组的工具清单；
+`app/research_web/datahub/domains.py` 与 `task_contracts.py` 的 Wind 七域定义驱动（`mcp_facade/domains.py` 仅作兼容重导出）：`tools/list` 在每个业务工具上标记
+`_meta.rwb.business`（含 `domain`、`domain_status` 与四态 `availability`），并在结果级 `_meta.rwb.business_domains` 给出按域分组的工具清单；
 `rwb_datahub_catalog` 也在原来源和绑定之外返回 `business_domains`。域目录只描述当前令牌
-可见的工具，不改变 OAuth scope、Host 选择、DataHub 查询或冻结读取权限；`bond_data`、
-`analytics_data` 为保留空域，公告新闻域当前也无可注册工具，均不因出现在目录中而创建占位工具。
+可见的工具，不改变 OAuth scope、Host 选择、DataHub 查询或冻结读取权限；其中 `bond_data`（4 项债券工具）与
+`analytics_data`（1 项结构化取数工具）域状态为 `credential_required`，未配置对应凭据时执行显式 fail-closed。
 
 协议使用锁定 `mcp==2.2.0` 的 MCPServer 与标准 OAuth 路由，2025-11-25 Tools 基线、无服务端会话状态的 HTTP。SDK 内部格式和密码学不另写一套。只启用四个只读工具，不启用 Prompts、Tasks、Skills 或 Apps 扩展。
 
@@ -185,7 +185,7 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 
 迁移时只发送该行列出的业务参数。新浪报价原生视图省略 `fields`，新浪和腾讯日线原生视图省略 `adjustment`，东财财务指标原生分页省略 `period` 和 `periods`。可选参数无值时省略，采用工具默认值。
 
-`get_stock_disclosure` 继续提供 `dataset="list"` 和 `dataset="body"`。完整工具合同见 [MCP 工具参考](manual/pages/reference-mcp.md)。
+`get_stock_disclosure` 继续提供 `dataset="list"` 和 `dataset="body"`。完整工具合同见 [数据工具（DataHub Tools）](manual/pages/reference-mcp.md)。
 
-<!-- 2026-12-02 七域全量收敛与旧 raw 工具移除 -->
-2026-12-02 `mcp_facade/tools.py` 已完全移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`（上表仅作早期迁移历史对照）；`rwb.read + rwb.data.query` 暴露 6 个工具，`rwb.data.configured` 暴露 7 个 `rwb_*` 公共工具及 7 域 52 个业务工具（共 59 个工具），并与 `docs/manual/pages/reference-mcp.md` 保持 1:1 标识符同步。
+<!-- 2026-12-03 Phase 1 契约所有权与 OAuth 主分级收敛 -->
+2026-12-03 `mcp_facade/tools.py` 保留 7 个 `rwb_*` 只读/控制协议配套工具；主 OAuth 发现范围收敛为 `rwb.read` 与 `rwb.data.configured`（`rwb.data.query` 仅保留作为历史授予兼容别名用于 `status`/`cancel`，暴露 6 个工具，不能静默升权）；`rwb.data.configured` 暴露 7 个 `rwb_*` 协议配套工具及 7 域 52 个业务工具（共 59 个工具），并与 `docs/manual/pages/reference-mcp.md` 保持 1:1 标识符与契约同步。

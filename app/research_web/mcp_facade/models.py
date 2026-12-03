@@ -4,31 +4,44 @@ Only TokenPair carries raw bearer secrets, deliberately excluded from repr.
 All other token/code records are metadata loaded by digest lookup.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from core.observability import get_logger
+
+log = get_logger(__name__)
 CLIENT_ID = "rwb-codex-native"
 WEKNORA_CLIENT_ID = "rwb-weknora"
 NATIVE_CALLBACK = "http://127.0.0.1/callback"
 SCOPE = "rwb.read"
-DATA_SCOPE = "rwb.data.query"
+DATA_SCOPE = "rwb.data.query"  # Deprecated backward-compatible alias; not advertised.
 CONFIGURED_DATA_SCOPE = "rwb.data.configured"
 
 
 def client_scopes(client_id: str) -> tuple[str, ...]:
-    """Only the explicitly registered WeKnora client offers public query consent."""
+    """Advertised primary OAuth scopes per registered client."""
+    return (SCOPE, CONFIGURED_DATA_SCOPE) if client_id == WEKNORA_CLIENT_ID else (SCOPE,)
+
+
+def accepted_scopes(client_id: str) -> tuple[str, ...]:
+    """Accepted OAuth scopes including legacy rwb.data.query alias for WeKnora."""
     return (
         (SCOPE, DATA_SCOPE, CONFIGURED_DATA_SCOPE) if client_id == WEKNORA_CLIENT_ID else (SCOPE,)
     )
 
 
-def valid_scopes(scopes, client_id: str) -> bool:
+def has_data_scope(scopes: Sequence[str]) -> bool:
+    """Return True when scopes authorize DataHub query status/cancel access."""
+    return CONFIGURED_DATA_SCOPE in scopes or DATA_SCOPE in scopes
+
+
+def valid_scopes(scopes: Sequence[str], client_id: str = CLIENT_ID) -> bool:
     return (
         isinstance(scopes, (list, tuple))
         and all(isinstance(item, str) for item in scopes)
         and SCOPE in scopes
         and len(scopes) == len(set(scopes))
-        and set(scopes) <= set(client_scopes(client_id))
-        and (CONFIGURED_DATA_SCOPE not in scopes or DATA_SCOPE in scopes)
+        and set(scopes) <= set(accepted_scopes(client_id))
     )
 
 
