@@ -1232,7 +1232,7 @@ class DataHub:
         overrides: dict[str, Any] | None = None,
     ):
         """Validate one 7-domain business tool invocation and execute via DataHub.query."""
-        from ..mcp_facade.task_contracts import business_query
+        from .task_contracts import business_query
 
         if not isinstance(arguments, dict):
             raise StoreError("工具参数必须是对象", "invalid_data_query", 400)
@@ -1245,10 +1245,20 @@ class DataHub:
         except ValueError as exc:
             raise StoreError("业务工具参数校验失败", "invalid_data_query", 400) from exc
         if overrides:
-            allowed_overrides = {"refresh", "purpose", "quality", "source", "allow_fallback"}
+            allowed_overrides = {
+                "refresh",
+                "purpose",
+                "quality",
+                "source",
+                "allow_fallback",
+                "as_of",
+            }
             if set(overrides) - allowed_overrides:
                 raise StoreError("业务工具覆盖字段不受支持", "invalid_data_query", 400)
-            query = BusinessQuery.model_validate({**query.model_dump(), **overrides})
+            try:
+                query = BusinessQuery.model_validate({**query.model_dump(), **overrides})
+            except ValueError as exc:
+                raise StoreError("业务工具覆盖字段校验失败", "invalid_data_query", 400) from exc
         return await self.query(sid, call_id, query)
 
     async def query_system(
@@ -1259,9 +1269,10 @@ class DataHub:
         *,
         refresh: bool = False,
         call_id: str | None = None,
+        overrides: dict[str, Any] | None = None,
     ):
         """System/workspace-scoped DataHub query under datahub_system/{scope_key}."""
-        from ..mcp_facade.task_contracts import business_query
+        from .task_contracts import business_query
 
         if scope_key not in SYSTEM_SCOPES:
             raise StoreError("系统数据域未登记", "invalid_system_scope", 400)
@@ -1273,8 +1284,24 @@ class DataHub:
             _, query = business_query(tool_name, payload)
         except ValueError as exc:
             raise StoreError("系统业务工具参数校验失败", "invalid_data_query", 400) from exc
+        merged_overrides = dict(overrides or {})
         if refresh:
-            query = query.model_copy(update={"refresh": True})
+            merged_overrides["refresh"] = True
+        if merged_overrides:
+            allowed_overrides = {
+                "refresh",
+                "purpose",
+                "quality",
+                "source",
+                "allow_fallback",
+                "as_of",
+            }
+            if set(merged_overrides) - allowed_overrides:
+                raise StoreError("业务工具覆盖字段不受支持", "invalid_data_query", 400)
+            try:
+                query = BusinessQuery.model_validate({**query.model_dump(), **merged_overrides})
+            except ValueError as exc:
+                raise StoreError("系统业务工具覆盖字段校验失败", "invalid_data_query", 400) from exc
         return await self.query(scope_key, effective_call_id, query, _system_scope=True)
 
     def _cached_system_index_snapshot(self, sid: str, query: BusinessQuery) -> dict:
@@ -2133,7 +2160,8 @@ class DataHub:
                     result.rows = [
                         row
                         for row in result.rows
-                        if needle in str(row.get("content", "")).casefold()
+                        if needle
+                        in f"{row.get('title') or ''} {row.get('content') or ''}".casefold()
                     ]
                     if before and not result.rows:
                         result.status = "empty"

@@ -124,3 +124,23 @@ class AssetObservationList(_Doc):
     """``GET /assets/observations`` envelope."""
 
     items: list[AssetObservation] = Field(default_factory=list)
+
+
+class AppearancePreferencesDoc(_Doc):
+    """Persisted account-level UI appearance preferences."""
+
+    themePreference: Literal["system", "light", "dark"]
+    glass: Literal["frosted", "solid", "clear"]
+    motion: Literal["system", "reduced"]
+    density: Literal["comfortable", "compact"]
+    contrast: Literal["standard", "high"]
+    fontScale: Literal["default", "compact", "large"]
+    railMode: Literal["standard", "compact"]
+
+
+class AppearanceStateDoc(_Doc):
+    """``GET / PUT /api/research/appearance`` envelope."""
+
+    preferences: AppearancePreferencesDoc
+    customized: bool
+    updated_at: str | None = None

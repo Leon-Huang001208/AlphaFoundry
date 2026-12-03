@@ -453,7 +453,16 @@ def test_acceptance_all_7_domains_52_tools_and_fail_closed_execute(tmp_path):
         assert listing.status_code == 200
         domains = listing.json()["domains"]
         assert [item["id"] for item in domains] == expected_domains
-        assert all(item["status"] == "available" for item in domains)
+        expected_domain_statuses = {
+            "stock_data": "available",
+            "fund_data": "available",
+            "index_data": "available",
+            "bond_data": "credential_required",
+            "financial_docs": "available",
+            "economic_data": "available",
+            "analytics_data": "credential_required",
+        }
+        assert {item["id"]: item["status"] for item in domains} == expected_domain_statuses
         all_tools = [tool["name"] for item in domains for tool in item["tools"]]
         assert len(all_tools) == 52
 
@@ -566,3 +575,258 @@ def test_acceptance_documentation_center_serves_all_7_domains_and_guides(tmp_pat
             assert tool_links, page
             sample_tool = next(link for link in tool_links if link not in domain_pages)
             assert client.get(f"/api/research/documentation/{sample_tool}").status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_cls_telegraph_filters_keyword_case_insensitively_and_caps_top_k(tmp_path):
+    captured_params = []
+
+    def handler(request):
+        captured_params.append(dict(request.url.params))
+        return httpx.Response(
+            200,
+            json={
+                "errno": 0,
+                "data": {
+                    "roll_data": [
+                        {"id": 1, "ctime": 1788326831, "title": "早盘快讯", "content": "市场震荡"},
+                        {
+                            "id": 2,
+                            "ctime": 1788326832,
+                            "title": "公司动态",
+                            "content": "<p>贵州MAOTAI发布公告</p>",
+                        },
+                        {
+                            "id": 3,
+                            "ctime": 1788326833,
+                            "title": "maotai 跟踪",
+                            "content": "白酒板块走强",
+                        },
+                        {
+                            "id": 4,
+                            "ctime": 1788326834,
+                            "title": "公司动态",
+                            "content": "maotai 分红方案",
+                        },
+                    ]
+                },
+            },
+        )
+
+    store = Store(tmp_path)
+    sid = store.create("claw", "news-filter")["id"]
+    hub = DataHub(store, transport=httpx.MockTransport(handler))
+    try:
+        res = await hub.execute_tool(
+            sid,
+            "call-news-filter",
+            "get_financial_news",
+            {"query": "Maotai", "limit": 10, "top_k": 2},
+        )
+        assert captured_params[-1]["rn"] == "100"
+        assert res["status"] == "snapshot"
+        assert res["row_count"] == 2
+        assert [row["id"] for row in res["sample"]] == ["2", "3"]
+        assert any("本地不区分大小写过滤" in msg for msg in res["limitations"])
+
+        no_match = await hub.execute_tool(
+            sid,
+            "call-news-empty",
+            "get_financial_news",
+            {"query": "不存在关键词XYZ", "limit": 5},
+        )
+        assert no_match["status"] == "empty"
+        assert no_match["row_count"] == 0
+
+        pre_sliced = await hub.query(
+            sid,
+            "call-news-pre-slice",
+            BusinessQuery(
+                capability="search_news",
+                source="cls",
+                allow_fallback=False,
+                limit_before_search=True,
+                parameters={"query": "Maotai", "limit": 1},
+            ),
+        )
+        assert captured_params[-1]["rn"] == "1"
+        assert pre_sliced["status"] == "empty"
+        assert pre_sliced["row_count"] == 0
+
+        default_bq = BusinessQuery(
+            capability="search_news",
+            source="cls",
+            allow_fallback=False,
+            parameters={"query": "Maotai", "limit": 1},
+        )
+        pre_slice_bq = BusinessQuery(
+            capability="search_news",
+            source="cls",
+            allow_fallback=False,
+            limit_before_search=True,
+            parameters={"query": "Maotai", "limit": 1},
+        )
+        assert "limit_before_search" not in default_bq.model_dump()
+        assert default_bq.fingerprint() != pre_slice_bq.fingerprint()
+    finally:
+        await hub.close()
+
+
+@pytest.mark.asyncio
+async def test_execute_tool_and_query_system_preserve_business_source_and_forward_overrides(
+    tmp_path,
+):
+    from datetime import UTC, datetime
+
+    seen_queries = []
+    store = Store(tmp_path)
+    sid = store.create("claw", "overrides")["id"]
+    hub = DataHub(store)
+    try:
+
+        async def fake_query(scope_or_sid, call_id, query, *, _system_scope=False):
+            seen_queries.append((scope_or_sid, call_id, query, _system_scope))
+            return {"status": "snapshot", "source": query.source, "dataset_id": "d1"}
+
+        hub.query = fake_query  # type: ignore[method-assign]
+
+        # When overrides omits `source`, business_query's resolved `source` (e.g. bea_archive) stays intact.
+        res = await hub.execute_tool(
+            sid,
+            "call-econ-1",
+            "get_economic_data",
+            {"source": "bea_archive", "dataset": "nipa"},
+            overrides={"refresh": True},
+        )
+        assert res["source"] == "bea_archive"
+        assert seen_queries[-1][2].source == "bea_archive"
+        assert seen_queries[-1][2].refresh is True
+
+        # Explicit `as_of` and `purpose` overrides are validated and attached.
+        await hub.execute_tool(
+            sid,
+            "call-kline-pit",
+            "get_stock_kline",
+            {"asset": "600519.SH", "start_date": "2025-01-02", "end_date": "2025-01-03"},
+            overrides={
+                "source": "wind",
+                "allow_fallback": False,
+                "purpose": "backtest",
+                "quality": "strict",
+                "as_of": "2025-01-06T00:00:00Z",
+            },
+        )
+        q = seen_queries[-1][2]
+        assert q.source == "wind"
+        assert q.purpose == "backtest"
+        assert q.as_of == datetime(2025, 1, 6, 0, 0, tzinfo=UTC)
+
+        with pytest.raises(StoreError, match="覆盖字段"):
+            await hub.execute_tool(
+                sid,
+                "call-bad-override",
+                "get_stock_kline",
+                {"asset": "600519.SH", "start_date": "2025-01-02", "end_date": "2025-01-03"},
+                overrides={"purpose": "backtest"},
+            )
+
+        assert "cli" in SYSTEM_SCOPES
+        await hub.query_system(
+            "cli",
+            "get_financial_news",
+            {"limit": 3},
+            overrides={"source": "cls", "purpose": "display", "quality": "allow_stale"},
+        )
+        cli_q = seen_queries[-1]
+        assert cli_q[0] == "cli"
+        assert cli_q[3] is True
+        assert cli_q[2].source == "cls"
+        assert cli_q[2].quality == "allow_stale"
+    finally:
+        await hub.close()
+
+
+def test_internal_tool_query_forwards_overrides_and_accepts_canonical_search_activities(
+    tmp_path, monkeypatch
+):
+    from app.research_web.datahub.routes import NativeSearchActivity
+
+    for title in (
+        "web_search",
+        "search_research_reports",
+        "search_announcements",
+        "get_financial_news",
+        "get_stock_news",
+        "get_intel_feed",
+        "datahub_search_web",
+        "datahub_search_research",
+    ):
+        activity = NativeSearchActivity(id="a1", title=title, status="completed", detail="{}")
+        assert activity.title == title
+
+    service = ResearchService(NativeFixture(), Store(tmp_path))
+    recorded = []
+
+    async def fake_execute_tool(sid, call_id, tool_name, arguments, *, overrides=None):
+        recorded.append((sid, call_id, tool_name, arguments, overrides))
+        return {"status": "snapshot", "source": (overrides or {}).get("source", "auto")}
+
+    monkeypatch.setattr(service.datahub, "execute_tool", fake_execute_tool)
+
+    with TestClient(create_app(service)) as client:
+        sid = client.post("/api/research/sessions", json={}).json()["id"]
+        headers = {"X-Research-Data-Key": service.datahub.control["token"]}
+
+        r1 = client.post(
+            "/api/research/internal/data/business-query",
+            headers=headers,
+            json={
+                "session_id": sid,
+                "call_id": "c-1",
+                "tool_name": "get_economic_data",
+                "arguments": {"source": "bea_archive", "dataset": "nipa"},
+                "refresh": True,
+            },
+        )
+        assert r1.status_code == 200
+        assert recorded[-1] == (
+            sid,
+            "c-1",
+            "get_economic_data",
+            {"source": "bea_archive", "dataset": "nipa"},
+            {"refresh": True},
+        )
+
+        r2 = client.post(
+            "/api/research/internal/data/business-query",
+            headers=headers,
+            json={
+                "session_id": sid,
+                "call_id": "c-2",
+                "tool_name": "get_stock_kline",
+                "arguments": {
+                    "asset": "600519.SH",
+                    "start_date": "2025-01-02",
+                    "end_date": "2025-01-03",
+                },
+                "source": "wind",
+                "allow_fallback": False,
+                "purpose": "backtest",
+                "quality": "strict",
+                "as_of": "2025-01-06T00:00:00Z",
+            },
+        )
+        assert r2.status_code == 200
+        assert recorded[-1] == (
+            sid,
+            "c-2",
+            "get_stock_kline",
+            {"asset": "600519.SH", "start_date": "2025-01-02", "end_date": "2025-01-03"},
+            {
+                "source": "wind",
+                "allow_fallback": False,
+                "purpose": "backtest",
+                "quality": "strict",
+                "as_of": "2025-01-06T00:00:00Z",
+            },
+        )

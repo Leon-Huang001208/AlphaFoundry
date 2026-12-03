@@ -87,14 +87,14 @@ canonical不能跳过Host从原handoff/contract重建的门。正245122/211915�
 ## 严格参数适配
 
 `scenarios/native_argument_adapters.py:adapt_query_news` 仅接受 `query` 与严格整数 `limit=1..100`。
-bool、float、未知参数和 URL 均拒绝。输出为现有 `datahub_search_news` 参数；CLS 当前仅对有界最新
+bool、float、未知参数和 URL 均拒绝。输出服务于规范 `get_financial_news`（原 `datahub_search_news` 映射）参数；CLS 当前仅对有界最新
 快照做正文子串过滤，limit 在过滤之前，不提供全库、历史或所有来源筛选。
 
 `adapt_research_question` 只对 `company_one_pager`、`fundamental_analysis`、`research_outline` 提供
 `query→question` 预置。需要 Host 当前选择的规范主体、截止、材料和当前方法版本；缺失返回
 `missing_selection`。不能从自然语言抽取证券并自动取数。适配的实际入口是固定RWB wrapper `rwb_query_latest_cls_news` 与owned准备区的三个问题预置。
 wrapper复用原private business-query的strict request_kind变体、身份/取消和真实DataHub.query/broker/
-provider/snapshot链；原datahub_search_news完整日期及通用schema保持。模型目录只对该wrapper独立
+provider/snapshot链；原 `get_financial_news`（及只读历史 `datahub_search_news`）完整日期及通用schema保持。模型目录只对该wrapper独立
 查Host的CLS本地readiness与datahub scope，拒绝时仅掩蔽该工具，实际调用再次强鉴权；不运行网络probe。
 三个预置在新handoff/preview/request hash及contract形成前，由Host核当前规范对象/asof/资料与方法
 selection，实际调用adapt_research_question冻结question；已有question与preset_query冲突明确拒绝。

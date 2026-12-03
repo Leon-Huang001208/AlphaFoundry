@@ -234,7 +234,16 @@
         "tests/e2e/research_web_shell_components.mjs",
         "tests/e2e/research_web_module_navigation.mjs",
         "tests/e2e/research_web_shell_m3.mjs",
-        "tests/e2e/research_web_settings_m4.mjs"
+        "tests/e2e/research_web_settings_m4.mjs",
+        "tests/javascript/research_web_phase2_pages.test.mjs",
+        "tests/e2e/research_web_phase2_pages.mjs",
+        "tests/e2e/research_web_settings_closure.mjs",
+        "tests/javascript/research_web_phase3_intel.test.mjs",
+        "tests/javascript/research_web_phase3_simulation.test.mjs",
+        "tests/javascript/research_web_phase3_skills_reports.test.mjs",
+        "tests/javascript/research_web_phase3_ops.test.mjs",
+        "tests/javascript/research_web_phase3_pages.test.mjs",
+        "tests/e2e/research_web_phase3_pages.mjs"
       ]
     },
     {
@@ -3270,6 +3279,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/research/appearance",
+      "source": "app/research_web/main.py",
+      "declaredPath": "/api/research/appearance",
+      "prefix": ""
+    },
+    {
+      "method": "PUT",
+      "path": "/api/research/appearance",
+      "source": "app/research_web/main.py",
+      "declaredPath": "/api/research/appearance",
+      "prefix": ""
+    },
+    {
+      "method": "GET",
       "path": "/api/research/artifacts",
       "source": "app/research_web/workbench.py",
       "declaredPath": "/artifacts",
@@ -3868,6 +3891,20 @@
       "path": "/api/research/delivery-channels",
       "source": "app/research_web/automation/routes.py",
       "declaredPath": "/delivery-channels",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/research/delivery-channels/{channel_id}",
+      "source": "app/research_web/automation/routes.py",
+      "declaredPath": "/delivery-channels/{channel_id}",
+      "prefix": "/api/research"
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/delivery-channels/{channel_id}/test",
+      "source": "app/research_web/automation/routes.py",
+      "declaredPath": "/delivery-channels/{channel_id}/test",
       "prefix": "/api/research"
     },
     {
@@ -5803,6 +5840,13 @@
       "prefix": ""
     },
     {
+      "method": "POST",
+      "path": "/api/research/runtime/refresh",
+      "source": "app/research_web/main.py",
+      "declaredPath": "/api/research/runtime/refresh",
+      "prefix": ""
+    },
+    {
       "method": "GET",
       "path": "/api/research/runtime/tabbit",
       "source": "app/research_web/main.py",
@@ -6184,6 +6228,13 @@
       "path": "/api/server/discovery-tracking-status",
       "source": "app/research_web/multiuser/gateway.py",
       "declaredPath": "/api/server/discovery-tracking-status",
+      "prefix": ""
+    },
+    {
+      "method": "POST",
+      "path": "/api/server/discovery-tracking/control",
+      "source": "app/research_web/multiuser/gateway.py",
+      "declaredPath": "/api/server/discovery-tracking/control",
       "prefix": ""
     },
     {
@@ -6729,7 +6780,7 @@
         "id": "ui",
         "group": "ui",
         "title": "产品页面",
-        "summary": "React 磨砂通透工作台壳层（ui_frontend/）、8 页签设置中心与研究台、资产观察、框架、能力等原生业务页面插槽投影。",
+        "summary": "React 19 磨砂通透工作台（ui_frontend/）：完成壳层、设置中心、三大核心业务工作台及全部剩余辅助业务工作台与全局浮层全量组件化迁移，主工作台消除业务 LegacyMarkup 依赖，保留受控原生/iframe 挂点与测试兼容回退。",
         "category": "研究会话与 Runtime"
       },
       {

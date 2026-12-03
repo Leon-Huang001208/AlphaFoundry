@@ -10,7 +10,7 @@ import {
   buildConfigurationPayload,
   renderConnectionCenter,
 } from '../../app/research_web/ui/connections.mjs';
-import { parseRoute } from '../../app/research_web/ui/core.mjs';
+import { parseRoute, createAPI } from '../../app/research_web/ui/core.mjs';
 import { settingsSections } from '../../app/research_web/ui/navigation-catalog.mjs';
 import { resolveSettingsSection, settingsRefreshCatalogs, renderSettingsPage } from '../../app/research_web/ui/settings.mjs';
 import { topbarModel, renderLegacyShell } from '../../app/research_web/ui/shell-bridge.mjs';
@@ -118,7 +118,57 @@ test('connections.mjs supports ext_finance_mcp api_key without leaking secrets o
   assert.ok(!html.includes('should-never-appear-raw'), 'Secret must never be rendered in HTML');
   assert.ok(html.includes('data-connection-probe="ext_finance_mcp"'), 'Probe button must be present');
   assert.ok(html.includes('data-connection-remove="ext_finance_mcp"'), 'Remove button must be present');
+  assert.ok(html.includes('data-verify-source-auth="ext_finance_mcp"'), 'MCP verify button must be present');
+  assert.ok(html.includes('验证 MCP 连接（不取数据）'));
   assert.ok(!html.includes('data-connection-verify="ext_finance_mcp"'), 'verify remains exclusive to ext_ths');
+
+  const verifiedHtml = renderConnectionCenter({
+    connections: {
+      groups: [{ id: 'external', title: '外部数据源' }],
+      sources: [{ id: 'ext_finance_mcp', name: '外部金融 MCP', group: 'external', configured: true }],
+    },
+    selectedId: 'ext_finance_mcp',
+    configuration: {
+      source_id: 'ext_finance_mcp',
+      configured: true,
+      credentials: { api_key: 'should-never-appear-raw' },
+      authorization_check: {
+        status: 'authenticated',
+        tool_count: 5,
+        checked_at: '2026-12-03T00:00:00Z',
+        message: '公开金融 MCP 授权与握手验证通过（未下载业务数据）',
+      },
+    },
+    detailOpen: true,
+    scope: 'data',
+    busy: true,
+  });
+  assert.ok(verifiedHtml.includes('data-source-auth-status="verified"'));
+  assert.ok(verifiedHtml.includes('工具数 5'));
+  assert.ok(verifiedHtml.includes('2026-12-03T00:00:00Z'));
+  assert.ok(!verifiedHtml.includes('should-never-appear-raw'));
+  assert.match(verifiedHtml, /data-verify-source-auth="ext_finance_mcp"[^>]*disabled/);
+
+  const failedHtml = renderConnectionCenter({
+    connections: {
+      groups: [{ id: 'external', title: '外部数据源' }],
+      sources: [{ id: 'ext_finance_mcp', name: '外部金融 MCP', group: 'external', configured: false }],
+    },
+    selectedId: 'ext_finance_mcp',
+    configuration: {
+      source_id: 'ext_finance_mcp',
+      configured: false,
+      authorization_check: {
+        status: 'failed',
+        checked_at: '2026-12-03T00:01:00Z',
+        message: '公开金融 MCP 授权未验证，请核对 API Key 或网络连接',
+      },
+    },
+    detailOpen: true,
+    scope: 'data',
+  });
+  assert.ok(failedHtml.includes('data-source-auth-status="failed"'));
+  assert.ok(failedHtml.includes('公开金融 MCP 授权未验证'));
 });
 
 test('settings route, catalog, and refresh list support channels tab and admin gating', () => {
@@ -667,6 +717,453 @@ test('R2-GAP-02: ModelSettingsTab renders danger StatusBanner + retry button on 
     for (const [k, desc] of prev) {
       if (desc) Object.defineProperty(globalThis, k, desc);
       else delete globalThis[k];
+    }
+  }
+});
+
+test('R2 core.mjs API helpers send X-RWB-Page-User, credentials, Idempotency-Key, and X-Research-User-Action', async () => {
+  const prevUser = Object.getOwnPropertyDescriptor(globalThis, '__RWB_USER_ID__');
+  globalThis.__RWB_USER_ID__ = 'user-r2-123';
+  const calls = [];
+  const api = createAPI({
+    logger: () => {},
+    fetcher: async (url, init) => {
+      calls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+  try {
+    await api.deleteDeliveryChannel('ch/1', 'idem-del-1');
+    assert.equal(calls[0].url, '/api/research/delivery-channels/ch%2F1');
+    assert.equal(calls[0].init.method, 'DELETE');
+    assert.equal(calls[0].init.credentials, 'same-origin');
+    assert.equal(calls[0].init.headers['X-RWB-Page-User'], 'user-r2-123');
+    assert.equal(calls[0].init.headers['Idempotency-Key'], 'idem-del-1');
+
+    await api.testDeliveryChannel('ch-2', 'idem-test-2');
+    assert.equal(calls[1].url, '/api/research/delivery-channels/ch-2/test');
+    assert.equal(calls[1].init.method, 'POST');
+    assert.equal(calls[1].init.headers['X-RWB-Page-User'], 'user-r2-123');
+    assert.equal(calls[1].init.headers['Idempotency-Key'], 'idem-test-2');
+    assert.equal(calls[1].init.headers['X-Research-User-Action'], '?1');
+
+    await api.getAppearance();
+    assert.equal(calls[2].url, '/api/research/appearance');
+    assert.equal(calls[2].init.method, 'GET');
+    assert.equal(calls[2].init.headers['X-RWB-Page-User'], 'user-r2-123');
+
+    await api.updateAppearance({ themePreference: 'dark', glass: 'clear' });
+    assert.equal(calls[3].url, '/api/research/appearance');
+    assert.equal(calls[3].init.method, 'PUT');
+    assert.equal(calls[3].init.headers['X-RWB-Page-User'], 'user-r2-123');
+
+    await api.refreshRuntime();
+    assert.equal(calls[4].url, '/api/research/runtime/refresh');
+    assert.equal(calls[4].init.method, 'POST');
+    assert.equal(calls[4].init.headers['X-RWB-Page-User'], 'user-r2-123');
+    assert.equal(calls[4].init.headers['X-Research-User-Action'], '?1');
+
+    await api.controlDiscoveryTracking({ action: 'refresh_status' });
+    assert.equal(calls[5].url, '/api/server/discovery-tracking/control');
+    assert.equal(calls[5].init.method, 'POST');
+    assert.equal(calls[5].init.credentials, 'same-origin');
+    assert.equal(calls[5].init.headers['X-Research-User-Action'], '?1');
+  } finally {
+    if (prevUser) Object.defineProperty(globalThis, '__RWB_USER_ID__', prevUser);
+    else delete globalThis.__RWB_USER_ID__;
+  }
+});
+
+test('R2 SettingsWorkbench covers channels test/delete confirmation, appearance sync, runtime refresh, and resident protection', async (t) => {
+  const shellDistEntry = path.join(rootDir, 'app/research_web/ui/shell-dist/shell.js');
+  if (!fs.existsSync(shellDistEntry)) {
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
+    return;
+  }
+
+  const settingsSrc = readText('app/research_web/ui_frontend/src/SettingsWorkbench.tsx');
+  assert.ok(!settingsSrc.includes('偏好仅保存在此浏览器'));
+  assert.ok(settingsSrc.includes('data-channel-test='));
+  assert.ok(settingsSrc.includes('data-channel-delete='));
+  assert.ok(settingsSrc.includes('data-channel-delete-confirm='));
+  assert.ok(settingsSrc.includes('data-runtime-refresh='));
+  assert.ok(settingsSrc.includes('data-discovery-resident-protected='));
+  assert.ok(settingsSrc.includes('宿主机常驻服务受保护'));
+  assert.equal(settingsSrc.includes('window.confirm'), false, 'Channels delete must not use native window.confirm');
+
+  const navSrc = readText('app/research_web/ui/navigation-catalog.mjs');
+  assert.ok(!navSrc.includes('管理仅影响当前浏览器的显示偏好'));
+
+  // Verify theme.js browser runtime exposes applyPreferences and syncs localStorage + emits rwb-appearance-change
+  const storageMap = new Map();
+  const dispatched = [];
+  const browserDocEl = { dataset: {}, style: {} };
+  class FakeCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  }
+  const themeCtx = {
+    CustomEvent: FakeCustomEvent,
+    window: {
+      localStorage: {
+        getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+        setItem: (k, v) => storageMap.set(k, String(v)),
+      },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      CustomEvent: FakeCustomEvent,
+      dispatchEvent: (ev) => dispatched.push(ev),
+      addEventListener() {},
+    },
+    document: {
+      documentElement: browserDocEl,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    console: { info() {} },
+  };
+  themeCtx.window.window = themeCtx.window;
+  vm.runInNewContext(readText('app/research_web/ui/theme.js'), themeCtx);
+  const applied = themeCtx.window.ResearchWebTheme.applyPreferences({
+    themePreference: 'dark',
+    glass: 'clear',
+    motion: 'reduced',
+    density: 'compact',
+    contrast: 'high',
+    fontScale: 'large',
+    railMode: 'compact',
+  });
+  assert.equal(applied.themePreference, 'dark');
+  assert.equal(browserDocEl.dataset.theme, 'dark');
+  assert.equal(browserDocEl.dataset.railMode, 'compact');
+  assert.equal(storageMap.get('research-web.appearance.v1'), 'dark');
+  assert.equal(storageMap.get('rwb.appearance.railMode.v1'), 'compact');
+  assert.equal(dispatched.at(-1)?.type, 'rwb-appearance-change');
+
+  // Verify app.mjs bootstrap appearance sync (customized=true, customized=false, and error fallback) + mobile viewport safety
+  const appMjsSrc = readText('app/research_web/ui/app.mjs');
+  assert.ok(appMjsSrc.includes('syncAppearanceFromServer'));
+  assert.ok(appMjsSrc.includes('isMobileViewport'));
+  assert.ok(appMjsSrc.includes('deleteDeliveryChannel'));
+  assert.ok(appMjsSrc.includes('testDeliveryChannel'));
+  assert.ok(appMjsSrc.includes('refreshRuntime'));
+  assert.ok(appMjsSrc.includes('controlDiscoveryTracking'));
+  assert.equal(fs.statSync(path.join(rootDir, 'app/research_web/ui/app.mjs')).size <= 262144, true);
+
+  // Verify SettingsWorkbench React component renders protected resident badge vs controllable non-primary actions
+  const REACT_ELEMENT_TYPE = Symbol.for('react.transitional.element');
+  const h = (type, props, ...children) => {
+    const normalizedProps = props ? { ...props } : {};
+    if (children.length === 1) normalizedProps.children = children[0];
+    else if (children.length > 1) normalizedProps.children = children;
+    return { $$typeof: REACT_ELEMENT_TYPE, type, key: normalizedProps.key ?? null, props: normalizedProps };
+  };
+  const { document: doc, window: win } = (() => {
+    const listeners = Symbol('listeners');
+    class DomNode {
+      constructor(nodeType, nodeName, ownerDocument) {
+        this.nodeType = nodeType; this.nodeName = nodeName; this.ownerDocument = ownerDocument;
+        this.parentNode = null; this.childNodes = []; this[listeners] = new Map();
+      }
+      get firstChild() { return this.childNodes[0] ?? null; }
+      get nextSibling() { const i = this.parentNode?.childNodes.indexOf(this) ?? -1; return i >= 0 ? this.parentNode.childNodes[i + 1] ?? null : null; }
+      get isConnected() { let c = this; while (c) { if (c === this.ownerDocument || c === this.ownerDocument?.documentElement) return true; c = c.parentNode; } return false; }
+      appendChild(c) { return this.insertBefore(c, null); }
+      insertBefore(c, ref) {
+        if (c.nodeType === 11) { for (const x of [...c.childNodes]) this.insertBefore(x, ref); return c; }
+        if (c.parentNode) c.parentNode.removeChild(c);
+        c.parentNode = this;
+        if (!ref) this.childNodes.push(c);
+        else { const i = this.childNodes.indexOf(ref); if (i === -1) this.childNodes.push(c); else this.childNodes.splice(i, 0, c); }
+        return c;
+      }
+      removeChild(c) { const i = this.childNodes.indexOf(c); if (i !== -1) { this.childNodes.splice(i, 1); c.parentNode = null; } return c; }
+      addEventListener(t, fn) { if (!this[listeners].has(t)) this[listeners].set(t, []); this[listeners].get(t).push(fn); }
+      removeEventListener(t, fn) { const l = this[listeners].get(t); if (l) { const i = l.indexOf(fn); if (i !== -1) l.splice(i, 1); } }
+      get textContent() { return (this.nodeType === 3 || this.nodeType === 8) ? this._data : this.childNodes.map((c) => c.textContent).join(''); }
+      set textContent(v) {
+        if (this.nodeType === 3 || this.nodeType === 8) { this._data = String(v ?? ''); return; }
+        for (const c of [...this.childNodes]) this.removeChild(c);
+        if (v !== undefined && v !== null && v !== '') this.appendChild(new DomText(String(v), this.ownerDocument));
+      }
+    }
+    class DomText extends DomNode { constructor(d, doc) { super(3, '#text', doc); this._data = String(d ?? ''); } get data() { return this._data; } set data(v) { this._data = String(v ?? ''); } }
+    class DomComment extends DomNode { constructor(d, doc) { super(8, '#comment', doc); this._data = String(d ?? ''); } }
+    class DomElement extends DomNode {
+      constructor(tag, doc) { super(1, tag.toUpperCase(), doc); this.tagName = tag.toUpperCase(); this.attributes = new Map(); this.style = {}; this.dataset = {}; this.children = []; this.disabled = false; this.checked = false; this.value = ''; }
+      get options() { return this.childNodes.filter((c) => c.tagName === 'OPTION' || c.tagName === 'OPTGROUP'); }
+      setAttribute(n, v) { const s = v === undefined ? '' : String(v); this.attributes.set(n, s); if (n === 'disabled') this.disabled = true; if (n === 'value') this.value = s; }
+      getAttribute(n) { return this.attributes.has(n) ? this.attributes.get(n) : null; }
+      removeAttribute(n) { this.attributes.delete(n); if (n === 'disabled') this.disabled = false; }
+      hasAttribute(n) { return this.attributes.has(n); }
+      querySelectorAll(sel) {
+        const out = [];
+        const match = (el) => {
+          if (sel.startsWith('[') && sel.endsWith(']')) {
+            const inner = sel.slice(1, -1);
+            const eq = inner.indexOf('=');
+            return eq === -1 ? el.hasAttribute(inner) : el.getAttribute(inner.slice(0, eq).trim()) === inner.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+          }
+          if (sel.startsWith('.')) return (el.getAttribute('class') || '').split(/\s+/).includes(sel.slice(1));
+          return el.tagName.toLowerCase() === sel.toLowerCase();
+        };
+        const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 1) { if (match(c)) out.push(c); walk(c); } } };
+        walk(this); return out;
+      }
+      querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+    }
+    class DomDocument extends DomNode {
+      constructor() {
+        super(9, '#document', null); this.ownerDocument = this;
+        this.documentElement = new DomElement('html', this); this.head = new DomElement('head', this); this.body = new DomElement('body', this);
+        this.documentElement.appendChild(this.head); this.documentElement.appendChild(this.body); this.appendChild(this.documentElement);
+      }
+      createElement(t) { return new DomElement(t, this); }
+      createElementNS(_ns, t) { return new DomElement(t, this); }
+      createTextNode(d) { return new DomText(d, this); }
+      createComment(d) { return new DomComment(d, this); }
+      createDocumentFragment() { return new DomNode(11, '#document-fragment', this); }
+    }
+    const document = new DomDocument();
+    const windowObj = {
+      document, navigator: { userAgent: 'node-dom-shim' }, Node: DomNode, Element: DomElement, HTMLElement: DomElement,
+      HTMLDialogElement: DomElement, HTMLInputElement: DomElement, HTMLSelectElement: DomElement, HTMLButtonElement: DomElement,
+      HTMLIFrameElement: class HTMLIFrameElement extends DomElement {}, Text: DomText, Comment: DomComment,
+      Event: class { constructor(t) { this.type = t; } preventDefault() {} },
+      requestAnimationFrame: (fn) => setTimeout(() => fn(Date.now()), 0), cancelAnimationFrame: (id) => clearTimeout(id),
+      addEventListener() {}, removeEventListener() {},
+    };
+    windowObj.window = windowObj; document.defaultView = windowObj;
+    return { document, window: windowObj };
+  })();
+  const keys = ['window', 'document', 'Node', 'Element', 'HTMLElement', 'HTMLDialogElement', 'HTMLInputElement', 'HTMLSelectElement', 'HTMLButtonElement', 'HTMLIFrameElement', 'Text', 'Comment', 'Event', 'requestAnimationFrame', 'cancelAnimationFrame'];
+  const prev = new Map(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  for (const k of keys) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: win[k] });
+  const flush = async () => { await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0)); };
+  let handle = null;
+  try {
+    const shell = await import(pathToFileURL(shellDistEntry).href);
+    const container = doc.createElement('div');
+    doc.body.appendChild(container);
+    handle = shell.mountResearchShell(container, { marker: 'r2-unit-settings' });
+    await flush();
+
+    const baseProps = {
+      section: 'general',
+      sections: settingsSections,
+      account: { username: 'admin', role: 'admin', primary: true },
+      busy: false,
+      appearanceFields: [],
+      appearanceSync: { status: 'synced', message: '已同步当前账号外观偏好' },
+      runtime: { connected: true, version: '1.0.0' },
+      runtimeLabel: 'DSH 已连接',
+      runtimeRefreshedAt: '2026-12-03T01:02:03Z',
+      tabbit: null,
+      localCategory: 'all',
+      connectionsHtml: '',
+      localIntegrationsHtml: '',
+      hotHtml: '',
+      discoveryTracking: { status: 'resident_owned', mode: 'multiuser' },
+      deliveryChannels: { items: [{ id: 'dc-1', name: '飞书群', kind: 'feishu', enabled: true }], loading: false, saving: false, error: '' },
+      chartPreferences: { data: null, loading: false, saving: false, error: '' },
+    };
+
+    // Primary resident admin: protected badge rendered, no pause/resume buttons
+    handle.render({ children: h(shell.SettingsWorkbench, baseProps) });
+    await flush();
+    assert.ok(container.querySelector('[data-discovery-resident-protected]'));
+    assert.equal(container.querySelectorAll('[data-discovery-control="pause"]').length, 0);
+    assert.equal(container.querySelectorAll('[data-discovery-control="resume"]').length, 0);
+    assert.ok(container.querySelector('[data-runtime-refresh]'));
+    assert.equal(container.querySelector('[data-appearance-sync-status]')?.textContent, '已同步当前账号外观偏好');
+
+    // Non-primary admin: controllable pause/resume/refresh_status actions rendered
+    handle.render({
+      children: h(shell.SettingsWorkbench, {
+        ...baseProps,
+        account: { username: 'ops-admin', role: 'admin', primary: false },
+        discoveryTracking: { status: 'restored', mode: 'multiuser' },
+      }),
+    });
+    await flush();
+    assert.equal(container.querySelectorAll('[data-discovery-resident-protected]').length, 0);
+    assert.ok(container.querySelector('[data-discovery-control="pause"]'));
+    assert.ok(container.querySelector('[data-discovery-control="resume"]'));
+
+    // Channels tab: test + delete buttons present
+    handle.render({
+      children: h(shell.SettingsWorkbench, { ...baseProps, section: 'channels' }),
+    });
+    await flush();
+    assert.ok(container.querySelector('[data-channel-test="dc-1"]'));
+    assert.ok(container.querySelector('[data-channel-delete="dc-1"]'));
+  } finally {
+    handle?.dispose?.();
+    await flush();
+    for (const [k, desc] of prev) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  }
+});
+
+test('R2 app.mjs bootstrap appearance sync applies customized=true, preserves customized=false, degrades on error, and keeps mobile drawer independent of railMode', async () => {
+  const uiRoot = new URL('../../app/research_web/ui/', import.meta.url);
+  const previous = new Map(
+    ['document', 'window', 'location', 'history', 'fetch', '__RWB_ACCOUNT__', '__RWB_USER_ID__'].map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
+  );
+  const originalInfo = console.info;
+  const runApp = async ({ appearanceStatus = 200, appearanceBody = null, mobile = false }) => {
+    const appliedCalls = [];
+    const putCalls = [];
+    const clickHandlers = [];
+    const appShell = { inert: false };
+    const rootElement = {
+      innerHTML: '',
+      appShell,
+      setAttribute() {},
+      addEventListener: (name, handler) => {
+        if (name === 'click') clickHandlers.push(handler);
+      },
+      querySelectorAll: () => [],
+      querySelector: (selector) => (selector === '.app-shell' ? appShell : null),
+    };
+    const selectors = {
+      '#app': rootElement,
+      '#main': { scrollTop: 0, scrollTo() {}, focus() {} },
+      '.skip-link': { addEventListener() {} },
+    };
+    const themeApi = {
+      getAppearance: () => ({
+        themePreference: 'light',
+        glass: 'tinted',
+        motion: 'standard',
+        density: 'standard',
+        contrast: 'standard',
+        fontScale: 'default',
+        railMode: 'standard',
+      }),
+      applyPreferences: (prefs) => {
+        appliedCalls.push(prefs);
+        return prefs;
+      },
+      syncControls() {},
+    };
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        hidden: false,
+        title: '',
+        activeElement: null,
+        body: { append() {} },
+        head: { append() {} },
+        documentElement: { dataset: {} },
+        createElement: () => ({
+          id: '', className: '', hidden: true, rel: '', href: '', innerHTML: '', style: {},
+          setAttribute() {}, addEventListener() {}, querySelectorAll: () => [],
+        }),
+        querySelector: (sel) => selectors[sel] || null,
+        querySelectorAll: () => [],
+        getElementById: () => null,
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+    Object.defineProperty(globalThis, 'location', {
+      configurable: true,
+      value: { hash: '#/market', origin: 'http://127.0.0.1:8088' },
+    });
+    Object.defineProperty(globalThis, 'history', {
+      configurable: true,
+      value: { pushState: (_a, _b, h) => { globalThis.location.hash = h; } },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        location: globalThis.location,
+        ResearchWebTheme: themeApi,
+        matchMedia: (q) => ({ matches: mobile && String(q).includes('1050px'), addEventListener() {} }),
+        addEventListener() {},
+      },
+    });
+    globalThis.__RWB_USER_ID__ = 'user-r2';
+    globalThis.__RWB_ACCOUNT__ = { username: 'user-r2', role: 'member', primary: false };
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: async (url, init = {}) => {
+        const href = String(url);
+        const method = String(init.method || 'GET').toUpperCase();
+        if (href.includes('/api/research/appearance')) {
+          if (method === 'PUT') putCalls.push(JSON.parse(String(init.body || '{}')));
+          if (appearanceStatus !== 200) {
+            return new Response(JSON.stringify({ error: { code: 'err', message: 'fail' } }), { status: appearanceStatus });
+          }
+          return new Response(JSON.stringify(appearanceBody), { status: 200 });
+        }
+        return new Response(JSON.stringify({ items: [], groups: [], sources: [], connected: true }), { status: 200 });
+      },
+    });
+    console.info = () => {};
+    await import(new URL(`app.mjs?r2-sync=${appearanceStatus}-${mobile}-${Date.now()}-${Math.random()}`, uiRoot));
+    await new Promise((r) => setTimeout(r, 25));
+    if (clickHandlers.length > 0) {
+      // Trigger data-toggle-sidebar via dataset anchor element matching app.mjs click delegation
+      const actionEl = { tagName: 'BUTTON', dataset: { toggleSidebar: '' }, closest: () => null };
+      await clickHandlers[0]({
+        target: { closest: (sel) => (String(sel).includes('button') ? actionEl : null) },
+        preventDefault() {},
+      });
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    return { appliedCalls, putCalls };
+  };
+
+  try {
+    const synced = await runApp({
+      appearanceStatus: 200,
+      appearanceBody: {
+        customized: true,
+        preferences: { themePreference: 'dark', railMode: 'compact', fontScale: 'large' },
+      },
+    });
+    assert.equal(synced.appliedCalls.length, 1);
+    assert.equal(synced.appliedCalls[0].themePreference, 'dark');
+    assert.equal(synced.appliedCalls[0].railMode, 'compact');
+
+    const uncustomized = await runApp({
+      appearanceStatus: 200,
+      appearanceBody: {
+        customized: false,
+        preferences: { themePreference: 'dark', railMode: 'compact' },
+      },
+    });
+    assert.equal(uncustomized.appliedCalls.length, 0);
+
+    const err401 = await runApp({ appearanceStatus: 401 });
+    assert.equal(err401.appliedCalls.length, 0);
+
+    const err500 = await runApp({ appearanceStatus: 500 });
+    assert.equal(err500.appliedCalls.length, 0);
+
+    const mobileToggle = await runApp({
+      appearanceStatus: 200,
+      appearanceBody: { customized: true, preferences: { railMode: 'standard' } },
+      mobile: true,
+    });
+    assert.equal(mobileToggle.appliedCalls.length, 1);
+    assert.equal(mobileToggle.putCalls.length, 0);
+  } finally {
+    console.info = originalInfo;
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
     }
   }
 });

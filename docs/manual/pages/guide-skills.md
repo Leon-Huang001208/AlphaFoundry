@@ -22,7 +22,7 @@
 ## 找不到技能或技能无法执行
 
 - 「当前可用」中找不到技能时，去掉状态筛选，打开快览查看依赖和适用场景。部分技能需要从对应场景入口使用。
-- 遇到依赖不足时，确认所需资料、数据来源或模型工具。接口返回 `draft`、`invalid`、`blocked_dependencies` 或 `disabled` 时，先按对应状态处理。见[研究技能](../../../outputs/research-web-architecture/reference-skills.html#状态与版本)。
+- 遇到依赖不足时，确认所需资料、数据来源或模型工具。接口返回 `draft`、`invalid`、`blocked_dependencies` 或 `disabled` 时，先按对应状态处理。见[Skills（研究技能）](../../../outputs/research-web-architecture/reference-skills.html#状态与版本)。
 - 需要修改内置技能时，从能力中心复制它，编辑和发布自己的版本。
 - 预期的文件没有出现时，核对版本声明的输出格式和当前可用的工具，再查看实际交付记录。
 
@@ -59,6 +59,6 @@ console.log(detail);
 
 ## 相关参考
 
-- [研究技能](../../../outputs/research-web-architecture/reference-skills.html)
+- [Skills（研究技能）](../../../outputs/research-web-architecture/reference-skills.html)
 - [HTTP API · 能力中心](../../../outputs/research-web-architecture/reference-api-capabilities.html)
 - [确认当前账号能用哪些数据](../../../outputs/research-web-architecture/guide-data.html)

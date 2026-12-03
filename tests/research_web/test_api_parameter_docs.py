@@ -121,3 +121,10 @@ def test_ambiguous_parameter_names_use_their_route_semantics():
     assert "档案" in parameters[("/api/research/dossiers/{did}", "did")]
     assert "CN、US、HK" in parameters[("/api/research/events", "market")]
     assert "YYYY-Www" in parameters[("/api/research/aihot/reports/{kind}/{key}", "key")]
+    assert (
+        "投递渠道 ID" in parameters[("/api/research/delivery-channels/{channel_id}", "channel_id")]
+    )
+    assert (
+        "幂等"
+        in parameters[("/api/research/delivery-channels/{channel_id}/test", "Idempotency-Key")]
+    )

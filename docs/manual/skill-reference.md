@@ -23,7 +23,14 @@
     "materials": "观察时间、主题成分、消息与同期行情。",
     "example": "题材只剩龙头在涨，叙事还在扩散吗？",
     "output": "传播时间线、广度与集中度、竞争解释和失效条件。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "behavioral-finance-analysis": {
     "kind": "skill",
@@ -44,7 +51,14 @@
     "materials": "决策及其时间、当时证据、可用交易或预测记录。",
     "example": "这次高开会不会让我锚定在原来的看多结论？",
     "output": "偏差假设、竞争解释、证据强弱和复核条件。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "market-game-theory": {
     "kind": "skill",
@@ -65,7 +79,14 @@
     "materials": "参与者、候选行动、收益与约束证据。",
     "example": "各家基金拥挤持仓退出会构成囚徒困境吗？",
     "output": "收益排序或行动树、模型选择、竞争解释和失效条件。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "market-microstructure-analysis": {
     "kind": "skill",
@@ -86,7 +107,14 @@
     "materials": "交易市场、时间窗、分钟线或盘口、当日规则。",
     "example": "这次放量炸板是重新定价还是流动性突然收缩？",
     "output": "交易阶段、价差与深度、竞争机制及观察窗口。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "flows-positioning-analysis": {
     "kind": "skill",
@@ -107,7 +135,14 @@
     "materials": "资金事件、流向或仓位、口径与披露时间。",
     "example": "调仓生效日哪类资金可能在尾盘集中交易？",
     "output": "参与者和触发时间、方向与可估区间、证据缺口。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "expectation-gap-analysis": {
     "kind": "skill",
@@ -128,7 +163,14 @@
     "materials": "原始披露、同口径事前预期、证券及基准表现。",
     "example": "财报超预期但指引下修，怎样解释高开回落？",
     "output": "预期对照、传导、市场反应及复核时点。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "political-policy-analysis": {
     "kind": "skill",
@@ -149,7 +191,14 @@
     "materials": "发布原件、现行规则、市场敞口、明示假设。",
     "example": "这项补贴从草案到执行，谁真正拿到钱？",
     "output": "政策变更、节点、传导链及验证条件。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "cross-market-comparison": {
     "kind": "skill",
@@ -170,7 +219,14 @@
     "materials": "配对证券、时间窗、汇率、基准及市场规则。",
     "example": "同一家公司 A/H 股对同一个政策为何反应不同？",
     "output": "可比性、对齐收益、竞争解释和验证窗口。",
-    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。"
+    "limits": "可用所提供的资料独立分析，额外取数依赖会话授权；缺关键证据时输出条件式判断。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "document-reading": {
     "kind": "skill",
@@ -186,7 +242,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -194,7 +250,18 @@
     "materials": "提供原件、希望定位的段落或指标、时点及交付范围。",
     "example": "对照这两版产品公告，逐条指出条款变化和原文位置。",
     "output": "交付带来源定位的摘要、差异、口径和缺失项。",
-    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。缺少原文时只能列出待补材料。"
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。缺少原文时只能列出待补材料。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "company-research": {
     "kind": "skill",
@@ -210,7 +277,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [
       "docx",
@@ -222,7 +289,18 @@
     "materials": "指定证券和市场、报告期、估值基准日、关联材料及需要的章节。",
     "example": "用上传的年报和同业数据，拆解公司 A 的收入结构、利润率变化和估值差异。",
     "output": "交付可回查数据的公司报告，逐项标明期间、单位和资料缺口。",
-    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。孤立的一次财报节点可用业绩与一致预期。"
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。孤立的一次财报节点可用业绩与一致预期。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "industry-research": {
     "kind": "skill",
@@ -238,7 +316,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [
       "docx",
@@ -264,7 +342,29 @@
     "materials": "指明行业分类、地区、时段、比较对象及关键指标，提供已有行业数据。",
     "example": "梳理国内储能行业过去一年供需变化，区分招标、出货和实际装机。",
     "output": "交付供需与竞争框架、核心指标和后续验证项，各结论对应来源及统计范围。",
-    "limits": "依赖授权的 `search_news` 电报数据，专业财务段为可选且要求 CNY 口径。不得混用不同统计边界。"
+    "limits": "依赖授权的 `search_news` 电报数据，专业财务段为可选且要求 CNY 口径。不得混用不同统计边界。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unavailable",
+      "admitted": false,
+      "missing": [
+        {
+          "capability": "search_news",
+          "dataset": "telegram",
+          "required": true,
+          "code": "data_dependency_unavailable"
+        },
+        {
+          "capability": "financials",
+          "dataset": "financials",
+          "required": false,
+          "code": "data_dependency_unavailable"
+        }
+      ],
+      "omitted_sections": [
+        "专业财务量化章节"
+      ]
+    }
   },
   "fund-evaluation": {
     "kind": "skill",
@@ -280,7 +380,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data"
+      "get_fund_detail"
     ],
     "default_formats": [
       "docx",
@@ -302,7 +402,21 @@
     "materials": "提供基金代码、份额类别、观察窗口、业绩基准及可用分红和持仓资料。",
     "example": "比较同一基金 A/C 份额过去三年的表现，指出费用和分红口径差异。",
     "output": "交付有可比区间与数据覆盖的评价，标注缺失的归因或持仓信息。",
-    "limits": "要求日频不复权 `fund_nav`，`unit_nav` 单位为 `currency/share`。未获分红数据时不可推定完整总回报。"
+    "limits": "要求日频不复权 `fund_nav`，`unit_nav` 单位为 `currency/share`。未获分红数据时不可推定完整总回报。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unavailable",
+      "admitted": false,
+      "missing": [
+        {
+          "capability": "fund_data",
+          "dataset": "fund_nav",
+          "required": true,
+          "code": "data_dependency_unavailable"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "market-commentary": {
     "kind": "skill",
@@ -318,7 +432,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [
       "docx",
@@ -330,7 +444,18 @@
     "materials": "填写市场、交易日或区间、指数基准、快照时刻和已有新闻材料。",
     "example": "解读指定交易日 A 股收盘表现，比较主要指数与行业宽度，并跟踪三条有出处的消息。",
     "output": "交付市场概览、结构分化、已核实事件和条件性解释。",
-    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。同向发生的消息和行情不足以证明因果。"
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。同向发生的消息和行情不足以证明因果。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "factor-database-research": {
     "kind": "skill",
@@ -346,8 +471,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_database_schema",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [
       "docx",
@@ -359,7 +483,18 @@
     "materials": "提供库、表或因子名、日期区间、证券范围和允许查询的字段。",
     "example": "核对估值因子的计算口径和缺值率，再比较两个行业在指定日的分布。",
     "output": "交付字段说明、筛选条件、样本统计与缺失记录。",
-    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。字段可读与查询可执行须分别核对。"
+    "limits": "种子缺少 `data_requirements`，当前准入返回 `data_contract_missing`。字段可读与查询可执行须分别核对。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "sell-side-report-reader": {
     "kind": "skill",
@@ -383,7 +518,14 @@
     "materials": "提供研报原件、作者及日期、可比较旧版报告或更早的公告。",
     "example": "把这份盈利预测上调报告和前版及最新公告逐条对照，指出真正新增的证据。",
     "output": "交付事实、假设和预测变化表，注明谁先披露、何处可查、哪些证据可推翻结论。",
-    "limits": "缺原件时保留缺口，转载时间不能替代首发时间。一般资料提取可用资料解读。"
+    "limits": "缺原件时保留缺口，转载时间不能替代首发时间。一般资料提取可用资料解读。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "finance-news-event-research": {
     "kind": "skill",
@@ -406,7 +548,14 @@
     "materials": "指定事件、已知首次发布时间、原始出处及关心的标的或变量。",
     "example": "针对某次关税公告核对正文和生效日，推演对进口成本的影响并写明前提。",
     "output": "交付带时间线的事件事实、传导链、替代解释与后续证据。",
-    "limits": "适合单事件，跨事件盘点使用市场解读。价格同步变化不能单独证明该事件的影响。"
+    "limits": "适合单事件，跨事件盘点使用市场解读。价格同步变化不能单独证明该事件的影响。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "industry-chain-research": {
     "kind": "skill",
@@ -429,7 +578,14 @@
     "materials": "给出主题、分析边界、地域、周期和待核对的产能、成本、价格来源。",
     "example": "绘制指定电池技术的上中下游，比较量产瓶颈和议价权，并列出反证。",
     "output": "交付环节图谱、瓶颈证据、传导条件和验证清单。",
-    "limits": "主题相关度不能直接替代企业收入敞口。需要全面供需或竞争格局时用行业研究。"
+    "limits": "主题相关度不能直接替代企业收入敞口。需要全面供需或竞争格局时用行业研究。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "earnings-consensus-research": {
     "kind": "skill",
@@ -452,7 +608,14 @@
     "materials": "给定证券、报告期、实际披露、机构预期及各自可得日期、币种和指标。",
     "example": "比较公司 A 本季调整后 EPS 与披露前同口径预测，拆出一次性项目和机构分歧。",
     "output": "交付实际值、指引、可比预期、差异来源及后续跟踪项。",
-    "limits": "披露后更新的预测不能计入披露前预期。缺可比样本时保留空缺。"
+    "limits": "披露后更新的预测不能计入披露前预期。缺可比样本时保留空缺。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "macro-asset-research": {
     "kind": "skill",
@@ -475,7 +638,14 @@
     "materials": "明确地区、政策或宏观变量、截止日、资产清单和所用指标频率。",
     "example": "用最近一次政策声明和此前曲线快照分析利率、汇率与权益的条件传导。",
     "output": "交付因果假设、传导路径、情景分支、领先指标和反证。",
-    "limits": "在缺少同步数据时保留期限和发布日期差异。表面相关不能证明传导机制。"
+    "limits": "在缺少同步数据时保留期限和发布日期差异。表面相关不能证明传导机制。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "framework-research": {
     "kind": "skill",
@@ -491,9 +661,9 @@
     ],
     "required_tools": [
       "web_search",
-      "datahub_get_factor_macro",
-      "datahub_search_news",
-      "datahub_search_research"
+      "get_economic_series",
+      "get_financial_news",
+      "search_research_reports"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -501,7 +671,18 @@
     "materials": "从框架入口选择已绑定的版本和快照，注明待验证的观点、截止日和研究对象。",
     "example": "核查已选框架中「补库存领先利润改善」这一判断，补正反证与范围。",
     "output": "交付逐项证据、时间和口径、挑战项、数据缺口及需要调整的判断。",
-    "limits": "需要服务端绑定框架与快照，搜索工具是否可用由当前数据和工具授权决定。"
+    "limits": "需要服务端绑定框架与快照，搜索工具是否可用由当前数据和工具授权决定。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "daily-market-brief": {
     "kind": "skill",
@@ -523,10 +704,11 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_get_market_snapshot",
-      "datahub_get_market_activity",
-      "datahub_search_news"
+      "get_index_quote",
+      "get_stock_price_indicators",
+      "get_stock_fund_flow",
+      "get_stock_margin_trading",
+      "get_financial_news"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -549,7 +731,18 @@
     "parameters": [
       "market",
       "currency"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "policy-sentinel": {
     "kind": "skill",
@@ -571,8 +764,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news",
-      "datahub_search_announcements"
+      "get_financial_news",
+      "search_announcements"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -592,7 +785,18 @@
       "keywords",
       "start_date",
       "end_date"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "event-review": {
     "kind": "skill",
@@ -614,7 +818,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_market_bars"
+      "get_stock_kline"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -635,7 +839,18 @@
     "parameters": [
       "pre_days",
       "post_days"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "etf-flow-monitor": {
     "kind": "skill",
@@ -651,8 +866,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data",
-      "datahub_query_table"
+      "get_fund_detail",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -670,7 +885,18 @@
     ],
     "parameters": [
       "currency"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "earnings-report-monitor": {
     "kind": "skill",
@@ -686,8 +912,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_financials",
-      "datahub_query_table"
+      "get_stock_financials",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -705,7 +931,18 @@
     ],
     "parameters": [
       "expected_count"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "earnings-preview-monitor": {
     "kind": "skill",
@@ -721,11 +958,11 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_financials",
-      "datahub_get_market_snapshot",
-      "datahub_get_market_activity",
-      "datahub_search_research",
-      "datahub_query_table"
+      "get_stock_financials",
+      "get_stock_price_indicators",
+      "get_stock_fund_flow",
+      "search_research_reports",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -743,7 +980,18 @@
     ],
     "parameters": [
       "report_period"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "fund-matcher": {
     "kind": "skill",
@@ -759,7 +1007,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data"
+      "get_fund_detail"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -780,7 +1028,18 @@
       "top_n",
       "targets",
       "metric_weights"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "fund-penetration": {
     "kind": "skill",
@@ -796,7 +1055,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data"
+      "get_fund_holdings"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -815,7 +1074,18 @@
     "parameters": [
       "root_fund_id",
       "max_depth"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "portfolio-overlap": {
     "kind": "skill",
@@ -831,8 +1101,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data",
-      "datahub_query_table"
+      "get_fund_holdings",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -851,7 +1121,18 @@
     "parameters": [
       "left_portfolio_id",
       "right_portfolio_id"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "portfolio-benchmark-deviation": {
     "kind": "skill",
@@ -867,8 +1148,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_query_table"
+      "get_index_basicinfo",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -890,7 +1171,18 @@
       "report_period",
       "factor_date",
       "industry_mapping_version"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "industry-prosperity": {
     "kind": "skill",
@@ -906,7 +1198,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -925,7 +1217,18 @@
     "parameters": [
       "period_end",
       "minimum_indicators"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "industry-quadrant-monitor": {
     "kind": "skill",
@@ -941,7 +1244,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -961,7 +1264,18 @@
       "observation_date",
       "level_threshold",
       "momentum_threshold"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "industry-crowding-monitor": {
     "kind": "skill",
@@ -977,7 +1291,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -997,7 +1311,18 @@
       "rolling_days",
       "percentile_days",
       "high_crowding_threshold"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "rate-ma-timing-research": {
     "kind": "skill",
@@ -1013,8 +1338,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_get_factor_macro"
+      "get_index_kline",
+      "get_economic_series"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1035,7 +1360,18 @@
       "moving_average_window",
       "deviation_threshold",
       "position_step"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "equity-risk-premium-timing": {
     "kind": "skill",
@@ -1051,8 +1387,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_get_factor_macro"
+      "get_index_fundamentals",
+      "get_economic_series"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1073,7 +1409,18 @@
       "quantile_window",
       "lower_quantile",
       "upper_quantile"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "style-rotation-research": {
     "kind": "skill",
@@ -1089,7 +1436,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data"
+      "get_index_kline"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1112,7 +1459,18 @@
       "deviation_threshold",
       "relative_strength_window",
       "relative_momentum_window"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "platform-breakout": {
     "kind": "skill",
@@ -1128,7 +1486,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_market_bars"
+      "get_stock_kline"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1148,7 +1506,18 @@
       "lookback",
       "confirmation_buffer_pct",
       "minimum_resistance_touches"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unverified",
+      "admitted": false,
+      "missing": [
+        {
+          "code": "data_contract_missing"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "chanlun": {
     "kind": "skill",
@@ -1164,7 +1533,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_market_bars"
+      "get_stock_kline"
     ],
     "default_formats": [],
     "data_requirements": [
@@ -1194,7 +1563,21 @@
     "parameters": [
       "pivot_span",
       "minimum_separation_bars"
-    ]
+    ],
+    "initial_status": "disabled",
+    "data_readiness": {
+      "status": "unavailable",
+      "admitted": false,
+      "missing": [
+        {
+          "capability": "market_bars",
+          "dataset": "daily_quotes",
+          "required": true,
+          "code": "data_dependency_unavailable"
+        }
+      ],
+      "omitted_sections": []
+    }
   },
   "benjamin-graham-perspective": {
     "kind": "skill",
@@ -1217,7 +1600,14 @@
     "materials": "需要价格、资产负债表、盈利和分红历史及同口径行业比较。",
     "example": "用安全边际视角审视这家净资产折价公司，重算保守价值。",
     "output": "交付防御条件检查、估值假设、价格缓冲和本金受损情景。",
-    "limits": "资产账面值须考虑可实现性，缺财务历史时不能判定符合防御标准。"
+    "limits": "资产账面值须考虑可实现性，缺财务历史时不能判定符合防御标准。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "bill-ackman-perspective": {
     "kind": "skill",
@@ -1240,7 +1630,14 @@
     "materials": "需要分部现金流、资本配置记录、持股和治理权限、改革触发条件。",
     "example": "用该视角分析董事会能否推动一家连锁企业提高资本效率。",
     "output": "交付核心生意判断、治理路径、所需权限和改革失败损失。",
-    "limits": "缺治理权或执行证据时，只可写条件情景。现金流集中和对冲成本应显式检查。"
+    "limits": "缺治理权或执行证据时，只可写条件情景。现金流集中和对冲成本应显式检查。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "chris-hohn-perspective": {
     "kind": "skill",
@@ -1263,7 +1660,14 @@
     "materials": "提供自由现金流、资本开支、ROE、扩张项目及管理层历史。",
     "example": "比较回购、分红和扩张对一家成熟公司的长期现金回报。",
     "output": "交付各方案的资本回报、改进条件和低回报扩张反证。",
-    "limits": "历史高 ROE 可能由杠杆或回购驱动，须同时核对现金流和投入资本。"
+    "limits": "历史高 ROE 可能由杠杆或回购驱动，须同时核对现金流和投入资本。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "dan-bin-perspective": {
     "kind": "skill",
@@ -1286,7 +1690,14 @@
     "materials": "提供企业长期经营指标、行业空间、集中度、估值和回撤承受约束。",
     "example": "分析一家消费品牌能否长期扩大价值，并压力测试估值回落。",
     "output": "交付企业质量、长期假设及集中度和回撤情景。",
-    "limits": "高估值与集中可能放大回撤。长期叙事不能代替跟踪市场份额和现金流。"
+    "limits": "高估值与集中可能放大回撤。长期叙事不能代替跟踪市场份额和现金流。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "david-tepper-perspective": {
     "kind": "skill",
@@ -1309,7 +1720,14 @@
     "materials": "提供信用利差、债务期限、资本结构、流动性和政策证据。",
     "example": "用困境债视角比较恐慌折价情景与发行人破产情景。",
     "output": "交付政策触发条件、资本结构回收情景及失败损失。",
-    "limits": "流动性改善不能消除偿付能力问题，缺债权顺位不能估计回收率。"
+    "limits": "流动性改善不能消除偿付能力问题，缺债权顺位不能估计回收率。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "deng-xiaofeng-perspective": {
     "kind": "skill",
@@ -1332,7 +1750,14 @@
     "materials": "提供产业数据、企业关键经营指标、冲击起因和估值比较区间。",
     "example": "判断价格下跌源于短期库存调整还是公司竞争位置永久转弱。",
     "output": "交付跟踪指标、冲击归因假设、风险收益情景与退出条件。",
-    "limits": "有利赔率依赖产业判断，关键指标恶化时须重新核算。"
+    "limits": "有利赔率依赖产业判断，关键指标恶化时须重新核算。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "duan-yongping-perspective": {
     "kind": "skill",
@@ -1355,7 +1780,14 @@
     "materials": "提供用户复购或留存、品牌与渠道证据、现金流、管理层做过的决定。",
     "example": "按本分和不为清单检验这家品牌重促销能否形成长期优势。",
     "output": "交付生意能否看懂、消费者价值、应避开的行为与价格前提。",
-    "limits": "缺消费者与长期经营证据时保留判断，短期增长无法证明持续竞争力。"
+    "limits": "缺消费者与长期经营证据时保留判断，短期增长无法证明持续竞争力。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "feng-liu-perspective": {
     "kind": "skill",
@@ -1378,7 +1810,14 @@
     "materials": "提供已知公开事实、价格变化、可能损失和可核对的先验假设。",
     "example": "研究冷门公司连续下跌后的赔率，列出自己可能没看到的风险。",
     "output": "交付市场呈现、赔率条件、关键未知和放弃条件。",
-    "limits": "价格下跌不保证信息已消化。无法约束本金损失时应保留结论。"
+    "limits": "价格下跌不保证信息已消化。无法约束本金损失时应保留结论。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "george-soros-perspective": {
     "kind": "skill",
@@ -1401,7 +1840,14 @@
     "materials": "提供叙事、价格、融资、投资或需求的时间序列与反向证据。",
     "example": "检验房价上涨能否通过抵押融资再推动开发并形成反身性。",
     "output": "交付双向反馈证据、阶段假设、转折触发条件和证伪指标。",
-    "limits": "同时变化不足以证明双向反馈，阶段判断须绑定时间与证据。"
+    "limits": "同时变化不足以证明双向反馈，阶段判断须绑定时间与证据。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "howard-marks-perspective": {
     "kind": "skill",
@@ -1424,7 +1870,14 @@
     "materials": "提供信用利差、融资条件、投资者行为和发行人现金流。",
     "example": "用第二层思维比较信用市场乐观叙事与实际承销条件。",
     "output": "交付周期位置假设、共识隐含预期、下行与安全边际。",
-    "limits": "周期定位不能给出精确顶部或底部日期，永久损失须结合具体债权结构。"
+    "limits": "周期定位不能给出精确顶部或底部日期，永久损失须结合具体债权结构。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "jesse-livermore-perspective": {
     "kind": "skill",
@@ -1447,7 +1900,14 @@
     "materials": "提供价格与成交序列、事前定义的关键点、确认和失效水平。",
     "example": "检视这次向上突破是否满足关键点确认，说明试探加码失效条件。",
     "output": "交付关键点证据、趋势与反转条件、潜在滑点和失效风险。",
-    "limits": "事后画出的关键点不能代替事前规则，跳空和流动性会影响可执行性。"
+    "limits": "事后画出的关键点不能代替事前规则，跳空和流动性会影响可执行性。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "jiang-jinzhi-perspective": {
     "kind": "skill",
@@ -1470,7 +1930,14 @@
     "materials": "提供上下游与客户材料、现金流预测假设、折现率和同业口径。",
     "example": "按实业投资方法拆解公司 A 的单位经济，核对现金流和全球同业。",
     "output": "交付尽调证据矩阵、估值敏感性和核心假设反证。",
-    "limits": "无客户或供应商原文就保留待查。全球比较须校正税制与业务结构。"
+    "limits": "无客户或供应商原文就保留待查。全球比较须校正税制与业务结构。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "jim-simons-perspective": {
     "kind": "skill",
@@ -1493,7 +1960,14 @@
     "materials": "提供因子定义、时间戳、训练与验证切分、成本和可成交约束。",
     "example": "审查某日频信号是否受幸存者偏差影响，比较样本外净收益。",
     "output": "交付验证方案、泄漏清单、成本敏感性和可复现证据。",
-    "limits": "少量样本或事后调参不足以证明可交易优势，不推断私人模型参数。"
+    "limits": "少量样本或事后调参不足以证明可交易优势，不推断私人模型参数。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "joel-greenblatt-perspective": {
     "kind": "skill",
@@ -1516,7 +1990,14 @@
     "materials": "提供可比经营利润、企业价值、投入资本，或事件条款与日期。",
     "example": "对同业名单做双排序，解释高分企业的投入资本是否可比。",
     "output": "交付原始指标、排序和异常值判断，特殊事件另列情景及限制。",
-    "limits": "负企业价值或不可比资本结构需单独处理，不能由单个高排名推断收益。"
+    "limits": "负企业价值或不可比资本结构需单独处理，不能由单个高排名推断收益。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "john-bogle-perspective": {
     "kind": "skill",
@@ -1539,7 +2020,14 @@
     "materials": "提供指数覆盖、管理费、交易费用、跟踪差异和持有时长。",
     "example": "比较两种覆盖相近的指数产品十年持续持有的费用拖累。",
     "output": "交付覆盖、成本对照和净回报对费用变化的敏感性。",
-    "limits": "历史跟踪差不能保证未来差距。窄行业指数与全市场指数的分散性不同。"
+    "limits": "历史跟踪差不能保证未来差距。窄行业指数与全市场指数的分散性不同。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "john-templeton-perspective": {
     "kind": "skill",
@@ -1562,7 +2050,14 @@
     "materials": "提供全球可比估值、当地会计、汇率、市场可达性及负面事实。",
     "example": "检验一个低估值市场的折价是情绪还是资本长期受损。",
     "output": "交付估值与悲观证据、分散条件和折价无法收敛的情景。",
-    "limits": "跨市场指标须校正币种、财务和退出限制，低估值不足以证明安全。"
+    "limits": "跨市场指标须校正币种、财务和退出限制，低估值不足以证明安全。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "li-lu-perspective": {
     "kind": "skill",
@@ -1585,7 +2080,14 @@
     "materials": "提供可理解的盈利来源、所有者现金流、治理以及结构性环境证据。",
     "example": "以企业所有者视角审阅一家制造商，区分行业成长与股东所得。",
     "output": "交付能力圈边界、所有者价值假设、安全边际和长期反证。",
-    "limits": "宏观现代化趋势不能替代公司资本回报和治理证据。"
+    "limits": "宏观现代化趋势不能替代公司资本回报和治理证据。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "michael-burry-perspective": {
     "kind": "skill",
@@ -1608,7 +2110,14 @@
     "materials": "提供债务契约、原始财务与资产资料、市场共识和可承受等待期限。",
     "example": "从债务到期表核对一家折价公司能否撑到资产出售。",
     "output": "交付原文证据、下行回收估算、催化条件和时间成本。",
-    "limits": "缺契约或融资证明时不推定资产可变现。较高赔率仍需承受反复波动和等待。"
+    "limits": "缺契约或融资证明时不推定资产可变现。较高赔率仍需承受反复波动和等待。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "munger-perspective": {
     "kind": "skill",
@@ -1631,7 +2140,14 @@
     "materials": "给出待决事项、既有论点、参与者激励、失败案例及可观察证据。",
     "example": "对并购提案做失败预演，检验管理层奖金和群体认同是否扭曲判断。",
     "output": "交付失败路径、可检验偏差、因素叠加条件及改判证据。",
-    "limits": "不能仅凭结果倒推个人动机。跨学科类比都要对应到可核验事实。"
+    "limits": "不能仅凭结果倒推个人动机。跨学科类比都要对应到可核验事实。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "paul-tudor-jones-perspective": {
     "kind": "skill",
@@ -1654,7 +2170,14 @@
     "materials": "提供计划价格、退出水平、允许亏损、200 日价格历史和流动性。",
     "example": "根据已给数据核算 5:1 的假设能否成立，标出均线和不摊平的失效条件。",
     "output": "交付回报风险比、趋势条件和组合损失压力测试。",
-    "limits": "跳空和滑点可能使实际亏损超出事前风险，历史阈值不能保证执行。"
+    "limits": "跳空和滑点可能使实际亏损超出事前风险，历史阈值不能保证执行。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "peter-lynch-perspective": {
     "kind": "skill",
@@ -1677,7 +2200,14 @@
     "materials": "提供业务类型、盈利驱动、增速、估值和一手观察。",
     "example": "判断处于行业复苏的零售商属于周期股还是成长股，并写两分钟论点。",
     "output": "交付分类、核心指标、PEG 适用性与论点失效线索。",
-    "limits": "一次性或负增长会扭曲 PEG，消费者熟悉度不能替代财务分析。"
+    "limits": "一次性或负增长会扭曲 PEG，消费者熟悉度不能替代财务分析。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "philip-fisher-perspective": {
     "kind": "skill",
@@ -1700,7 +2230,14 @@
     "materials": "提供客户、渠道、供应商等已取得的材料，以及研发和长期增长指标。",
     "example": "按成长股十五条整理一家设备公司的客户留存和研发有效性证据。",
     "output": "交付各检查项的证据与冲突、待访谈问题和反证。",
-    "limits": "单一访谈易受样本偏差影响，未取得的访谈保留问题与证据缺口。"
+    "limits": "单一访谈易受样本偏差影响，未取得的访谈保留问题与证据缺口。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "prem-watsa-perspective": {
     "kind": "skill",
@@ -1723,7 +2260,14 @@
     "materials": "提供承保损益、浮存金规模、赔付期限、投资资产与对冲成本。",
     "example": "估计险企不同赔付假设下的浮存金成本及对冲拖累。",
     "output": "交付承保与投资分解、逆周期配置逻辑和压力情景。",
-    "limits": "须区分真实承保利润和准备金调整，缺赔付口径时不能比较资金成本。"
+    "limits": "须区分真实承保利润和准备金调整，缺赔付口径时不能比较资金成本。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "qiu-guolu-perspective": {
     "kind": "skill",
@@ -1746,7 +2290,14 @@
     "materials": "提供份额、价格变化、竞争成本、盈利与估值历史。",
     "example": "比较两家成熟行业龙头，核验哪家的提价能传导到利润。",
     "output": "交付行业格局、定价能力证据、买价敏感性和价值陷阱反证。",
-    "limits": "龙头地位会变化，低估值需要结合结构性风险核验。"
+    "limits": "龙头地位会变化，低估值需要结合结构性风险核验。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "ray-dalio-perspective": {
     "kind": "skill",
@@ -1769,7 +2320,14 @@
     "materials": "提供债务、利率、信贷、增长、通胀及资产风险贡献相关数据。",
     "example": "比较通胀持续与衰退两种情景下债务压力及组合风险变化。",
     "output": "交付周期位置假设、政策路径和各类资产风险贡献。",
-    "limits": "历史相关性可能发生变化，风险预算依赖波动、相关性和杠杆约束。"
+    "limits": "历史相关性可能发生变化，风险预算依赖波动、相关性和杠杆约束。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "seth-klarman-perspective": {
     "kind": "skill",
@@ -1792,7 +2350,14 @@
     "materials": "提供保守价值、兑现事件、债权顺序、流动性和可选方案。",
     "example": "比较持有现金与等待并购完成的下行，列出交易失败后的剩余价值。",
     "output": "交付下行情景、损失边界、价值兑现条件和现金机会成本。",
-    "limits": "事件概率须由证据支持，报价波动不能替代永久损失分析。"
+    "limits": "事件概率须由证据支持，报价波动不能替代永久损失分析。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "stanley-druckenmiller-perspective": {
     "kind": "skill",
@@ -1815,7 +2380,14 @@
     "materials": "提供政策与流动性、市场宽度、领先资产、价格和风险限额。",
     "example": "检查流动性改善与小盘股走强是否在同一时期确认某个宏观判断。",
     "output": "交付流动性假设、市场确认、冲突信号和认错条件。",
-    "limits": "宽度与价格可以背离，缺证据时保留多个情景，不从趋势推定仓位规模。"
+    "limits": "宽度与价格可以背离，缺证据时保留多个情景，不从趋势推定仓位规模。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "taleb-perspective": {
     "kind": "skill",
@@ -1838,7 +2410,14 @@
     "materials": "提供损益曲线、极端情景、谁承担损失以及退出和减少暴露的选择。",
     "example": "对使用杠杆的策略做尾部压力测试，判断波动变大时谁受益。",
     "output": "交付损失上限、凸性条件、激励与可删除的脆弱环节。",
-    "limits": "罕见事件概率通常难以估计，应区分可承受冲击、从冲击受益和损失不可逆。"
+    "limits": "罕见事件概率通常难以估计，应区分可承受冲击、从冲击受益和损失不可逆。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "walter-schloss-perspective": {
     "kind": "skill",
@@ -1861,7 +2440,14 @@
     "materials": "提供调整前后账面价值、债务与担保、价格和候选组合约束。",
     "example": "筛查三家公司净资产折价，减记难变现资产后重算折价。",
     "output": "交付资产折价、负债压力和分散假设。",
-    "limits": "账面价值可能含无法变现的资产，不能只凭低市净率推定本金安全。"
+    "limits": "账面价值可能含无法变现的资产，不能只凭低市净率推定本金安全。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "warren-buffett-perspective": {
     "kind": "skill",
@@ -1884,7 +2470,44 @@
     "materials": "提供分部盈利、资本开支、定价或留存、资本配置历史和当前估值。",
     "example": "比较两家公司在提价和投入资本回报方面的证据，估计保守所有者收益。",
     "output": "交付竞争优势与持续条件、所有者收益假设、安全边际和反例。",
-    "limits": "会计利润不能直接代替所有者收益，优势的持续性与价格应分别验证。"
+    "limits": "会计利润不能直接代替所有者收益，优势的持续性与价格应分别验证。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
+  },
+  "william-oneil-perspective": {
+    "kind": "skill",
+    "name": "William J. O’Neil（威廉·欧奈尔）",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用 CAN SLIM 核对增长质量、市场方向、相对强度及放量突破。",
+    "materials": "提供截至决策时点的日线与周线、可比成交量、基准与板块表现、已披露的可比 EPS 和营收。",
+    "example": "判断成长股是否仍在有效买入区，并列出试仓、加仓和退出的条件。",
+    "output": "交付动作、支持与反证、枢轴与实际成交价、风险线及复核条件。",
+    "limits": "历史判断使用当时可得数据。规则数字需核对版本口径，跳空及流动性会影响成交。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "zhang-lei-perspective": {
     "kind": "skill",
@@ -1907,7 +2530,14 @@
     "materials": "提供商业模式演进、价值链、客户结果、再投资与管理层材料。",
     "example": "检查一家平台两次业务转型后是否仍为客户创造可度量价值。",
     "output": "交付价值创造机制、动态竞争优势、再投资质量和长期里程碑。",
-    "limits": "长期叙事要对应经营证据，增长规模不能单独证明护城河。"
+    "limits": "长期叙事要对应经营证据，增长规模不能单独证明护城河。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "zhou-jintao-perspective": {
     "kind": "skill",
@@ -1930,7 +2560,14 @@
     "materials": "提供可按发布日期排序的长周期历史、地产、库存、信用和资产数据。",
     "example": "从库存与地产的不同频率指标分析某资产当前可能所处相位。",
     "output": "交付各层周期证据、相位冲突、边界与更新条件。",
-    "limits": "周期长度不固定，样本定义和结构变化会改变推断，不能给出精确买卖日期。"
+    "limits": "周期长度不固定，样本定义和结构变化会改变推断，不能给出精确买卖日期。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "market-commentary-workflow": {
     "kind": "workflow",
@@ -1962,7 +2599,7 @@
       {
         "title": "资料准备",
         "tools": [
-          "datahub_search_news"
+          "get_financial_news"
         ]
       },
       {
@@ -1979,7 +2616,14 @@
         ],
         "skill_id": "market-commentary"
       }
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "fund-research-workflow": {
     "kind": "workflow",
@@ -2011,7 +2655,7 @@
       {
         "title": "资料准备",
         "tools": [
-          "datahub_get_fund_data"
+          "get_fund_detail"
         ]
       },
       {
@@ -2028,7 +2672,14 @@
         ],
         "skill_id": "fund-evaluation"
       }
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "company-research-workflow": {
     "kind": "workflow",
@@ -2077,7 +2728,14 @@
         ],
         "skill_id": "company-research"
       }
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "report-production-workflow": {
     "kind": "workflow",
@@ -2126,7 +2784,14 @@
         ],
         "skill_id": "company-research"
       }
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "socratic-clarification": {
     "kind": "method",
@@ -2152,7 +2817,14 @@
       "列出关键歧义",
       "逐项提出最小澄清问题",
       "确认可检验的任务边界"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "dual-layer-explanation": {
     "kind": "method",
@@ -2178,7 +2850,14 @@
       "先给决策层结论",
       "再给证据与机制层解释",
       "对齐两层口径"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "reverse-engineering": {
     "kind": "method",
@@ -2204,7 +2883,14 @@
       "界定目标结果",
       "拆出结构与关键选择",
       "验证因果而非模仿表象"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "horizontal-vertical-analysis": {
     "kind": "method",
@@ -2230,7 +2916,14 @@
       "统一横向口径",
       "建立纵向时间线",
       "解释交叉差异与断点"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "fact-checking": {
     "kind": "method",
@@ -2256,7 +2949,14 @@
       "拆分可核查主张",
       "区分一手与二手来源",
       "记录支持、反证和未决项"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "expert-perspectives": {
     "kind": "method",
@@ -2282,7 +2982,14 @@
       "选择互补专家角色",
       "分别给出判断与盲点",
       "综合冲突而不投票平均"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "first-principles": {
     "kind": "method",
@@ -2308,7 +3015,14 @@
       "剥离惯例假设",
       "列出不可约束事实",
       "从约束重建候选解释"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "cross-domain-transfer": {
     "kind": "method",
@@ -2334,7 +3048,14 @@
       "抽取源领域机制",
       "建立结构映射",
       "标出迁移失效条件"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "steelman-comparison": {
     "kind": "method",
@@ -2360,7 +3081,14 @@
       "为各方构造最强论证",
       "统一评价维度",
       "找出决定胜负的证据"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "minimal-experiment": {
     "kind": "method",
@@ -2386,7 +3114,14 @@
       "定义最小可证伪假设",
       "限定样本、成本与停止条件",
       "预先规定读数与下一步"
-    ]
+    ],
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-position-risk": {
     "kind": "skill",
@@ -2409,7 +3144,14 @@
     "materials": "在持仓排雷场景选持仓、风险、解禁、内部人变动资料，声明截止日和覆盖范围。",
     "example": "对已有组合和未来 30 天窗口汇总已验证的解禁及风险事件。",
     "output": "交付已知和未知权重、缺权重计数、已连接或未连接事件及来源。",
-    "limits": "覆盖是输入声明。无匹配事件不能当作无风险，未覆盖证券须显示。"
+    "limits": "覆盖是输入声明。无匹配事件不能当作无风险，未覆盖证券须显示。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-expectation-gap": {
     "kind": "skill",
@@ -2432,7 +3174,14 @@
     "materials": "选择同证券、报告期、指标、币种的披露和披露前快照。",
     "example": "比较实际 EPS 与财报前的已授权一致预期，检查两者时间。",
     "output": "交付可比记录、差异、比较数量和不合格样本。",
-    "limits": "无可用历史快照时保留缺口，不生成 surprise score。"
+    "limits": "无可用历史快照时保留缺口，不生成 surprise score。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-short-sentiment": {
     "kind": "skill",
@@ -2455,7 +3204,14 @@
     "materials": "选已授权的计数记录、观察时段和分层口径，列明资金与席位覆盖。",
     "example": "对所选日和证券池按分层汇总可核验记录，标记缺失类别。",
     "output": "交付分层计数、覆盖、剔除项和来源。",
-    "limits": "当前只算计数；资金、席位和情绪评分没有计算口径。"
+    "limits": "当前只算计数；资金、席位和情绪评分没有计算口径。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-research-prep": {
     "kind": "skill",
@@ -2478,7 +3234,14 @@
     "materials": "从调研前置场景选择原件、版本、已知转载关系和时间截止点。",
     "example": "提交同一公告原版、修订版和转载，列出版本差异与转载延迟。",
     "output": "按字节哈希分组，交付版本数、来源和可验证的转载时差。",
-    "limits": "字节不同的近义内容不能认定重复。提问和情绪判读须另用获准的研究流程。"
+    "limits": "字节不同的近义内容不能认定重复。提问和情绪判读须另用获准的研究流程。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-event-review": {
     "kind": "skill",
@@ -2501,7 +3264,14 @@
     "materials": "提供原始事件时间、市场日历与关联标的、基准的覆盖资料。",
     "example": "用交易日历定位非交易日发布公告对应的事件日。",
     "output": "交付对齐后的事件日、来源和缺失或拒绝记录。",
-    "limits": "收益计算需要独立对照回执，当前受限输出到日期对齐为止。"
+    "limits": "收益计算需要独立对照回执，当前受限输出到日期对齐为止。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-global-opinion": {
     "kind": "skill",
@@ -2524,7 +3294,14 @@
     "materials": "选择国内外原文和版本、发布时间及已知的转载指向。",
     "example": "对同一事件的境内外原文做版本去重，列出转载延迟和覆盖缺口。",
     "output": "交付版本分组、原文定位和时间线。",
-    "limits": "仅凭字节去重和已知转载关系无法认定立场，更不会生成舆情评分。"
+    "limits": "仅凭字节去重和已知转载关系无法认定立场，更不会生成舆情评分。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-valuation-check": {
     "kind": "skill",
@@ -2547,7 +3324,14 @@
     "materials": "选择估值样本、当前观察值、指标口径和截止日期。",
     "example": "比较某证券当前 PE TTM 与同口径合格历史样本。",
     "output": "交付样本数、当前值和并列分位区间 `[count_less/n, count_less_or_equal/n]`。",
-    "limits": "经验分位是样本描述，不代表回报概率。估值口径不一致的样本需剔除。"
+    "limits": "经验分位是样本描述，不代表回报概率。估值口径不一致的样本需剔除。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-ownership-structure": {
     "kind": "skill",
@@ -2570,7 +3354,14 @@
     "materials": "选同证券和报告期的持股披露、流通盘及披露覆盖，说明重叠假设。",
     "example": "按报告期汇总已披露的股份数，核对持有人重复与流通盘口径。",
     "output": "交付已披露股份、报告期汇总和在条件成立时的占比。",
-    "limits": "持有人互斥性为声明，未覆盖部分不能外推，基金穿透仍需独立对照回执。"
+    "limits": "持有人互斥性为声明，未覆盖部分不能外推，基金穿透仍需独立对照回执。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "research-pack-earnings-preview": {
     "kind": "skill",
@@ -2593,7 +3384,14 @@
     "materials": "选报告期、预期证券集合、日历、实际或指引与历史预期。",
     "example": "统计本财报季已披露数，再对确有披露前快照的公司比较差异。",
     "output": "交付预期及实际数量、披露占比和符合资格的对照记录。",
-    "limits": "日历不是概率，缺历史预期时不造差值，增长监控仍需独立对照回执。"
+    "limits": "日历不是概率，缺历史预期时不造差值，增长监控仍需独立对照回执。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "owned-company-evidence": {
     "kind": "skill",
@@ -2621,7 +3419,14 @@
     "materials": "在公司资料核验场景中选择原件版本、证券及财务期间，确认币种和单位。",
     "example": "核对年报与更新公告的收入、净利和增速，标注零基数项目。",
     "output": "交付原件定位、期间与口径核验、由 observations 与 `report_plan` 复算的数字及待补资料。",
-    "limits": "负增长保留方向，零或负基数不推造百分比。缺业务、竞争或估值原件时对应章节保留缺口。"
+    "limits": "负增长保留方向，零或负基数不推造百分比。缺业务、竞争或估值原件时对应章节保留缺口。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "owned-news-evidence": {
     "kind": "skill",
@@ -2649,7 +3454,14 @@
     "materials": "选新闻事实与条件传导场景，提供已取原文、地域、关注事件及截止时点。",
     "example": "从已选原文确认政策的发布时间和适用范围，列出后续能够推翻传导假设的信号。",
     "output": "交付事实和出处、覆盖说明、条件路径和反证。",
-    "limits": "CLS 仅为有限最新快照，先截取 `limit` 再做子串过滤。缺原文只记录标题线索，不推断发生概率。"
+    "limits": "CLS 仅为有限最新快照，先截取 `limit` 再做子串过滤。缺原文只记录标题线索，不推断发生概率。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   },
   "owned-research-prep": {
     "kind": "skill",
@@ -2677,7 +3489,14 @@
     "materials": "选调研材料准备场景，选择原件版本、调研对象、关注问题及需要覆盖的期间。",
     "example": "对比上传的三份纪要和公告，列出需要向公司核实的产能和客户问题。",
     "output": "复用原件版本去重结果，交付原文位置、覆盖、冲突、缺口及由 DSH 据原文生成的问题。",
-    "limits": "没有访谈材料时仅产出问题及资料缺口，不生成虚构回答或声称完成访谈。"
+    "limits": "没有访谈材料时仅产出问题及资料缺口，不生成虚构回答或声称完成访谈。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   }
 }
 ```

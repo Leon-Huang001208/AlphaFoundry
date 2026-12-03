@@ -19,8 +19,8 @@ from core.observability import get_logger, setup_logging
 
 from . import PINNED_DSH_COMMIT, RUNTIME_CONTRACT
 from .capabilities.catalog import CapabilityCatalog
-from .datahub.contracts import BUSINESS_TOOLS
 from .datahub.security import directory, load_control, read_file
+from .datahub.task_contracts import TASKS
 from .mcp_runtime.authorization import (
     AuthorizationError,
     AuthorizationManager,
@@ -484,10 +484,10 @@ def validate_tabbit_node(node: str) -> str:
 
 
 def enabled_datahub_tools(data: Path | None = None) -> list[str]:
-    """Keep all stable tools registered; the Broker decides availability per call."""
+    """Keep all 52 canonical tools registered; the Broker decides availability per call."""
 
     del data
-    return list(BUSINESS_TOOLS.values())
+    return list(TASKS)
 
 
 def prepare_runtime_module_fallback(source: Path, home: Path, node: str) -> int:
@@ -631,7 +631,7 @@ def live_acceptance_control(
             or port == 3081
             or type(value["modelCalls"]) is not int
             or not 1 <= value["modelCalls"] <= 6
-            or value["tool"] != "datahub_get_fund_data"
+            or value["tool"] != "get_fund_detail"
         ):
             raise ValueError()
     except (ValueError, TypeError):
@@ -980,7 +980,7 @@ def _prepare_runtime(
                                 f"            bridge: {json.dumps(acceptance['budgetBridge']['bridge'])}",
                             ]
                             if docker_text
-                            else ["          tool: datahub_get_fund_data"]
+                            else ["          tool: get_fund_detail"]
                         ),
                     ]
                     if acceptance

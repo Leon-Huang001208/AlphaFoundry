@@ -1,7 +1,120 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-02",
+  "asOf": "2026-12-03",
   "features": [
+    {
+      "id": "datahub-channels-phase2",
+      "module": "数据与工具",
+      "title": "DataHub 四通道 52 工具统一与 ./rwb data CLI 迁移（Phase 2）",
+      "summary": "将内部 DSH Agent、能力中心、QA 工具与 ./rwb data CLI 全部统一至与 HTTP API 及入站 MCP 一致的 7 域 52 个规范 Wind 工具契约，退役旧 datahub_* 主动工具注册与旧 connector CLI 子命令。",
+      "scope": "dsh_schema_document 与 runtime/datahub-tools-schema.json 52 工具 DSH 投影（含 datahub_source 路由非冲突隔离）；guard.mjs / launch_runtime.py / projection.py / qa_tools.py 收敛及历史会话/Automation 只读兼容；./rwb data domains|tools|describe|run|catalog 进程内执行与隔离 cli 快照；文档中心 SSOT 同步与四通道使用说明。",
+      "next": "完成全量顺序 pytest、Node 契约、同候选 macOS 干净安装 CI 并合入主线。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "disabled",
+      "limitations": "商业凭据工具（bond_data、get_financial_data、get_risk_metrics 等）与 planned 工具（get_fund_price_indicators）在未配置凭据或未接入时保持 fail-closed；尚待全量回归与 macOS CI 核验，Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "Phase 2 设计、架构评审与交付报告",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/.ai/reports/2026-12-03-datahub-channels-phase2.md"
+        }
+      ]
+    },
+    {
+      "id": "ui-phase3-full-componentization",
+      "module": "产品体验",
+      "title": "磨砂通透工作台（第三阶段：全量业务工作台与全局浮层 React 化）",
+      "summary": "将研究情报、今日发现、热点与档案、AI 资讯、研究框架、策略与事件模拟、能力中心、报告生产、Research Bots、Claw 视图、运行与用量、研发进展、历史/账号及全局交互浮层全量迁入 React 19 组件，消除主工作台业务页面对 LegacyMarkup 的运行时依赖。",
+      "scope": "新增 IntelWorkspace、SimulationWorkspace、SkillsWorkspace、ReportsWorkspace、OperationsWorkspace、ProgressWorkspace、AccountHistoryWorkspace、OverlaysHost、EventLabSection 与 workspace-utils（sanitizeHref/SafeMarkdown/DataTable），配套四个纯投影桥接模块（intel-bridge/simulation-bridge/skills-reports-bridge/ops-bridge）与严格令牌样式模块；保留原生 WeKnora iframe、插件挂点与全部原有接口契约。",
+      "next": "完成同候选必需检查、macOS 干净安装与浏览器端到端复核后合入主线；历史兼容性静态目录其余文件留待桌面端工作重启后按路线退场。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "本机单元、契约与隔离 Chromium 夹具浏览器验证待同候选全量复核；尚待 GitHub Actions 必需门禁与 macOS 干净安装验证，未变更常驻服务，Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "第三阶段设计、架构评审与交付记录",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/.ai/reports/2026-12-03-research-web-ui-phase3.md"
+        }
+      ]
+    },
+    {
+      "id": "ui-phase2-core-pages-settings",
+      "module": "产品体验",
+      "title": "磨砂通透工作台（第二阶段：三大核心业务页与设置闭环）",
+      "summary": "将 FinGPT、全市场概览与资产观察三大核心业务工作台迁入 React 19 组件，补齐账号级外观偏好同步、投递渠道删除与测试发送、ext_finance_mcp 在线握手验证及运行时/发现追踪受控操作，并完成历史 app/web/ 第二阶段退场（32 -> 22 文件）。",
+      "scope": "FinGPTWorkspace / MarketWorkspace（6 视图与 ECharts）/ AssetWorkspace（Chart.js 与自选导入）；外观同步 GET/PUT /api/research/appearance、渠道 DELETE/POST test（SSRF IP 固定与限流）、ext_finance_mcp verify、runtime/refresh 与管理员 discovery-tracking/control；app/web/ 移除 10 个归档与过渡 JS 模块。",
+      "next": "完成同候选必需 CI、macOS 干净安装与浏览器端到端验收并合入主线；剩余辅助页面与桌面 sidecar 退场留待第三阶段。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "本机单元、契约与隔离 Chromium 夹具浏览器验证待同候选全量复核；尚待 GitHub Actions 必需门禁与 macOS 干净安装验证，未变更常驻服务（3081/8088），Windows/Linux 原生未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "第二阶段设计、架构评审与交付记录",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/.ai/reports/2026-12-03-research-web-ui-phase2.md"
+        }
+      ]
+    },
+    {
+      "id": "datahub-ssot-docs-unification-phase1",
+      "module": "数据与工具",
+      "title": "DataHub 契约归位、四态可用性与文档中心 SSOT（Phase 1）",
+      "summary": "将 52 工具与 7 域契约归位至 datahub，启用代码派生四态可用性、两级 OAuth 主 scope 与 6 项工具契约修复，并在文档中心启用 OpenAPI/工具目录/Skill 5A 自动同步。",
+      "scope": "datahub/{domains,task_contracts,public_data}.py、6 项工具契约修复、OAuth 两级主 scope（rwb.read + rwb.data.configured）与 legacy rwb.data.query 兼容、api-reference.json（454/433）、datahub-tools-catalog.json 及 Skills 5A 逐项状态徽章。",
+      "next": "完成同候选 macOS CI、安装检查及各业务域实源按账号验收。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "disabled",
+      "limitations": "bond_data（4 项债券工具）、get_financial_data 与 get_risk_metrics 需外部凭据；5 项 qa_only 与 1 项 planned 基金指标工具尚未接入结构化实源；Windows/Linux 及常驻部署未在本轮验证。",
+      "evidence": []
+    },
+    {
+      "id": "william-oneil-perspective",
+      "module": "研究能力",
+      "title": "威廉·欧奈尔 CAN SLIM 研究视角",
+      "summary": "在内置技能和文档中心加入威廉·欧奈尔，支持从国外投资大师分类或全文搜索打开。",
+      "scope": "CAN SLIM 方法、公开材料、模拟案例和规则来源，随 RWB 技能包发布。",
+      "next": "核对候选的技能发布、文档检索和 macOS 安装。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/manual/skill-reference.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "常驻实例启用和 Windows/Linux 原生验收待核。",
+      "evidence": []
+    },
     {
       "id": "ui-phase1-frosted-workbench",
       "module": "产品体验",
@@ -63,7 +176,7 @@
       "id": "categorized-research-skills",
       "module": "研究与报告",
       "title": "按分类查找可用技能",
-      "summary": "技能库增加国内外 32 个投资大师视角，提供版本化方法、案例与来源资料。",
+      "summary": "技能库增加国内外 33 个投资大师视角，提供版本化方法、案例与来源资料。",
       "scope": "能力中心按分类和当前就绪状态筛选。选择时锁定版本，执行时从会话内读取案例。",
       "next": "完成候选验证与安装检查。",
       "owner": "RWB 项目维护者",

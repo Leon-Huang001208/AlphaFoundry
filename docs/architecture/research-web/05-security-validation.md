@@ -13,7 +13,7 @@ G2B 晋级绑定已验收制品、目标和前版，经原 Manager 身份与资�
 
 ## 入站 MCP 的公开取数权限（2026-11-23）
 
-`rwb.read` 仍只读本人明确批准的 public/synthetic 冻结资料，不调用 Provider。仅显式登记 WeKnora 时可另申请 `rwb.data.query`；同意页说明 FRED/BLS 公开取数及生成快照，旧 grant 不因源码升级或刷新增权。三项执行工具从实际 bearer 派生账号/grant，限定固定公开系列接口，状态与取消核对 grant 上下文；返回前复验撤权，DataKey、凭据、路径和任意URL不交外部宿主。上下文与查询允许经过 service-only 的准确HTTP入口，原生会话、模型配置及来源配置写仍拒绝。[合同](../../research-web-mcp-datahub.md)
+`rwb.read` 仍只读本人明确批准的 public/synthetic 冻结资料，不调用 Provider。仅显式登记 WeKnora 时可另申请 `rwb.data.configured`（主发现范围收敛为 `["rwb.read", "rwb.data.configured"]`；旧 `rwb.data.query` 仅保留作为历史授予兼容别名用于 `rwb_datahub_status` / `rwb_datahub_cancel`，**绝不允许历史 `rwb.data.query` 令牌在不重新同意的情况下静默升权到 `rwb.data.configured`**）；同意页说明 DataHub 取数、账户凭据复用与生成快照，旧 grant 不因源码升级或刷新增权。控制与执行工具从实际 bearer 派生账号/grant，状态与取消核对 grant 上下文；返回前复验撤权，DataKey、凭据、路径和任意URL不交外部宿主。上下文与查询允许经过 service-only 的准确HTTP入口，原生会话、模型配置及来源配置写仍拒绝。[合同](../../research-web-mcp-datahub.md)
 
 Cookie 不按端口隔离，同 hostname 的 RWB/WK HTTPS 回调保持拒绝；本机隔离样本使用 WK 回环回调，不证明跨设备登录。RWB `admin` 与 WeKnora 账号是独立身份，测试的隔离RWB账号不等于正式账号资料已迁移。实源只核过 FRED 七行样本，当前vintage/PIT、BLS与中国专业源及生产接管另验；两次独立Agent对话也不能当作原生子Agent或持久代码项目验收。离线协议、真实Host、真实Provider、模型与文件质量分别留证。
 
@@ -1018,3 +1018,6 @@ FinGPT 完整前端只接收固定 client 的短期一次性身份交换，真�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- 2026-12-03 UI Phase 2 安全边界复核 -->
+2026-12-03 UI Phase 2 新增后端与前端交互维持以下安全不变量：（1）投递渠道测试（`POST /api/research/delivery-channels/{channel_id}/test`）要求 `X-Research-User-Action: ?1` 与租户拦截，外发 HTTPS/SMTP 经 `validate_outbound_url`/`validate_smtp_target` 与 `PinnedHTTPSTransport`/`_PinnedSMTP` 锁定已验证公网 IP（消除 DNS rebinding TOCTOU，`follow_redirects=False`、`trust_env=False`、拒绝环回/内网/链路本地/元数据地址返回 `422`），单渠道每 60 秒最多 5 次（`429`），异常一律返回脱敏 `502` 且不在响应或日志中记录 Webhook URL、Token、签名密钥或 SMTP 密码；（2）`POST /api/research/runtime/refresh` 列入 `tenant_policy._BLOCKED` 且不操作进程或 `3081/8088` 常驻服务；`POST /api/server/discovery-tracking/control` 严格位于网关通配代理尾块之前并受同源、`admin(request)` 与 `X-Research-User-Action: ?1` 门控，主实例 `primary_user_id` 拒绝暂停/恢复（`409 resident_discovery_protected`）；（3）`ext_finance_mcp` 校验仅执行有界握手探活，不轮换或回显 `api_key`；（4）前端所有变更请求统一经 `core.mjs` `api.request` 携带 `X-RWB-Page-User`，`FinGPTWorkspace` 等 React 组件均通过虚拟 DOM 渲染文本并过滤危险链接协议，详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。

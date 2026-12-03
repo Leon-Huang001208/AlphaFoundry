@@ -4,7 +4,8 @@ import { mkdtemp, mkdir, realpath, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { apply } from '../../app/research_web/runtime/guard.mjs';
+import { readFileSync } from 'node:fs';
+import { apply, RESEARCH_TOOLS } from '../../app/research_web/runtime/guard.mjs';
 
 const makeAgent = () => {
   const events = [{ type: 'turn/start', data: { turn: 1 } }];
@@ -96,8 +97,23 @@ function acceptanceContext() {
       logger: { warn() {}, info() {} } },
   };
 }
-const acceptance = { modelCalls: 6, tool: 'datahub_get_fund_data' };
+const acceptance = { modelCalls: 6, tool: 'get_fund_detail' };
 const publicNav = { source: 'eastmoney_fund', dataset: 'nav', code: '000001', limit: 1, allow_fallback: false };
+
+test('RESEARCH_TOOLS registers all 52 canonical DataHub tools and retires legacy datahub_* names', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../../app/research_web/runtime/datahub-tools-schema.json', import.meta.url), 'utf8'),
+  );
+  const canonical = Object.keys(manifest.tools);
+  assert.equal(canonical.length, 52);
+  for (const name of canonical) {
+    assert.ok(RESEARCH_TOOLS.has(name), `expected ${name} in RESEARCH_TOOLS`);
+  }
+  assert.ok(RESEARCH_TOOLS.has('rwb_query_latest_cls_news'));
+  for (const legacy of ['datahub_get_fund_data', 'datahub_search_news', 'datahub_search_web', 'datahub_query_table']) {
+    assert.ok(!RESEARCH_TOOLS.has(legacy), `retired tool ${legacy} must not be in RESEARCH_TOOLS`);
+  }
+});
 
 test('live acceptance reserves all model calls before dispatch, including concurrent and later turns', async () => {
   const c = acceptanceContext();
@@ -116,7 +132,7 @@ test('live acceptance reserves all model calls before dispatch, including concur
 test('live acceptance allows one exact public tool across sessions and rejects extra agents', () => {
   const c = acceptanceContext();
   apply(c.ctx, { enabled: true, acceptance });
-  for (const name of ['subagent', 'research_run_script', 'web_search', 'datahub_search_assets']) {
+  for (const name of ['subagent', 'research_run_script', 'web_search', 'search_assets', 'datahub_get_fund_data']) {
     assert.ok(c.guard({ name, agent: makeAgent() }));
   }
   assert.equal(c.guard({ name: acceptance.tool, arguments: publicNav, agent: makeAgent() }), undefined);
@@ -125,7 +141,7 @@ test('live acceptance allows one exact public tool across sessions and rejects e
 
 test('live acceptance rejects invalid limits and non-text provider requests before dispatch', async () => {
   const c = acceptanceContext();
-  for (const value of [{ modelCalls: 7, tool: acceptance.tool }, { modelCalls: 6, tool: 'subagent' }]) {
+  for (const value of [{ modelCalls: 7, tool: acceptance.tool }, { modelCalls: 6, tool: 'subagent' }, { modelCalls: 6, tool: 'datahub_get_fund_data' }]) {
     assert.throws(() => apply(c.ctx, { enabled: true, acceptance: value }), /acceptance_control_invalid/);
   }
   apply(c.ctx, { enabled: true, acceptance });
@@ -138,13 +154,13 @@ test('live acceptance rejects invalid limits and non-text provider requests befo
 
 test('live acceptance dispatches only implemented public NAV parameters', () => {
   const c = acceptanceContext();
-  apply(c.ctx, { enabled: true, acceptance: { modelCalls: 4, tool: 'datahub_get_fund_data' } });
+  apply(c.ctx, { enabled: true, acceptance: { modelCalls: 4, tool: 'get_fund_detail' } });
   const args = { source: 'eastmoney_fund', dataset: 'nav', code: '000001', limit: 1, allow_fallback: false };
   for (const changed of [{ source: 'tinysoft' }, { dataset: 'holdings' }, { limit: 2 }, { allow_fallback: true }]) {
-    assert.ok(c.guard({ name: 'datahub_get_fund_data', arguments: { ...args, ...changed }, agent: makeAgent() }));
+    assert.ok(c.guard({ name: 'get_fund_detail', arguments: { ...args, ...changed }, agent: makeAgent() }));
   }
-  assert.equal(c.guard({ name: 'datahub_get_fund_data', arguments: args, agent: makeAgent() }), undefined);
-  assert.ok(c.guard({ name: 'datahub_get_fund_data', arguments: args, agent: makeAgent() }));
+  assert.equal(c.guard({ name: 'get_fund_detail', arguments: args, agent: makeAgent() }), undefined);
+  assert.ok(c.guard({ name: 'get_fund_detail', arguments: args, agent: makeAgent() }));
 });
 
 

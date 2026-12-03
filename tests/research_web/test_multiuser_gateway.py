@@ -682,3 +682,130 @@ def test_admin_revoked_during_slow_body_cannot_create_an_account(server):
     )
     assert response.status_code == 401
     assert all(user.username != "intruder" for user in store.list_users())
+
+
+def test_discovery_tracking_control_protects_primary_and_controls_non_primary(server):
+    browser, _store, pool, (admin, alice, _bob), _forwarded = server
+    pool.primary_user_id = admin.id
+    pool.discovery_restoration = {
+        alice.id: {"status": "restored"},
+    }
+
+    # Unauthenticated -> 401
+    assert (
+        browser.post(
+            "/api/server/discovery-tracking/control",
+            json={"action": "refresh_status"},
+            headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+        ).status_code
+        == 401
+    )
+
+    # Non-admin -> 403
+    login(browser, "alice", "a safe alice password")
+    assert (
+        browser.post(
+            "/api/server/discovery-tracking/control",
+            json={"action": "refresh_status"},
+            headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+        ).status_code
+        == 403
+    )
+
+    # Admin without X-Research-User-Action -> 403 discovery_tracking_control_not_admitted
+    login(browser, "admin", "a safe admin password")
+    missing_action = browser.post(
+        "/api/server/discovery-tracking/control",
+        json={"action": "refresh_status"},
+        headers={"Origin": "http://localhost"},
+    )
+    assert missing_action.status_code == 403
+    assert missing_action.json()["error"]["code"] == "discovery_tracking_control_not_admitted"
+
+    # Extra unknown field -> 422
+    assert (
+        browser.post(
+            "/api/server/discovery-tracking/control",
+            json={"action": "refresh_status", "extra": True},
+            headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+        ).status_code
+        == 422
+    )
+
+    # Primary/resident account: refresh_status succeeds, pause/resume -> 409 protected
+    refreshed_primary = browser.post(
+        "/api/server/discovery-tracking/control",
+        json={"action": "refresh_status"},
+        headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+    )
+    assert refreshed_primary.status_code == 200
+    assert refreshed_primary.json()["status"] == "resident_owned"
+    assert refreshed_primary.json()["controlled"] is True
+    assert refreshed_primary.json()["paused"] is False
+
+    for blocked_action in ("pause", "resume"):
+        protected = browser.post(
+            "/api/server/discovery-tracking/control",
+            json={"action": blocked_action, "target_user_id": admin.id},
+            headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+        )
+        assert protected.status_code == 409
+        assert protected.json()["error"]["code"] == "resident_discovery_protected"
+
+    # Non-primary user: pause & resume update tracked state without touching host resident
+    paused = browser.post(
+        "/api/server/discovery-tracking/control",
+        json={"action": "pause", "target_user_id": alice.id},
+        headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+    )
+    assert paused.status_code == 200
+    assert paused.json()["status"] == "paused"
+    assert paused.json()["paused"] is True
+
+    resumed = browser.post(
+        "/api/server/discovery-tracking/control",
+        json={"action": "resume", "target_user_id": alice.id},
+        headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+    )
+    assert resumed.status_code == 200
+    assert resumed.json()["status"] == "restored"
+    assert resumed.json()["paused"] is False
+
+    # Unknown target user -> 404
+    unknown = browser.post(
+        "/api/server/discovery-tracking/control",
+        json={"action": "pause", "target_user_id": "nonexistent-user"},
+        headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+    )
+    assert unknown.status_code == 404
+
+
+def test_delivery_channel_delete_and_test_require_primary_admin_at_gateway(server):
+    browser, _store, pool, (admin, _alice, _bob), forwarded = server
+    pool.primary_user_id = admin.id
+
+    login(browser, "alice", "a safe alice password")
+    assert (
+        browser.delete(
+            "/api/research/delivery-channels/ch-1",
+            headers={"Origin": "http://localhost"},
+        ).status_code
+        == 403
+    )
+    assert (
+        browser.post(
+            "/api/research/delivery-channels/ch-1/test",
+            headers={"Origin": "http://localhost", "X-Research-User-Action": "?1"},
+        ).status_code
+        == 403
+    )
+    assert forwarded == []
+
+    login(browser, "admin", "a safe admin password")
+    assert (
+        browser.delete(
+            "/api/research/delivery-channels/ch-1",
+            headers={"Origin": "http://localhost"},
+        ).status_code
+        == 200
+    )

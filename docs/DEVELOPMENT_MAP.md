@@ -1,5 +1,7 @@
 # Research Workbench Development Map
 
+> **2026-12-03 DataHub 四通道收敛（Phase 2）**：`datahub/task_contracts.py` 新增 `dsh_schema_document` / `dsh_tool_definitions` 并导出 `app/research_web/runtime/datahub-tools-schema.json`，将内部 DSH 运行时（`runtime/public-data.mjs`、`guard.mjs`、`research-tools.mjs`、`launch_runtime.py`、`projection.py`、`fingpt_compare_node.mjs`）、能力中心（`capabilities/{models,tools,seeds,catalog}.py`、`qa_tools.py`、`scenarios/contracts.json`、`ui/{data-catalog,capability-actions,capability-workspace}.mjs`）与 `./rwb data` CLI（`app/cli/commands/data.py`）统一至 7 域 52 个规范 Wind 工具，保留历史会话/Automation 只读兼容并保持 `research-web-bootstrap.yml`（62 skills / 78 tools / 8 scenarios）与 `documentation_center.py` 标准库构建不变。
+
 Mac mini 不可变 Release-Slot 本地交付与服务解耦由 `research_workbench_entrypoint/resident/deploy.py`（接通 `controller.py` 子命令与 `bootstrap.py` `RESEARCH_HOME`）、`research_workbench_entrypoint/resident/admission.py`、`app/research_web/service_manager.py`、`app/research_web/main.py`、`/api/research/resident`、`app/research_web/automation/service.py` 以及 `app/research_web/multiuser/{resident.py,resident_binding.py,gateway.py}` 共同实现：以 `<home>/releases/<sha8>-<ts>/` + `<home>/current`/`previous` 符号链接取代就地检出覆写，以 `<home>/resident/service.json` 作为单源配置并同步 `manifest.json`/`resident.json`，通过 `deploy-journal.json` 与 `transaction.json` 共同提供维护围栏，对应离线回归位于 `tests/research_web/test_resident_deploy.py`。
 
 `git_safety.mjs`正式CLI通过`--backup-root`把外盘恢复点目录传给原执行器，
@@ -8,7 +10,7 @@ Mac mini 不可变 Release-Slot 本地交付与服务解耦由 `research_workben
 未知或其他业务变动仍使用全量路径。安装及业务服务链不变。
 
 `datahub/contracts.py::stock_kline_query` 为 assets 普通 history 和
-`mcp_facade/task_contracts.py` 共用的 completed raw daily 请求构造与校验。
+`datahub/task_contracts.py` 共用的 completed raw daily 请求构造与校验。
 `asset_workspace.py::_run_block` 仅在新合同覆盖的股票历史窗口接入，保留原来源与刷新；
 其他形态继续原路径。定点回归见 test_asset_loading、test_asset_workspace 与 test_mcp_task_contracts。
 
@@ -954,8 +956,7 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 
 ## DataHub 七域目录
 
-业务工具的域归属由 `mcp_facade/domains.py` 持有：七域为有序不可变对象，各自显式列出全量 52 个工具清单（含 `bond_data` 4 项与 `analytics_data` 1 项）。`task_contracts.py` 从该目录派生合同的域身份并校验
-工具归属唯一，`tools.py` 与 `server.py` 的 discovery 输出按域分组。CI 选择器
+业务工具的域归属与四态可用性权威由 `app/research_web/datahub/domains.py` 与 `app/research_web/datahub/task_contracts.py` 持有（`mcp_facade/{domains,task_contracts}.py` 仅作兼容重导出）：七域为有序不可变对象，各自显式列出全量 52 个工具清单（含 `bond_data` 4 项与 `analytics_data` 1 项，`credential_required` 域状态由代码派生核验）。`task_contracts.py` 从该目录派生合同的域身份并校验工具归属唯一，`tools.py` 与 `server.py` 的 discovery 输出按域分组；`public_data.py` 持有公开宏观查询构建 helper。CI 选择器
 `scripts/mcp_datahub_ci.py` 只承载精确路径判断，分片入口与证据暂存保持原样。
 
 ## 壳层前端构建与第一阶段磨砂工作台（2026-11-30 至 2026-12-02，M1–M5）
@@ -965,6 +966,28 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 - **M3（核心壳层组件化与 `app.mjs` 控制器抽离）**：`PrimaryRail.tsx`、`SecondarySidebar.tsx`、`Topbar.tsx`、`ContextPanel.tsx`、`icons.tsx` 与 `workbench.tsx` 替换字符串拼接壳层，兼容多用户 `server/session.mjs` 与既有业务模块插槽；同时抽离 `shell-bridge.mjs`、`session-actions.mjs`、`capability-actions.mjs`、`claw-actions.mjs`、`asset-page-bridge.mjs` 与 `mcp-controller.mjs`，保持 `app.mjs <= 256 KiB`。回归：`tests/e2e/research_web_shell_m3.mjs`、`tests/e2e/research_web_module_navigation.mjs`。
 - **M4（设置工作台与零后端流程闭环）**：`SettingsWorkbench.tsx` 重构 8 个设置页签（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）并保留原生 `replaceWith` 插槽宿主；`theme.js` 扩展 6 维 `APPEARANCE_OPTIONS` 与跨组件同步；补齐 `ext_finance_mcp` 凭据与探测（`connections.mjs`）、Tabbit CLI、Runtime 诊断、外发交付渠道、图表默认偏好与 `/api/server/discovery-tracking-status` 诊断，待确认项归档于 `docs/research-web-ui-phase1-pending.md`。回归：`tests/javascript/research_web_settings_m4.test.mjs`、`tests/e2e/research_web_settings_m4.mjs`。
 - **M5（`app/web/` 死文件清理与文档/治理同步）**：完成原 `app/web/` 34 文件全量盘点并删除 Class A 零引用文件 `app/web/static/js/closed-loop.js`（连同 M1 已删除的 `static/script.js`），保留 32 个 Class B/C 文件并在 `tests/unit/test_api.py` 增加 `/static` 200 与 Class A 404/零悬空引用测试；同步 `docs/modules/app_web.md`（含三阶段退场路线）、UI/安装/外观/架构文档、产品进展快照及 `architecture-map.json` / `outputs/research-web-architecture/`。
+
+## Research Web UI 第二阶段：核心业务页组件化、设置后端闭环与 `app/web/` 退场（2026-12-03，M1–M5）
+
+- **M1（R1 核心业务页 React 迁移）**：在 `app/research_web/ui_frontend/src/` 新增 `workspace-types.ts`、`FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`、`AssetWorkspace.tsx`，并在 `workbench.tsx` / `entry.tsx` / `styles/shell.css` 与 `ui/{shell-bridge.mjs,market-dashboard-view.mjs,asset-page-bridge.mjs,app.mjs}` 接线（`<main id="main">` 渲染优先级：`settings` → `reactFinGPT` → `market` → `assets` → `LegacyMarkup`），保留 `isNativeFinGPTEntry` / `.fingpt-native-frame`、IME 组合安全、6 个 `marketView` 视图与 ECharts、Chart.js 资金流、`rwb-watchlist-import` 双绑定、`app.mjs <= 256 KiB`（`206,581` B）与全部既有 `.mjs` 导出。回归：`tests/javascript/research_web_phase2_pages.test.mjs`、`tests/e2e/research_web_phase2_pages.mjs`。
+- **M2（R2 后端接口与安全门控）**：
+  - `automation/{routes.py,channels.py,transport.py}`：新增 `DELETE /api/research/delivery-channels/{channel_id}`（自动化引用 `409` 拦截、缺/坏 keyring 容错、可选 `Idempotency-Key`）与 `POST /api/research/delivery-channels/{channel_id}/test`（`X-Research-User-Action: ?1` 门控、5 次/60s 滑窗限流 `429`、`PinnedHTTPSTransport`/`_PinnedSMTP` DNS-rebinding-safe SSRF 防护、脱敏 `502` 错误）。
+  - `main.py` + `store.py` + `schemas_responses.py`：新增 `GET/PUT /api/research/appearance`（`AppearancePreferencesDoc`/`AppearanceStateDoc`，严格 `extra="forbid"` + `reset` 重置，按账号 `Store` 原子持久化）。
+  - `datahub/{routes.py,providers_finance_mcp.py}`：扩展 `POST /api/research/data/sources/{source_id}/configuration/verify` 支持 `ext_finance_mcp`（`verify_finance_mcp_authorization` 有界 MCP 握手与工具列表探活，不下载业务数据、不轮换 `api_key`）。
+  - `main.py` + `tenant_policy.py` + `multiuser/gateway.py` + `api_parameter_docs.py`：新增 `POST /api/research/runtime/refresh`（加入 `tenant_policy._BLOCKED`，仅进程内诊断刷新，不触碰 `3081/8088` 常驻）与 `POST /api/server/discovery-tracking/control`（置于网关通配代理尾块之前，限 `admin(request)` + `X-Research-User-Action: ?1`，保护 `primary_user_id` 返回 `409 resident_discovery_protected`）。回归：`tests/research_web/{test_automation_routes,test_connection_center,test_multiuser_gateway,test_runtime_endpoints,test_api_parameter_docs}.py`。
+- **M3（R2 设置前端闭环与 `shell-dist` 重建）**：`ui/{core.mjs,theme.js,connections.mjs,navigation-catalog.mjs,app.mjs}` 与 `ui_frontend/src/{SettingsWorkbench.tsx,styles/shell.css}` 统一经 `api.request` 接入外观同步（`applyPreferences` + 离线降级 + 移动端 `railMode` 隔离）、渠道测试/删除确认、`ext_finance_mcp` 校验按钮、`runtime/refresh` 与受控发现追踪控制，并重建 `ui/shell-dist/`（含 `build.json`）。回归：`tests/javascript/research_web_settings_m4.test.mjs`、`tests/e2e/research_web_settings_closure.mjs`。
+- **M4（R3 `app/web/` Phase 2 退场）**：删除 10 个已归档/过渡模块（`scenario.js`、`review.js`、`ingest.js`、`industry.js`、`navigation-curation.js`、`signals.js`、`signal-detail.js`、`search.js`、`event-signal.js`、`memory.js`），`app/web/` 从 32 文件缩减至 22 文件（17 JS + 5 模板/静态资源），同步清理 `app/web/templates/index.html`、`app/web/static/js/app.js`、`docs/modules/app_web.md` 与 `tests/unit/{test_api,test_navigation_curation_static,test_merged_platform_frontend_contract}.py`。
+- **M5（R4 工作树清理、文档与治理同步）**：安全清理 Phase 1 已合并工作树（`ui-phase1-frosted-20261130`、`-integration` 与 `feat-ui-phase1-frosted-workbench`），同步 UI/外观/架构/API 文档、`architecture-map.json`、API Atlas、`progress-data.json` 与 `docs/CHANGELOG.md`。
+
+## Research Web UI 第三阶段：全量业务工作台、全局浮层组件化与文档治理（2026-12-03，M1–M6）
+
+- **M1（共享类型、安全工具与 EventLabSection）**：在 `app/research_web/ui_frontend/src/` 新增 `workspace-utils.tsx`（`sanitizeHref`、`SafeMarkdown`、`DataTable`）与 `EventLabSection.tsx`（由 `#/intel/timeline` 与 `#/simulation/events|scores` 共享），扩展 `workspace-types.ts` 覆盖全量 Phase 3 工作台与浮层契约，并扩展 `tests/javascript/research_web_shell_frontend.test.mjs` 强制核验 `ui_frontend/src/styles/*.css` 的零 `>3px` 裸 `px` 与零裸 hex 颜色。
+- **M2（Domain 1 情报与资讯工作台）**：`ui/intel-bridge.mjs`（`intelWorkspaceModel`）+ `ui_frontend/src/IntelWorkspace.tsx` + `styles/phase3-intel.css` 承接 `#/intel*`、`#/intel/discovery`（`.d-drawer`/`.inert`/`Escape` 回焦）、`#/intel/hot`、`#/intel/signals` + `#/assets?view=dossiers`、`#/intel/timeline`、`#/intel/search` 与 `#/aihot*`。回归：`tests/javascript/research_web_phase3_intel.test.mjs`。
+- **M3（Domain 2 研究框架与策略模拟工作台）**：`ui/simulation-bridge.mjs`（`simulationWorkspaceModel`）+ `ui_frontend/src/SimulationWorkspace.tsx` + `styles/phase3-simulation.css` 承接 `#/frameworks`、`#/frameworks/:slug`（稳定 `iframe[data-native-framework]` 与 React `[data-framework-bot-slot]`）、`#/simulation` / `#/simulation/etf`（严格 `etf-paper`）、`#/simulation/strategies`、`#/simulation/events` 与 `#/simulation/scores`。回归：`tests/javascript/research_web_phase3_simulation.test.mjs`。
+- **M4a（Domain 3 能力中心与报告生产工作台）**：`ui/skills-reports-bridge.mjs`（`skillsWorkspaceModel`、`reportsWorkspaceModel`）+ `ui_frontend/src/{SkillsWorkspace,ReportsWorkspace}.tsx` + `styles/phase3-skills-reports.css` 承接 `#/skills`（含空叶零子节点 `[data-plugin-workspace]` 原生插件挂点、MCP 市场与 `.mcp-server-dialog`、`#cap-editor-form`、`.capability-preview-dialog`）、`#/automations` 与 `#/reports*`。回归：`tests/javascript/research_web_phase3_skills_reports.test.mjs`。
+- **M4b（Domain 4 运行/Bot/Claw 视图/进展/历史账号与全局浮层）**：`ui/ops-bridge.mjs`（`operationsWorkspaceModel`、`progressWorkspaceModel`、`accountHistoryWorkspaceModel`、`overlaysHostModel`）+ `ui_frontend/src/{OperationsWorkspace,ProgressWorkspace,AccountHistoryWorkspace,OverlaysHost}.tsx` + `styles/phase3-ops-overlays.css` 承接 `#/research-bots`、`#/fingpt?view=projects` & `#/claw?view=*`（`data-rwb-react-claw-views="true"`）、`#/operations`、`#/progress`、`#/history`、`#/account` 与全部全局浮层（重命名/删除/清理、文档新建/编辑、项目对话框、会话行菜单、场景抽屉）。回归：`tests/javascript/research_web_phase3_ops.test.mjs`。
+- **M5（壳层集成、`app.mjs` 瘦身接线与 `shell-dist/` 构建）**：`workbench.tsx`、`entry.tsx`、`styles/shell.css`、`ui/shell-bridge.mjs`、`ui/app.mjs`（`222,782` B `<= 256 KiB`）与 `ui/progress.mjs` 完成全量路由分发、`[data-rwb-react-*]` 根监听守卫、命令式 DOM 变更跳过、`frameworkEmbedBridge` 身份/revision 门控、`LegacyMarkup` 单测兼容回退与 `ui/shell-dist/` 编译校验（`tests/research_web/test_shell_assets.py`、`tests/research_web/test_static_delivery.py`）。
+- **M6（孤立 E2E、文档同步与治理门禁）**：`tests/e2e/research_web_phase3_pages.mjs` 与 `tests/javascript/research_web_phase3_pages.test.mjs` 覆盖 4 视口 × 浅深主题 × 3 玻璃质感与无障碍/焦点回归；同步 `progress-data.json`、`docs/CHANGELOG.md`、UI/外观/阶段清单/架构/开发映射文档、`architecture-map.json`、`readme-review.json`、API Atlas 与 `.ai/reports/2026-12-03-research-web-ui-phase3.md`；保持 `app/web/` 剩余 22 文件及桌面路径原样不变。
 
 OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb.py` 只发起固定 `equity_daily` 查询，`public_worker.py` 以 `RWB_OPENBB_PYTHON` 独立解释器执行，子进程 Future 纳入 `worker_activity`。CI 仍走原 `mcp_datahub_only` 路径。
 

@@ -2598,72 +2598,56 @@ Functions:
 ## `app/cli/commands/data.py`
 
 Module docstring:
-> 统一数据命令组 — rwb data ingest|backfill|validate|status|list|file|schedule|workers
+> Unified 52-tool DataHub CLI (`rwb data domains|tools|describe|run|catalog`).
 
 Imports:
 - `__future__`
+- `asyncio`
 - `click`
+- `collections.abc`
+- `contextlib`
 - `core.observability`
+- `inspect`
+- `json`
+- `logging`
+- `os`
 - `pathlib`
+- `re`
+- `sys`
+- `types`
 - `typing`
 
+Classes:
+- `_CliDataError`
+  - Fail-closed CLI validation or capability gating error.
+  - methods: __init__
+
 Functions:
-- `_ensure_registry`
-  - 延迟加载 connector 注册表，优先使用 ConnectorRegistry.discover_all().
-- `_get_connector`
-  - 获取 connector 实例.
-- `_get_available_sources`
-  - 获取所有可用数据源及其元信息.
+- `_emit_json`
+- `_json_output_guard`
+  - Keep all stdlib/structlog logging and accidental stdout writes off stdout.
+- `_handle_error`
+- `_resolve_data_root`
+  - Resolve Research Web data root: --data-home > RESEARCH_DATA_HOME > default.
+- `_build_datahub`
+  - Construct Store + DataHub in-process (no running Web server required).
+- `_availability_detail`
+- `_annotation_types`
+- `_coerce_param_value`
+  - Coerce CLI --param string using Pydantic field types while preserving zero-padded codes.
+- `_parse_run_arguments`
 - `data_group`
-  - 统一数据命令组 — 数据摄入、回填、验证、状态管理
-- `data_list_command`
-  - 列出所有可用数据源及其支持的数据集
-- `data_ingest_command`
-  - 执行数据摄入任务
-- `data_backfill_command`
-  - 历史数据回填
-- `_resolve_source_spec`
-  - 将 source 字符串解析为 SourceSpec，支持 SourceType 枚举值和 connector 名称。
-- `_backfill_single_source`
-  - 回补单个数据源。
-- `_backfill_via_connector`
-  - 通过 connector.run() 回补文档源。
-- `_backfill_all_document_sources`
-  - 回补所有启用的文档数据源。
-- `_show_backfill_status`
-  - 显示所有文档源的数据覆盖状态。
-- `data_validate_command`
-  - 校验已有数据
-- `data_status_command`
-  - 查看数据采集和加工的整体状态
-- `data_file_command`
-  - 摄入单个文件并提取断言和事件
-- `data_stream_command`
-  - 启动 Cjpy 实时行情订阅
-- `schedule_group`
-  - 采集调度器管理
-- `schedule_start_command`
-  - 启动采集调度器（后台进程）
-- `schedule_stop_command`
-  - 停止采集调度器
-- `schedule_status_command`
-  - 查看采集调度器状态
-- `schedule_market_group`
-  - 市场数据自动调度管理
-- `market_schedule_start_command`
-  - 启动市场数据调度器（后台进程）
-- `market_schedule_stop_command`
-  - 停止市场数据调度器
-- `market_schedule_status_command`
-  - 查看市场数据调度器状态
-- `workers_group`
-  - 知识加工 Worker 管理
-- `workers_start_command`
-  - 启动知识加工 Worker（后台进程）
-- `workers_stop_command`
-  - 停止所有知识加工 Worker 进程
-- `workers_status_command`
-  - 查看所有知识加工 Worker 状态
+  - 统一 52 工具 DataHub CLI — 域目录、工具发现、Schema 说明、取数与本地就绪检查。
+- `data_domains_command`
+  - 列出 7 大 Wind 业务域及所辖工具清单。
+- `data_tools_command`
+  - 列出并筛选 52 个规范 DataHub 业务工具（纯本地离线检查）。
+- `data_describe_command`
+  - 查看指定 DataHub 工具的域归属、来源就绪态与完整输入 Schema。
+- `data_run_command`
+  - 进程内执行指定 DataHub 业务工具并返回有界结果行。
+- `data_catalog_command`
+  - 只读检查本地 DataHub 源配置、凭据就绪态与 52 工具可用性摘要（不触发上游探针）。
 
 
 ## `app/cli/commands/ingest.py`
@@ -3468,20 +3452,32 @@ Module docstring:
 
 Imports:
 - `__future__`
+- `collections`
+- `collections.abc`
 - `core.observability`
 - `credential_backend`
+- `datetime`
 - `hashlib`
+- `httpx`
 - `ipaddress`
 - `json`
+- `keyring.errors`
 - `models`
+- `re`
+- `smtplib`
+- `ssl`
+- `time`
+- `transport`
+- `typing`
 - `urllib.parse`
 - `uuid`
 
 Classes:
 - `DeliveryChannelStore`
-  - methods: __init__, _account, list, get, configuration, put, delete
+  - methods: __init__, _account, _validate_idempotency_key, _record_idempotency, list, get, configuration, put, delete, test
 
 Functions:
+- `_channel_digest`
 - `_safe_endpoint`
 
 
@@ -3575,6 +3571,7 @@ Imports:
 - `fastapi`
 - `models`
 - `service`
+- `typing`
 
 Functions:
 - `service`
@@ -3596,6 +3593,8 @@ Functions:
 - `retry_automation_run`
 - `delivery_channels`
 - `put_delivery_channel`
+- `delete_delivery_channel`
+- `test_delivery_channel`
 
 
 ## `app/research_web/automation/schedule.py`
@@ -3670,20 +3669,44 @@ Module docstring:
 Imports:
 - `__future__`
 - `asyncio`
+- `contextvars`
 - `delivery`
 - `email.message`
+- `http.client`
 - `httpx`
+- `ipaddress`
 - `json`
+- `logging`
 - `models`
 - `smtplib`
+- `socket`
 - `ssl`
 - `time`
 - `typing`
+- `urllib.parse`
 
 Classes:
+- `_DeliveryHTTPClientLogFilter`
+  - Suppress httpx/httpcore URL logs during DeliveryTransport outbound sends.
+  - methods: filter
+- `_PinnedHTTPSConnection`
+  - methods: __init__, connect
+- `PinnedHTTPSTransport`
+  - Connect strictly to the DNS-validated IP while keeping TLS SNI on the hostname.
+  - methods: __init__, _send_sync, handle_async_request
+- `_PinnedSMTP`
+  - methods: __init__, _get_socket
 - `DeliveryTransport`
   - Resolve secret channel configuration only at the outbound boundary.
   - methods: __init__, __call__, _message, _webhook, _smtp
+
+Functions:
+- `_ensure_http_client_log_filter`
+- `_is_public_ip`
+- `_default_resolve`
+- `_resolve_public_ip`
+- `validate_outbound_url`
+- `validate_smtp_target`
 
 
 ## `app/research_web/capabilities/__init__.py`
@@ -3732,7 +3755,7 @@ Imports:
 
 Classes:
 - `CapabilityCatalog`
-  - methods: __init__, _from_template_clone, _installed_module_distributions, _stock_distribution_projection_supported, _stock_meta_path_resolvers_supported, _project_installed_module_distributions, _metadata_package_path, _replace_script_tool, _contains_legacy_tool, _workflow_bindings_stale, _migrate_legacy_tool_ids, _migrate_data_scope_builtins, _record_script_digest, _migrate_stage2_builtins, _migrate_stage3_builtins, _migrate_known_builtins, _withdraw_native_projections, _audit_enabled_receipt_gates, _pack_read_equivalence_ready, _migrate_pack_runtime_relocations, save, _receipt_key, _sha256_file, _comparison_path, _strict_sha256, _verified_result_digest, _comparison_registrar_key, _verify_registrar_signature, _comparison_results_equal, _verify_comparison_evidence, _validate_comparison_receipt, record_comparison_receipt, comparison_receipt, _require_comparison_receipt, row, assert_consistent, version_path, summary, list, data_readiness, detail, _unique, _draft, _create, create, edit, copy, import_bytes, validate, check, _compile, publish, _write_bundle, _activate, transition, selection, snapshot, versions, version_detail, prepare_native_root, snapshot_catalog, export
+  - methods: __init__, _from_template_clone, _installed_module_distributions, _stock_distribution_projection_supported, _stock_meta_path_resolvers_supported, _project_installed_module_distributions, _metadata_package_path, _replace_script_tool, _contains_legacy_tool, _workflow_bindings_stale, _contains_legacy_datahub_tool, _migrate_datahub_canonical_tools, _migrate_legacy_tool_ids, _migrate_data_scope_builtins, _record_script_digest, _migrate_stage2_builtins, _migrate_stage3_builtins, _migrate_known_builtins, _withdraw_native_projections, _audit_enabled_receipt_gates, _pack_read_equivalence_ready, _migrate_pack_runtime_relocations, save, _receipt_key, _sha256_file, _comparison_path, _strict_sha256, _verified_result_digest, _comparison_registrar_key, _verify_registrar_signature, _comparison_results_equal, _verify_comparison_evidence, _validate_comparison_receipt, record_comparison_receipt, comparison_receipt, _require_comparison_receipt, row, assert_consistent, version_path, summary, list, data_readiness, detail, _unique, _draft, _create, create, edit, copy, import_bytes, validate, check, _compile, publish, _write_bundle, _activate, transition, selection, snapshot, versions, version_detail, prepare_native_root, snapshot_catalog, export
 
 Functions:
 - `_function_fingerprint`
@@ -3796,6 +3819,7 @@ Classes:
 - `ArtifactInput`
 
 Functions:
+- `_is_datahub_tool`
 - `data_preflight`
   - Read fresh authoritative facts without querying vendors or inferring by name.
 - `issue`
@@ -4144,7 +4168,8 @@ Module docstring:
 Imports:
 - `datahub.catalog`
 - `datahub.connections`
-- `datahub.contracts`
+- `datahub.task_contracts`
+- `json`
 - `models`
 - `pathlib`
 - `re`
@@ -4651,6 +4676,39 @@ Functions:
   - Shared completed raw daily-stock contract for asset pages and MCP tools.
 - `stock_quote_query`
   - Shared snapshot contract for asset pages and the ``get_stock_quote`` tool.
+
+
+## `app/research_web/datahub/domains.py`
+
+Module docstring:
+> Wind-aligned business domains; the domain is the catalog skeleton, not a tool prefix.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `core.observability`
+- `dataclasses`
+- `re`
+- `types`
+- `typing`
+
+Classes:
+- `BusinessDomain`
+  - One Wind business directory with an explicit, ordered tool inventory.
+  - methods: __post_init__
+
+Functions:
+- `_catalog_index`
+- `_owner_map`
+  - Return tool -> domain, rejecting orphans and duplicate ownership.
+- `validate_domains`
+  - Validate the catalog against the registered tool names.
+- `domains`
+- `domain`
+- `tools_in`
+- `domain_of`
+- `domain_availability`
+  - Roll up tool availability states into the domain's effective availability.
 
 
 ## `app/research_web/datahub/external_sources.py`
@@ -5322,6 +5380,7 @@ Imports:
 - `asyncio`
 - `connections`
 - `core.observability`
+- `datetime`
 - `external_sources`
 - `httpx`
 - `json`
@@ -5329,12 +5388,15 @@ Imports:
 - `mcp.client.streamable_http`
 - `providers`
 - `providers_phase6`
+- `store`
 
 Functions:
 - `tool_payload`
   - Keep the original structured object or JSON text, including vendor status.
 - `projection`
 - `fetch`
+- `verify_finance_mcp_authorization`
+  - Verify ext_finance_mcp API key with bounded handshake and tool discovery only.
 
 
 ## `app/research_web/datahub/providers_fund.py`
@@ -5869,6 +5931,24 @@ Functions:
   - Validate the vendor envelope and return bounded article/live rows.
 
 
+## `app/research_web/datahub/public_data.py`
+
+Module docstring:
+> Public inventory contract builder for fixed external macro sources.
+
+Imports:
+- `__future__`
+- `contracts`
+- `core.observability`
+- `datetime`
+- `json`
+- `re`
+
+Functions:
+- `public_data_query`
+  - Build the two public inventory contracts, never accept caller URL or secrets.
+
+
 ## `app/research_web/datahub/public_worker.py`
 
 Module docstring:
@@ -6043,11 +6123,11 @@ Imports:
 - `json`
 - `market_store`
 - `mcp_facade.read_policy`
-- `mcp_facade.task_contracts`
 - `pydantic`
 - `scenario_handoffs`
 - `snapshots`
 - `store`
+- `task_contracts`
 - `typing`
 - `uuid`
 
@@ -6196,6 +6276,118 @@ Classes:
   - methods: __init__
 - `StorageRunner`
   - methods: __init__, active, _finished, run, close
+
+
+## `app/research_web/datahub/task_contracts.py`
+
+Module docstring:
+> Business tools translate fixed contracts, never caller-selected providers.
+
+Imports:
+- `__future__`
+- `contracts`
+- `copy`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `domains`
+- `json`
+- `pathlib`
+- `providers`
+- `public_data`
+- `pydantic`
+- `re`
+- `typing`
+- `zoneinfo`
+
+Classes:
+- `TaskArguments`
+- `SearchPoolTool`
+  - methods: require_question_or_filter
+- `StockPriceIndicators`
+  - methods: require_target_and_indicators
+- `PriceIndicators`
+  - methods: require_target_and_indicators
+- `DomainNLOrStructured`
+  - methods: require_question_or_target
+- `IndexStructuredOrNL`
+  - methods: require_question_or_target
+- `StockKline`
+  - methods: validate_kline_target
+- `StockQuote`
+  - methods: validate_quote_target
+- `StockFinancials`
+- `StockMarketSnapshot`
+- `StockLimitUpPool`
+- `StockAssetPage`
+- `StockCompanyProfile`
+- `StockEquityHolders`
+  - methods: require_question_or_structured
+- `StockActivityWindow`
+- `StockDisclosure`
+- `FundDetail`
+- `FundKline`
+  - methods: validate_fund_kline
+- `FundQuote`
+  - methods: validate_fund_quote
+- `IndexQuote`
+  - methods: validate_index_quote
+- `IndexKline`
+  - methods: validate_index_kline
+- `EconomicSeries`
+- `EconomicData`
+  - methods: require_economic_target
+- `FinancialNews`
+- `CompanyAnnouncements`
+  - methods: require_query_or_asset
+- `IntelFeed`
+- `FinancialData`
+  - methods: require_valid_analytics_target
+- `StockDocuments`
+- `StockNews`
+- `EconomicCalendar`
+  - methods: validate_calendar_scope
+- `SearchAssets`
+- `TradingCalendar`
+- `TaskContract`
+  - A registered business tool; the catalog domain is derived from ``domains.py``.
+  - methods: domain, __iter__, __getitem__, __len__
+
+Functions:
+- `_single_windcode`
+- `_normalize_date`
+- `_normalize_period`
+- `us_stock_symbol`
+  - Return bare US ticker when asset uses explicit ``.US`` suffix, else None.
+- `stock_identity`
+- `_contract`
+- `_is_public_offline_source`
+- `_tool_implemented_sources`
+- `tool_availability_detail`
+  - Derive deterministic 4-state availability metadata for one registered tool.
+- `tool_availability`
+  - Return the code-derived 4-state availability for one business tool.
+- `_schema_document`
+- `_normalize_dsh_node`
+- `dsh_schema_document`
+  - Project a TaskArguments model into DSH's pinned JSON Schema subset.
+- `dsh_tool_definitions`
+  - Return the deterministic 52-tool DSH manifest derived from TASKS.
+- `export_runtime_tool_manifest`
+  - Write the checked-in DSH runtime tool manifest deterministically.
+- `business_directory`
+  - Return the seven-domain catalog with every registered tool and its metadata.
+- `domain_metadata`
+  - Per-tool discovery metadata without changing the tool's input JSON Schema.
+- `_stock_external_query`
+- `_alpha_query_for`
+- `_target_from`
+- `_indexes_list`
+- `_nl_or_structured_params`
+- `_prepare_market_activity_params`
+  - Validate and normalize market_activity windows, filling 30-day default for events.
+- `_economic_series_query`
+- `business_query`
 
 
 ## `app/research_web/datahub/warehouse.py`
@@ -8624,8 +8816,8 @@ Imports:
 - `capabilities.catalog`
 - `collections.abc`
 - `core.observability`
-- `datahub.contracts`
 - `datahub.security`
+- `datahub.task_contracts`
 - `hashlib`
 - `json`
 - `mcp_runtime.authorization`
@@ -8671,7 +8863,7 @@ Functions:
 - `validate_tabbit_node`
   - Enforce the reviewed package's exact Node engine floor.
 - `enabled_datahub_tools`
-  - Keep all stable tools registered; the Broker decides availability per call.
+  - Keep all 52 canonical tools registered; the Broker decides availability per call.
 - `prepare_runtime_module_fallback`
   - Heal DSH profile module links and reject dependencies outside the pinned tree.
 - `validated_model_instance`
@@ -9357,7 +9549,7 @@ Imports:
 - `fastapi.responses`
 - `fastapi.staticfiles`
 - `frameworks.base`
-- ... 49 more
+- ... 50 more
 
 Classes:
 - `NewSession`
@@ -9375,6 +9567,8 @@ Classes:
   - methods: declared_connection, reject_masked_key
 - `ModelProfileConfig`
   - methods: profile_name
+- `AppearanceUpdate`
+  - methods: reject_explicit_null_preferences
 
 Functions:
 - `_service_only_route_allowed`
@@ -10055,7 +10249,7 @@ Imports:
 - `config`
 - `core.observability`
 - `datahub.contracts`
-- `datetime`
+- `datahub.public_data`
 - `hashlib`
 - `httpx`
 - `json`
@@ -10073,11 +10267,9 @@ Classes:
   - methods: __init__, _get, read
 - `DataHubBackend`
   - Opt-in public queries on an already-running account Host/DataHub.
-  - methods: _backend, _request, _context, query, configured_catalog, configured_query, task_query, _submit_business_query, _owned_query, status, cancel
+  - methods: _backend, _request, _context, configured_catalog, configured_query, task_query, _submit_business_query, _owned_query, status, cancel
 
 Functions:
-- `public_data_query`
-  - Build the two public inventory contracts, never accept caller URL or secrets.
 - `canonical_id`
 - `digest`
 - `decode`
@@ -10105,32 +10297,11 @@ Functions:
 ## `app/research_web/mcp_facade/domains.py`
 
 Module docstring:
-> Wind-aligned business domains; the domain is the catalog skeleton, not a tool prefix.
+> Compatibility re-export; canonical ownership lives in ``app.research_web.datahub.domains``.
 
 Imports:
 - `__future__`
-- `collections.abc`
-- `core.observability`
-- `dataclasses`
-- `re`
-- `types`
-- `typing`
-
-Classes:
-- `BusinessDomain`
-  - One Wind business directory with an explicit, ordered tool inventory.
-  - methods: __post_init__
-
-Functions:
-- `_catalog_index`
-- `_owner_map`
-  - Return tool -> domain, rejecting orphans and duplicate ownership.
-- `validate_domains`
-  - Validate the catalog against the registered tool names.
-- `domains`
-- `domain`
-- `tools_in`
-- `domain_of`
+- `datahub.domains`
 
 
 ## `app/research_web/mcp_facade/http_policy.py`
@@ -10164,6 +10335,8 @@ Module docstring:
 > Framework-neutral OAuth records and additive AccountStore schema.
 
 Imports:
+- `collections.abc`
+- `core.observability`
 - `dataclasses`
 
 Classes:
@@ -10178,7 +10351,11 @@ Classes:
 
 Functions:
 - `client_scopes`
-  - Only the explicitly registered WeKnora client offers public query consent.
+  - Advertised primary OAuth scopes per registered client.
+- `accepted_scopes`
+  - Accepted OAuth scopes including legacy rwb.data.query alias for WeKnora.
+- `has_data_scope`
+  - Return True when scopes authorize DataHub query status/cancel access.
 - `valid_scopes`
 
 
@@ -10305,6 +10482,8 @@ Module docstring:
 Imports:
 - `authorization_store`
 - `backend`
+- `core.observability`
+- `datahub.task_contracts`
 - `http_policy`
 - `httpx`
 - `mcp.server`
@@ -10318,7 +10497,6 @@ Imports:
 - `oauth`
 - `pydantic`
 - `starlette.routing`
-- `task_contracts`
 - `tools`
 - `urllib.parse`
 
@@ -10334,92 +10512,17 @@ Functions:
 ## `app/research_web/mcp_facade/task_contracts.py`
 
 Module docstring:
-> Business tools translate fixed contracts, never caller-selected providers.
+> Compatibility re-export; canonical ownership lives in ``app.research_web.datahub.task_contracts``.
 
 Imports:
-- `backend`
-- `core.observability`
-- `dataclasses`
-- `datahub.contracts`
-- `datahub.providers`
-- `datetime`
-- `domains`
-- `json`
-- `pydantic`
-- `re`
-- `typing`
-
-Classes:
-- `TaskArguments`
-- `SearchPoolTool`
-  - methods: require_question_or_filter
-- `PriceIndicators`
-  - methods: require_target_and_indicators
-- `DomainNLOrStructured`
-  - methods: require_question_or_target
-- `IndexStructuredOrNL`
-  - methods: require_question_or_target
-- `StockKline`
-  - methods: validate_kline_target
-- `StockQuote`
-  - methods: validate_quote_target
-- `StockFinancials`
-- `StockMarketSnapshot`
-- `StockLimitUpPool`
-- `StockAssetPage`
-- `StockCompanyProfile`
-- `StockEquityHolders`
-  - methods: require_question_or_structured
-- `StockActivityWindow`
-- `StockDisclosure`
-- `FundDetail`
-- `FundKline`
-  - methods: validate_fund_kline
-- `FundQuote`
-  - methods: validate_fund_quote
-- `IndexQuote`
-  - methods: validate_index_quote
-- `IndexKline`
-  - methods: validate_index_kline
-- `EconomicSeries`
-- `EconomicData`
-  - methods: require_economic_target
-- `FinancialNews`
-- `CompanyAnnouncements`
-  - methods: require_query_or_asset
-- `IntelFeed`
-- `FinancialData`
-  - methods: require_valid_analytics_target
-- `StockDocuments`
-- `StockNews`
-- `EconomicCalendar`
-  - methods: validate_calendar_scope
-- `SearchAssets`
-- `TradingCalendar`
-- `TaskContract`
-  - A registered business tool; the catalog domain is derived from ``domains.py``.
-  - methods: domain, __iter__, __getitem__, __len__
+- `__future__`
+- `datahub`
+- `datahub.domains`
+- `datahub.public_data`
+- `datahub.task_contracts`
 
 Functions:
-- `_single_windcode`
-- `_normalize_date`
-- `_normalize_period`
-- `us_stock_symbol`
-  - Return bare US ticker when asset uses explicit ``.US`` suffix, else None.
-- `stock_identity`
-- `_contract`
-- `_schema_document`
-- `business_directory`
-  - Return the seven-domain catalog with every registered tool and its metadata.
-- `domain_metadata`
-  - Per-tool discovery metadata without changing the tool's input JSON Schema.
-- `_stock_external_query`
-- `_alpha_query_for`
-- `_target_from`
-- `_indexes_list`
-- `_nl_or_structured_params`
-- `_economic_series_query`
-- `business_query`
+- `__getattr__`
 
 
 ## `app/research_web/mcp_facade/tools.py`
@@ -10431,6 +10534,7 @@ Imports:
 - `backend`
 - `config`
 - `core.observability`
+- `datahub.task_contracts`
 - `inspect`
 - `json`
 - `mcp.server.auth.middleware.auth_context`
@@ -10439,7 +10543,6 @@ Imports:
 - `models`
 - `multiuser.accounts`
 - `pydantic`
-- `task_contracts`
 - `typing`
 
 Functions:
@@ -11541,6 +11644,7 @@ Imports:
 - `asyncio`
 - `contextlib`
 - `core.observability`
+- `datetime`
 - `documentation`
 - `fastapi`
 - `fastapi.exceptions`
@@ -11559,6 +11663,7 @@ Imports:
 - `re`
 - `runtime`
 - `stat`
+- `typing`
 - `urllib.parse`
 
 Classes:
@@ -11567,6 +11672,7 @@ Classes:
 - `NewUser`
 - `UserStatus`
 - `NewPassword`
+- `DiscoveryTrackingControl`
 
 Functions:
 - `error`
@@ -12247,6 +12353,7 @@ Module docstring:
 
 Imports:
 - `core.observability`
+- `datahub.task_contracts`
 - `itertools`
 - `json`
 - `re`
@@ -12455,6 +12562,7 @@ Imports:
 - `core.observability`
 - `datahub.contracts`
 - `datahub.providers`
+- `datahub.task_contracts`
 - `datetime`
 - `json`
 - `pydantic`
@@ -14468,7 +14576,7 @@ Functions:
 - `_arguments`
 - `_text`
 - `adapt_query_news`
-  - Return only existing datahub_search_news inputs, never a source URL.
+  - Return only existing get_financial_news inputs, never a source URL.
 - `adapt_research_question`
   - Prepare an owned-method preset from a current Host selection.
 
@@ -14686,6 +14794,10 @@ Classes:
   - Public projection of one asset observation.
 - `AssetObservationList`
   - ``GET /assets/observations`` envelope.
+- `AppearancePreferencesDoc`
+  - Persisted account-level UI appearance preferences.
+- `AppearanceStateDoc`
+  - ``GET / PUT /api/research/appearance`` envelope.
 
 
 ## `app/research_web/service.py`
@@ -14716,6 +14828,7 @@ Imports:
 - `datahub`
 - `datahub.broker`
 - `datahub.contracts`
+- `datahub.task_contracts`
 - `datetime`
 - `delivery`
 - `discovery.service`
@@ -14723,8 +14836,7 @@ Imports:
 - `frameworks`
 - `hashlib`
 - `integrations`
-- `json`
-- ... 38 more
+- ... 39 more
 
 Classes:
 - `_SessionOwnedMCPRuntime`
@@ -15797,6 +15909,7 @@ Module docstring:
 Imports:
 - `copy`
 - `core.observability`
+- `datetime`
 - `hashlib`
 - `json`
 - `mimetypes`
@@ -15814,7 +15927,7 @@ Classes:
 - `StoreError`
   - methods: __init__
 - `Store`
-  - methods: __init__, save, create, reserve_hot_session, reserve_discovery_session, audit, session, soft_delete, restore, mark_native_deleted, _remove_owned_tree, purge, _purge_retention_checked, directory, reserve, receipt, files, file_path, open_file
+  - methods: __init__, save, create, reserve_hot_session, reserve_discovery_session, audit, session, soft_delete, restore, mark_native_deleted, _remove_owned_tree, purge, _purge_retention_checked, directory, reserve, receipt, files, file_path, open_file, appearance_preferences, update_appearance_preferences
 
 Functions:
 - `_is_reparse_point`
@@ -16149,11 +16262,11 @@ Imports:
 - `core.observability`
 - `datahub.contracts`
 - `datahub.snapshots`
+- `datahub.task_contracts`
 - `fastapi`
 - `fastapi.responses`
 - `hashlib`
 - `json`
-- `mcp_facade.task_contracts`
 - `os`
 - `pathlib`
 - `pydantic`
@@ -27319,11 +27432,13 @@ Imports:
 - `pathlib`
 - `posixpath`
 - `re`
+- `subprocess`
 - `sys`
 - `urllib.parse`
 - `zlib`
 
 Functions:
+- `_skill_status_badge`
 - `render_skill_entry`
 - `split_skill_reference`
   - Render category indexes and searchable details from the checked reference source.
@@ -27334,7 +27449,26 @@ Functions:
 - `read`
 - `design_guide`
 - `data_sources`
+- `_api_summary_counts`
 - `build`
+- `_api_domain_for_route`
+- `_openapi_format_bound`
+- `_openapi_schema_constraints`
+- `_openapi_format_type`
+- `_openapi_escape_cell`
+- `_openapi_format_default`
+- `_openapi_collect_refs`
+- `_openapi_render_model_table`
+- `_openapi_render_domain`
+- `_git_head_revision`
+- `generate_api_reference_snapshot`
+  - Build docs/manual/api-reference.json deterministically from live create_app().openapi().
+- `generate_datahub_tools_catalog`
+  - Build docs/manual/datahub-tools-catalog.json from datahub domain and task contracts.
+- `sync_skill_reference_readiness`
+  - Sync initial_status and data_readiness into docs/manual/skill-reference.md.
+- `sync`
+  - Synchronize checked-in SSOT JSON and readiness snapshots from live application code.
 
 
 ## `scripts/documentation_ci_scope.py`

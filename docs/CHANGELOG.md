@@ -3,7 +3,7 @@
 <!-- product-progress:generated:start -->
 ## 产品交付快照（自动生成）
 
-进展截至 2026-12-02。以下记录来自版本内结构化内容；源码交付不等于当前环境已启用。
+进展截至 2026-12-03。以下记录来自版本内结构化内容；源码交付不等于当前环境已启用。
 
 - 2026-11-05 **新增 · 事件时间线与日历研究**：将事件线索、人工确认和日历研究串联，明确展示证据覆盖与研究资格。（[交付依据](https://github.com/Leon-Huang001208/ResearchWorkbench/pull/264)）
 - 2026-11-05 **新增 · 只读研究资料接入**：通过受控授权向兼容客户端提供只读研究资料，支持查看和撤销应用授权。（[交付依据](https://github.com/Leon-Huang001208/ResearchWorkbench/pull/268)）
@@ -26,6 +26,10 @@
 
 ### Added
 
+- 2026-12-03：完成 Research Web UI 第三阶段全量组件化改造（M1–M6）：在 `app/research_web/ui_frontend/src/` 新增 `workspace-utils.tsx`（`sanitizeHref`、`SafeMarkdown`、`DataTable`）、`EventLabSection.tsx`、`IntelWorkspace.tsx`、`SimulationWorkspace.tsx`、`SkillsWorkspace.tsx`、`ReportsWorkspace.tsx`、`OperationsWorkspace.tsx`、`ProgressWorkspace.tsx`、`AccountHistoryWorkspace.tsx` 与全局浮层 `OverlaysHost.tsx`，配套四个纯投影桥接模块（`intel-bridge.mjs`、`simulation-bridge.mjs`、`skills-reports-bridge.mjs`、`ops-bridge.mjs`，经 `shell-bridge.mjs` 统一导出）与严格令牌样式模块 `styles/phase3-*.css`；主工作台全面消除业务 `LegacyMarkup` 运行时依赖，同时保留 `LegacyMarkup` 单测兼容回退、WeKnora 原生 `preserveFinGPT` iframe、`[data-plugin-workspace]` 空叶挂点与 `iframe[data-native-framework]` 宿主。
+
+- 2026-12-03：完成 Research Web UI 第二阶段改造（R1–R4）：在 `app/research_web/ui_frontend/src/` 新增 `FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`（含 6 视图与 ECharts 生命周期）与 `AssetWorkspace.tsx`（含 Chart.js 资金流与 `rwb-watchlist-import`），保留原生 WeKnora `preserveFinGPT` iframe、IME 组合安全与全部既有 `.mjs` 导出及测试钩子；补齐设置工作台后端闭环，新增 `DELETE /api/research/delivery-channels/{channel_id}`、`POST /api/research/delivery-channels/{channel_id}/test`（SSRF IP 固定、5 次/60s 限流、幂等键与脱敏错误）、`GET/PUT /api/research/appearance`（账号级外观同步与本机降级）、`ext_finance_mcp` 在线握手校验、`POST /api/research/runtime/refresh`（进程内诊断刷新，受租户门禁）与 `POST /api/server/discovery-tracking/control`（管理员受控操作，主常驻实例保护 `409`）。
+
 - 新增八个独立股市分析 Skill，覆盖群体心理、行为金融、市场博弈、微观结构、资金仓位、预期差、政治政策和跨市场比较，可支持事件推演与盘中判断。
 
 - 2026-12-02：完成 Research Web 第一阶段磨砂通透工作台（M1–M4）：引入 `app/research_web/ui_frontend/`（React 19 + TypeScript 5.9 + Vite 7）构建管线与 `shell_assets.py` SHA-256 校验，提供 13 个基础共享组件、`PrimaryRail` / `SecondarySidebar` / `Topbar` / `ContextPanel` 核心壳层与 8 页签设置工作台（`general`、`users`、`model`、`data`、`local`、`channels`、`hot`、`docs`）；新增主题切换及玻璃质感、动效、界面密度、对比度、字号缩放与主导航栏模式 6 维偏好及一键恢复默认，并补齐 `ext_finance_mcp`、Tabbit CLI、Runtime 诊断、外发交付渠道、图表默认偏好与发现追踪诊断界面交互。
@@ -35,6 +39,8 @@
 - macOS 常驻资产观察支持固定已审版本的显式联合部署，保留原恢复事务，并将未完成的资产/DataHub查询纳入停机保护。
 
 ### Changed
+
+- 2026-12-03：完成历史 `app/web/` 第二阶段退场（32 -> 22 个文件：17 JS + 5 模板/静态资源），删除 10 个归档与过渡 JS 模块并清理 `templates/index.html` 与 `static/js/app.js` 对应引用与 DOM 容器；通用设置外发请求统一走 `core.mjs` `api.request` 同源身份头，移动端（`<=1050px`）导航抽屉不再覆盖已同步的桌面 `railMode` 偏好。
 
 - 2026-12-02：将 `app/research_web/ui/` 视觉系统由旧 Codex 暖灰风格切换为受 T3 Code 移动端启发的冷色磨砂通透工作台，并抽离 `shell-bridge.mjs` 等 6 个独立前端控制器以保持 `app.mjs` 静态体积预算与既有业务模块插槽兼容。
 

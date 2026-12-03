@@ -1,5 +1,7 @@
 # DataHub、研究资料与实际文件
 
+> **2026-12-03 Phase 2 快照作用域与目录迁移边界**：`datahub/snapshots.py` 新增 `"cli"` 至 `SYSTEM_SCOPES`，使 `./rwb data run` 将冻结快照与行数据隔离写入 `datahub_system/cli/`；`app/research_web/runtime/datahub-tools-schema.json` 作为 checked-in manifest 承载 52 工具的 DSH 合法 JSON Schema 投影；`CapabilityCatalog._migrate_datahub_canonical_tools` 在加载时按 Skill 先于 Workflow 顺序将内置旧 `datahub_*` 工具依赖迁移至规范 52 工具并保留 `RECEIPT_GATED_SKILLS` 禁用态与历史会话/Automation 只读回放兼容性。
+
 在 `<home>`（可通过 `RESEARCH_HOME` 指定）下引入不可变发布布局与单源运维配置：`<home>/releases/<sha8>-<ts>/`（内含只读槽位元数据 `.rwb-release.json`、已安装 `.venv` 与 `qa-dist`）、原子符号链接 `<home>/current` 与 `<home>/previous`、单源运维配置 `<home>/resident/service.json`（同步至 `install/manifest.json` 与 `server/resident.json`，空 `weknora_origin`/`weknora_oauth_origin` 不落盘）以及 Phase 2 切换事务日志 `<home>/resident/deploy-journal.json`。`.rwb-release.json` 同时登记在仓库 `.gitignore` 与槽位 `.git/info/exclude` 中以保持源码树干净检查通过。
 
 联合升级可显式核对落后的受管验收基线。原 journal 同时记录正在运行的提交和上次验收基线，
@@ -89,7 +91,7 @@ global-v1 九指数保存于原账号 market-cache 的独立分集，不写入�
 
 ## 批准冻结材料的外部读取
 
-原 `rwb.read` 四工具的白名单继续绑定账户、上下文、对象及原件 SHA256，只读批准的公开／合成冻结材料且不触发 Provider。另行同意 `rwb.data.query` 后，账号 Host 在原 Store 登记 grant 专属数据上下文，经原 DataHub／Provider 查询公开 FRED／BLS并保存 manifest、rows 与 raw；status 返回前核验归属及摘要，撤权后不返回内容，不把这些结果自动加入旧四工具选材。该 Store-only 上下文不创建 DSH 研究会话；RWB 保留来源、单位、日期、缺失、coverage及PIT语义，`provider_defined` 和当前vintage不因取得文件就升级为已核单位／历史可得。没有新增存储服务、OCR或转码。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
+原 `rwb.read` 四工具的白名单继续绑定账户、上下文、对象及原件 SHA256，只读批准的公开／合成冻结材料且不触发 Provider。另行同意 `rwb.data.configured`（或兼容历史 `rwb.data.query` 授予的 `status`/`cancel` 读取）后，账号 Host 在原 Store 登记 grant 专属数据上下文，经原 DataHub／Provider 执行查询并保存 manifest、rows 与 raw；status 返回前核验归属及摘要，撤权后不返回内容，不把这些结果自动加入旧四工具选材。该 Store-only 上下文不创建 DSH 研究会话；RWB 保留来源、单位、日期、缺失、coverage及PIT语义，`provider_defined` 和当前vintage不因取得文件就升级为已核单位／历史可得。没有新增存储服务、OCR或转码。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
 
 ## 交付日志与业务文件分离（2026-10-31）
 
@@ -1095,6 +1097,12 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 <!-- 2026-12-02 七域全量统一与文件读取边界复核 -->
 2026-12-02 DataHub 扩展 `providers_intel.py`、`providers_event_sources.py`、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，新增系统只读文件与导出入口 `/api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `/api/research/data/system/{scope_key}/{did}/export`，并将全市场与情报读取统一到账号与系统级 DataHub 快照链；未改变既有存储结构、凭据隔离与运行拓扑，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
 
-## WorkDisk 本地数据存储布局（2026-12-02）
+## WorkDisk 本地数据存储布局与七域契约收敛（2026-12-03）
 
 `app/research_web/local_store/` 管理外部 WorkDisk（默认 `/Volumes/WorkDisk/Data/RWB/market-data`）的分年/分月 SQLite 分区（`partitions/market_bars/`、`partitions/financials/`、`partitions/macro_edb/`、`partitions/text_kb/`）、内容寻址 zlib 压缩原始载荷（`originals/<aa>/<sha256>.zlib`）与目录元数据（`catalog.sqlite3`、`.rwb-market-data-manifest.json`）。所有写操作校验 WorkDisk APFS UUID `2BC466D2-FD62-4395-86AC-45CFF653BC51`、拒绝符号链接并受 `.rwb-market-data.lock`（POSIX `flock`）保护；周期增量同步仅在 `RWB_LOCAL_DATA_SYNC_ENABLED=1` 或显式注入时复用既有 `APScheduler` 注册 `local-data-sync` 任务，并在 `ResearchService.close()` 中排空移除。详述见 [WorkDisk 本地存储合同](../../research-web-local-data-store.md)。
+
+<!-- 2026-12-03 UI Phase 2 存储与控制态边界复核 -->
+2026-12-03 Research Web UI Phase 2 仅在既有持久化边界内扩展四项受控记录，不新增数据库表或外部存储服务：（1）`Store` 在账号 `index.json` 新增 `appearance` 偏好对象（含 7 项闭合枚举字段、`customized` 与 `updated_at`，原子锁写且多用户按账号根隔离）；（2）`DeliveryChannelStore` 在原渠道存储与系统 keyring 上保留有界幂等删除/测试回执（坏/缺失密钥不阻断删除且按 digest 脱敏记日志）；（3）`DataHub` 在内存 `authorization_checks["ext_finance_mcp"]` 保存与 `source_configuration_digest` 绑定的在线握手状态（不落盘或轮换 `api_key`）；（4）多用户 `private_pool` 在内存记录受控非主账号的 `discovery_tracking_paused` / `discovery_restoration` 状态，不触碰常驻 `3081/8088` 与账号业务数据。详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。
+
+<!-- 2026-12-03 DataHub Phase 1 契约归位与四态可用性复核 -->
+2026-12-03 Phase 1 将 7 域 52 工具业务契约权威由 `mcp_facade/` 迁回 `app/research_web/datahub/{domains,task_contracts,public_data}.py`（`mcp_facade/{domains,task_contracts}.py` 与 `mcp_facade/backend.py` 仅保留薄重导出，`datahub/` 内部零反向导入 `mcp_facade/`），并在 `task_contracts.py` 与 `domains.py` 基于 `IMPLEMENTED_BINDINGS` 和 `DIRECT_CAPABILITY_ROUTES` 自动派生每项工具的四态可用性（`available` 35、`credential_required` 11、`qa_only` 5、`planned` 1）与真实域状态（`bond_data`、`analytics_data` 为 `credential_required`，其余 5 域为 `available`）。

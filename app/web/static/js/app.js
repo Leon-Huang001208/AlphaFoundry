@@ -8,19 +8,9 @@ import { loadDashboard, switchDashTab, switchMarketHeatmapScope, switchMarketSec
 import { startCrawlFeedPolling, stopCrawlFeedPolling, startWorkersPolling, stopWorkersPolling, loadWorkersStatus } from './monitor.js?v=20260714a';
 import { searchAssets, selectAsset, analyzeAssetByCode, analyzeAsset, handleAssetSearchKeydown, initAssetSearch, setKLineTimeRange, toggleMA, initKLineToolbar, switchAssetObserveMode, openThemeObservation } from './asset.js?v=20260811research1';
 import { switchSignalLabTab, loadSignalLab, initSignalLab } from './signal-lab.js';
-import { loadMemoryPage, loadEpisodes, loadStrategies, loadFailures, loadEventSummary, initMemory } from './memory.js';
-import { loadSignals, createSignal, validateSignal, promoteSignal, loadOutcomes, initSignals } from './signals.js';
-import { loadReviewStats, loadReviewPending, approveItem, rejectItem, initReview } from './review.js';
 import { loadTemplatesPage, loadTemplates, loadTemplatesList, selectTemplate, deleteTemplate, uploadTemplate, downloadTemplateFile, renderReportFromTemplate, downloadRenderedReport, savePlaceholderConfig, exportYamlConfig, generateAiContent, generateAllAiFields, discoverPlaceholders, createYamlConfig, openUploadModal, closeUploadModal, closeEditTemplateModal, openEditTemplateModal, saveTemplateEdit, toggleEditMode, saveTemplatesOrder, handleTemplatePointerDown, handleDragStart, handleDragOver, handleDrop, switchTemplatesTab, goBackToTemplates, clearPlaceholderData, updatePlaceholderConfig, updatePlaceholderValue, initTemplateDropZone, handleTemplateFileSelect, clearFileSelection, handleTemplateNameKeydown, saveTemplateInlineName } from './templates.js?v=20260722flow6step';
-import { showSignalDetail, renderSignalDetail, renderAuditTrailTimeline, loadAuditTrail } from './signal-detail.js';
-import { generateScenarios, renderScenarioResult } from './scenario.js';
-import { generateEventSignal, loadEventSignals, renderEventSignalResult, renderTimingDecision } from './event-signal.js';
-import { loadIndustryChain, loadPropagationPath, renderIndustryGraph, renderPropagationGraph } from './industry.js';
 import { renderPipelineMonitor, stopPipelinePolling, handlePipelineSSEEvent } from './pipeline-monitor.js';
 import { startResourceMonitoring, stopResourceMonitoring } from './resource-monitor.js?v=20260807systemcenter1';
-import { ingestText, renderIngestResult } from './ingest.js';
-import { globalSearch, renderSearchResults, navigateToSignalDetail } from './search.js';
-import { initNavigationCuration } from './navigation-curation.js';
 import { initWindPanel } from './wind.js';
 import { initFundsPanel } from './funds.js?v=20260625a';
 import { initCommentaryCenter, selectCommentaryTemplate, loadCommentaryContext, generateCommentaryDraft, copyCommentaryDraft, exportCommentaryMarkdown, toggleAutoRefresh, switchCommentaryWorkspace } from './commentary.js?v=20260827workflow1';
@@ -56,23 +46,6 @@ window.openThemeObservation = openThemeObservation;
 
 window.switchSignalLabTab = switchSignalLabTab;
 window.loadSignalLab = loadSignalLab;
-
-window.loadMemoryPage = loadMemoryPage;
-window.loadEpisodes = loadEpisodes;
-window.loadStrategies = loadStrategies;
-window.loadFailures = loadFailures;
-window.loadEventSummary = loadEventSummary;
-
-window.loadSignals = loadSignals;
-window.createSignal = createSignal;
-window.validateSignal = validateSignal;
-window.promoteSignal = promoteSignal;
-window.loadOutcomes = loadOutcomes;
-
-window.loadReviewStats = loadReviewStats;
-window.loadReviewPending = loadReviewPending;
-window.approveItem = approveItem;
-window.rejectItem = rejectItem;
 
 window.loadTemplatesPage = loadTemplatesPage;
 window.loadTemplates = loadTemplates;
@@ -111,20 +84,6 @@ window.clearFileSelection = clearFileSelection;
 window.handleTemplateNameKeydown = handleTemplateNameKeydown;
 window.saveTemplateInlineName = saveTemplateInlineName;
 
-window.showSignalDetail = showSignalDetail;
-window.renderSignalDetail = renderSignalDetail;
-window.renderAuditTrailTimeline = renderAuditTrailTimeline;
-window.loadAuditTrail = loadAuditTrail;
-
-window.generateScenarios = generateScenarios;
-window.generateEventSignal = generateEventSignal;
-window.loadEventSignals = loadEventSignals;
-window.renderTimingDecision = renderTimingDecision;
-window.loadIndustryChain = loadIndustryChain;
-window.loadPropagationPath = loadPropagationPath;
-window.ingestText = ingestText;
-window.globalSearch = globalSearch;
-window.navigateToSignalDetail = navigateToSignalDetail;
 window.initWindPanel = initWindPanel;
 window.initFundsPanel = initFundsPanel;
 window.initCommentaryCenter = initCommentaryCenter;
@@ -193,9 +152,6 @@ window.switchColorScheme = switchColorScheme;
 applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 applyColorScheme(document.documentElement.getAttribute('data-color-scheme') || 'claude');
 applyChartDefaults();
-
-// ─── Chart Instances (for cleanup) ───────────────────────────
-window.chartScenarioProb = null;
 
 // ─── Navigation ──────────────────────────────────────────────
 let setupRequiredNavigationGate = false;
@@ -278,10 +234,6 @@ function navigateTo(section, options = {}) {
         stopCrawlFeedPolling();
         stopWorkersPolling();
     }
-    if (targetSection === 'signals') loadSignals();
-    if (targetSection === 'review') { loadReviewStats(); loadReviewPending(); }
-    if (targetSection === 'memory') loadMemoryPage();
-    if (targetSection === 'outcomes') loadOutcomes();
     if (targetSection === 'signal-lab') loadSignalLab();
     if (targetSection === 'templates') loadTemplatesPage();
     if (targetSection === 'commentary') initCommentaryCenter();
@@ -370,17 +322,6 @@ function connectSSE() {
     });
 }
 
-// ─── Global Search Wrapper ───────────────────────────────────
-let searchDebounceTimer = null;
-window.globalSearchWrapped = async function(query) {
-    if (!query || query.length < 2) {
-        const dropdown = document.getElementById('search-results-dropdown');
-        if (dropdown) dropdown.classList.add('hidden');
-        return;
-    }
-    await globalSearch(query);
-};
-
 // ─── Status Bar ──────────────────────────────────────────────
 async function updateStatusBar() {
     try {
@@ -443,7 +384,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
-    initNavigationCuration();
     void initDesktopNotifications();
 
     document.querySelectorAll('.dash-tab').forEach(tab => {
@@ -462,33 +402,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             popover.classList.add('hidden');
         }
     });
-    document.addEventListener('click', (e) => {
-        const dropdown = document.getElementById('search-results-dropdown');
-        const input = document.getElementById('global-search');
-        if (dropdown && !dropdown.contains(e.target) && e.target !== input) {
-            dropdown.classList.add('hidden');
-        }
-    });
 
     initAssetSearch();
     initKLineToolbar();
 
-    const searchInput = document.getElementById('global-search');
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            clearTimeout(searchDebounceTimer);
-            searchDebounceTimer = setTimeout(() => window.globalSearch(e.target.value.trim()), 300);
-        });
-    }
-
-    document.getElementById('btn-generate-scenarios')?.addEventListener('click', generateScenarios);
-    document.getElementById('btn-generate-event-signal')?.addEventListener('click', generateEventSignal);
-    document.getElementById('btn-load-industry')?.addEventListener('click', loadIndustryChain);
-
-    initReview();
-    initSignals();
-    initMemory();
-    document.getElementById('btn-ingest')?.addEventListener('click', ingestText);
     initSignalLab();
 
     connectSSE();

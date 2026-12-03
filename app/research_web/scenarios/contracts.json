@@ -40,7 +40,7 @@
       ],
       "tool_families": [
         "research_read_source",
-        "datahub_get_financials",
+        "get_stock_financials",
         "research_run_script",
         "research_check_quality"
       ],
@@ -120,8 +120,8 @@
       ],
       "tool_families": [
         "research_read_source",
-        "datahub_search_news",
-        "datahub_query_table",
+        "get_financial_news",
+        "get_financial_data",
         "research_run_script",
         "research_check_quality"
       ],
@@ -202,7 +202,7 @@
       ],
       "tool_families": [
         "research_read_source",
-        "datahub_get_financials",
+        "get_stock_financials",
         "research_run_script",
         "research_check_quality"
       ],
@@ -281,7 +281,7 @@
         "trading-calendar"
       ],
       "tool_families": [
-        "datahub_get_market_bars",
+        "get_stock_kline",
         "research_run_script",
         "research_check_quality"
       ],
@@ -361,7 +361,7 @@
         "publication-time"
       ],
       "tool_families": [
-        "datahub_search_news",
+        "get_financial_news",
         "research_read_source",
         "research_check_quality"
       ],
@@ -442,7 +442,7 @@
       ],
       "tool_families": [
         "research_read_source",
-        "datahub_search_news",
+        "get_financial_news",
         "research_run_script",
         "research_check_quality"
       ],
@@ -522,7 +522,7 @@
       ],
       "tool_families": [
         "research_read_source",
-        "datahub_search_research",
+        "search_research_reports",
         "research_run_script",
         "research_check_quality"
       ],
@@ -605,7 +605,7 @@
       ],
       "tool_families": [
         "research_read_source",
-        "datahub_get_market_bars",
+        "get_stock_kline",
         "research_run_script",
         "research_check_quality"
       ],

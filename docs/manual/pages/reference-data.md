@@ -6,7 +6,7 @@
 是持续维护的选源入口，按行情数据和文本数据列出来源、覆盖、单位、访问条件和核验样例。
 [七域工具对照表](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-business-tools.md#七域工具缺口)
 列出当前工具、可复用的原生取数和缺口。
-当前账号开放的工具请查 [MCP 工具](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
+当前账号开放的工具请查 [数据工具（DataHub Tools）](../../../outputs/research-web-architecture/reference-mcp.html)及实际工具发现。
 
 ## A 股研究数据在哪里取
 
@@ -75,6 +75,17 @@ ProviderBinding 的 capability_id、source_id、datasets、implemented 和 seman
 研究台查询的 completed 只表示执行流程结束。数据结果自身可能为 complete、partial 或其他状态。
 经 MCP 查询时还要检查 data_success。冻结快照记录一次查询的真实结果，不自动修正缺口或授予回测资格。
 
+## 数据工具四态可用性模型
+
+52 个 Wind 七域业务工具的静态可用性状态由 `app/research_web/datahub/task_contracts.py`（`tool_availability`）与 `domains.py`（`domain_availability`）从 `IMPLEMENTED_BINDINGS`、`SOURCE_SPECS`（离线默认配置）与 `broker.DIRECT_CAPABILITY_ROUTES` 自动派生，在 HTTP `GET /api/research/data/tools`、MCP `tools/list` / `rwb_datahub_catalog`、内部 DSH 运行时工具目录及 `./rwb data domains|tools|describe|catalog` 中保持同一套 `availability` 状态：
+
+| 状态 | 派生判定规则（离线默认环境） | 工具数 | 典型说明 |
+| --- | --- | --- | --- |
+| `available` | 至少有一个免费/公开免配置数据源（如 `akshare`、`baostock`、`eastmoney_market`、`eastmoney_fund`、`global_indices`、`cls`、`bea_archive`、公开 `ext_*`）支持该工具的主结构化路径。 | 35 | 可直接调用结构化取数；具体日期/字段覆盖仍受来源语义与限流约束。 |
+| `credential_required` | 结构化执行仅由需账号/凭据或可选安装的受控源（`wind`、`tinysoft`、`ext_finance_mcp`、`mysql`、`openbb`、`ext_daole`）实现。 | 11 | 未配置对应凭据时 fail-closed 返回 `data_capability_unavailable`；`bond_data`（4 项）与 `analytics_data`（1 项）整域为 `credential_required`。 |
+| `qa_only` | 默认结构化数据集尚未接入（`implemented=False` 或路由未实现），但输入契约支持传 `question` 路由至 `ext_finance_mcp`（`alpha_query`）。 | 5 | `search_funds`、`get_fund_performance`、`get_fund_holders`、`get_fund_company_info`、`get_index_fundamentals`。 |
+| `planned` | 结构化数据绑定与 `question` 问答路由均尚未实现。 | 1 | `get_fund_price_indicators`（无 `question` 字段且 `fund_data/price_indicators` 未接入），执行显式返回 `data_capability_not_integrated`。 |
+
 ## 声明式路由与跨源等价边界
 
 DataHub 路由层（`app/research_web/datahub/broker.py`）通过声明式规则约束候选过滤与容灾边界，避免不同公共源因字段、单位或复权口径不一致导致静默错配：
@@ -89,10 +100,10 @@ DataHub 路由层（`app/research_web/datahub/broker.py`）通过声明式规则
 
 - **金融数据 MCP（`ext_finance_mcp`）**：除原始外部信封外，已提供 `market_bars / gangtise_raw_daily` 正式绑定（单只沪深 A 股、单次最多 367 自然日、日频不复权、拒绝 PIT/backtest）。
 - **OpenBB 可选适配器（`openbb`）**：通过 `RWB_OPENBB_PYTHON` 指向独立解释器执行，默认未配置；当前在 `external_data` 下提供 `equity_daily`、`equity_income`、`equity_balance`、`equity_cash`、`equity_ratios` 五个美股封闭数据集（`provider` 限 `nasdaq`/`cboe`/`tmx`），币种、金额尺度与历史 PIT 保持未认证。
-- **财联社电报（`cls`）与聚合情报源（`ext_golddata_intel`、`ext_wallstreetcn`、`ext_official_schedule`）**：`cls` 与 `ext_wallstreetcn` 为 `get_financial_news` 提供快讯标准字段字典（`id`、`content`、`published_at`、`source_url`、`doc_type="news_flash"`）；`ext_golddata_intel` 经 `providers_intel.py` 接入 `get_intel_feed`、`get_financial_news`、`search_announcements`；`ext_official_schedule` 经 `providers_event_sources.py` 接入 `get_economic_calendar`。前端与内部模块统一经 `POST /api/research/data/tools/{tool_name}/execute` 或 `/api/research/data/system/{scope_key}/*` 访问，不再使用已下线的 `/api/research/intel/*` 或旧 `/api/research/market/*` 取数接口。
+- **财联社电报（`cls`）与外部资讯源（`ext_golddata_intel`、`ext_golddata`、`ext_wallstreetcn`、`ext_official_schedule`）**：`cls`（`providers.py::cls_telegraph`）是 `search_news` 唯一默认数据源，服务 `get_financial_news`（提供 `id`、`content`、`published_at`、`source_url`、`doc_type="news_flash"`，并支持对本次最多 100 条快照做本地不区分大小写 `query` 过滤）；`ext_golddata_intel` 与 `ext_golddata` 分别通过 `get_intel_feed` 和 `get_stock_news` 直接调用，`ext_wallstreetcn` 仅作为显式 `external_data` 数据源按 `source="ext_wallstreetcn"` 传入（例如 `get_economic_data` / `DataHub.query`），两者均**不**作为 `get_financial_news` 的自动 failover 或 `search_announcements`（固定路由至 `ext_finance_mcp` / `gangtise_documents`）的数据源；`ext_official_schedule` 经 `providers_event_sources.py` 接入 `get_economic_calendar`。前端与内部模块统一经 `POST /api/research/data/tools/{tool_name}/execute` 或 `/api/research/data/system/{scope_key}/*` 访问，不再使用已下线的 `/api/research/intel/*` 或旧 `/api/research/market/*` 取数接口。
 - **腾讯全球指数（`global_indices`）**：经 `providers_global_indices.py` 并入 `index_data`（`get_index_quote` / `get_index_kline` 与 `DataHub.query_system`，固定九个境内外指数与近期日线，成交量单位保留未知）。
 - **圣路易斯联储 FRED（`ext_fred`）**：已接入 `economic_data` 域 `get_economic_series`，提供 `us_dff`（`DFF`）、`us_dgs10`（`DGS10`）、`us_cpi`（`CPIAUCSL`）、`us_unrate`（`UNRATE`）四项美国官方宏观序列（单次最多 366 天，复用原件冻结快照，不声明历史 PIT）。
-- **扩展七域工具与适配器状态（`company_profile`、`market_intraday`、`risk_metrics`、`bond_data`、`analytics_data`）**：`get_stock_basicinfo`、`get_stock_company_profile`、`get_fund_*` 与 `get_risk_metrics` 等 52 项七域工具已全部登记；其中 `bond_data`（4 项债券工具）及需商业凭据的 `get_financial_data` 在缺少 Wind/外部商业连接或本地组合持仓时按 fail-closed 返回显式缺失原因。
+- **扩展七域工具与四态边界**：52 项七域工具已全部登记；其中 35 项为 `available`，11 项为 `credential_required`（含 `bond_data` 4 项及 `get_financial_data` 等需商业/数据库凭据接口），5 项为 `qa_only`（仅支持 `question` 问答），1 项为 `planned`（`get_fund_price_indicators`），均保持 fail-closed 缺失声明。
 
 ## WorkDisk 本地化行情仓（local_store）与优先读链路
 

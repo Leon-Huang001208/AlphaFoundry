@@ -1,18 +1,17 @@
 # DataHub 业务工具与供应商契约
 
-源码实现，不代表常驻部署或 WeKnora 已刷新。业务工具使用原 OAuth scopes、账号 Host、
-BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第二套取数任务。
+源码实现，不代表常驻部署或 WeKnora 已刷新。业务工具现已实现 **HTTP API**（`/api/research/data/tools*`）、**入站 MCP**（`/mcp`）、**内部 DSH Agent**（`runtime/public-data.mjs` + `datahub-tools-schema.json`）与 **`./rwb data` CLI**（`domains|tools|describe|run|catalog`）四通道全量统一，共用同一套 7 域 52 工具契约、账号 Host、BusinessQuery、查询 id、status 分页、原件与冻结快照，不创建第二套取数任务。
+
+> **DSH Schema 投影与字段非冲突**：`task_contracts.dsh_schema_document()` 递归内联 `$defs`/`$ref` 并裁剪不被 DSH `assertSupportedJsonSchema` 接受的关键字（将 `anyOf` 转为 `oneOf`），服务端 `business_query()` 仍执行完整 Pydantic 校验；对声明了业务 `source` 字段的 `get_economic_data` / `get_financial_data`，DataHub 路由覆盖字段隔离为 `datahub_source`，对声明了 `refresh` 字段的 `get_stock_price_indicators` / `get_index_price_indicators` 同时保留在 `arguments` 与 `InternalToolQuery.refresh` 中。
 
 资产观察的沪深个股概览与 `get_stock_quote` 使用同一 DataHub 请求构造，显式来源及刷新仍由资产观察请求控制。指数页使用 `get_index_quote` 和 `get_index_kline` 对应的能力和参数，结果保存为原有查询快照。
 
 ## 工具目录
 
-七域是目录骨架，不是工具元组的附属字段。`mcp_facade/domains.py` 定义域的 id、中文名、
-说明、状态和有序工具清单；`mcp_facade/task_contracts.py` 从该清单派生每个工具的所属域，
-并在导入时校验“每个已注册工具恰好属于一个域、域内工具都存在、无重复归属”。
+七域是目录骨架，不是工具元组的附属字段。`app/research_web/datahub/domains.py` 是域目录权威，定义域的 id、中文名、说明、状态和有序工具清单；`app/research_web/datahub/task_contracts.py` 从该清单派生每个工具的所属域与代码级四态可用性（`available` 35 项、`credential_required` 11 项、`qa_only` 5 项、`planned` 1 项），并在导入时校验“每个已注册工具恰好属于一个域、域内工具都存在、无重复归属”（`mcp_facade/{domains,task_contracts}.py` 仅保留向后兼容薄重导出）。
 七个 Wind 业务域（`stock_data` 19、`fund_data` 11、`index_data` 7、`bond_data` 4、`financial_docs` 7、`economic_data` 3、`analytics_data` 1，共 52 个工具）已全部完成注册与合同定义；公告、新闻与研究文档域（`financial_docs`）
-提供财经电报快讯、沪深 A 股公告、关联资讯及内资研报列表。`economic_data` 提供宏观序列及本周跨市场财经日历。权威输入 schema 仍由
-`mcp_facade/task_contracts.py` 的模型生成，拒绝额外参数。
+提供财经电报快讯（`get_financial_news` 支持对最多 100 条 `cls` 快照做本地不区分大小写 `query` 过滤）、沪深 A 股公告、关联资讯及内资研报列表。`economic_data` 提供宏观序列及本周跨市场财经日历。权威输入 schema 仍由
+`datahub/task_contracts.py` 的模型生成，拒绝额外参数。
 
 | 域 | 中文 | 状态 | 工具 | 本批范围 |
 | --- | --- | --- | --- | --- |
@@ -25,32 +24,32 @@ BusinessQuery、查询 id、status 分页、原件和冻结快照，不创建第
 | stock_data | 股票数据 | available | search_assets | query/market；asset_type仅stock，不接受尚无映射的limit |
 | stock_data | 股票数据 | available | get_trading_calendar | 已发布的 CN 交易日历；为股票及后续金融域共用 |
 | fund_data | 基金数据 | available | get_fund_detail | 净值、档案、分红、已披露持仓 |
-| index_data | 指数与板块数据 | available | get_index_quote | 单个 index 最新报价；000/93开头.SH或399开头.SZ，不接受date或批量indexes |
-| index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数不复权历史日 K 线（经 `akshare`），必填起止日期 |
+| index_data | 指数与板块数据 | available | get_index_quote | 单个 CN 指数（`000/93*.SH`、`399*.SZ`）或全球九指数（`global-v1`）最新报价；`begin`/`end` 分钟线仅限沪深指数 |
+| index_data | 指数与板块数据 | available | get_index_kline | 单个沪深指数或全球九指数不复权历史日 K 线，必填起止日期 |
 | stock_data | 股票数据 | available | get_stock_market_snapshot | 分页获取沪深 A 股全市场行情快照 |
 | stock_data | 股票数据 | available | get_stock_limit_up_pool | 获取指定交易日的涨停池 |
 | stock_data | 股票数据 | available | get_stock_billboard | 获取个股龙虎榜 |
-| stock_data | 股票数据 | available | get_stock_company_profile | 获取公司概况和经营要点 |
+| stock_data | 股票数据 | available | get_stock_company_profile | 获取东财 F10 公司概况和经营要点 |
 | index_data | 指数与板块数据 | available | get_industry_classification_snapshot | 获取行业分组列表快照 |
-| bond_data | 债券数据 | available（需配置凭据） | get_bond_basicinfo / get_bond_issuer_info / get_bond_market_data / get_bond_financial_data | 经 `providers_bond.py` 接入 Wind/外部商业债券适配器；未配置凭据时 fail-closed 报错 |
-| financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；不支持关键词或日期过滤 |
+| bond_data | 债券数据 | credential_required | get_bond_basicinfo / get_bond_issuer_info / get_bond_market_data / get_bond_financial_data | 经 `ext_finance_mcp` 接入债券资料与问答（`wind` 尚未接入）；未配置凭据时 fail-closed 报错 |
+| financial_docs | 公告、新闻与研究文档 | available | get_financial_news | 最近 1–100 条财联社电报快讯快照，附原链接、发布时间与标准文档字段字典；`query` 执行本地不区分大小写过滤（非服务端历史检索） |
 | financial_docs | 公告、新闻与研究文档 | available | get_stock_disclosure | 获取个股公告列表和正文首页 |
-| financial_docs | 公告、新闻与研究文档 | available（需配置凭据） | get_company_announcements / search_announcements / search_research_reports | 岗底斯沪深 A 股公告与研报列表（需金融 MCP 凭据），保留公告日期、交易所、机构与 ID；未配置时 fail-closed |
+| financial_docs | 公告、新闻与研究文档 | available（部分 `credential_required`） | get_company_announcements / search_announcements / search_research_reports | 岗底斯沪深 A 股公告与研报列表（需金融 MCP 凭据），保留公告日期、交易所、机构与 ID；未配置时 fail-closed |
 | financial_docs | 公告、新闻与研究文档 | available | get_stock_news / get_intel_feed | Golddata 按沪深 A 股代码及 `ext_golddata_intel` 聚合的当前资讯快照，含来源给出的原文链接 |
-| economic_data | 宏观与行业数据 | available | get_economic_series / get_economic_data | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）、美国官方 FRED（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、纽约联储 `us_sofr`、美国财政部 `us_tga` 及世界银行 `world_cpi`，起止日期必填，不提供 PIT；`get_economic_data` 针对宏观 EDB 序列需商业/外部源配置 |
+| economic_data | 宏观与行业数据 | available | get_economic_series / get_economic_data | 中国四个宏观序列（`cn_cpi`/`cn_gdp`/`cn_pmi`/`cn_m2`）、美国官方 FRED（`us_dff`/`us_dgs10`/`us_cpi`/`us_unrate`）、纽约联储 `us_sofr`、美国财政部 `us_tga` 及世界银行 `world_cpi`，起止日期必填，不提供 PIT；`get_economic_data` 另支持 `bea_archive`、`tinysoft` 复权因子及显式 `ext_*` 数据集（Wind EDB 未接入） |
 | economic_data | 宏观与行业数据 | available | get_economic_calendar | Forex Factory / `ext_official_schedule` 跨市场经济事件，保留时区、币种、影响级别、预期与前值 |
-| analytics_data | 通用结构化取数 | available（需配置源/凭据） | get_financial_data | 只读参数化结构化取数适配器；需已配置 Wind/外部商业源或研究数据库，未配置时 fail-closed，不开放自然语言兜底 |
+| analytics_data | 通用结构化取数 | credential_required | get_financial_data | 只读参数化结构化取数适配器（`mysql` / `ext_finance_mcp` / `ext_daole`）；未配置源或凭据时 fail-closed |
 
 目录有两个读取方式，均不代表调用供应商：`tools/list` 在业务工具条目的 `_meta.rwb.business`
-标记所属域，并在结果级 `_meta.rwb.business_domains` 返回按七域分组的同名工具列表；
+标记所属域与 `availability`（四态可用性），并在结果级 `_meta.rwb.business_domains` 返回按七域分组的同名工具列表；
 `rwb_datahub_catalog` 的原有来源、绑定和能力字段保持，新增 `business_domains` 分组。
-每个分组条目包含工具名、内部 capability、说明和输入 schema。当前七域共 52 个业务工具（配合 7 个 `rwb_*` 公共工具共 59 个 scoped 工具），目录只投影当前令牌可见的工具。
+每个分组条目包含工具名、内部 capability、说明、`availability` 和输入 schema。当前七域共 52 个业务工具（配合 7 个 `rwb_*` MCP 配套工具共 59 个 scoped 工具），目录只投影当前令牌可见的工具。
 
 提交返回原 `id`；用 `rwb_datahub_status(query_id=id)` 读取。查询的 `source=auto` 是请求策略，
 实际来源看 `result.manifest.provider`，上游细分看 `provider_metadata.upstream_id`。
-三项 scope 仍须有效：`rwb.read rwb.data.query rwb.data.configured`。
+入站 MCP 现使用两级主 OAuth scope：`rwb.read`（4 个只读冻结工具）与 `rwb.data.configured`（52 项七域业务工具及 `rwb_datahub_catalog` / `status` / `cancel`）；旧 `rwb.data.query` 仅作向后兼容别名保留（兼容已有授权访问 `status`/`cancel`，不会静默升级为 `rwb.data.configured`）。
 旧授权不可发现新业务工具；服务端也检查调用权限，不能仅靠目录隐藏。
-原底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`）已从代码与目录中删除；`rwb.read + rwb.data.query` 暴露 6 个工具，启用 `rwb.data.configured` 时配套提供 7 个 `rwb_*` 公共工具与 52 个七域业务工具，全 scoped 目录共 59 个工具。
+原底层 raw 取数入口（`rwb_datahub_query`、`rwb_datahub_business_query`）已从代码与目录中删除；`rwb.read` + `rwb.data.configured` 暴露 7 个 `rwb_*` 公共工具与 52 个七域业务工具（全 scoped 目录共 59 个工具）。
 
 ## 七域工具缺口
 

@@ -183,8 +183,8 @@ def test_header_and_sidebar_follow_document_sections():
         "HTTP API",
         "数据字段与口径",
         "数据源清单",
-        "研究技能",
-        "MCP 工具",
+        "Skills（研究技能）",
+        "数据工具（DataHub Tools）",
         "术语表",
     ]
     assert 'href="glossary.html" aria-current="page">术语表</a>' in reference
@@ -269,18 +269,34 @@ def test_mcp_pages_publish_complete_tool_contracts():
 def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     from fastapi.testclient import TestClient
 
-    from app.research_web.capabilities.seeds import seed_packages
+    from app.research_web.capabilities.models import data_preflight
+    from app.research_web.capabilities.seeds import (
+        RECEIPT_GATED_SKILLS,
+        builtin_initial_status,
+        seed_packages,
+    )
     from app.research_web.main import create_app
 
     expected = defaultdict(dict)
     source = (ROOT / "docs/manual/skill-reference.md").read_text()
     entries = json.loads(source.split("```json\n", 1)[1].rsplit("```", 1)[0])
     packages = seed_packages()
+    assert len(packages) == 97
     assert entries.keys() == {cid for cid, _ in packages}
+    empty_catalog = {"sources": [], "bindings": []}
+    missing_contract_cids = set()
     for cid, package in packages:
         metadata = package["metadata"]
         entry = entries[cid]
         assert entry["kind"] == package["kind"], cid
+        assert entry["initial_status"] == builtin_initial_status(cid), cid
+        expected_readiness = data_preflight(metadata, empty_catalog)
+        assert entry["data_readiness"] == expected_readiness, cid
+        if any(
+            isinstance(item, dict) and item.get("code") == "data_contract_missing"
+            for item in expected_readiness.get("missing", [])
+        ):
+            missing_contract_cids.add(cid)
         for key in (
             "name",
             "category",
@@ -305,11 +321,28 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
             ], cid
         expected[metadata["category"]][cid] = entry
 
+    assert missing_contract_cids == (
+        {
+            "document-reading",
+            "company-research",
+            "market-commentary",
+            "factor-database-research",
+            "framework-research",
+        }
+        | (RECEIPT_GATED_SKILLS - {"chanlun"})
+    )
+    assert len(missing_contract_cids) == 22
+
     parent = "reference-skills.html"
     index = (ARTIFACTS / parent).read_text()
-    assert f'{sum(entry["kind"] == "skill" for entry in entries.values())} 项' in index
+    skill_count = sum(entry["kind"] == "skill" for entry in entries.values())
+    assert f"{skill_count} 项，其中投资大师 33 项" in index
+    assert f"{len(entries)} 项" in index
+    assert "Workflow（4 项）" in index
+    assert "Method（10 项）" in index
     assert {
         "内置技能分类",
+        "研究流程与推理方法",
         "skill-的输入与依赖",
         "状态与版本",
         "输出与质量判断",
@@ -321,18 +354,21 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     assert rows.keys() == skill_category_names()
     assert len(rows) == len(expected) and set(rows.values()) == expected.keys()
     by_href = {entry["href"]: entry["text"] for entry in search_entries(index)}
+    oneil = by_href["reference-skills-investors-international.html#william-oneil-perspective"]
+    assert "CAN SLIM" in oneil and "欧奈尔" in oneil
     client = TestClient(create_app())
     for filename, title in rows.items():
         response = client.get(f"/api/research/documentation/{filename}")
         assert response.status_code == 200, filename
         assert "sandbox allow-scripts;" in response.headers["content-security-policy"]
         content = response.text
+        assert "计算器默认停用，实际运行前须验证字段映射" not in content, filename
         assert f"<h1>{title}</h1>" in content
         assert f'aria-current="page" href="{filename}">{title}</a>' in content
         assert (
             '<details class="nav-branch" open><summary><a href="reference-skills.html">' in content
         )
-        assert f'<a href="{parent}">研究技能</a> / {title}' in content
+        assert f'<a href="{parent}">Skills（研究技能）</a> / {title}' in content
         body = content.split('<h2 id="分类条目">', 1)[1].split('<nav class="pager"', 1)[0]
         listing, *sections = re.split(r'<h2 id="([-a-z0-9]+)">', body)
         assert dict(re.findall(r'<a href="#([-a-z0-9]+)">([^<]+)</a>', listing)) == {
@@ -342,6 +378,19 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
         for cid, detail in zip(sections[::2], sections[1::2]):
             entry = expected[title][cid]
             assert unescape(detail.split("</h2>", 1)[0]) == entry["name"], cid
+            if cid in missing_contract_cids:
+                assert "data_contract_missing" in detail, cid
+                row_pattern = re.search(
+                    rf'<a href="#{re.escape(cid)}">.*?</tr>', listing, re.DOTALL
+                )
+                assert row_pattern and "data_contract_missing" in row_pattern.group(0), cid
+            if cid == "chanlun":
+                assert "data_contract_missing" not in detail
+                assert "默认停用" not in detail
+                row_pattern = re.search(r'<a href="#chanlun">.*?</tr>', listing, re.DOTALL)
+                assert row_pattern
+                assert "data_contract_missing" not in row_pattern.group(0)
+                assert "默认停用" not in row_pattern.group(0)
             for label in ("用途", "输入字段", "使用示例", "输出与核对", "工具依赖", "适用限制"):
                 assert f"<strong>{label}</strong>" in detail, (cid, label)
             for key in [
@@ -419,14 +468,56 @@ def test_center_links_and_legacy_fragments_have_destinations():
 
 
 def test_one_snapshot_preserves_all_operation_anchors():
+    from app.research_web.main import create_app
+
     snapshot = json.loads((ROOT / "docs/manual/api-reference.json").read_text())
+    spec = create_app().openapi()
+    live_ops = set()
+    live_params = 0
+    for path, item in spec["paths"].items():
+        if path.startswith("/static/"):
+            continue
+        for method, operation in item.items():
+            if method.lower() in {"get", "post", "put", "patch", "delete", "head", "options"}:
+                live_ops.add(f"{method.upper()} {path}")
+                live_params += len(operation.get("parameters") or [])
+
     operations = []
+    snapshot_ops = set()
     for domain in snapshot["domains"]:
         anchors = document("reference-api-" + domain["slug"] + ".html").operations
         assert len(anchors) == domain["operations"]
         operations.extend(anchors)
-    assert len(operations) == 446
+        headers = re.findall(
+            r"^### (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) ([^\n]+)$",
+            domain["markdown"],
+            re.MULTILINE,
+        )
+        assert len(headers) == domain["operations"]
+        for method, path in headers:
+            snapshot_ops.add(f"{method} {path}")
+
+    assert len(operations) == 454
+    assert snapshot_ops == live_ops
+    assert snapshot["summary"] == {
+        "operations": 454,
+        "parameters": live_params,
+        "named_response_schemas": 9,
+        "untyped_response_operations": 445,
+    }
+    datahub_domain = next(d for d in snapshot["domains"] if d["slug"] == "datahub")
+    for route in (
+        "GET /api/research/data/local-store/status",
+        "GET /api/research/data/local-store/datasets/{dataset_id}/gaps",
+        "POST /api/research/data/local-store/sync",
+    ):
+        assert f"### {route}" in datahub_domain["markdown"]
     assert operations == document("api-manual.html").operations
+    api_manual = (ARTIFACTS / "api-manual.html").read_text()
+    assert (
+        f"{live_params} 个业务参数说明与 9 个已登记命名 2xx 响应结构；其余 445 个操作的响应结构尚未登记"
+        in api_manual
+    )
 
 
 def test_design_routes_legacy_anchors_to_short_topics():
@@ -471,6 +562,22 @@ def test_data_source_page_uses_repository_inventory_and_maintenance_rules():
     ) in page.links
     assert name in document("guide-data.html").links
     assert name in document("reference-data.html").links
+
+
+def test_data_source_catalog_has_offline_filters_and_responsive_table_css():
+    artifact = (ARTIFACTS / "reference-data-sources.html").read_text()
+    catalog = json.loads((ROOT / "docs/manual/data-sources-catalog.json").read_text())
+    assert 'id="ds-catalog"' in artifact
+    assert 'id="ds-toolbar"' in artifact
+    assert 'id="ds-filter-input"' in artifact
+    assert 'class="ds-legacy-group" id="ds-legacy-group"' in artifact
+    assert artifact.count('<article class="ds-card"') == len(catalog["items"])
+    assert ".nw,.nw code{white-space:nowrap;overflow-wrap:normal}" in artifact
+    assert "td:first-child{white-space:nowrap" not in artifact
+    script = artifact.split("<script>")[-1].split("</script>")[0]
+    assert "applyDsFilter" in script
+    for network_call in ("fetch(", "XMLHttpRequest", "WebSocket", "localStorage"):
+        assert network_call not in script
 
 
 def test_search_is_inline_and_includes_body_fields_and_tools():
@@ -532,6 +639,158 @@ def test_mcp_reference_names_match_the_released_tool_definitions():
     assert documented == names
 
 
+def test_mcp_reference_all_52_json_examples_validate_against_business_query():
+    from app.research_web.datahub.domains import DOMAINS
+    from app.research_web.datahub.task_contracts import business_query
+
+    md = (ROOT / "docs/manual/pages/reference-mcp.md").read_text()
+    sections = re.split(r"(?m)^(?=### )", md)
+    tool_sections = {
+        match.group(1): match.group(2)
+        for sec in sections[1:]
+        if (match := re.match(r"^### ([a-z0-9_]+)\s*\n(.*)", sec, re.DOTALL))
+    }
+    tools = [tool for domain in DOMAINS for tool in domain.tools]
+    assert len(tools) == 52
+    for tool_name in tools:
+        assert tool_name in tool_sections, tool_name
+        example_block = tool_sections[tool_name].split("#### 调用示例", 1)[1].split("#### ", 1)[0]
+        json_match = re.search(r"```json\n(.*?)\n```", example_block, re.DOTALL)
+        assert json_match, tool_name
+        payload = json.loads(json_match.group(1))
+        args = (
+            dict(payload["arguments"])
+            if isinstance(payload, dict) and "arguments" in payload and "name" in payload
+            else dict(payload)
+        )
+        args.setdefault("request_id", "11111111-1111-1111-1111-111111111111")
+        _req_id, query = business_query(tool_name, args)
+        assert query.capability, tool_name
+
+
+def test_datahub_tools_catalog_and_mcp_docs_match_live_availability_and_sources():
+    from app.research_web.datahub.broker import DIRECT_CAPABILITY_ROUTES
+    from app.research_web.datahub.catalog import IMPLEMENTED_BINDINGS, build_catalog
+    from app.research_web.datahub.domains import DOMAINS, domain_availability
+    from app.research_web.datahub.task_contracts import (
+        _STOCK_RESEARCH_DATASETS,
+        _STOCK_SAMPLE_ROUTES,
+        tool_availability,
+        tool_availability_detail,
+    )
+
+    catalog = json.loads((ROOT / "docs/manual/datahub-tools-catalog.json").read_text())
+    assert catalog["summary"] == {"domains": 7, "tools": 52}
+    assert [item["id"] for item in catalog["domains"]] == [item.id for item in DOMAINS]
+
+    badge_classes = {
+        "available": "mcp-badge--live",
+        "credential_required": "mcp-badge--cred",
+        "qa_only": "mcp-badge--adapter",
+        "planned": "mcp-badge--planned",
+    }
+
+    md = (ROOT / "docs/manual/pages/reference-mcp.md").read_text()
+    sections = re.split(r"(?m)^(?=### )", md)
+    tool_sections = {
+        match.group(1): match.group(2)
+        for sec in sections[1:]
+        if (match := re.match(r"^### ([a-z0-9_]+)\s*\n(.*)", sec, re.DOTALL))
+    }
+
+    implemented_pairs = set(IMPLEMENTED_BINDINGS)
+    for binding in build_catalog(environ={}, connection_statuses={})["bindings"]:
+        if binding.get("implemented"):
+            implemented_pairs.add((binding["source_id"], binding["capability_id"]))
+    for cap, source_id in DIRECT_CAPABILITY_ROUTES.items():
+        implemented_pairs.add((source_id, cap))
+    for route_info in _STOCK_SAMPLE_ROUTES.values():
+        implemented_pairs.add((route_info[0], "external_data"))
+    for _ in _STOCK_RESEARCH_DATASETS.values():
+        implemented_pairs.add(("ext_eastmoney", "external_data"))
+    all_implemented_sources = {source for source, _ in implemented_pairs}
+
+    for domain_entry, domain_obj in zip(catalog["domains"], DOMAINS):
+        assert domain_entry["status"] == domain_availability(domain_obj.id)
+        assert [t["name"] for t in domain_entry["tools"]] == list(domain_obj.tools)
+        for tool_entry in domain_entry["tools"]:
+            tool_name = tool_entry["name"]
+            detail = tool_availability_detail(tool_name)
+            assert tool_entry["availability"] == detail["status"] == tool_availability(tool_name)
+            assert tool_entry["badge_label"] == detail["badge_label"]
+            assert tool_entry["implemented_sources"] == detail["implemented_sources"]
+            assert tool_entry["public_sources"] == detail["public_sources"]
+            assert tool_entry["credential_sources"] == detail["credential_sources"]
+            assert tool_entry["supports_qa"] == detail["supports_qa"]
+
+            html_page = (
+                ARTIFACTS / f"reference-mcp-{tool_name.replace('_', '-')}.html"
+            ).read_text()
+            expected_cls = badge_classes[detail["status"]]
+            assert (
+                f'<span class="mcp-badge {expected_cls}">{detail["badge_label"]}</span>'
+                in html_page
+            ), tool_name
+
+            src_block = (
+                tool_sections[tool_name].split("#### 底层已接入数据源", 1)[1].split("\n## ", 1)[0]
+            )
+            doc_sources = {
+                line.split("|")[2].strip().strip("`")
+                for line in src_block.splitlines()
+                if line.startswith("|")
+                and not line.startswith("| ---")
+                and not line.startswith("| 优先级")
+            }
+            if detail["status"] == "planned":
+                assert doc_sources == {"planned"}, tool_name
+            else:
+                allowed_sources = set(detail["implemented_sources"]) | (
+                    {"ext_finance_mcp"} if detail["supports_qa"] else set()
+                )
+                assert doc_sources <= allowed_sources, (tool_name, doc_sources, allowed_sources)
+                assert set(detail["implemented_sources"]) <= doc_sources, (
+                    tool_name,
+                    detail["implemented_sources"],
+                    doc_sources,
+                )
+                assert doc_sources <= all_implemented_sources | {"ext_finance_mcp"}, tool_name
+
+
+def test_mcp_docs_hygiene_covers_7_rwb_tools_and_two_tier_oauth_scopes():
+    reference_mcp = (ROOT / "docs/manual/pages/reference-mcp.md").read_text()
+    guide_mcp = (ROOT / "docs/manual/pages/guide-mcp.md").read_text()
+    expected_tools = {
+        "rwb_capabilities_list",
+        "rwb_datasets_list",
+        "rwb_dataset_read",
+        "rwb_source_read",
+        "rwb_datahub_catalog",
+        "rwb_datahub_status",
+        "rwb_datahub_cancel",
+    }
+    for name in expected_tools:
+        assert name in reference_mcp, name
+    for doc_root in (ROOT / "docs/manual", ROOT / "scripts"):
+        for file in doc_root.rglob("*"):
+            if file.is_file() and file.suffix in {".md", ".py", ".mjs", ".json"}:
+                text = file.read_text(encoding="utf-8", errors="ignore")
+                for forbidden in (
+                    "rwb.job.status",
+                    "rwb.job.cancel",
+                    "rwb_job_status",
+                    "rwb_job_cancel",
+                ):
+                    assert forbidden not in text, (file, forbidden)
+    assert "rwb.data.configured" in reference_mcp
+    assert "rwb.data.configured" in guide_mcp
+    assert "rwb.data.query" not in guide_mcp
+    # Any mention of rwb.data.query in reference-mcp.md is strictly a legacy-alias note, never primary scope.
+    for line in reference_mcp.splitlines():
+        if "rwb.data.query" in line:
+            assert "别名" in line or "已废弃" in line, line
+
+
 def test_builder_consumes_one_json_line_without_waiting_for_pipe_eof(tmp_path):
     legacy = {"outputs/research-web-architecture/index.html": '<h1 id="overview">Architecture</h1>'}
     with (tmp_path / "generated.json").open("wb") as output:
@@ -554,3 +813,55 @@ def test_builder_consumes_one_json_line_without_waiting_for_pipe_eof(tmp_path):
             process.stderr.close()
     generated = json.loads((tmp_path / "generated.json").read_text())
     assert "guide-data.html" in generated
+
+
+def test_four_channel_unification_and_cli_examples_documented():
+    reference_mcp = (ROOT / "docs/manual/pages/reference-mcp.md").read_text()
+    reference_html = (ARTIFACTS / "reference-mcp.html").read_text()
+    for channel_marker in (
+        "/api/research/data/tools",
+        "/mcp",
+        "datahub-tools-schema.json",
+        "./rwb data",
+    ):
+        assert channel_marker in reference_mcp, channel_marker
+        assert channel_marker in reference_html, channel_marker
+
+    for subcommand in (
+        "./rwb data domains",
+        "./rwb data tools",
+        "./rwb data describe",
+        "./rwb data run",
+        "./rwb data catalog",
+    ):
+        assert subcommand in reference_mcp, subcommand
+        assert subcommand in reference_html, subcommand
+
+    assert "cli-调用入口rwb-data" in set(document("reference-mcp.html").ids)
+    sample_tool_html = (ARTIFACTS / "reference-mcp-get-fund-detail.html").read_text()
+    assert 'href="reference-mcp.html#cli-调用入口rwb-data"' in sample_tool_html
+
+    glossary = (ROOT / "docs/manual/pages/glossary.md").read_text()
+    guide_data = (ROOT / "docs/manual/pages/guide-data.md").read_text()
+    ops_guide = (ROOT / "docs/manual/pages/operations-guide.md").read_text()
+    design_guide_md = (ROOT / "docs/manual/pages/design-weknora-datahub.md").read_text()
+    for text in (glossary, guide_data, ops_guide, design_guide_md):
+        assert "./rwb data" in text
+
+    data_sources_md = (ROOT / "docs/DATA_SOURCES.md").read_text()
+    assert "datahub_get_external_data" not in data_sources_md
+
+    app_cli_md = (ROOT / "docs/modules/app_cli.md").read_text()
+    for sub in ("domains", "tools", "describe", "run", "catalog"):
+        assert sub in app_cli_md
+
+
+def test_skill_reference_has_no_legacy_datahub_tool_dependencies():
+    source = (ROOT / "docs/manual/skill-reference.md").read_text()
+    entries = json.loads(source.split("```json\n", 1)[1].rsplit("```", 1)[0])
+    for cid, entry in entries.items():
+        for tool in entry.get("required_tools", []):
+            assert not tool.startswith("datahub_"), (cid, tool)
+        for step in entry.get("steps", []):
+            for tool in step.get("tools", []):
+                assert not tool.startswith("datahub_"), (cid, tool)

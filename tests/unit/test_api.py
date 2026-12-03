@@ -57,7 +57,11 @@ class TestLegacyWebStaticAssets:
             re.MULTILINE,
         )
         js_files = sorted((static_dir / "js").glob("*.js"))
-        assert js_files, "Expected legacy JS modules under app/web/static/js"
+        assert len(js_files) == 17, f"Expected 17 retained JS modules, got {len(js_files)}"
+        all_web_files = [p for p in web_dir.rglob("*") if p.is_file()]
+        assert (
+            len(all_web_files) == 22
+        ), f"Expected 22 retained app/web files, got {len(all_web_files)}"
 
         static_paths: set[str] = set(html_refs)
         for js_file in js_files:
@@ -83,13 +87,39 @@ class TestLegacyWebStaticAssets:
 
     def test_deleted_class_a_assets_return_404_and_have_no_dangling_references(self):
         static_dir = REPO_ROOT / "app" / "web" / "static"
-        deleted_assets = ("script.js", "js/closed-loop.js")
+        deleted_assets = (
+            "script.js",
+            "js/closed-loop.js",
+            "js/scenario.js",
+            "js/review.js",
+            "js/ingest.js",
+            "js/industry.js",
+            "js/navigation-curation.js",
+            "js/signals.js",
+            "js/signal-detail.js",
+            "js/search.js",
+            "js/event-signal.js",
+            "js/memory.js",
+        )
         for rel_asset in deleted_assets:
             assert not (static_dir / rel_asset).exists()
             resp = client.get(f"/static/{rel_asset}")
             assert resp.status_code == 404, f"Deleted asset /static/{rel_asset} must return 404"
 
-        retired_names = ("closed-loop" + ".js", "script" + ".js")
+        retired_names = (
+            "closed-loop.js",
+            "script.js",
+            "scenario.js",
+            "review.js",
+            "ingest.js",
+            "industry.js",
+            "navigation-curation.js",
+            "signals.js",
+            "signal-detail.js",
+            "search.js",
+            "event-signal.js",
+            "memory.js",
+        )
         scan_roots = ("app/web", "app/api", "app/research_web", "tests", "scripts")
         skip_parts = {"__pycache__", "node_modules", "shell-dist", "qa-dist"}
         allowed_suffixes = {".py", ".js", ".mjs", ".ts", ".tsx", ".html", ".css", ".sh"}
@@ -110,7 +140,7 @@ class TestLegacyWebStaticAssets:
                 for needle in retired_names:
                     if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(needle)}(?![A-Za-z0-9_-])", text):
                         dangling.append(f"{file_path.relative_to(REPO_ROOT)}:{needle}")
-        assert dangling == [], f"Dangling Class A references found: {dangling}"
+        assert dangling == [], f"Dangling retired asset references found: {dangling}"
 
 
 # ─── 资产分析 ───────────────────────────────────────────
@@ -118,12 +148,12 @@ class TestLegacyWebStaticAssets:
 
 class TestAssetsAPI:
     def test_analyze_asset(self):
-        from datetime import datetime, timezone
+        from datetime import UTC, datetime
 
         mock_service = MagicMock()
         mock_snapshot = AssetAnalysisSnapshot(
             canonical_id="600000.SH",
-            as_of=datetime(2026, 5, 5, 12, 0, 0, tzinfo=timezone.utc),
+            as_of=datetime(2026, 5, 5, 12, 0, 0, tzinfo=UTC),
             financial={"revenue": {"ttm": 15000000000}},
             valuation={"pe_ttm": 24.9},
         )
@@ -173,12 +203,12 @@ class TestAssetsAPI:
             app.dependency_overrides.pop(get_asset_service, None)
 
     def test_analyze_with_as_of(self):
-        from datetime import datetime, timezone
+        from datetime import UTC, datetime
 
         mock_service = MagicMock()
         mock_snapshot = AssetAnalysisSnapshot(
             canonical_id="000001.SZ",
-            as_of=datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
+            as_of=datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC),
         )
         mock_service.generate_snapshot = AsyncMock(return_value=mock_snapshot)
 
@@ -546,12 +576,12 @@ class TestIngestAPI:
 
 class TestPipelineAPI:
     def test_run_asset_analysis(self):
-        from datetime import datetime, timezone
+        from datetime import UTC, datetime
 
         mock_snapshot = AssetAnalysisSnapshot(
             snapshot_id="snap-001",
             canonical_id="asset-001",
-            as_of=datetime.now(timezone.utc),
+            as_of=datetime.now(UTC),
         )
 
         # Create a mock pipeline that returns the expected snapshot

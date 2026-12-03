@@ -29,12 +29,13 @@ import { createSessionSearch } from './session-search.mjs';
 import { downloadAnswer } from './answer-actions.mjs';
 import { empty, isClawWelcome, renderClawWelcome, renderConversation, copyResearchText, renderHistory } from './views.mjs';
 import { icon } from './icons.mjs';
-import { renderReportWorkspace } from './report-workspace.mjs';
+import { renderReportWorkspace, reportHref } from './report-workspace.mjs';
 import { createReportOperations } from './report-operations.mjs';
 import { researchRecipes, renderResearchRecipes } from './research-report.mjs';
 import { renderComposer, renderQuickSkills, removeTabbitMentionQuery, slashKey, skillMatches, tabbitKey, tabbitMentionQuery } from './composer.mjs';
 import { catalogLabel, focusContextControl, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, primaryRailModel, renderAppearancePicker, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
-import { contextPanelModel, sidebarModel, topbarModel } from './shell-bridge.mjs';
+import { assetWorkspaceModel, contextPanelModel, createPhase3ModelBuilders, fingptWorkspaceModel, marketWorkspaceModel, sidebarModel, topbarModel, workspaceNoticesModel } from './shell-bridge.mjs';
+import { marketDashboardViewModel } from './market-dashboard-view.mjs';
 
 import { createCapabilityController } from './capability-controller.mjs';
 import { renderCreationArtifacts } from './capabilities.mjs';
@@ -50,7 +51,8 @@ import { readAssetObservation } from './asset-workspace.mjs';
 import { assetHref, assetTopicKey } from './asset-navigation.mjs';
 import { renderOperations } from './operations.mjs';
 import { createIntelController, renderIntel } from './intel.mjs';
-import { createEventResearchWorkspace } from './strategy-validation.mjs';
+import { createEventLab, renderEventLab } from './event-lab.mjs';
+import { createStrategyValidation } from './strategy-validation.mjs';
 import { createDiscoveryController, renderDiscovery } from './discovery.mjs';
 import { packResults } from './pack-ui.mjs';
 import { createScenarioController, renderScenarioPanel, scenarioLaunchContext } from './scenarios.mjs';
@@ -72,6 +74,36 @@ import { createEmbedBridge, createFrameworkLoadGuard, isNativeFramework } from '
 const frameworkLoadGuard = createFrameworkLoadGuard();
 const frameworkEmbedBridge = createEmbedBridge({ origin: globalThis.location?.origin || null, logger: safeLog });
 let frameworkEmbedFrame = null;
+let lastBoundFrameworkFrame = null;
+let lastBoundFrameworkSlug = '';
+let lastBoundFrameworkRevision = '';
+const REACT_WORKSPACE_SELECTOR = '[data-rwb-react-intel], [data-rwb-react-simulation], [data-rwb-react-skills], [data-rwb-react-reports], [data-rwb-react-operations], [data-rwb-react-claw-views], [data-rwb-react-progress], [data-rwb-react-account-history], [data-rwb-react-overlays]';
+const inReactPhase3OwnedDom = (target) => Boolean(target?.closest?.(REACT_WORKSPACE_SELECTOR) && !target?.closest?.('[data-plugin-workspace]'));
+const reactOverlays = { rename: null, del: null, purge: null, doc: null };
+function bindFrameworkIframe(el, slug = state.route.frameworkSlug || '', revision = frameworkState.data?.snapshot?.revision || '') {
+  if (!el) {
+    if (!lastBoundFrameworkFrame || !lastBoundFrameworkFrame.isConnected) {
+      lastBoundFrameworkFrame = null;
+      lastBoundFrameworkSlug = '';
+      lastBoundFrameworkRevision = '';
+      frameworkEmbedFrame = null;
+      frameworkEmbedBridge.clear();
+    }
+    return;
+  }
+  const nextSlug = String(slug || '');
+  const nextRev = String(revision || '');
+  if (el === lastBoundFrameworkFrame && el.isConnected && nextSlug === lastBoundFrameworkSlug && nextRev === lastBoundFrameworkRevision) return;
+  lastBoundFrameworkFrame = el;
+  lastBoundFrameworkSlug = nextSlug;
+  lastBoundFrameworkRevision = nextRev;
+  frameworkEmbedFrame = el;
+  frameworkEmbedBridge.clear();
+  if (frameworkState.data) {
+    try { frameworkEmbedBridge.bind(el, frameworkState.data, crypto.randomUUID()); }
+    catch (error) { safeLog('framework_embed_bind_failed', { error: error.name }); }
+  }
+}
 frameworkEmbedBridge.setTheme(document.documentElement?.dataset?.theme || 'light');
 if (globalThis.MutationObserver && document.documentElement) {
   new MutationObserver(() => { frameworkEmbedBridge.setTheme(document.documentElement.dataset.theme); assetBridge.mountIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -191,12 +223,17 @@ let reportPageLoading = false; let reportPageError = ''; let reportReadGeneratio
 let automationFormOpen = false; let automationBusy = false;
 let selectedConnectionConfiguration = null; let connectionConfigRequestGeneration = 0; let migrationOpen = false; let connectionDetailOpen = true; let connectionProbeBusy = false; let localIntegrationProbeBusy = false; let localVerificationTarget = ''; let localCategory = 'all'; let officeConsentConfirmation = ''; let localStatusExpiryTimer = null;
 let lastContextTrigger = null;
-let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '' };
+let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '', paused: false, checkedAt: '', controlPending: false, controlError: '', controlMessage: '', targetUserId: '', users: [] };
 let discoveryTrackingRequestGeneration = 0;
+let runtimeRefreshState = { pending: false, refreshedAt: '', error: '', errorCode: '', errorStatus: null };
+let appearanceSyncState = { status: 'local', message: '当前仅保存在本机' };
+let appearanceRequestGeneration = 0;
+let sourceAuthCheckOverrides = {};
 let deliveryChannelsSettingsState = { items: [], loading: false, saving: false, error: '', errorStatus: null, errorCode: '' };
 let deliveryChannelsRequestGeneration = 0;
 let chartPreferencesState = { data: null, loading: false, saving: false, error: '' };
 let chartPreferencesRequestGeneration = 0;
+const isMobileViewport = () => Boolean(globalThis.window?.matchMedia?.('(max-width: 1050px)')?.matches);
 const executionEvidenceExpiry = createExecutionEvidenceExpiry({ getSources: () => catalog.connections.sources, isActive: () => Boolean(root.querySelector('[data-connection-workbench]')), onExpire: () => render() });
 let frameworkState = { status: 'idle', catalog: null, data: null, slug: '', error: '' };
 let frameworkBot = { open: false, mode: 'explain', sessionId: '', detail: null, draft: '', busy: false, error: '', errorCode: '' };
@@ -266,7 +303,58 @@ const localIntegrationFilter = createLocalIntegrationFilter({
   render: () => render(),
 });
 const intelController = createIntelController({ onChange: () => { if (state.route.page === 'intel') render(); } });
-const eventResearch = createEventResearchWorkspace({ api, getRoute: () => state.route, onChange: render });
+const currentEventResearchView = (route = state.route) => {
+  if (route?.page === 'intel' && route.intelTab === 'timeline') return 'timeline';
+  if (route?.page !== 'simulation') return null;
+  if (route.simulationView === 'events') return 'studies';
+  if (route.simulationView === 'scores' || route.simulationView === 'strategies') return route.simulationView;
+  return null;
+};
+const eventLabController = createEventLab({
+  request: (...args) => api.request(...args),
+  onChange: () => {
+    const view = currentEventResearchView();
+    if (view && view !== 'strategies') render();
+  },
+});
+const strategyController = createStrategyValidation({
+  api,
+  onChange: () => {
+    if (currentEventResearchView() === 'strategies') render();
+  },
+});
+const eventResearch = {
+  eventLab: eventLabController,
+  strategy: strategyController,
+  isActiveRoute: () => Boolean(currentEventResearchView()),
+  owns: event => Boolean(event.target?.closest?.('.strategy-validation') || event.target?.closest?.('.event-lab')),
+  showsEtfErrors: () => state.route.page === 'simulation' && currentEventResearchView() !== 'strategies',
+  render() {
+    const view = currentEventResearchView();
+    if (view === 'strategies') return strategyController.render();
+    return view ? renderEventLab(eventLabController.state) : '';
+  },
+  activate() {
+    const view = currentEventResearchView();
+    if (view === 'strategies') return strategyController.activate();
+    if (view) return eventLabController.activate(view);
+  },
+  deactivate() {
+    eventLabController.deactivate();
+    strategyController.deactivate();
+  },
+  restore(container) {
+    const view = currentEventResearchView();
+    if (view && view !== 'strategies') eventLabController.restore(container);
+  },
+  handleInput(event) {
+    const ctrl = event.target?.closest?.('.strategy-validation') ? strategyController : event.target?.closest?.('.event-lab') ? eventLabController : null;
+    if (!ctrl) return false;
+    void ctrl.handle(event);
+    return true;
+  },
+  handle: event => (event.target?.closest?.('.strategy-validation') ? strategyController : event.target?.closest?.('.event-lab') ? eventLabController : null)?.handle(event) || false,
+};
 const scenarioController = createScenarioController({ api, changed: () => render(), onOpen: async result => { if (controller.openScenarioHandoff(result)) await showRoute(); } });
 const assetResearch = createAssetResearchController({api,changed:()=>paintAssetResearch(),onResearch:context=>scenarioController.open(context)});
 const discoveryController = createDiscoveryController({ api, onChange: () => { if (state.route.page === 'intel' && state.route.intelTab === 'discovery') render(); }, onNavigate: (mode, sessionId) => { if (sessionId && ['fingpt', 'claw'].includes(mode)) location.hash = `#/${mode}?session=${encodeURIComponent(sessionId)}`; } });
@@ -314,10 +402,15 @@ const assetBridge = createAssetPageBridge({
 const isAssetPage = () => assetBridge.isAssetPage();
 function paintAssetResearch() {
   const slot=root.querySelector('[data-asset-research-slot]'); if(!slot || !isAssetPage())return;
+  const html=renderAssetResearch(assetResearch.state);
+  if (slot.dataset.renderedHtml === html && slot.firstElementChild) return;
   const active=document.activeElement, focus=slot.contains(active)?active.id:null;
+  const actionKey=slot.contains(active)&&!focus?active.getAttribute?.('data-asset-research-action'):null;
   const selection=focus && ['INPUT','TEXTAREA'].includes(active.tagName)?{start:active.selectionStart,end:active.selectionEnd}:null;
-  slot.innerHTML=renderAssetResearch(assetResearch.state);
+  slot.innerHTML=html;
+  slot.dataset.renderedHtml=html;
   if(focus){const replacement=document.getElementById(focus);replacement?.focus({preventScroll:true});if(selection?.start!==null && selection?.start!==undefined)replacement?.setSelectionRange?.(selection.start,selection.end);}
+  else if(actionKey){slot.querySelector(`[data-asset-research-action="${actionKey}"]`)?.focus({preventScroll:true});}
 }
 function syncAssetResearch() {
   if(!isAssetPage()){assetResearch.deactivate();return;}
@@ -349,7 +442,7 @@ const sessionActions = createSessionActions({
   setSuccess: value => { success = value; },
   safeLog,
 });
-sessionActions.bindPointerEvents();
+if (!workbench) sessionActions.bindPointerEvents();
 const capabilityActions = createCapabilityActions({
   api,
   controller,
@@ -454,7 +547,7 @@ const assetForms = createAssetForms({
   owner: () => workbenchOwner(),
   generation: () => pageGeneration,
   pollObservation: (record, ticket) => assetBridge.pollObservation(record, ticket),
-  loadWorkspace: () => loadAssetWorkspace(),
+  loadWorkspace: () => loadAssetWorkspace(workbenchOwner(), { reload: true }),
   render: () => render(),
   setSuccess: value => { success = value; },
   setError: value => { state.error = value; },
@@ -543,57 +636,181 @@ async function loadDiscoveryTrackingStatus() {
       mode: 'standalone',
       httpStatus: null,
       detail: '当前处于单机运行模式（未挂载多用户发现追踪网关）。',
+      paused: false,
+      checkedAt: '',
+      controlPending: false,
+      controlError: '',
+      controlMessage: '',
+      targetUserId: '',
+      users: [],
     };
     if (state.route.page === 'settings') render();
     return;
   }
-  discoveryTrackingState = { ...discoveryTrackingState, mode: 'loading' };
+  discoveryTrackingState = { ...discoveryTrackingState, mode: 'loading', controlError: '', controlMessage: '' };
   if (state.route.page === 'settings') render();
   try {
-    const response = await fetch('/api/server/discovery-tracking-status', { credentials: 'same-origin', cache: 'no-store' });
+    const data = await api.discoveryTrackingStatus();
     if (generation !== discoveryTrackingRequestGeneration) return;
-    if (response.status === 404) {
+    discoveryTrackingState = {
+      ...discoveryTrackingState,
+      status: String(data?.status || (data?.running ? 'running' : data?.enabled === false ? 'disabled' : 'ready')),
+      mode: 'multiuser',
+      httpStatus: 200,
+      detail: String(data?.detail || data?.message || '多用户网关发现追踪状态已连接。'),
+      paused: Boolean(data?.paused),
+      checkedAt: String(data?.checked_at || ''),
+      controlPending: false,
+    };
+    if (globalThis.__RWB_ACCOUNT__?.role === 'admin' && typeof api.serverUsers === 'function') {
+      try {
+        const usersResp = await api.serverUsers();
+        if (generation === discoveryTrackingRequestGeneration && Array.isArray(usersResp?.items)) {
+          const primaryId = usersResp.primary_user_id || null;
+          discoveryTrackingState = {
+            ...discoveryTrackingState,
+            users: usersResp.items.filter((u) => u && u.id && u.id !== primaryId),
+          };
+        }
+      } catch (err) {
+        safeLog('discovery_users_read_skipped', { status: err?.status });
+      }
+    }
+  } catch (error) {
+    if (generation !== discoveryTrackingRequestGeneration) return;
+    if (error?.status === 404) {
       discoveryTrackingState = {
+        ...discoveryTrackingState,
         status: 'standalone',
         mode: 'standalone',
         httpStatus: 404,
         detail: '当前处于单机运行模式（未挂载多用户发现追踪网关）。',
+        paused: false,
       };
-    } else if (response.status === 401 || response.status === 403) {
+    } else if (error?.status === 401 || error?.status === 403) {
       discoveryTrackingState = {
+        ...discoveryTrackingState,
         status: 'restricted',
         mode: 'restricted',
-        httpStatus: response.status,
+        httpStatus: error.status,
         detail: '需要管理员权限或已认证网关会话以读取发现追踪状态。',
       };
-    } else if (response.ok) {
-      const data = await response.json().catch(() => ({}));
-      if (generation !== discoveryTrackingRequestGeneration) return;
+    } else if (error?.status) {
       discoveryTrackingState = {
-        status: String(data?.status || (data?.running ? 'running' : data?.enabled === false ? 'disabled' : 'ready')),
-        mode: 'multiuser',
-        httpStatus: response.status,
-        detail: String(data?.detail || data?.message || '多用户网关发现追踪状态已连接。'),
+        ...discoveryTrackingState,
+        status: `http_${error.status}`,
+        mode: 'error',
+        httpStatus: error.status,
+        detail: `发现追踪状态查询返回 HTTP ${error.status}。`,
       };
     } else {
       discoveryTrackingState = {
-        status: `http_${response.status}`,
+        ...discoveryTrackingState,
+        status: 'error',
         mode: 'error',
-        httpStatus: response.status,
-        detail: `发现追踪状态查询返回 HTTP ${response.status}。`,
+        httpStatus: null,
+        detail: error?.message || '发现追踪状态读取失败。',
       };
     }
-  } catch (error) {
-    if (generation !== discoveryTrackingRequestGeneration) return;
-    discoveryTrackingState = {
-      status: 'error',
-      mode: 'error',
-      httpStatus: null,
-      detail: error?.message || '发现追踪状态读取失败。',
-    };
   }
   if (generation !== discoveryTrackingRequestGeneration) return;
   if (state.route.page === 'settings') render();
+}
+
+async function controlDiscoveryTracking({ action, targetUserId = '' }) {
+  discoveryTrackingState = { ...discoveryTrackingState, controlPending: true, controlError: '', controlMessage: '' };
+  if (state.route.page === 'settings') render();
+  try {
+    const body = targetUserId ? { action, target_user_id: targetUserId } : { action };
+    const res = await api.controlDiscoveryTracking(body);
+    discoveryTrackingState = {
+      ...discoveryTrackingState,
+      ...(targetUserId ? {} : { status: String(res?.status || discoveryTrackingState.status), paused: Boolean(res?.paused) }),
+      checkedAt: String(res?.checked_at || new Date().toISOString()),
+      controlPending: false,
+      controlError: '',
+      controlMessage: action === 'pause' ? '已暂停目标账号发现追踪。' : action === 'resume' ? '已恢复目标账号发现追踪。' : `已刷新托管控制状态（${res?.status || 'ok'}）。`,
+    };
+  } catch (error) {
+    safeLog('discovery_tracking_control_failed', { status: error?.status });
+    discoveryTrackingState = {
+      ...discoveryTrackingState,
+      controlPending: false,
+      controlError: error?.message || '发现追踪控制操作失败。',
+      controlMessage: '',
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function refreshRuntimeDiagnostics() {
+  if (runtimeRefreshState.pending) return;
+  runtimeRefreshState = { ...runtimeRefreshState, pending: true, error: '', errorCode: '', errorStatus: null };
+  if (state.route.page === 'settings') render();
+  try {
+    const res = await api.refreshRuntime();
+    if (res?.runtime && typeof res.runtime === 'object') {
+      catalog.runtime = res.runtime;
+      delete catalog.errors.runtime;
+      delete catalog.errorDetails.runtime;
+    }
+    runtimeRefreshState = {
+      pending: false,
+      refreshedAt: String(res?.refreshed_at || new Date().toISOString()),
+      error: '',
+      errorCode: '',
+      errorStatus: null,
+    };
+  } catch (error) {
+    safeLog('runtime_refresh_failed', { status: error?.status });
+    runtimeRefreshState = {
+      ...runtimeRefreshState,
+      pending: false,
+      error: error?.message || '刷新运行时诊断失败。',
+      errorCode: error?.code || '',
+      errorStatus: error?.status ?? null,
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function syncAppearanceFromServer() {
+  if (typeof api.getAppearance !== 'function') return;
+  const generation = ++appearanceRequestGeneration;
+  try {
+    const data = await api.getAppearance();
+    if (generation !== appearanceRequestGeneration) return;
+    if (data?.customized === true && data?.preferences && typeof data.preferences === 'object') {
+      globalThis.window?.ResearchWebTheme?.applyPreferences?.(data.preferences, { persist: true, silent: false });
+    }
+    appearanceSyncState = { status: 'synced', message: '已同步当前账号外观偏好' };
+  } catch (error) {
+    if (generation !== appearanceRequestGeneration) return;
+    safeLog('appearance_sync_failed', { status: error?.status });
+    appearanceSyncState = { status: 'local', message: '当前仅保存在本机' };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function saveAppearancePreferences(payload) {
+  const generation = ++appearanceRequestGeneration;
+  appearanceSyncState = { status: 'saving', message: '正在同步外观偏好…' };
+  if (state.route.page === 'settings') render();
+  try {
+    await api.updateAppearance(payload);
+    if (generation === appearanceRequestGeneration) {
+      appearanceSyncState = { status: 'synced', message: '已同步当前账号外观偏好' };
+      if (state.route.page === 'settings') render();
+    }
+    return { ok: true };
+  } catch (error) {
+    safeLog('appearance_save_failed', { status: error?.status });
+    if (generation === appearanceRequestGeneration) {
+      appearanceSyncState = { status: 'local', message: '当前仅保存在本机' };
+      if (state.route.page === 'settings') render();
+    }
+    return { ok: false, error: error?.message || '' };
+  }
 }
 
 async function loadSettingsDeliveryChannels() {
@@ -639,6 +856,48 @@ async function saveSettingsDeliveryChannel(payload) {
       if (state.route.page === 'settings') render();
     }
     return { ok: false, error: error?.message || '保存交付渠道失败。' };
+  }
+}
+
+async function deleteSettingsDeliveryChannel(channelId) {
+  const generation = ++deliveryChannelsRequestGeneration;
+  deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: true };
+  if (state.route.page === 'settings') render();
+  try {
+    const data = await api.deleteDeliveryChannel(channelId, crypto.randomUUID());
+    if (generation !== deliveryChannelsRequestGeneration) return { ok: true, data };
+    await loadSettingsDeliveryChannels();
+    return { ok: true, data };
+  } catch (error) {
+    if (generation === deliveryChannelsRequestGeneration) {
+      deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: false };
+      if (error?.status === 404 || error?.code === 'delivery_channel_not_found') {
+        await loadSettingsDeliveryChannels();
+      } else if (state.route.page === 'settings') {
+        render();
+      }
+    }
+    return {
+      ok: false,
+      error: error?.message || '删除外发渠道失败。',
+      status: error?.status ?? null,
+      code: error?.code || '',
+    };
+  }
+}
+
+async function testSettingsDeliveryChannel(channelId) {
+  try {
+    const data = await api.testDeliveryChannel(channelId, crypto.randomUUID());
+    return { ok: true, data };
+  } catch (error) {
+    safeLog('delivery_channel_test_failed', { status: error?.status });
+    return {
+      ok: false,
+      error: error?.message || '投递渠道测试发送失败。',
+      status: error?.status ?? null,
+      code: error?.code || '',
+    };
   }
 }
 
@@ -697,17 +956,28 @@ function buildSettingsModel() {
   const section = currentSettingsSection();
   const busy = state.busy || connectionProbeBusy || localIntegrationProbeBusy || Boolean(localVerificationTarget);
   const selectedId = currentSettingsConnectionId();
+  const effectiveConnectionConfiguration = selectedId && sourceAuthCheckOverrides[selectedId] && !selectedConnectionConfiguration?.authorization_check
+    ? { ...(selectedConnectionConfiguration || {}), authorization_check: sourceAuthCheckOverrides[selectedId] }
+    : selectedConnectionConfiguration;
   return {
     section,
     sections: settingsSections,
     account: globalThis.__RWB_ACCOUNT__ || null,
     busy,
     appearanceFields,
+    appearanceSync: appearanceSyncState,
+    onUpdateAppearance: saveAppearancePreferences,
     runtime: catalog.runtime,
     runtimeLabel: runtimeLabel(catalog),
     runtimeError: catalog.errors?.runtime || '',
     runtimeErrorCode: catalog.errorDetails?.runtime?.code || '',
     runtimeErrorStatus: catalog.errorDetails?.runtime?.status ?? null,
+    runtimeRefreshedAt: runtimeRefreshState.refreshedAt,
+    runtimeRefreshPending: runtimeRefreshState.pending,
+    runtimeRefreshError: runtimeRefreshState.error,
+    runtimeRefreshErrorCode: runtimeRefreshState.errorCode,
+    runtimeRefreshErrorStatus: runtimeRefreshState.errorStatus,
+    onRefreshRuntime: () => void refreshRuntimeDiagnostics(),
     tabbit: catalog.tabbit,
     tabbitError: catalog.errors?.tabbit || '',
     tabbitErrorCode: catalog.errorDetails?.tabbit?.code || '',
@@ -716,7 +986,7 @@ function buildSettingsModel() {
     connectionsHtml: section === 'data' ? renderConnectionCenter({
       connections: catalog.connections,
       selectedId,
-      configuration: selectedConnectionConfiguration,
+      configuration: effectiveConnectionConfiguration,
       migrationOpen,
       detailOpen: connectionDetailOpen,
       scope: 'data',
@@ -732,14 +1002,22 @@ function buildSettingsModel() {
     hotHtml: section === 'hot' ? renderHotWorkspace(hotController.state, { settings: true }) : '',
     discoveryTracking: discoveryTrackingState,
     onRefreshDiscoveryTracking: () => void loadDiscoveryTrackingStatus(),
+    onControlDiscoveryTracking: controlDiscoveryTracking,
     deliveryChannels: deliveryChannelsSettingsState,
     onSaveDeliveryChannel: saveSettingsDeliveryChannel,
+    onDeleteDeliveryChannel: deleteSettingsDeliveryChannel,
+    onTestDeliveryChannel: testSettingsDeliveryChannel,
     chartPreferences: chartPreferencesState,
     onSaveChartPreferences: saveSettingsChartPreferences,
   };
 }
 
 function settingsPage() {
+  const section = currentSettingsSection();
+  const selectedId = currentSettingsConnectionId();
+  const effectiveConnectionConfiguration = selectedId && sourceAuthCheckOverrides[selectedId] && !selectedConnectionConfiguration?.authorization_check
+    ? { ...(selectedConnectionConfiguration || {}), authorization_check: sourceAuthCheckOverrides[selectedId] }
+    : selectedConnectionConfiguration;
   return renderSettingsPage({
     reactAppearance: Boolean(workbench),
     account: globalThis.__RWB_ACCOUNT__,
@@ -758,7 +1036,7 @@ function settingsPage() {
     localVerificationTarget,
     localCategory,
     officeConsentConfirmation,
-    selectedConfiguration: selectedConnectionConfiguration,
+    selectedConfiguration: effectiveConnectionConfiguration,
     migrationOpen,
     connectionDetailOpen,
     hash: location.hash,
@@ -924,6 +1202,46 @@ function searchableCapabilityList() {
   return [...catalog.capabilities, ...catalog.tools.map(item => ({ ...item, kind: 'tool' })), ...catalog.reportWorkflows.map(item => ({ ...item, kind: 'report-workflow' })), ...(catalog.dataCatalog.capabilities || []).map(item => ({ ...item, kind: 'data' }))];
 }
 
+function openSessionOverlayDialog(kind, sessionId) {
+  const list = kind === 'purge' ? catalog.deletedSessions : catalog.sessions;
+  const session = list.find(item => item.id === sessionId);
+  if (!session) return;
+  sessionActions.sessionMenu = null;
+  if (kind === 'rename') reactOverlays.rename = { sessionId: session.id, title: session.title || '', busy: false, error: '' };
+  else if (kind === 'delete') reactOverlays.del = { sessionId: session.id, sessionTitle: session.title || '未命名会话', busy: false, error: '' };
+  else if (kind === 'purge') reactOverlays.purge = { sessionId: session.id, sessionTitle: session.title || '未命名会话', busy: false, error: '' };
+  render();
+}
+
+let phase3Builders = null;
+function getPhase3Builders() {
+  if (!phase3Builders) {
+    phase3Builders = createPhase3ModelBuilders({
+      root, document, window, location, history, api, controller, state, catalog,
+      getPageGeneration: () => pageGeneration, getSuccess: () => success, setSuccess: (v) => { success = v; },
+      getHistoryFilter: () => historyFilter, setHistoryFilter: (v) => { historyFilter = v; },
+      getWorkbenchBusy: () => workbenchBusy, setWorkbenchBusy: (v) => { workbenchBusy = v; },
+      getWorkbenchQueries: () => workbenchQueries, setWorkbenchQueries: (v) => { workbenchQueries = v; },
+      workbenchDrafts, workbenchOwner, etfState,
+      getFrameworkState: () => frameworkState, getFrameworkBot: () => frameworkBot, setFrameworkBot: (v) => { frameworkBot = v; },
+      getCloseFrameworkStream: () => closeFrameworkStream, setCloseFrameworkStream: (v) => { closeFrameworkStream = v; },
+      frameworkEmbedBridge, bindFrameworkIframe, loadFrameworkPage, sendFrameworkQuestion, verifyFrameworkQuestion,
+      getAutomationFormOpen: () => automationFormOpen, setAutomationFormOpen: (v) => { automationFormOpen = v; },
+      getAutomationBusy: () => automationBusy,
+      getOperationsRange: () => operationsRange, setOperationsRange: (v) => { operationsRange = v; }, operationsData, loadOperations,
+      getReportWorkflowDetail: () => reportWorkflowDetail, getReportPageLoading: () => reportPageLoading,
+      getReportPageError: () => reportPageError, getReportWorkflowBusy: () => reportWorkflowBusy,
+      reportWorkflowsAllowed, loadReportPage, reportOperations,
+      qaActive, visibleSessions, isDossierRoute, render, showRoute, loadCatalog, loadWorkbench, closeProjectEditor, safeLog,
+      intelController, discoveryController, hotController, dossierController, eventLabController, strategyController,
+      aihotController, capabilityController, capabilityActions, mcpController, automationForms, researchBots,
+      clawActions, progress, pluginWorkspace, sessionActions, conversationNavigation, scenarioController,
+      reactOverlays, openSessionOverlayDialog,
+    });
+  }
+  return phase3Builders;
+}
+
 function render() {
   if (composingInput?.isConnected !== false && composingInput) { renderAfterComposition = true; return; }
   if (assetBridge.topicNavigation === pageGeneration && isAssetPage() && assetBridge.paintAssetWorkspace()) return;
@@ -932,27 +1250,32 @@ function render() {
   // Keep the user's own dirty DOM form through unrelated catalog renders.
   // Secrets never enter application state or a server-provided refill.
   const modelForm = root.querySelector('#settings-form[data-dirty]:not(.mp-form)');
-  const dirtyHotForms=[...root.querySelectorAll('[data-hot-form][data-hot-dirty]')];
-  const documentForm = root.querySelector('#document-edit-form');
+  const dirtyHotForms = [...root.querySelectorAll('[data-hot-form][data-hot-dirty]')].filter(item => !item.closest?.('[data-rwb-react-intel]'));
+  const documentForm = workbench ? null : root.querySelector('#document-edit-form');
   const assetPage = root.querySelector('[data-asset-identity]');
   const assetIdentity = `${state.route.assetType || assetBridge.state.observation?.asset_type || 'stock'}:${state.route.asset || assetBridge.state.observation?.asset || ''}`;
   const keepAssetForms = isAssetPage() && assetPage?.dataset.assetIdentity === assetIdentity;
   const persistentAssetTerminal = keepAssetForms ? assetPage.querySelector('[data-asset-chart-slot]') : null;
   const assetFormSelectors = ['[data-asset-select]', '[data-asset-observation]', '[data-asset-note]', '[data-asset-alert]', '[data-watchlist-item]', '[data-asset-watchlist-create]'];
-  const assetForms = keepAssetForms ? assetFormSelectors.map(selector => [selector, assetPage.querySelector(selector)]).filter(([, node]) => node) : [];
+  const assetForms =
+    keepAssetForms && assetPage?.dataset?.rwbReactAsset !== 'true'
+      ? assetFormSelectors.map(selector => [selector, assetPage.querySelector(selector)]).filter(([, node]) => node)
+      : [];
   const assetFocus = keepAssetForms && assetForms.some(([, form]) => form.contains(document.activeElement)) ? document.activeElement : null;
   const assetMetricsOpen = keepAssetForms && assetPage.querySelector('.asset-wind-metrics')?.classList.contains('is-open');
   const assetDetails = keepAssetForms ? ['.asset-list-drawer', '.asset-personal-details', '.asset-source-summary', '.asset-identity-switch', '.asset-research-menu', ...(assetPage.dataset.assetView === (state.route.assetView || 'overview') ? ['.asset-chart-details', ...(assetPage.dataset.observationId ? ['.asset-query-controls'] : [])] : [])].map(selector => [selector, assetPage.querySelector(selector)?.open]) : [];
   const active = document.activeElement; const focusId = active?.id;
-  const scenarioNumberFocus = active?.tagName === 'INPUT' && active.type === 'number' && active.closest?.('.scenario-panel') ? active : null;
+  const focusFromOverlay = Boolean(active?.closest?.('[data-rwb-react-overlays]'));
+  const scenarioNumberFocus = !workbench && active?.tagName === 'INPUT' && active.type === 'number' && active.closest?.('.scenario-panel') ? active : null;
   const modelPanelFocus = modelSettingsPanel?.element.contains(active) ? {node:active,action:active.dataset?.mpAction,profile:active.dataset?.profile} : null;
   const activeQuestion = active?.closest?.('[data-question-form]');
   const questionFocus = activeQuestion ? { session: activeQuestion.dataset.qSession, id: activeQuestion.dataset.questionForm, index: activeQuestion.dataset.qIndex, legend: active.matches('legend'), name: active.name, value: active.value } : null;
   const focusedSearchResult = active?.dataset?.globalResultKey;
-  disclosureState.capture(root, active);
+  const disclosureScope = { querySelectorAll: (sel) => [...root.querySelectorAll(sel)].filter((el) => !inReactPhase3OwnedDom(el)) };
+  disclosureState.capture(disclosureScope, active);
   const selection = active && ['TEXTAREA', 'INPUT'].includes(active.tagName) && active.type !== 'password' ? { start: active.selectionStart, end: active.selectionEnd } : null;
   const mainScroll = document.querySelector('#main')?.scrollTop || 0;
-  const scenarioBody = root.querySelector('.scenario-panel .d-drawer-body');
+  const scenarioBody = workbench ? null : root.querySelector('.scenario-panel .d-drawer-body');
   const scenarioScroll = { view: scenarioBody?.dataset?.scenarioView, top: scenarioBody?.scrollTop || 0 };
   const aihotArchiveScroll = root.querySelector('.aihot-archive-scroll')?.scrollTop || 0;
   const conversationScroller = root.querySelector('[data-conversation-scroll]');
@@ -982,10 +1305,73 @@ function render() {
     };
     const noticesHtml = notice(state.error) + visibleErrors.map(([name, error]) => notice(`${catalogLabel(name)}：${error}`)).join('')
       + notice(success, 'success');
-    const isSettingsPage = Boolean(workbench && state.route.page === 'settings');
-    const page = isSettingsPage ? '' : noticesHtml + mainPage();
-    const overlays = sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
     const preserveFinGPT = isNativeFinGPTEntry(state.route);
+    const isSettingsPage = Boolean(workbench && state.route.page === 'settings');
+    const isReactFinGPTPage = Boolean(
+      workbench &&
+        !preserveFinGPT &&
+        ((state.route.page === 'fingpt' && state.route.clawView !== 'projects') ||
+          state.route.page === 'qa' ||
+          state.route.page === 'specialist' ||
+          (state.route.page === 'claw' && (!state.route.clawView || state.route.clawView === 'sessions'))),
+    );
+    const isReactMarketPage = Boolean(workbench && state.route.page === 'market');
+    const isReactAssetPage = Boolean(
+      workbench &&
+        !isDossierRoute(state.route) &&
+        (state.route.page === 'assets' ||
+          (state.route.page === 'workbench' && ['assets', 'indexes', 'funds', 'bonds'].includes(state.route.section))),
+    );
+    const isReactIntelPage = Boolean(
+      workbench &&
+        (state.route.page === 'intel' ||
+          state.route.page === 'aihot' ||
+          isDossierRoute(state.route) ||
+          (isDataWorkspaceRoute(state.route) && ['hot', 'market', 'industry', 'documents'].includes(state.route.section))),
+    );
+    const isReactSimulationPage = Boolean(
+      workbench &&
+        (state.route.page === 'frameworks' ||
+          state.route.page === 'simulation' ||
+          (isDataWorkspaceRoute(state.route) && state.route.section === 'etf-paper')),
+    );
+    const isReactSkillsPage = Boolean(workbench && state.route.page === 'skills');
+    const isReactReportsPage = Boolean(workbench && state.route.page === 'reports');
+    const isClawViewsPage = Boolean(
+      workbench &&
+        ((state.route.page === 'fingpt' && state.route.clawView === 'projects') ||
+          (state.route.page === 'claw' && ['projects', 'plans', 'skills'].includes(state.route.clawView))),
+    );
+    const isReactOperationsPage = Boolean(
+      workbench && (state.route.page === 'operations' || state.route.page === 'research-bots' || isClawViewsPage),
+    );
+    const isReactProgressPage = Boolean(workbench && state.route.page === 'progress');
+    const isReactAccountHistoryPage = Boolean(
+      workbench && (state.route.page === 'account' || state.route.page === 'history'),
+    );
+    const isReactManaged =
+      isSettingsPage ||
+      isReactFinGPTPage ||
+      isReactMarketPage ||
+      isReactAssetPage ||
+      isReactIntelPage ||
+      isReactSimulationPage ||
+      isReactSkillsPage ||
+      isReactReportsPage ||
+      isReactOperationsPage ||
+      isReactProgressPage ||
+      isReactAccountHistoryPage;
+    const page = isReactManaged ? '' : noticesHtml + mainPage();
+    const overlays = workbench ? '' : sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
+    const accountNamespace = String(globalThis.__RWB_USER_ID__ || state.account?.id || 'single-user');
+    const notices = isReactManaged
+      ? workspaceNoticesModel({
+          error: state.error,
+          visibleErrors,
+          success,
+          labelFor: catalogLabel,
+        })
+      : [];
     if (workbench) {
       workbench.paint({
         className,
@@ -999,6 +1385,136 @@ function render() {
         preserveFinGPT,
         appearance: null,
         settings: isSettingsPage ? buildSettingsModel() : null,
+        fingpt: isReactFinGPTPage
+          ? fingptWorkspaceModel({
+              page: state.route.page,
+              accountNamespace,
+              route: state.route,
+              state,
+              detail: state.detail,
+              catalog,
+              contextExpanded: window.matchMedia('(max-width: 1050px)').matches ? contextOpen : !contextCollapsed,
+              notices,
+              answerFeedback,
+              copiedTransient,
+              slashOpen,
+              tabbitOpen,
+              tabbitCandidates,
+              composerMenu,
+              clawCommandRows: composerMenu.entry ? currentComposerRows() : [],
+              questionDrafts,
+              quickSkills: state.quickSkills || [],
+              landingRecipes: Object.entries(researchRecipes || {}).map(([id, prompt]) => ({
+                id,
+                title: id,
+                description: prompt,
+                prompt,
+              })),
+              specialist:
+                state.route.page === 'specialist'
+                  ? { active: true, ...(state.specialist || {}) }
+                  : state.specialist || null,
+              onSelectSession: (id) => {
+                location.hash = sessionHash({
+                  id,
+                  mode: state.route.page === 'qa' ? 'fingpt' : state.route.page,
+                });
+              },
+              onModelChange: (modelVal) => {
+                if (modelVal) void configureComposerModel(modelVal);
+              },
+              onResearchDepthChange: (mode) => {
+                try { controller.setResearchMode(mode); }
+                catch (err) { state.error = err.message; }
+                render();
+              },
+              onResearchAsOfChange: (asOf) => {
+                try { controller.setResearchAsOf(asOf); }
+                catch (err) { state.error = err.message; }
+                render();
+              },
+              onResearchSourceChange: (scope, checked) => {
+                try {
+                  const next = checked === undefined
+                    ? (state.sourceScope.includes(scope)
+                        ? state.sourceScope.filter(s => s !== scope)
+                        : [...state.sourceScope, scope])
+                    : (checked
+                        ? [...state.sourceScope, scope]
+                        : state.sourceScope.filter(s => s !== scope));
+                  if (next.length) controller.setSourceScope(next);
+                } catch (err) {
+                  state.error = err.message;
+                }
+                render();
+              },
+              onSelectSkill: (skillId, promptText) => {
+                if (!skillId) {
+                  controller.setCapability(null);
+                  render();
+                } else if (catalog.capabilities.some(c => c.id === skillId)) {
+                  void capabilityActions.selectCapability(skillId);
+                } else if (promptText) {
+                  controller.setDraft(promptText);
+                  render();
+                }
+              },
+            })
+          : null,
+        market: isReactMarketPage
+          ? marketWorkspaceModel({
+              route: state.route,
+              state,
+              marketController,
+              dashboard: marketDashboardViewModel(marketController.dashboard.state),
+              notices,
+            })
+          : null,
+        assets: isReactAssetPage
+          ? assetWorkspaceModel({
+              section: state.route.section || 'assets',
+              accountNamespace,
+              draftInstanceId: `${accountNamespace}:${state.route.section || 'assets'}`,
+              route: state.route,
+              state,
+              assetState: assetBridge.state,
+              assetNewsState: assetBridge.assetNews.state,
+              workbenchQueries,
+              dataCatalog: catalog.dataCatalog,
+              notices,
+              onSelectTopic: (topic) => {
+                location.hash = assetHref(
+                  state.route.asset || assetBridge.state.observation?.asset || '',
+                  state.route.assetType || assetBridge.state.observation?.asset_type || 'stock',
+                  topic,
+                );
+              },
+              onSelectSymbol: (sym) => {
+                location.hash = assetHref(sym, 'stock', state.route.assetView || 'overview');
+              },
+              onRefresh: () => {
+                if (isDataWorkspaceRoute(state.route)) void loadWorkbench();
+                else void loadAssetWorkspace(workbenchOwner(), { reload: true }).then(() => render());
+              },
+            })
+          : null,
+        intel: isReactIntelPage ? getPhase3Builders().buildIntelModel() : null,
+        simulation: isReactSimulationPage ? getPhase3Builders().buildSimulationModel() : null,
+        skills: isReactSkillsPage ? getPhase3Builders().buildSkillsModel() : null,
+        reports: isReactReportsPage ? getPhase3Builders().buildReportsModel() : null,
+        operations: isReactOperationsPage
+          ? getPhase3Builders().buildOperationsModel(
+              state.route.page === 'research-bots'
+                ? 'research-bots'
+                : isClawViewsPage
+                  ? 'claw-views'
+                  : 'operations',
+            )
+          : null,
+        progress: isReactProgressPage ? getPhase3Builders().buildProgressModel() : null,
+        accountHistory: isReactAccountHistoryPage ? getPhase3Builders().buildAccountHistoryModel() : null,
+        overlaysProps: getPhase3Builders().buildOverlaysModel(),
+        notices,
         noticesHtml: isSettingsPage ? noticesHtml : '',
       });
       return;
@@ -1017,24 +1533,25 @@ function render() {
   paintQA();
   if (isNativeFinGPTEntry(state.route)) void mountFinGPT(root);
   const promptNode = root.querySelector('#prompt');
-  if (workbench && promptNode) {
+  if (workbench && promptNode && !composingInput) {
     const nextDraft = state.draft || '';
     if (promptNode.value !== nextDraft) promptNode.value = nextDraft;
   }
   if (active?.isConnected && active.closest('[data-qa-app]')) active.focus({ preventScroll: true });
   syncAssetResearch();
-  eventResearch.restore(root);
-  root.querySelector('.app-shell').inert = scenarioController.state.open;
-  if (scenarioController.state.open && !document.activeElement?.closest?.('.scenario-panel')) root.querySelector('#scenario-query')?.focus({ preventScroll: true });
-  const newFrameworkFrame = root.querySelector('iframe[data-native-framework]');
-  executionEvidenceExpiry.sync();
-  frameworkEmbedFrame = newFrameworkFrame;
-  frameworkEmbedBridge.clear();
-  if (newFrameworkFrame) {
-    try { frameworkEmbedBridge.bind(newFrameworkFrame, frameworkState.data, crypto.randomUUID()); }
-    catch (error) { safeLog('framework_embed_bind_failed', { error: error.name }); }
+  if (!root.querySelector('[data-rwb-react-intel], [data-rwb-react-simulation]')) eventResearch.restore(root);
+  if (!workbench) {
+    root.querySelector('.app-shell').inert = scenarioController.state.open;
+    if (scenarioController.state.open && !document.activeElement?.closest?.('.scenario-panel')) root.querySelector('#scenario-query')?.focus({ preventScroll: true });
   }
-  updateFrameworkBotSlot();
+  executionEvidenceExpiry.sync();
+  if (!workbench) {
+    const newFrameworkFrame = root.querySelector('iframe[data-native-framework]');
+    bindFrameworkIframe(newFrameworkFrame, state.route.frameworkSlug, frameworkState.data?.snapshot?.revision);
+    updateFrameworkBotSlot();
+  } else if (!root.querySelector('[data-rwb-react-simulation]')) {
+    bindFrameworkIframe(null);
+  }
   const freshAihotArchive = root.querySelector('.aihot-archive-scroll');
   if (freshAihotArchive) freshAihotArchive.scrollTop = aihotArchiveScroll;
   window.ResearchWebTheme?.syncControls();
@@ -1042,7 +1559,7 @@ function render() {
   root.querySelectorAll('.session-toolbar [data-toggle-context]').forEach((node) => {
     node.setAttribute('aria-expanded', contextExpanded ? 'true' : 'false');
   });
-  const freshDocumentForm = root.querySelector('#document-edit-form');
+  const freshDocumentForm = workbench ? null : root.querySelector('#document-edit-form');
   if (persistentAssetTerminal) root.querySelector('[data-asset-chart-slot]')?.replaceWith(persistentAssetTerminal);
   for (const [selector, form] of assetForms) root.querySelector(selector)?.replaceWith(form);
   for (const [selector, open] of assetDetails) { const details = root.querySelector(selector); if (details && open !== undefined) details.open = open; }
@@ -1080,57 +1597,64 @@ function render() {
     syncModelForm(modelForm, { busy: state.busy });
   }
   for(const form of dirtyHotForms){
-    const fresh=[...root.querySelectorAll('[data-hot-form]')].find(item=>item.dataset.hotFormKey===form.dataset.hotFormKey);
+    const fresh=[...root.querySelectorAll('[data-hot-form]')].find(item=>!item.closest?.('[data-rwb-react-intel]')&&item.dataset.hotFormKey===form.dataset.hotFormKey);
     if(fresh){const blocked=form.dataset.hotForm==='filters'?hotController.state.loading:hotController.state.busy||hotController.state.pending;form.querySelectorAll('button').forEach(button=>{button.disabled=Boolean(blocked);});fresh.replaceWith(form);}
   }
   document.querySelector('#main').scrollTop = mainScroll;
   const freshConversationScroller = root.querySelector('[data-conversation-scroll]');
   if (freshConversationScroller) freshConversationScroller.scrollTop = conversationScrollPositions.get(freshConversationScroller.dataset.conversationScroll) || 0;
   if (root.querySelector('.nav-scroll')) root.querySelector('.nav-scroll').scrollTop = conversationNavigation.state(state.route.page)?.scrollTop || 0;
-  disclosureState.restore(root);
+  disclosureState.restore(disclosureScope);
   accountMenu.sync();
   accountWorkspace.sync();
   pluginWorkspace.sync();
-  const freshScenarioBody = root.querySelector('.scenario-panel .d-drawer-body');
+  const freshScenarioBody = workbench ? null : root.querySelector('.scenario-panel .d-drawer-body');
   const sameScenarioView = typeof scenarioScroll.view === 'string' && freshScenarioBody?.dataset?.scenarioView === scenarioScroll.view;
   if (sameScenarioView && scenarioNumberFocus) {
     const replacement = document.getElementById(scenarioNumberFocus.id);
     if (replacement && replacement.type === 'number' && !replacement.disabled) replacement.replaceWith(scenarioNumberFocus);
   }
-  if (focusId) {
-    const replacement = document.getElementById(focusId);
-    if (replacement && !replacement.disabled) { replacement.focus({ preventScroll: true }); if (selection && selection.start !== null) replacement.setSelectionRange?.(selection.start, selection.end); }
-  }
-  else if (modelPanelFocus && modelSettingsPanel) {
-    const replacement = modelPanelFocus.node.isConnected ? modelPanelFocus.node : [...modelSettingsPanel.element.querySelectorAll('[data-mp-action]')].find(node=>node.dataset.mpAction===modelPanelFocus.action&&node.dataset.profile===modelPanelFocus.profile);
-    if(replacement && !replacement.disabled) replacement.focus({preventScroll:true});
-  }
-  else if (focusedSearchResult && searchOpen) {
-    ([...root.querySelectorAll('[data-global-result-key]')].find(item => item.dataset.globalResultKey === focusedSearchResult) || document.getElementById('global-search'))?.focus({ preventScroll: true });
-  }
-  else if (questionFocus) {
-    const form = [...root.querySelectorAll('[data-question-form]')].find(item => item.dataset.qSession === questionFocus.session && item.dataset.questionForm === questionFocus.id && item.dataset.qIndex === questionFocus.index);
-    const replacement = questionFocus.legend ? form?.querySelector('legend') : [...(form?.querySelectorAll('input') || [])].find(item => item.name === questionFocus.name && item.value === questionFocus.value);
-    replacement?.focus({ preventScroll: true });
+  const paintFocusedElement = document.activeElement && document.activeElement !== document.body && document.activeElement !== active ? document.activeElement : null;
+  if (!focusFromOverlay && !paintFocusedElement) {
+    if (focusId) {
+      const replacement = document.getElementById(focusId);
+      if (replacement && !replacement.disabled) { replacement.focus({ preventScroll: true }); if (selection && selection.start !== null) replacement.setSelectionRange?.(selection.start, selection.end); }
+    }
+    else if (modelPanelFocus && modelSettingsPanel) {
+      const replacement = modelPanelFocus.node.isConnected ? modelPanelFocus.node : [...modelSettingsPanel.element.querySelectorAll('[data-mp-action]')].find(node=>node.dataset.mpAction===modelPanelFocus.action&&node.dataset.profile===modelPanelFocus.profile);
+      if(replacement && !replacement.disabled) replacement.focus({preventScroll:true});
+    }
+    else if (focusedSearchResult && searchOpen) {
+      ([...root.querySelectorAll('[data-global-result-key]')].find(item => item.dataset.globalResultKey === focusedSearchResult) || document.getElementById('global-search'))?.focus({ preventScroll: true });
+    }
+    else if (questionFocus) {
+      const form = [...root.querySelectorAll('[data-question-form]')].find(item => item.dataset.qSession === questionFocus.session && item.dataset.questionForm === questionFocus.id && item.dataset.qIndex === questionFocus.index);
+      const replacement = questionFocus.legend ? form?.querySelector('legend') : [...(form?.querySelectorAll('input') || [])].find(item => item.name === questionFocus.name && item.value === questionFocus.value);
+      replacement?.focus({ preventScroll: true });
+    }
   }
   if (sameScenarioView) freshScenarioBody.scrollTop = scenarioScroll.top;
-  if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { button.disabled = true; });
-  const projectDialog = root.querySelector('.nav-project-dialog');
-  const scenarioPanel = scenarioController.state.open ? root.querySelector('.scenario-panel') : null;
-  if (projectDialog) {
-    for (const sibling of root.children || []) sibling.inert = !sibling.contains(projectDialog);
-    if (!projectDialog.contains(document.activeElement) || document.activeElement?.disabled) (projectDialog.querySelector('input:not(:disabled)') || projectDialog).focus({ preventScroll: true });
-  } else if (scenarioController.state.open) {
-    for (const sibling of root.children || []) sibling.inert = scenarioPanel ? !sibling.contains(scenarioPanel) : Boolean(sibling.matches?.('.app-shell, .mobile-backdrop'));
-  } else {
-    for (const sibling of root.children || []) sibling.inert = false;
+  if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { if (!button.closest?.('[data-rwb-react-fingpt]') && !button.closest?.('[data-rwb-react-overlays]')) button.disabled = true; });
+  if (!workbench) {
+    const projectDialog = root.querySelector('.nav-project-dialog');
+    const scenarioPanel = scenarioController.state.open ? root.querySelector('.scenario-panel') : null;
+    if (projectDialog) {
+      for (const sibling of root.children || []) sibling.inert = !sibling.contains(projectDialog);
+      if (!projectDialog.contains(document.activeElement) || document.activeElement?.disabled) (projectDialog.querySelector('input:not(:disabled)') || projectDialog).focus({ preventScroll: true });
+    } else if (scenarioController.state.open) {
+      for (const sibling of root.children || []) sibling.inert = scenarioPanel ? !sibling.contains(scenarioPanel) : Boolean(sibling.matches?.('.app-shell, .mobile-backdrop'));
+    } else {
+      for (const sibling of root.children || []) sibling.inert = false;
+    }
   }
-  const discoveryDialog = root.querySelector('.discovery-page .d-drawer');
-  if (discoveryDialog) {
-    for (const background of root.querySelectorAll('.discovery-page > :not(.d-drawer-backdrop), .navigation-column, .topbar')) background.inert = true;
-    if (!discoveryDialog.contains(document.activeElement) || document.activeElement?.disabled) root.querySelector('#discovery-drawer-title')?.focus({ preventScroll: true });
-  } else {
-    for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
+  if (!root.querySelector('[data-rwb-react-intel]')) {
+    const discoveryDialog = root.querySelector('.discovery-page .d-drawer');
+    if (discoveryDialog) {
+      for (const background of root.querySelectorAll('.discovery-page > :not(.d-drawer-backdrop), .navigation-column, .topbar')) background.inert = true;
+      if (!discoveryDialog.contains(document.activeElement) || document.activeElement?.disabled) root.querySelector('#discovery-drawer-title')?.focus({ preventScroll: true });
+    } else {
+      for (const background of root.querySelectorAll('.discovery-page > *, .navigation-column, .topbar')) background.inert = false;
+    }
   }
   assetBridge.mountIndicators(Boolean(persistentAssetTerminal));
   assetBridge.mountSearchSlot();
@@ -1216,6 +1740,10 @@ function scheduleLocalStatusRefresh() {
 }
 
 function updateFrameworkBotSlot() {
+  if (workbench && root.querySelector('[data-rwb-react-simulation]')) {
+    render();
+    return;
+  }
   const slot = root.querySelector('[data-framework-bot-slot]');
   if (!slot || !frameworkState.data?.snapshot) return;
   slot.innerHTML = renderEmbeddedBot(frameworkState.data.snapshot, { ...frameworkBot, bridgeReady: frameworkEmbedBridge.ready(state.route.frameworkSlug, frameworkState.data.snapshot.revision) });
@@ -1423,8 +1951,11 @@ async function loadWorkbench() {
   if (current()) render();
 }
 
-async function loadAssetWorkspace(current = workbenchOwner()) {
+async function loadAssetWorkspace(current = workbenchOwner(), { reload = false } = {}) {
   const ticket = pageGeneration;
+  if (reload && typeof assetBridge.assetWorkspace.load === 'function') {
+    await assetBridge.assetWorkspace.load(state.route);
+  }
   await assetBridge.assetWorkspace.activateView(state.route, { refresh: false });
   if (ticket !== pageGeneration || !current() || !isAssetPage()) return;
   assetBridge.state = assetBridge.assetWorkspace.state;
@@ -1475,11 +2006,13 @@ async function showRoute() {
   const sameAssetPage = isAssetPage() && requestedRoute.assetView !== 'dossiers' && ['assets', 'workbench'].includes(requestedRoute.page) && requestedRoute.section === 'assets' && assetPage?.dataset.assetIdentity === requestedAssetIdentity;
   if (sameAssetPage && requestedRoute.assetView !== state.route.assetView) {
     const ticket = ++pageGeneration;
+    const reactAsset = assetPage?.dataset?.rwbReactAsset === 'true';
     assetBridge.topicNavigation = ticket;
     state.route = requestedRoute;
     state.error = ''; workbenchBusy = false;
     delete assetBridge.state.errors.topic;
-    assetBridge.paintAssetTopic();
+    if (reactAsset) render();
+    else assetBridge.paintAssetTopic();
     try {
       await Promise.all([assetBridge.assetWorkspace.activateView?.(requestedRoute, { refresh: false }), assetBridge.assetNews.activate(requestedRoute)]);
     } catch (error) {
@@ -1489,7 +2022,11 @@ async function showRoute() {
       }
       safeLog('asset_topic_navigation_failed', { status: 'error' });
     } finally {
-      if (ticket === pageGeneration) { assetBridge.paintAssetWorkspace(); assetBridge.topicNavigation = 0; }
+      if (ticket === pageGeneration) {
+        assetBridge.topicNavigation = 0;
+        if (reactAsset) render();
+        else assetBridge.paintAssetWorkspace();
+      }
     }
     return;
   }
@@ -1528,9 +2065,27 @@ async function showRoute() {
   if (!requestedMarket) mcpController.invalidateRequests();
   composerMenu = closedComposerMenu();
   clearTimeout(reportRefreshTimer);
-  const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); conversationNavigation.closeEditors(); if (scenarioController.state.open) scenarioController.close({ silent: true }); answerFeedback.clear(); copiedTransient = '';
+  const ticket = ++pageGeneration; workbenchBusy = false; nativeSessionSearch.close(); success = ''; selectedPreview = null; sidebarOpen = false; clawSidebarView = 'sessions'; contextOpen = false; contextTab = 'activity'; researchStage = null; slashOpen = false; slashIndex = 0; tabbitOpen = false; tabbitLoading = false; tabbitIndex = 0; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false; sessionActions.resetOnRoute(); reactOverlays.rename = null; reactOverlays.del = null; reactOverlays.purge = null; conversationNavigation.closeEditors(); if (scenarioController.state.open) scenarioController.close({ silent: true }); answerFeedback.clear(); copiedTransient = '';
   sidebarCollapsed = isNativeFinGPTEntry(requestedRoute) ? true : ['claw','fingpt'].includes(requestedRoute.page) ? conversationNavigation.state(requestedRoute.page).view.collapsed : modulePreferences.get(moduleKey(requestedRoute));
   sessionActions.cancelProjectMenuTimers();
+  let previousSkillsView = capabilityState.view;
+  if (requestedRoute.page === 'skills') {
+    const previousKind = capabilityState.kindFilter;
+    const nextKind = requestedRoute.capabilityKind || 'skill';
+    if (previousKind !== nextKind || (capabilityState.context || '') !== (requestedRoute.capabilityContext || '')) {
+      capabilityState.source = 'all'; capabilityState.category = ''; capabilityState.status = 'all'; capabilityState.query = '';
+      capabilityState.dataMarket = ''; capabilityState.dataStatus = ''; capabilityState.dataAuth = ''; capabilityState.probe = null;
+      capabilityState.detail = null; capabilityState.tool = null; capabilityState.dataDetail = null; capabilityState.dataDetailKind = '';
+      capabilityState.form = ''; reportWorkflowDetail = null;
+      mcpController.resetOnContextChange();
+      automationFormOpen = false;
+    }
+    capabilityState.view = requestedRoute.capabilityView || 'library';
+    capabilityState.kindFilter = nextKind;
+    capabilityState.context = requestedRoute.capabilityContext || '';
+    capabilityState.dataView = capabilityState.context === 'data' && capabilityState.view === 'connections' ? 'sources' : 'capabilities';
+    if (['skill', 'workflow'].includes(nextKind)) capabilityState.kind = nextKind;
+  }
   await controller.open(requestedRoute);
   if (ticket !== pageGeneration) return;
   if (isNativeFinGPTEntry(state.route)) { render(); return; }
@@ -1572,17 +2127,7 @@ async function showRoute() {
     if(section==='hot')await hotController.activate(state.route);
   }
   if (state.route.page === 'skills') {
-    const previousKind = capabilityState.kindFilter;
-    const previousView = capabilityState.view;
     const nextKind = state.route.capabilityKind || 'skill';
-    if (previousKind !== nextKind || (capabilityState.context || '') !== (state.route.capabilityContext || '')) {
-      capabilityState.source = 'all'; capabilityState.category = ''; capabilityState.status = 'all'; capabilityState.query = '';
-      capabilityState.dataMarket = ''; capabilityState.dataStatus = ''; capabilityState.dataAuth = ''; capabilityState.probe = null;
-      capabilityState.detail = null; capabilityState.tool = null; capabilityState.dataDetail = null; capabilityState.dataDetailKind = '';
-      capabilityState.form = ''; reportWorkflowDetail = null;
-      mcpController.resetOnContextChange();
-      automationFormOpen = false;
-    }
     capabilityState.view = state.route.capabilityView || 'library';
     capabilityState.kindFilter = nextKind;
     capabilityState.context = state.route.capabilityContext || '';
@@ -1590,9 +2135,10 @@ async function showRoute() {
     if (['skill', 'workflow'].includes(nextKind)) capabilityState.kind = nextKind;
     if (nextKind === 'connector') await mcpController.loadRuntimeInventory();
     if (nextKind !== 'plugin') await loadCatalog(['capabilities', 'tools', 'reportWorkflows', 'dataCatalog', 'connections', 'sessions']);
+    else render();
     if (nextKind === 'skill' && capabilityState.view === 'plans') await loadCatalog(['automations', 'automationRuns', 'deliveryChannels']);
     if (nextKind === 'connector' && capabilityState.view === 'market') await mcpController.loadMarketplace({ reloadRegistries: !mcpController.state.registries.length });
-    else if (previousView === 'market') mcpController.resetOnContextChange({ resetDetailOnly: true });
+    else if (previousSkillsView === 'market') mcpController.resetOnContextChange({ resetDetailOnly: true });
   }
   if (state.route.page === 'claw') {
     try { const projects = await api.clawProjects(); if (ticket === pageGeneration) clawActions.workspace.projects = projects.items || []; }
@@ -1642,6 +2188,7 @@ async function loadConnectionConfiguration(sourceId) {
     const configuration = await api.sourceConfiguration(sourceId);
     if (generation !== connectionConfigRequestGeneration || !isActiveDataConnection(sourceId)) return;
     selectedConnectionConfiguration = configuration;
+    if (configuration?.authorization_check) delete sourceAuthCheckOverrides[sourceId];
     delete catalog.errors.connectionConfiguration;
   } catch (error) {
     if (generation !== connectionConfigRequestGeneration || !isActiveDataConnection(sourceId)) return;
@@ -1702,6 +2249,7 @@ function selectTabbit(tabId) {
 }
 
 function handleInput(event) {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-bot-form]')) { void researchBots.handle(event); return; }
   if (eventResearch.handleInput(event)) return;
   if (event.target.closest?.('[data-asset-research]')) { void assetResearch.handle(event); return; }
@@ -1778,12 +2326,13 @@ root.addEventListener('compositionend', event => {
 });
 
 root.addEventListener('keydown', (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (sidebarOpen) { trapSecondaryFocus(event, root); if (event.defaultPrevented) return; }
   if (contextOpen) {
     const mobileContext = root.querySelector('.context-panel.mobile-open');
     if (mobileContext && trapTabFocus(event, mobileContext)) return;
   }
-  if (scenarioController.state.open && scenarioController.key(event)) return;
+  if (!workbench && scenarioController.state.open && scenarioController.key(event)) return;
   if (event.target.closest?.('.discovery-page')) {
     if (event.isComposing || event.keyCode === 229) return;
     const drawerKind = discoveryController.state.drawer?.kind;
@@ -1964,7 +2513,8 @@ root.addEventListener('keydown', (event) => {
     if (closeConnectionDrawer(workbench)) { event.preventDefault(); return; }
     event.preventDefault();
     const wasSearchOpen = searchOpen; nativeSessionSearch.close();
-    const focusSession = sessionActions.resetOnEscape();
+    const focusSession = sessionActions.resetOnEscape() || reactOverlays.rename?.sessionId || reactOverlays.del?.sessionId || reactOverlays.purge?.sessionId;
+    reactOverlays.rename = null; reactOverlays.del = null; reactOverlays.purge = null;
     const wasSidebarOpen = sidebarOpen;
     const wasContextOpen = contextOpen;
     sidebarOpen = false; contextOpen = false; slashOpen = false; tabbitOpen = false; tabbitCandidates = []; tabbitRequest += 1; globalSearch = ''; searchOpen = false;
@@ -1992,6 +2542,7 @@ async function configureComposerModel(value) {
 }
 
 root.addEventListener('change', async (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-bot-form]') && await researchBots.handle(event)) return;
   if (eventResearch.owns(event) && await eventResearch.handle(event)) return;
   // This local filter form is submitted explicitly; generic redraw would discard its values.
@@ -2026,13 +2577,17 @@ root.addEventListener('change', async (event) => {
   if (await clawActions.handleChange(target)) return;
   if (sessionActions.handleChange(target)) return;
   if ('connectionStatus' in (target.dataset || {})) applyConnectionWorkspaceFilters(target.closest('[data-connection-workbench]'));
-  if ('researchSource' in target.dataset) { const values = target.checked ? [...state.sourceScope, target.dataset.researchSource] : state.sourceScope.filter(s => s !== target.dataset.researchSource); if (values.length) controller.setSourceScope(values); render(); }
+  if ('researchSource' in target.dataset && !target.closest?.('[data-rwb-react-fingpt]')) {
+    if (target.tagName === 'SELECT') { if (target.value) controller.setSourceScope([target.value]); }
+    else { const values = target.checked ? [...state.sourceScope, target.dataset.researchSource] : state.sourceScope.filter(s => s !== target.dataset.researchSource); if (values.length) controller.setSourceScope(values); }
+    render();
+  }
   if (handleSpecialistBudgetChange(target, controller)) { render(); return; }
-  if (target.id === 'research-depth') { controller.setResearchMode(target.value); render(); }
-  if (target.id === 'research-as-of') { controller.setResearchAsOf(target.value); render(); }
+  if (target.id === 'research-depth' && !target.closest?.('[data-rwb-react-fingpt]')) { controller.setResearchMode(target.value); render(); }
+  if (target.id === 'research-as-of' && !target.closest?.('[data-rwb-react-fingpt]')) { controller.setResearchAsOf(target.value); render(); }
   if (target.id === 'workspace-select' && !workbench) { selectedWorkspace = target.value; render(); }
   if ('quickCategory' in target.dataset) { quickCategory = target.value; render(); }
-  if (target.id === 'skill-select') { if (target.value) await capabilityActions.selectCapability(target.value); else { controller.setCapability(null); render(); } }
+  if (target.id === 'skill-select' && !target.closest?.('[data-rwb-react-fingpt]')) { if (target.value) await capabilityActions.selectCapability(target.value); else { controller.setCapability(null); render(); } }
 
   if ('capSource' in target.dataset) { capabilityState.source = target.value; render(); }
   if ('capCategory' in target.dataset) { capabilityState.category = target.value; render(); }
@@ -2055,13 +2610,14 @@ root.addEventListener('change', async (event) => {
     try { const selected = JSON.parse(target.value); document.querySelector('#provider').value = selected.provider; document.querySelector('#model-id').value = selected.model; syncModelForm(target.closest('form'), { clearKey: true }); target.closest('form').dataset.dirty = 'true'; }
     catch { safeLog('invalid_model_selection'); }
   }
-  if (target.id === 'model-select' && target.value) {
+  if (target.id === 'model-select' && target.value && !target.closest?.('[data-rwb-react-fingpt]')) {
     await configureComposerModel(target.value);
   }
   if (target.id === 'file-input' && target.files?.length) await uploadFiles([...target.files]);
 });
 
 root.addEventListener('toggle', (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (state.route.page === 'aihot' && event.target.isConnected && event.target.dataset?.aihotMonth) aihotController.toggleMonth(event.target.dataset.aihotMonth, event.target.open);
   if (state.route.page === 'aihot' && event.target.isConnected && event.target.matches?.('.aihot-faces[open]')) {
     const popup = event.target.querySelector('.aihot-participants');
@@ -2074,6 +2630,7 @@ root.addEventListener('toggle', (event) => {
 }, true);
 
 root.addEventListener('error', (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.matches?.('.aihot-page img')) event.target.hidden = true;
 }, true);
 
@@ -2125,6 +2682,7 @@ root.addEventListener('paste', (event) => {
 });
 
 root.addEventListener('submit', async (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-research-bots]') && await researchBots.handle(event)) return;
   if (eventResearch.owns(event) && await eventResearch.handle(event)) return;
   if (event.target.matches?.('[data-report-directory-filter]')) {
@@ -2145,7 +2703,7 @@ root.addEventListener('submit', async (event) => {
   if (event.target.matches?.('[data-asset-list-filter]')) { event.preventDefault(); return; }
   if (event.target.matches?.('[data-asset-watchlist-create]')) {
     event.preventDefault(); const name = String(new FormData(event.target).get('name') || '').trim(); if (!name) return;
-    try { await api.createWatchlist({ name }); await loadAssetWorkspace(); }
+    try { await api.createWatchlist({ name }); await loadAssetWorkspace(workbenchOwner(), { reload: true }); }
     catch (error) { state.error = error.message; safeLog('asset_watchlist_create_failed'); } render(); return;
   }
 
@@ -2308,6 +2866,7 @@ root.addEventListener('submit', async (event) => {
     };
     const result = await controller.action(submit, { refreshAfter: false });
     if (result) {
+      delete sourceAuthCheckOverrides[sourceId];
       success = `${catalog.connections.sources.find((item) => item.id === sourceId)?.name || sourceId} 配置已保存；秘密不会回填。`;
       await loadCatalog(['connections', 'dataCatalog', 'tools']);
       await loadConnectionConfiguration(sourceId);
@@ -2328,6 +2887,7 @@ root.addEventListener('pointerdown', event => {
   if (form && questionAdvanceKey === questionStateKey(form.dataset.qSession, form.dataset.questionForm) && (event.detail > 1 || performance.now() < questionAdvanceUntil)) event.preventDefault();
 });
 root.addEventListener('click', async (event) => {
+  if (inReactPhase3OwnedDom(event.target)) return;
   if (event.target.closest?.('[data-research-bots]') && await researchBots.handle(event)) return;
   if (sidebarOpen && closesSecondaryDrawer(event)) { sidebarOpen=false; render(); focusSidebarControl(document,true); return; }
   if (eventResearch.owns(event) && await eventResearch.handle(event)) return;
@@ -2351,7 +2911,7 @@ root.addEventListener('click', async (event) => {
   }
   if (event.target.closest?.('[data-dossier-workspace]') && await dossierController.handle(event)) return;
   if (state.route.page === 'market' && await marketController.handleClick(event)) return;
-  if (await assetBridge.handleClick(event, () => loadAssetWorkspace())) return;
+  if (await assetBridge.handleClick(event, () => loadAssetWorkspace(workbenchOwner(), { reload: true }))) return;
 
   const commandTrigger = event.target.closest?.('[data-cm-open]');
   if (state.route.page === 'claw' && commandTrigger && Object.hasOwn(commandTrigger.dataset, 'cmOpen')) {
@@ -2683,8 +3243,9 @@ root.addEventListener('click', async (event) => {
     }
     return;
   }
-  if ('connectionCancel' in data) { await loadConnectionConfiguration(data.connectionCancel); return; }
+  if ('connectionCancel' in data) { delete sourceAuthCheckOverrides[data.connectionCancel]; await loadConnectionConfiguration(data.connectionCancel); return; }
   if ('connectionRemove' in data) {
+    delete sourceAuthCheckOverrides[data.connectionRemove];
     await sourceConnections.remove(data.connectionRemove);
     return;
   }
@@ -2700,7 +3261,17 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if ('verifySourceAuth' in data) {
-    await sourceConnections.verifyAuth(data.verifySourceAuth);
+    const sourceId = data.verifySourceAuth;
+    delete sourceAuthCheckOverrides[sourceId];
+    const outcome = await sourceConnections.verifyAuth(sourceId);
+    if (outcome === 'failed') {
+      sourceAuthCheckOverrides[sourceId] = {
+        status: 'failed',
+        message: state.error || '授权验证失败，请核对凭据或网络连接。',
+        checked_at: new Date().toISOString(),
+      };
+      render();
+    }
     return;
   }
   if ('localIntegrationsProbe' in data) {
@@ -2770,6 +3341,31 @@ root.addEventListener('click', async (event) => {
     render(); return;
   }
   if ('migrationCancel' in data) { migrationOpen = false; render(); return; }
+  if (workbench && ('documentCreate' in data || 'documentOpen' in data)) {
+    if ('documentCreate' in data && ['docx', 'xlsx', 'pptx'].includes(data.documentCreate) && state.detail?.id) {
+      reactOverlays.doc = { creating: data.documentCreate, file: { name: '新文件' }, sessionId: state.detail.id, busy: false, error: '', draft: null };
+      render();
+      return;
+    }
+    if ('documentOpen' in data) {
+      const file = state.detail?.files?.find((item) => item.id === data.documentOpen);
+      const format = file?.name?.split('.').pop()?.toLowerCase();
+      if (!file || !['docx', 'xlsx', 'pptx'].includes(format)) return;
+      const editor = { file, sessionId: state.detail.id, busy: true, result: null, error: '' };
+      reactOverlays.doc = editor;
+      render();
+      try {
+        const result = await api.documentOperation(editor.sessionId, { format, operation: 'read', mode: 'file', file_id: file.id });
+        if (reactOverlays.doc === editor && state.detail?.id === editor.sessionId) editor.result = result;
+      } catch (error) {
+        if (reactOverlays.doc === editor) editor.error = error.message;
+      } finally {
+        editor.busy = false;
+        render();
+      }
+      return;
+    }
+  }
   if (await sessionActions.handleClick({ event, data, button, clickedNavigationRect })) return;
   if ('skillShortcut' in data) { await capabilityActions.selectCapability(data.skillShortcut); return; }
   if (await capabilityActions.handleClick(data)) return;
@@ -2879,7 +3475,7 @@ root.addEventListener('click', async (event) => {
   if ('reloadSession' in data) await showRoute();
   if ('toggleSidebar' in data) {
     if (isNativeFinGPTEntry(state.route)) return;
-    const narrow = window.matchMedia('(max-width: 1050px)').matches;
+    const narrow = isMobileViewport();
     if (narrow) sidebarOpen = !sidebarOpen;
     else sidebarCollapsed = !sidebarCollapsed;
     if (!narrow && ['claw','fingpt'].includes(state.route.page)) conversationNavigation.view(state.route.page, { collapsed: sidebarCollapsed });
@@ -3096,6 +3692,7 @@ window.addEventListener('scroll', event => {
 }, true);
 document.querySelector('.skip-link').addEventListener('click', (event) => { event.preventDefault(); document.querySelector('#main')?.focus(); });
 window.addEventListener('unhandledrejection', (event) => { event.preventDefault(); safeLog('unhandled_async_error'); state.error = '操作出现异常，请刷新状态后重试。'; render(); });
+void syncAppearanceFromServer();
 const researchEntry = ['fingpt', 'qa', 'specialist'].includes(parseRoute(location.hash).page);
 if (researchEntry) await loadCatalog(['runtime']);
 await showRoute();

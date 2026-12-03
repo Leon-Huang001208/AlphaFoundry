@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .adjustment_contract import SERIES
-from .contracts import BUSINESS_TOOLS, DataCapabilityId
+from .contracts import DataCapabilityId
 from .external_sources import catalog_entries
 
 IntegrationState = Literal["ready", "blocked_config", "blocked_dependency", "disabled", "error"]
@@ -87,12 +87,37 @@ class DataCapability(BaseModel):
     category: str
     description: str
     tool_id: str
+    canonical_tools: list[str] = Field(default_factory=list)
     parameters: list[dict]
     fields: list[str]
     markets: list[str]
     assets: list[str]
     source_count: int = 0
     callable_source_count: int = 0
+
+
+CAPABILITY_PRIMARY_TOOL: dict[DataCapabilityId, str] = {
+    "fund_data": "get_fund_detail",
+    "market_bars": "get_stock_kline",
+    "market_snapshot": "get_stock_price_indicators",
+    "financials": "get_stock_financials",
+    "search_news": "get_financial_news",
+    "search_assets": "search_assets",
+    "trading_calendar": "get_trading_calendar",
+    "index_data": "get_index_quote",
+    "market_activity": "get_stock_fund_flow",
+    "company_profile": "get_stock_company_profile",
+    "risk_metrics": "get_risk_metrics",
+    "bond_data": "get_bond_basicinfo",
+    "factor_macro": "get_economic_series",
+    "external_data": "get_stock_market_snapshot",
+    "table_query": "get_financial_data",
+    "search_announcements": "search_announcements",
+    "search_research": "search_research_reports",
+    "market_intraday": "get_stock_quote",
+    "search_web": "web_search",
+    "database_schema": "",
+}
 
 
 SourceSpec = tuple[str, str, str, str, str, list[str], list[str], list[str], str, str]
@@ -1142,6 +1167,12 @@ def build_catalog(
             },
         ).model_dump(mode="json")
     )
+    from .task_contracts import TASKS
+
+    canonical_by_capability: dict[str, list[str]] = {}
+    for task_name, task in TASKS.items():
+        canonical_by_capability.setdefault(task.capability, []).append(task_name)
+
     capabilities = []
     for capability_spec in CAPABILITY_SPECS:
         cid, name, category, description, parameters, fields, markets, assets = capability_spec
@@ -1156,7 +1187,8 @@ def build_catalog(
                 name=name,
                 category=category,
                 description=description,
-                tool_id=BUSINESS_TOOLS[cid],
+                tool_id=CAPABILITY_PRIMARY_TOOL[cid],
+                canonical_tools=canonical_by_capability.get(cid, []),
                 parameters=[
                     {
                         "name": value,
@@ -1192,7 +1224,7 @@ def build_catalog(
         "needs_configuration": sum(not source["readiness"]["configured"] for source in sources),
         "unavailable": sum(source["readiness"]["health"] == "unavailable" for source in sources),
     }
-    from ..mcp_facade.domains import DOMAINS
+    from .domains import DOMAINS
 
     business_domains = [
         {

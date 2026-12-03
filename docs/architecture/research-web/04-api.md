@@ -1,5 +1,9 @@
 # Research Web 接口清单
 
+## DataHub 内部桥与四通道 52 工具统一（2026-12-03 Phase 2）
+
+`POST /api/research/internal/data/business-query` 新增 `InternalToolQuery`（按 `tool_name` + `arguments` 路由至 `DataHub.execute_tool` 并传递 `refresh`/`source`/`allow_fallback`/`purpose`/`quality`/`as_of` 覆盖），与公开 HTTP（`/api/research/data/tools*`）、入站 MCP（`/mcp`）及 `./rwb data` CLI 共用同一 7 域 52 工具契约；`NativeSearchActivity` 同步接纳规范检索工具（`web_search`、`search_research_reports`、`search_announcements`、`get_financial_news`、`get_stock_news`、`get_intel_feed`）及历史只读别名。`ResearchService` 与 `automation/service.py` 在新建/更新提交严格执行 `SELECTABLE`（拒绝新增旧 `datahub_*`），同时兼容已持久化会话、幂等重放与锁定 Automation 的只读延续；未新增公开 HTTP 路由，OpenAPI 保持 454 个操作。
+
 八个股市分析 Skill 由既有能力列表返回，研究消息仍使用现有 `capability_id` 和 `capability_version` 选择相应方法。
 
 ## 常驻状态与网关健康解耦（2026-12-02）
@@ -14,8 +18,8 @@
 会改变现有响应（部分处理函数保留旧客户端依赖的额外键）。文档模型一律
 `extra="allow"`，字段列表是已知子集，不宣称穷尽。
 
-当前已登记响应结构：`/data/queries`（POST/GET/详情/取消）与
-`/assets/observations`（POST/GET/详情）。其余 439 个操作仍未声明 2xx schema，
+当前已登记命名 `$ref` 2xx 响应结构共 9 个操作：`GET`/`PUT /api/research/appearance`（`AppearanceStateDoc`）、`/data/queries`（POST/GET/详情/取消）与
+`/assets/observations`（POST/GET/详情）。其余 445 个操作仍未声明命名 `$ref` 2xx schema（含 `local_store/routes.py` 3 条路由），
 在 OpenAPI 中保持 `未记载`，不用同类接口推断。
 
 回归：`tests/research_web/test_workbench_operations.py::test_desk_query_response_models_document_shape_without_filtering_runtime`
@@ -28,7 +32,7 @@
 （例如 `did` 在数据集与档案、`code` 在证券与 OAuth、`state` 在业务状态与 OAuth）。
 它不参与请求解析或响应序列化，已有 `description` 不会被覆盖。
 
-当前覆盖 426 个业务参数用法，静态资源路径不列入手册。
+当前覆盖 433 个业务参数用法（含 `local_store` 的 `path:dataset_id`、`query:symbol`、`query:limit` 等），静态资源路径不列入手册。
 词汇表条目必须对应真实参数：
 `tests/research_web/test_api_parameter_docs.py` 在缺少说明、死条目或前缀覆盖不再匹配时失败；
 `test_api.py` 保留原接口合同。手册生成器直接读取 OpenAPI，因此同一份词汇表同时进入
@@ -42,7 +46,7 @@ Fed RSS 预览入口为 `POST /api/research/discovery/registered-feeds/fed`，�
 
 新增两条既有 Host API：`POST /api/research/data/contexts` 接收 Facade 注入的 `grant_id` 与可选 `create`，为本账号授权创建或复用无 DSH 的 Store 上下文；`POST /api/research/data/queries/{query_id}/cancel` 取消准确查询，已完成结果不删、不重发。查询提交、状态和冻结下载继续复用原 `/data/queries` 与 `/sessions/{sid}/datasets/{did}`。HTTP 保留原账号、同源及租户鉴权；MCP 调用额外在 Facade 绑定实际 bearer/grant，不接受模型自选账号根、URL、凭据或原生会话。
 
-旧 `rwb.read` 只暴露四项批准冻结读取；显式登记的 WeKnora 另经本人同意申请 `rwb.data.query` 才增加 query/status/cancel 三工具，范围仅有界 FRED/BLS 公开序列。原授权与刷新不会增权，`status=completed` 与 `data_success` 分开；原字段、缺失、source/as_of/原件摘要与 PIT 限制保留。路径 inventory 现为501项源码声明／498个唯一接口，沿原生成器收录至 Atlas；SDK八条条件路由保持，未新增模型、脚本或专业源代理。[完整契约](../../research-web-mcp-datahub.md)
+旧 `rwb.read` 只暴露四项批准冻结读取；显式登记的 WeKnora 另经本人同意申请 `rwb.data.configured`（主发现范围收敛为 `["rwb.read", "rwb.data.configured"]`，旧 `rwb.data.query` 仅保留作为历史授予兼容别名用于 `status`/`cancel`），提供 7 个 `rwb_*` 协议配套工具与 52 个七域业务工具。原授权与刷新不会增权，`status=completed` 与 `data_success` 分开；原字段、缺失、source/as_of/原件摘要与 PIT 限制保留。`workbench.py` 与 `datahub/routes.py` 现直接从 `datahub/task_contracts.py` 导入七域契约。路径 inventory 沿原生成器收录至 Atlas；SDK八条条件路由保持，未新增模型、脚本或专业源代理。[完整契约](../../research-web-mcp-datahub.md)
 
 附接 MCP 保全的围栏内复核只调整现有本机操作员 `operate` 的 forward／限定 preparing
 恢复顺序，不新增 CLI 模式、业务 HTTP 方法、路径、请求字段或权限。前版健康由原
@@ -1006,8 +1010,8 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
 
-<!-- 2026-12-02 统一 DataHub API 与旧路由下线 -->
-2026-12-02 新增 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `GET /api/research/data/system/{scope_key}/{did}/export`，同步扩展 `POST /api/research/data/queries` 与 `POST /api/research/internal/data/business-query`；移除 `app/research_web/intel_routes.py`（`/api/research/intel/*`）及旧 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}`，仅保留 `GET /api/research/market`（只读 `{inflight, market_state}` 证人）与 `/api/research/market/portfolios*`；移除 MCP `rwb_datahub_query` / `rwb_datahub_business_query`。OpenAPI 总计 446 个操作，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
+<!-- 2026-12-03 Phase 1 统一 DataHub API 与 OpenAPI 454/433 对齐 -->
+2026-12-03 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `GET /api/research/data/system/{scope_key}/{did}/export`、`local_store` 3 条路由（`/api/research/data/local-store/{status,datasets/{dataset_id}/gaps,sync}`）及 UI Phase 2 路由统一归入 OpenAPI 快照，总计 **454 个操作**、**433 个参数说明**（9 个已登记命名 `$ref` 2xx 响应结构，445 个未登记）；`workbench.py` 与 `datahub/routes.py` 改为直接从 `datahub/task_contracts.py` 导入契约。
 
 ## WorkDisk 本地存储控制接口（2026-12-02）
 
@@ -1018,3 +1022,18 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 | POST | `/api/research/data/local-store/sync` | 要求 `X-Research-User-Action: ?1` 与 `<= 16 KiB` 严格 JSON，执行受限增量同步；`service_only` 拒绝 |
 
 `GET /api/research/resident` 的 `observations` 新增 `local_data_sync` 活动观测字段。详细接口与 CLI 说明见 [WorkDisk 本地存储合同](../../research-web-local-data-store.md)。
+
+<!-- 2026-12-03 UI Phase 2 设置工作台后端 API 闭环 -->
+2026-12-03 新增及扩展 7 项设置与状态管理 HTTP 契约（均已同步登记至 `architecture-map.json`、`api_parameter_docs.py` 与 API Atlas）：
+
+| 方法 | 路径 | 合同与门控 |
+| --- | --- | --- |
+| `DELETE` | `/api/research/delivery-channels/{channel_id}` | `automation/routes.py`：沿用租户隔离；被自动化引用返回 `409 delivery_channel_in_use`，缺/坏 keyring 密钥容错不阻断删除；支持可选 `Idempotency-Key`（格式错误 `400`、键冲突 `409`、重放 `200`、不存在 `404`） |
+| `POST` | `/api/research/delivery-channels/{channel_id}/test` | `automation/routes.py`：要求 `X-Research-User-Action: ?1`（`403 delivery_channel_test_not_admitted`）、可选 `Idempotency-Key`、5 次/60s 滑窗限流（`429`）、DNS-rebinding-safe SSRF IP 固定（`422`）及脱敏外发错误（`502`，零 URL/密钥回显） |
+| `GET` | `/api/research/appearance` | `main.py`：返回当前账号 `AppearanceStateDoc`（`preferences` 7 项枚举、`customized`、`updated_at`）；多用户模式经 `/api/research/{path:path}` 代理按账号自动隔离 |
+| `PUT` | `/api/research/appearance` | `main.py`：严格 `AppearanceUpdate`（`extra="forbid", strict=True`，拒绝显式 `null`），支持 `reset: true` 重置默认值并更新 `updated_at` |
+| `POST` | `/api/research/data/sources/{source_id}/configuration/verify` | `datahub/routes.py`：扩展支持 `ext_ths` 与 `ext_finance_mcp`（需 `X-Research-User-Action: ?1`）；`ext_finance_mcp` 仅执行有界 MCP 握手与工具列表探活，不下载业务数据、不轮换密钥 |
+| `POST` | `/api/research/runtime/refresh` | `main.py`：加入 `tenant_policy._BLOCKED`（租户 `403`），要求 `X-Research-User-Action: ?1`（`403 runtime_refresh_not_admitted`）；仅执行进程内连接/目录/本机集成与模型摘要刷新，不启停进程或触碰 `3081/8088` |
+| `POST` | `/api/server/discovery-tracking/control` | `multiuser/gateway.py`（位于通配代理尾块之前）：仅 `admin(request)` + `X-Research-User-Action: ?1`，严格校验 `action=refresh_status\|pause\|resume`；对 `primary_user_id` 执行 `pause`/`resume` 返回 `409 resident_discovery_protected`，对托管非主账号安全更新受控状态 |
+
+详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。

@@ -35,13 +35,14 @@ from .capabilities.methods import (
 )
 from .capabilities.models import CapabilityError, Metadata, Step, data_preflight
 from .capabilities.packages import MAX_COMPRESSED, import_package
-from .capabilities.tools import SELECTABLE
+from .capabilities.tools import LEGACY_TO_CANONICAL_DEFAULT, SELECTABLE
 from .claw_projects import ClawProjects
 from .client import DSHClient, ExternalExecutionClient, RuntimeFailure
 from .credential_backend import default_credential_backend
 from .datahub import DataHub
 from .datahub.broker import Resolution
 from .datahub.contracts import BusinessQuery
+from .datahub.task_contracts import TASKS, _tool_implemented_sources
 from .delivery import FINAL, Delivery, expected_formats
 from .discovery.service import DiscoveryService
 from .discovery.tracking import DiscoveryTracking
@@ -229,17 +230,22 @@ def automation_followup_scope(
     if context is None:
         raise StoreError("执行快照未确认", "automation_execution_unverified", 409)
     locked_formats = context["definition_snapshot"]["output_formats"]
+    raw_approved = list(scope["approved_tools"])
+    canonical_approved = list(
+        dict.fromkeys(LEGACY_TO_CANONICAL_DEFAULT.get(tool, tool) for tool in raw_approved)
+    )
+    allowed_tool_ids = set(raw_approved) | set(canonical_approved)
     if (
         skill_id
         or capability_id
         or capability_version is not None
         or method_ids
-        or set(tool_ids) - set(scope["approved_tools"])
+        or set(tool_ids) - allowed_tool_ids
         or (formats is not None and formats != locked_formats)
     ):
         log.warning("automation_followup_scope_change_denied")
         raise StoreError("执行会话不能更改批准范围或输出", "automation_scope_immutable", 409)
-    return list(scope["approved_tools"]), list(locked_formats)
+    return canonical_approved, list(locked_formats)
 
 
 def _explicit_automation_trial(text, automation, context):
@@ -1704,7 +1710,10 @@ class ResearchService(ModelProfilesMixin):
         task = ResearchTaskDefinition.model_validate(definition)
         if task.model_provider not in {"deepseek-official", "openai-compatible"}:
             raise RuntimeFailure("任务模型服务不在受支持范围", "model_unavailable")
-        if any(tool not in SELECTABLE for tool in task.approved_tools):
+        if any(
+            tool not in SELECTABLE and tool not in LEGACY_TO_CANONICAL_DEFAULT
+            for tool in task.approved_tools
+        ):
             raise StoreError("研究任务包含未批准的工具", "automation_tool_unavailable", 409)
         catalog = await self.client.rpc("llm.models", {})
         if not any(
@@ -2334,13 +2343,35 @@ class ResearchService(ModelProfilesMixin):
                     }
                 )
         sources = self.store.session(sid).get("source_scope", ["datahub", "web", "uploads"])
+        sources_by_id = {
+            source["id"]: source
+            for source in catalog.get("sources", [])
+            if isinstance(source, dict) and "id" in source
+        }
+        has_full_bindings = bool(catalog.get("bindings")) and bool(sources_by_id)
+        cap_counts_by_id = {
+            item["id"]: item.get("callable_source_count")
+            for item in catalog.get("capabilities", [])
+            if isinstance(item, dict) and "id" in item
+        }
+        cap_counts_by_tool = {
+            item["tool_id"]: item.get("callable_source_count")
+            for item in catalog.get("capabilities", [])
+            if isinstance(item, dict) and item.get("tool_id")
+        }
         tools = []
-        for item in catalog["capabilities"]:
-            tool = item["tool_id"]
-            permitted = "web" in sources if tool == "datahub_search_web" else "datahub" in sources
-            count = item.get("callable_source_count")
-            available = type(count) is int and count > 0 and permitted
-            tools.append({"tool_id": tool, "callable": available})
+        for tool_name, task in TASKS.items():
+            if has_full_bindings:
+                implemented = _tool_implemented_sources(tool_name, catalog)
+                has_callable = any(
+                    sources_by_id.get(source_id, {}).get("readiness", {}).get("callable") is True
+                    for source_id in implemented
+                )
+            else:
+                count = cap_counts_by_id.get(task.capability, cap_counts_by_tool.get(tool_name))
+                has_callable = type(count) is int and count > 0
+            tools.append({"tool_id": tool_name, "callable": has_callable and "datahub" in sources})
+        tools.append({"tool_id": "web_search", "callable": "web" in sources})
         log.info(
             "research_task_readiness_context_prepared",
             capability_count=len(capabilities),
@@ -2456,16 +2487,20 @@ class ResearchService(ModelProfilesMixin):
             sid, operation=source_operation, source_id=source_id
         )
         automation_scope = self.store.session(sid).get("automation_research_scope")
-        if (
-            automation_scope
-            and tool_name not in {None, "agent_step", "todo_write"}
-            and tool_name not in automation_scope["approved_tools"]
-            and not (tool_name == "skill" and native_name and bot_capabilities)
-        ):
-            scope.update(status="unavailable", admitted=False)
-            scope["missing"].append({"code": "automation_tool_not_approved"})
         if automation_scope:
-            tools = ["todo_write", *automation_scope["approved_tools"]]
+            raw_approved = automation_scope["approved_tools"]
+            canonical_approved = list(
+                dict.fromkeys(LEGACY_TO_CANONICAL_DEFAULT.get(tool, tool) for tool in raw_approved)
+            )
+            allowed_automation_tools = set(raw_approved) | set(canonical_approved)
+            if (
+                tool_name not in {None, "agent_step", "todo_write"}
+                and tool_name not in allowed_automation_tools
+                and not (tool_name == "skill" and native_name and bot_capabilities)
+            ):
+                scope.update(status="unavailable", admitted=False)
+                scope["missing"].append({"code": "automation_tool_not_approved"})
+            tools = ["todo_write", *canonical_approved]
             if bot_capabilities:
                 tools.append("skill")
             scope["visible_tools"] = list(dict.fromkeys(tools))
@@ -2478,7 +2513,11 @@ class ResearchService(ModelProfilesMixin):
         }
         excluded_source = (
             tool_name
-            and (tool_name.startswith("datahub_") or tool_name == "rwb_query_latest_cls_news")
+            and (
+                tool_name in TASKS
+                or tool_name == "rwb_query_latest_cls_news"
+                or tool_name.startswith("datahub_")
+            )
             and tool_name not in web_tools
             and "datahub" not in allowed_sources
         ) or (tool_name in web_tools and "web" not in allowed_sources and not dossier_read)
@@ -3382,7 +3421,10 @@ class ResearchService(ModelProfilesMixin):
                     )
             if not row["created"]:
                 raise StoreError("会话尚未创建")
+            existing = self.store.data["receipts"].get(f"{sid}:{key}")
+            automation_legacy_tool_ids = None
             if row.get("automation_research_scope"):
+                raw_approved = list(row["automation_research_scope"]["approved_tools"])
                 tool_ids, formats = automation_followup_scope(
                     row["automation_research_scope"],
                     automation_execution_context(self.store.data.get("automation_runs", {}), sid),
@@ -3393,7 +3435,8 @@ class ResearchService(ModelProfilesMixin):
                     method_ids,
                     formats,
                 )
-            existing = self.store.data["receipts"].get(f"{sid}:{key}")
+                if raw_approved != list(tool_ids):
+                    automation_legacy_tool_ids = raw_approved
             if (
                 existing
                 and "capability_catalog" not in existing
@@ -3424,7 +3467,15 @@ class ResearchService(ModelProfilesMixin):
                 raise CapabilityError("skill_id 与 capability_id 冲突", "selection_conflict", 409)
             if capability_version is not None and not capability_id:
                 raise CapabilityError("版本必须与 capability_id 一起选择")
-            if any(tool not in SELECTABLE for tool in tool_ids):
+            legacy_tool_replay = bool(
+                existing
+                and not weekly_resume
+                and tool_ids
+                and all(
+                    tool in SELECTABLE or tool in LEGACY_TO_CANONICAL_DEFAULT for tool in tool_ids
+                )
+            )
+            if any(tool not in SELECTABLE for tool in tool_ids) and not legacy_tool_replay:
                 raise CapabilityError(
                     "只能选择实际研究工具；内部控制工具不可选择", "tool_unavailable"
                 )
@@ -3544,6 +3595,18 @@ class ResearchService(ModelProfilesMixin):
                 payload["research_bot_capabilities"] = bot_selections
             digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
             if f"{sid}:{key}" in self.store.data["receipts"] and not weekly_resume:
+                if (
+                    automation_legacy_tool_ids is not None
+                    and self.store.data["receipts"][f"{sid}:{key}"]["digest"] != digest
+                ):
+                    legacy_digest = hashlib.sha256(
+                        json.dumps(
+                            {**payload, "tool_ids": automation_legacy_tool_ids},
+                            sort_keys=True,
+                        ).encode()
+                    ).hexdigest()
+                    if self.store.data["receipts"][f"{sid}:{key}"]["digest"] == legacy_digest:
+                        digest = legacy_digest
                 self.store.reserve(sid, key, digest)
                 if self.store.receipt(sid, key)["status"] == "accepted":
                     return {"accepted": True}

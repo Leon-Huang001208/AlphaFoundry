@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import UTC, datetime
 
 import httpx
 from mcp import ClientSession
@@ -9,6 +10,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from core.observability import get_logger
 
+from ..store import StoreError
 from .connections import CredentialStoreError
 from .external_sources import inventory_rows
 from .providers import MAX_RESPONSE_BYTES, MAX_ROWS, ProviderError, Result
@@ -124,7 +126,7 @@ async def fetch(query, *, transport=None, connections=None):
                 follow_redirects=False,
                 headers={"Authorization": "Bearer " + token},
             ) as http,
-            streamable_http_client(ENDPOINT, http_client=http) as (read, write),
+            streamable_http_client(ENDPOINT, http_client=http) as (read, write),  # type: ignore[arg-type]
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -202,3 +204,67 @@ async def fetch(query, *, transport=None, connections=None):
         result.limitations.append(code)
         log.warning("finance_mcp_query_failed", tool=tool, code=code, error_type=type(exc).__name__)
     return result
+
+
+async def verify_finance_mcp_authorization(connections, transport=None) -> dict:
+    """Verify ext_finance_mcp API key with bounded handshake and tool discovery only."""
+    try:
+        if connections is None:
+            raise ProviderError("finance_mcp_credential_missing")
+        token = await asyncio.to_thread(connections.read_source_secret, SOURCE)
+        if not isinstance(token, str) or not token.strip():
+            raise ProviderError("finance_mcp_credential_missing")
+        async with (
+            asyncio.timeout(10),
+            httpx.AsyncClient(
+                transport=transport,
+                timeout=10,
+                trust_env=False,
+                follow_redirects=False,
+                headers={"Authorization": "Bearer " + token},
+            ) as http,
+            streamable_http_client(ENDPOINT, http_client=http) as (read, write),  # type: ignore[arg-type]
+            ClientSession(read, write) as session,
+        ):
+            await session.initialize()
+            listed = await session.list_tools()
+            tools = getattr(listed, "tools", None) or []
+            tool_names = {getattr(item, "name", "") for item in tools}
+            tool_count = len(tools)
+            if not tools:
+                raise ProviderError("finance_mcp_tools_empty")
+            probe_tool = (
+                "finance_list_tools"
+                if "finance_list_tools" in tool_names
+                else "finance_sources" if "finance_sources" in tool_names else None
+            )
+            if probe_tool is not None:
+                called = await session.call_tool(probe_tool, {})
+                tool_payload(
+                    called.model_dump(mode="json", by_alias=True),
+                    tool=probe_tool,
+                    arguments={},
+                )
+    except (
+        ProviderError,
+        CredentialStoreError,
+        httpx.HTTPError,
+        TimeoutError,
+        ValueError,
+        TypeError,
+        ExceptionGroup,
+    ):
+        log.warning("finance_mcp_verify_failed", source_id=SOURCE)
+        raise StoreError(
+            "公开金融 MCP 授权未验证，请核对 API Key 或网络连接",
+            "source_authorization_unverified",
+            409,
+        ) from None
+    log.info("finance_mcp_authorization_verified", source_id=SOURCE, tool_count=tool_count)
+    return {
+        "status": "authenticated",
+        "source_id": SOURCE,
+        "checked_at": datetime.now(UTC).isoformat(),
+        "tool_count": tool_count,
+        "message": "公开金融 MCP 授权与握手验证通过（未下载业务数据）",
+    }

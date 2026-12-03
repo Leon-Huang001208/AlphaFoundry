@@ -1,5 +1,7 @@
 # Research Web 能力包与版本
 
+> **2026-12-03 Phase 2 52 工具收敛**：`capabilities/tools.py`、`seeds.py` 与 `catalog.py` 全面收敛至 `TASKS` 52 个规范七域工具（`SELECTABLE` 为 `research_run_script`、`research_document_operation`、`web_search` 与 52 项规范工具，其中 `planned` 态 `get_fund_price_indicators` 保持 `selectable=False`）。`models.py::data_preflight` 对 52 工具、`rwb_query_latest_cls_news` 与历史 `datahub_*` 保持同一 `data_contract_missing` 门控（22 项未声明契约内置 Skill 仍为 `unverified`）；`CapabilityCatalog._migrate_datahub_canonical_tools` 按 Skill 先于 Workflow 顺序迁移内置旧 `datahub_*` 依赖并重绑失效步骤版本，`automation/service.py` 与 `service.py` 拒绝新建旧 `datahub_*` 工具但兼容已保存 SHA256 锁定任务与历史会话的只读重放。
+
 > **2026-12-02 常驻维护围栏兼容**：`automation/service.py` 现同时识别 `<home>/resident/transaction.json` 与 `<home>/resident/deploy-journal.json` 作为不可变 release-slot 切换期间的维护围栏；能力目录、技能分类与既有 Automation 调度契约保持不变。
 
 ## 技能分类与当前可用性
@@ -303,7 +305,7 @@ Workflow 的“运行计划”由 `app/research_web/automation/` 提供通用 Au
 | GET `/capabilities/{id}/versions` | `{items:[{version,native_name,metadata,published_at,sha256,current}]}` |
 | GET `/capabilities/{id}/versions/{version}` | 原始指令、元数据、文件及步骤，`read_only:true` |
 | GET `/capabilities/{id}/versions/{version}/export` | ZIP：SKILL.md、capability.json、可选 workflow.json／method.json、资源 |
-| GET `/tools` | 23 项真实 guard/注册声明：8 项研究/控制工具和 15 项常驻 `datahub_*` 业务数据工具；DataHub 在调用时按最新可用 Provider 选源 |
+| GET `/tools` | 来自 `guard.mjs` + `datahub-tools-schema.json` 的真实注册声明：52 个规范 Wind 七域业务数据工具（其中 `planned` 态 `get_fund_price_indicators` 标 `selectable=false`）及研究/控制工具；DataHub Broker 在调用时按最新可用 Provider 选源并保持 fail-closed |
 | GET `/workflows` | 同一能力目录中四项种子及用户 Workflow；没有平行目录 |
 | GET / POST `/mcp/registries` | 列出或保存官方/私有 Registry 的非敏感配置；关闭功能开关时为 404 |
 | GET / PATCH / DELETE `/mcp/registries/{registry_id}` | 读取、修改或删除单个 Registry；秘密只通过凭据引用管理 |

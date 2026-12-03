@@ -16,7 +16,20 @@ export function createBudget(write) {
   let tools=0, searches=0;
   return {
     before(name) {
-      const search=['search_news_notices','get_news_flash','web_search'].includes(name) || name.startsWith('datahub_search_');
+      const search = [
+        'search_news_notices',
+        'get_news_flash',
+        'web_search',
+        'get_financial_news',
+        'get_stock_news',
+        'get_intel_feed',
+        'search_announcements',
+        'get_company_announcements',
+        'get_stock_disclosure',
+        'search_research_reports',
+        'search_assets',
+        'search_stocks',
+      ].includes(name) || name.startsWith('datahub_search_');
       if(tools>=48 || search && searches>=6) {
         write({event:'tool_denied',name});throw Error('comparison_tool_budget_exhausted');
       }

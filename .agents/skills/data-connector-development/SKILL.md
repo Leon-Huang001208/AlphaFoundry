@@ -35,14 +35,16 @@ connectors/
 health_check → discover → fetch → save_raw → parse → normalize → validate → persist
 ```
 
-### CLI 入口
+### CLI 与运行边界（重要变更）
+
+> **注意**：`./rwb data` 命令组已于 2026-12-03 迁移为 **Research Web 统一 52 工具 DataHub CLI**（`./rwb data domains|tools|describe|run|catalog`），不再加载 `core.connectors.registry` 或执行旧 `list` / `ingest` / `backfill` / `validate` / `status` / `file` / `schedule` / `workers` 子命令。legacy Connector 请通过 Python 模块与单元测试直接调用，或使用 `rwb ingest` / `rwb crawl` / `rwb knowledge` 处理遗留管线。
 
 ```bash
-./rwb data list                          # 列出所有数据源
-./rwb data ingest -s <src> -d <dataset>  # 摄入数据
-./rwb data validate -s <src> -d <dset>   # 校验数据
-./rwb data status                        # 查看状态
-./rwb data backfill -s <src>             # 历史回填
+# 现役 DataHub 52 工具 CLI 入口（与 HTTP/MCP/DSH 共用契约）
+./rwb data domains --json
+./rwb data tools --json
+./rwb data describe get_stock_kline --json
+./rwb data catalog --json
 ```
 
 ---
@@ -223,34 +225,26 @@ connectors/
 ### 5.2 自动注册
 
 所有 `connectors/document/*.py` 和 `connectors/market/*.py` 会被：
-- `mcp/server.py` `_ensure_registry()`
-- `app/cli/commands/data.py` `_ensure_registry()`
+- `core/connectors/registry.py` / `mcp/server.py` `_ensure_registry()`
 
-自动发现并加载。无需额外注册步骤。
+自动发现并加载（`app/cli/commands/data.py` 已迁移至统一 DataHub 52 工具 CLI，不再自动导入 `core.connectors`）。
 
 ### 5.3 验证注册成功
 
 ```bash
-./rwb data list
-# 应该看到你的新 source 出现在列表中
+python -c "from core.connectors.registry import ConnectorRegistry; r = ConnectorRegistry(); r.discover(); print(r.list_sources())"
 ```
 
 ---
 
-## 6. CLI 快速验证
+## 6. 快速验证（Python 模块 / 单元测试）
 
 ```bash
-# 1. 确认注册
-./rwb data list
+# 1. 确认 legacy connector 发现
+python -c "from core.connectors.registry import ConnectorRegistry; r = ConnectorRegistry(); r.discover(); print(r.list_sources())"
 
-# 2. 测试健康检查
-./rwb data status -s <source>
-
-# 3. 测试摄入
-./rwb data ingest -s <source> -d <dataset> --days 1 --max-items 5
-
-# 4. 测试校验
-./rwb data validate -s <source> -d <dataset>
+# 2. 运行对应单元测试
+python -m pytest tests/unit/ -k connector
 ```
 
 ---
@@ -271,8 +265,7 @@ connectors/
 - [ ] **MarketDataConnector**: 如有非日线数据，覆盖 `_persist_extra_records()` hook
 - [ ] **不要覆盖 `persist()`** — 基类已实现
 - [ ] Wrapper-first: 内部委托给现有 adapter/crawler
-- [ ] 在 `./rwb data list` 中可见
-- [ ] `./rwb data status -s <source>` 返回正确健康状态
+- [ ] 在 `ConnectorRegistry` 中可见并能通过 `health_check()`
 - [ ] 添加单元测试
 - [ ] 导入错误时优雅降级（try/except ImportError）
 
