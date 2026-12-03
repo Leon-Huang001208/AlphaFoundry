@@ -1,14 +1,18 @@
-# Module: app/web
+# Module: app/web（已于 2026-12-03 Phase 4 整体退役）
+
+> **最终状态（2026-12-03，Phase 4）**：历史旧入口 `app/web/` **已整体退役**（`22 -> 0` 个文件，原 34 个文件已全部移除），`app/api/main.py` 已移除 `NoCacheStaticFiles`、`/static` 挂载与 `GET /` 模板路由（保留 `/health`、`/_version` 与 `/api/*` 后端接口），桌面端同步退场。现役产品界面完全由 `app/research_web/`（`ui_frontend/` + `ui/` + `ui/shell-dist/`）提供。
 
 ## Responsibility
 
-`app/web` 提供历史工作台兼容界面，由 `app/api/main.py` 渲染 `templates/index.html` 并挂载 `static/`。现役 Research Web 由 `app/research_web/` 独立启动且对 `app/web/` 零依赖。
+`app/web` 曾提供历史工作台兼容界面，原由 `app/api/main.py` 渲染 `templates/index.html` 并挂载 `static/`。现役 Research Web 由 `app/research_web/` 独立启动且对 `app/web/` 零依赖。
 
-在 Research Web UI 第一阶段清理（M1 + M5）与第二阶段退场（Phase 2）中，已核实原 `app/web/` 全部 34 个文件：
-- **第一阶段（已完成）**：删除 **2 个 Class A 零引用死文件**（M1 删除 `static/script.js`，M5 删除 `static/js/closed-loop.js`，两者在页面、`app.js`、测试与桌面壳层中均无任何引用与 DOM 目标），保留 32 个文件。
-- **第二阶段（已完成，32 -> 22 个文件）**：删除 **10 个已归档或被 Research Web 替代的模块**（6 个归档/导航收拢模块 `scenario.js`、`review.js`、`ingest.js`、`industry.js`、`navigation-curation.js`、`signals.js` + 4 个过渡模块 `signal-detail.js`、`search.js`、`event-signal.js`、`memory.js`），并同步清理 `templates/index.html` 与 `static/js/app.js` 对应入口及 DOM 容器；**现存 22 个文件**（17 个 `static/js/*.js` + 5 个模板/静态资源：`templates/index.html`、`static/style.css`、`static/configuration.css`、`static/favicon.png`、`static/i18n.js`）。
+在 Research Web UI 第一至第四阶段中，原 `app/web/` 全部 34 个文件已完成分阶段退场并**已整体退役**：
+- **Phase 1（已完成，34 -> 32 个文件）**：删除 **2 个 Class A 零引用死文件**（M1 删除 `static/script.js`，M5 删除 `static/js/closed-loop.js`），保留 32 个文件。
+- **Phase 2（已完成，32 -> 22 个文件）**：删除 **10 个已归档或被 Research Web 替代的模块**（6 个归档/导航收拢模块 `scenario.js`、`review.js`、`ingest.js`、`industry.js`、`navigation-curation.js`、`signals.js` + 4 个过渡模块 `signal-detail.js`、`search.js`、`event-signal.js`、`memory.js`），同步清理 `templates/index.html` 与 `static/js/app.js`。
+- **Phase 3（Web-only 全量组件化里程碑）**：完成 Research Web 全量业务页面与全局浮层 React 19 组件化，保持该 22 文件未动，为第四阶段退场就绪。
+- **Phase 4（已完成，2026-12-03，22 -> 0 个文件）**：经用户明确授权，随桌面端退场移除剩余全部 **22 个文件**（17 个 `static/js/*.js` + 5 个模板/静态资源：`templates/index.html`、`static/style.css`、`static/configuration.css`、`static/favicon.png`、`static/i18n.js`）及 `app/web/` 目录；同步从 `app/api/main.py` 移除 `_web_dir`、`NoCacheStaticFiles`、`/static` 静态挂载与 `GET /` 首页 HTML 路由（`/health`、`/_version` 及 `/api/*` 后端接口保持不变，访问 `/` 与 `/static/*` 返回 `404`），并清理 `scripts/check_doc_sync.py`、`scripts/ci_scope.py`、`.agents/verification-policy.json` 与 23 个历史静态/桌面测试文件。
 
-完整消费者盘点与三阶段退场路线见下方清单及 [第一阶段待确认事项清单](../research-web-ui-phase1-pending.md#二待确认事项清单pending-confirmation)。
+完整历史盘点与退场路线见下方清单及 [第一阶段待确认事项清单](../research-web-ui-phase1-pending.md#二待确认事项清单全部已闭环收口)。
 
 ---
 
@@ -79,100 +83,90 @@ Update this section when:
 - New components are styled
 - Fund Intelligence styles include compact metric cards, holdings tables, exposure bars, portfolio look-through output, and structured ingestion status.
 
-### `app/api/main.py`（兼容服务端入口，原标注 `app/web/main.py` 不存在）
+### `app/api/main.py`（已清理旧 Web 路由的后端入口）
 
 Purpose:
-- FastAPI entrypoint mounting `/static` (`NoCacheStaticFiles`, `no-store` for `.js`/`.css`) from `app/web/static/`
-- Serves `GET /` rendering `app/web/templates/index.html` with `CONFIGURATION_CSRF_TOKEN` injection and `no-store` headers (`app/web/main.py` never existed in the codebase; all legacy Web serving lives in `app/api/main.py`)
-
-Update this section when:
-- New routes or static mount policies are added in `app/api/main.py`
-- Template rendering or CSRF injection logic changes
+- Phase 4（2026-12-03）前曾通过 `NoCacheStaticFiles` 挂载 `/static` 并提供 `GET /` 渲染 `app/web/templates/index.html`。
+- Phase 4 退场后，`app/api/main.py` 已移除 `_web_dir`、`_static_dir`、`_templates_dir`、`NoCacheStaticFiles`、`/static` 静态挂载及 `GET /` HTML 路由（`/` 与 `/static/*` 均返回 `404`），仅保留 `/_version`、`/health` 与全部 `/api/*` 后端业务接口（详情见 [app_api 模块文档](app_api.md)）。
 
 ---
 
-## Legacy `app/web/` Inventory (34 Original Files: 12 Deleted, 22 Retained — 17 JS + 5 Templates/Static)
+## Legacy `app/web/` Inventory (34 Original Files: All Retired 34 -> 0 in Phases 1/2/4)
 
 - **Class A (Deleted Phase 1 — 2 files)**: Zero external/internal references and zero DOM targets; deleted in Phase 1 (M1 + M5).
 - **Phase 2 Retired (Deleted Phase 2 — 10 files)**: 6 archived/curated section modules (`scenario.js`, `review.js`, `ingest.js`, `industry.js`, `navigation-curation.js`, `signals.js`) and 4 transitional modules (`signal-detail.js`, `search.js`, `event-signal.js`, `memory.js`) superseded by Research Web; deleted in Phase 2 alongside their `index.html` nav/DOM containers and `app.js` bindings.
-- **Class B (Retained — 19 files)**: Actively served by `app/api/main.py`, bundled into the desktop sidecar (`scripts/desktop/build_sidecar.py`), wired in `templates/index.html` / `static/js/app.js`, or asserted by active unit/E2E/CI tests.
-- **Class C (Retained — 3 files)**: Legacy shared helpers (`core.js`, `i18n.js`) and transitional FinGPT cutover bridge (`fingpt.js`) retained until Phase 3 desktop cutover.
+- **Phase 4 Retired (Deleted Phase 4 on 2026-12-03 — 22 -> 0 files)**: All remaining 22 files (`templates/index.html`, `static/style.css`, `static/configuration.css`, `static/favicon.png`, `static/i18n.js`, and 17 `static/js/*.js` modules) plus the `app/web/` directory have been deleted alongside desktop assets (`src-tauri/`, `desktop/`, `scripts/desktop/`).
 
-| # | Path (`app/web/...`) | Worktree Status | Class | Active Consumers / Importers / Tests | Replacement in `app/research_web/` & Retirement Trigger |
+| # | Path (`app/web/...`) | Final Status | Class | Former Consumers / Importers / Tests | Replacement in `app/research_web/` |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `static/script.js` | **Deleted** (Phase 1 M1 `e8c65178`) | **A** | None (`#output-area`, `#btn-test-simple`, `#btn-test-signal` nowhere in repo) | Dead demo script; already removed |
-| 2 | `static/js/closed-loop.js` | **Deleted** (Phase 1 M5 F6) | **A** | Zero refs across repo (`#closed-loop-status`, `#closed-loop-results`, `#btn-run-closed-loop` nowhere in repo) | Superseded by `pipeline-monitor.js` (`POST /api/pipeline/closed-loop`); deleted in Phase 1 M5 |
-| 3 | `templates/index.html` | Retain | **B** | `app/api/main.py` (`GET /`), `scripts/desktop/build_sidecar.py`, `desktop/dist/bootstrap.js`, `tests/unit/test_*` + `legacy_fingpt_cutover.test.mjs` + `alphafoundry_fixture.mjs` | Replaced by `app/research_web/ui/index.html` + `ui_frontend/`; retire in Phase 3 when desktop sidecar & `app/api/main.py` UI route retire |
-| 4 | `static/style.css` | Retain | **B** | `index.html`, `configuration.css`, `tests/desktop_shell_contracts.py`, `tests/unit/test_*`, `alphafoundry_fixture.mjs` | Replaced by `ui/tokens.css`, `ui/appearance.css`, `ui/styles.css`, `shell-dist/shell.css`; retire in Phase 3 with `index.html` |
-| 5 | `static/configuration.css` | Retain | **B** | `index.html`, `test_configuration_frontend_static.py`, `test_resource_monitor_frontend_static.py` | Replaced by `ui_frontend/src/SettingsWorkbench.tsx` + `ui/appearance.css`; retire in Phase 3 with `index.html` |
-| 6 | `static/favicon.png` | Retain | **B** | `index.html`, `test_desktop_shell_scaffold.py` (must match `src-tauri/icons/icon.png`) | Replaced by `ui/assets/brand/favicon-32.png` & `brand-mark.png`; retire in Phase 3 when desktop sidecar stops serving `app/web/` |
-| 7 | `static/js/app.js` | Retain | **B** | `index.html`, `tests/desktop_shell_contracts.py`, `tests/unit/test_*` | Replaced by `ui/app.mjs` + `ui_frontend/src/workbench.tsx`; retire in Phase 3 with `index.html` |
-| 8 | `static/js/asset.js` | Retain | **B** | `app.js`, 5 `tests/unit/test_*` (`kline`, `committee`, `merged_platform`, `desktop_shell`, `research_workbench`), `alphafoundry_fixture.mjs` | Replaced by `ui/asset-*.mjs` + `ui_frontend/src/AssetWorkspace.tsx`; retire in Phase 3 with `app.js` / `alphafoundry_fixture.mjs` |
-| 9 | `static/js/commentary.js` | Retain | **B** | `app.js`, `test_commentary_center_frontend.py` | Replaced by Research Web workflows / report production; retire in Phase 3 with `app.js` |
-| 10 | `static/js/configuration.js` | Retain | **B** | `app.js`, `setup-wizard.js`, `test_configuration_frontend_static.py`, `test_setup_wizard_frontend_static.py`, `test_resource_monitor_frontend_static.py` | Replaced by `SettingsWorkbench.tsx` + `connections.mjs` + `model-settings.mjs`; desktop setup-mode contract retires in Phase 3 |
-| 11 | `static/js/dashboard.js` | Retain | **B** | `app.js`, `test_commentary_center_frontend.py`, `test_dashboard_cninfo_monitoring.py`, `test_merged_platform_frontend_contract.py`, `test_desktop_shell_scaffold.py` | Replaced by `ui/market*.mjs` & `ui_frontend/src/MarketWorkspace.tsx`; retire in Phase 3 with `app.js` |
-| 12 | `static/js/desktop-notifications.js` | Retain | **B** | `app.js`, `test_desktop_notification_bridge.py`, `tests/js/desktop_notifications.test.mjs` (Tauri v2 `window.__TAURI__.notification` bridge) | Desktop-only Tauri v2 notification poller; migrate to desktop shell or Research Web desktop wrapper in Phase 3 |
-| 13 | `static/js/funds.js` | Retain | **B** | `app.js`, `test_funds_frontend_static.py` | Replaced by `ui/asset-*.mjs` fund views; retire in Phase 3 with `app.js` |
-| 14 | `static/js/industry.js` | **Deleted** (Phase 2) | **C (Retired)** | None (`test_merged_platform_frontend_contract.py` updated to verify retirement) | Replaced by `ui/scenarios.mjs` / pack APIs; deleted in Phase 2 |
-| 15 | `static/js/monitor.js` | Retain | **B** | `app.js`, `test_live_monitor_ui_static.py`, `test_dashboard_cninfo_monitoring.py`, `test_desktop_shell_scaffold.py` | Replaced by `ui/intel.mjs` & `ui/aihot*.mjs`; retire in Phase 3 with `app.js` |
-| 16 | `static/js/navigation-curation.js` | **Deleted** (Phase 2) | **C (Retired)** | None (`test_navigation_curation_static.py` updated to assert retired sections remain absent) | Curated-section toggle no longer needed after Phase 2 section removal; deleted in Phase 2 |
-| 17 | `static/js/pipeline-monitor.js` | Retain | **B** | `app.js`, `index.html` (`#section-pipeline-monitor`), `docs/modules/services.md` (active caller of `/api/pipeline/closed-loop`) | Replaced by `ui/operations.mjs` / `ui/automation*.mjs`; retire in Phase 3 with `app.js` |
-| 18 | `static/js/research-workbench.js` | Retain | **B** | `app.js`, `test_merged_platform_frontend_contract.py`, `test_research_workbench_frontend.py` | Replaced by `ui/app.mjs` + `ui/core.mjs` + `ui/scenarios.mjs`; retire in Phase 3 with `app.js` |
-| 19 | `static/js/resource-monitor.js` | Retain | **B** | `app.js`, `index.html` (`#section-resource-monitor`), `test_resource_monitor_frontend_static.py` | System center resource monitor (desktop sidecar); retire in Phase 3 when desktop adopts Research Web or dedicated admin view |
-| 20 | `static/js/setup-wizard.js` | Retain | **B** | `app.js`, `index.html`, `test_setup_wizard_frontend_static.py` | Desktop first-run PostgreSQL readiness wizard (`setup_required` gate); retire in Phase 3 when desktop onboarding moves |
-| 21 | `static/js/signal-lab.js` | Retain | **B** | `app.js`, `index.html` (`#section-signal-lab`), `docs/modules/signal_lab.md` | Replaced by `ui/strategy-validation.mjs` / simulation views; retire in Phase 3 with `app.js` |
-| 22 | `static/js/templates.js` | Retain | **B** | `app.js`, `index.html` (`#section-templates`), `test_desktop_shell_scaffold.py`, `test_report_template_workbench_frontend.py` | Replaced by `ui/reports.mjs` + `ui/report-operations.mjs`; retire in Phase 3 with `app.js` |
-| 23 | `static/js/wind.js` | Retain | **B** | `index.html` (`<script type="module">`), `app.js` (`initWindPanel`), `index.html` (`#section-wind`) | Desktop Wind Excel panel (`/api/wind/*`); retire in Phase 3 when desktop Wind panel moves or desktop retires |
-| 24 | `static/js/fingpt.js` | Retain | **C** | `app.js`, `index.html`, `tests/javascript/legacy_fingpt_cutover.test.mjs` (CI gate in `research-web-checks.yml`) | **Transitional cutover bridge**: checks `/api/v2/fingpt/health` (`retired: true` -> links to `research_web_url`); retire in Phase 3 after desktop FinGPT cutover & CI test retirement |
-| 25 | `static/js/core.js` | Retain | **C** | Imported by retained `app/web/static/js/*.js` modules (`apiCall`, `toast`, `esc`, `getChartColors`, formatters) + `alphafoundry_fixture.mjs` | **Legacy shared helper**: superseded in Research Web by `ui/core.mjs`; retain until Phase 3 |
-| 26 | `static/i18n.js` | Retain | **C** | `index.html`, `app.js` (`I18N.setLang`, `I18N.applyAll`) | **Legacy shared helper**: Research Web does not use `i18n.js`; retires in Phase 3 with `index.html` & `app.js` |
-| 27 | `static/js/search.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by Research Web global search; deleted in Phase 2 |
-| 28 | `static/js/signals.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by Research Web signal validation/discovery views; deleted in Phase 2 |
-| 29 | `static/js/signal-detail.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by Research Web signal views; deleted in Phase 2 |
-| 30 | `static/js/event-signal.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by `ui/intel.mjs` / event research; deleted in Phase 2 |
-| 31 | `static/js/memory.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by Research Web memory/session views; deleted in Phase 2 |
-| 32 | `static/js/scenario.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by `ui/scenarios.mjs`; deleted in Phase 2 |
-| 33 | `static/js/review.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Curated/archived legacy module; deleted in Phase 2 |
-| 34 | `static/js/ingest.js` | **Deleted** (Phase 2) | **C (Retired)** | None | Superseded by `ui/dossiers.mjs` / `ui/knowledge-settings.mjs`; deleted in Phase 2 |
+| 1 | `static/script.js` | **Deleted** (Phase 1 M1 `e8c65178`) | **A** | None | Dead demo script |
+| 2 | `static/js/closed-loop.js` | **Deleted** (Phase 1 M5 F6) | **A** | Zero refs across repo | Superseded by Research Web operations/pipelines |
+| 3 | `templates/index.html` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app/api/main.py` (`GET /`), desktop sidecar & static tests | `app/research_web/ui/index.html` + `ui_frontend/` |
+| 4 | `static/style.css` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `index.html` & static contract tests | `ui/tokens.css`, `ui/appearance.css`, `ui/styles.css`, `shell-dist/shell.css` |
+| 5 | `static/configuration.css` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `index.html` & static tests | `ui_frontend/src/SettingsWorkbench.tsx` + `ui/appearance.css` |
+| 6 | `static/favicon.png` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `index.html` & desktop icon contract | `ui/assets/brand/favicon-32.png` & `brand-mark.png` |
+| 7 | `static/js/app.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `index.html` & static tests | `ui/app.mjs` + `ui_frontend/src/workbench.tsx` |
+| 8 | `static/js/asset.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & asset static tests | `ui/asset-*.mjs` + `ui_frontend/src/AssetWorkspace.tsx` |
+| 9 | `static/js/commentary.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & commentary static test | Research Web workflows & `ReportsWorkspace.tsx` |
+| 10 | `static/js/configuration.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js`, `setup-wizard.js` & static tests | `SettingsWorkbench.tsx` + `connections.mjs` + `model-settings.mjs` |
+| 11 | `static/js/dashboard.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & dashboard static tests | `ui/market*.mjs` + `ui_frontend/src/MarketWorkspace.tsx` |
+| 12 | `static/js/desktop-notifications.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & Tauri notification bridge tests | Desktop-only Tauri poller; retired with desktop shell |
+| 13 | `static/js/funds.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & funds static test | `ui/asset-*.mjs` + `AssetWorkspace.tsx` |
+| 14 | `static/js/industry.js` | **Deleted** (Phase 2) | **C** | None | `ui/scenarios.mjs` / pack APIs |
+| 15 | `static/js/monitor.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & monitor static tests | `ui/intel.mjs` + `IntelWorkspace.tsx` |
+| 16 | `static/js/navigation-curation.js` | **Deleted** (Phase 2) | **C** | None | Retired in Phase 2 |
+| 17 | `static/js/pipeline-monitor.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & `index.html` | `ui/operations.mjs` + `OperationsWorkspace.tsx` |
+| 18 | `static/js/research-workbench.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & research workbench tests | `ui/app.mjs` + `ui/scenarios.mjs` + `workbench.tsx` |
+| 19 | `static/js/resource-monitor.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & resource monitor static test | `OperationsWorkspace.tsx` + `/api/research/operations` |
+| 20 | `static/js/setup-wizard.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & setup wizard static test | Research Web `rwb web doctor` & Settings |
+| 21 | `static/js/signal-lab.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & `index.html` | `SimulationWorkspace.tsx` + `ui/strategy-validation.mjs` |
+| 22 | `static/js/templates.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `app.js` & template static tests | `ReportsWorkspace.tsx` + `ui/reports.mjs` |
+| 23 | `static/js/wind.js` | **Deleted** (Phase 4, 2026-12-03) | **B** | Former `index.html` & `app.js` | Research Web DataHub (`ext_wind` / `datahub/`) |
+| 24 | `static/js/fingpt.js` | **Deleted** (Phase 4, 2026-12-03) | **C** | Former `app.js` & `legacy_fingpt_cutover.test.mjs` | `FinGPTWorkspace.tsx` & WeKnora native workbench |
+| 25 | `static/js/core.js` | **Deleted** (Phase 4, 2026-12-03) | **C** | Former `app/web/static/js/*.js` | `ui/core.mjs` |
+| 26 | `static/i18n.js` | **Deleted** (Phase 4, 2026-12-03) | **C** | Former `index.html` & `app.js` | Superseded by Research Web UI |
+| 27 | `static/js/search.js` | **Deleted** (Phase 2) | **C** | None | Research Web global search |
+| 28 | `static/js/signals.js` | **Deleted** (Phase 2) | **C** | None | Research Web signal/dossier views |
+| 29 | `static/js/signal-detail.js` | **Deleted** (Phase 2) | **C** | None | Research Web signal views |
+| 30 | `static/js/event-signal.js` | **Deleted** (Phase 2) | **C** | None | `ui/intel.mjs` / `EventLabSection.tsx` |
+| 31 | `static/js/memory.js` | **Deleted** (Phase 2) | **C** | None | Research Web session/memory views |
+| 32 | `static/js/scenario.js` | **Deleted** (Phase 2) | **C** | None | `ui/scenarios.mjs` |
+| 33 | `static/js/review.js` | **Deleted** (Phase 2) | **C** | None | Retired in Phase 2 |
+| 34 | `static/js/ingest.js` | **Deleted** (Phase 2) | **C** | None | `ui/dossiers.mjs` / `ui/knowledge-settings.mjs` |
 
-### Per-Consumer Reference Summary
+### Post-Retirement Verification Summary (Phase 4, 2026-12-03)
 
 - **`app/research_web/`**: **0** references or imports from `app/web/`.
-- **Legacy Web Server (`app/api/main.py`)**: Serves `app/web/templates/index.html` at `GET /` and mounts `app/web/static/` at `/static` with `no-store` headers on `.js`/`.css`.
-- **Desktop Sidecar & Tauri (`scripts/desktop/build_sidecar.py`, `scripts/desktop/backend_launcher.py`, `desktop/dist/bootstrap.js`, `src-tauri/icons/icon.png`)**: Packages `app/web/` via PyInstaller `--add-data`, boots `app.api.main:app`, redirects to `http://127.0.0.1:8765/`, and requires `src-tauri/icons/icon.png` to match `app/web/static/favicon.png`.
-- **Unit, JS & E2E Tests**: `tests/unit/test_*.py` suites plus `tests/desktop_shell_contracts.py` (including `tests/unit/test_api.py` static-delivery, 22-file count, and dangling-reference checks), `tests/js/desktop_notifications.test.mjs`, `tests/javascript/legacy_fingpt_cutover.test.mjs` (run by `.github/workflows/research-web-checks.yml`), `tests/javascript/verification_policy.test.mjs`, `tests/e2e/alphafoundry_fixture.mjs`, `tests/e2e/test_sse_realtime.py`, and `tests/e2e/asset_search_playwright_core.js`.
-- **Governance & Policy**: `scripts/check_doc_sync.py` (`app/web/` -> `docs/modules/app_web.md`) and `.agents/verification-policy.json` (`app/web/` prefix rule).
+- **Backend API (`app/api/main.py`)**: Removed `NoCacheStaticFiles`, `/static`, and `GET /`; `/health` and `/_version` return `200` and `/api/*` remain active, while `/` and `/static/*` return `404`.
+- **Desktop Assets**: `src-tauri/`, `desktop/`, `scripts/desktop/`, `.github/workflows/desktop-{verify,release}.yml`, and `pnpm-lock.yaml` removed.
+- **Test & Governance Cleanup**: Removed 23 obsolete static/desktop test files and `scripts/run_asset_search_e2e.sh`; updated `tests/unit/test_api.py`, `tests/unit/test_ci_scope.py`, `tests/e2e/test_node_esm_scripts.py`, `tests/e2e/test_sse_realtime.py`, `tests/e2e/research_web_phase1_tier{1,2,4}.mjs`, `scripts/check_doc_sync.py`, `scripts/ci_scope.py`, `.agents/project-constraints.json`, and `.agents/verification-policy.json`.
 
-### Phased Retirement Roadmap
+### Phased Retirement Roadmap (Complete)
 
-1. **Phase 1 — Dead-Code Removal (Complete)**: Deleted Class A zero-reference files (`static/script.js` in M1, `static/js/closed-loop.js` in M5); added regression tests in `tests/unit/test_api.py` proving every `<link>`/`<script>`/`<img>` in `index.html` and every ES `import './...'` in `static/js/*.js` resolves on disk and serves HTTP `200`, while deleted Class A paths return `404` with zero dangling references.
-2. **Phase 2 — Curated/Archived Section Pruning (Complete: 32 -> 22 files [17 JS + 5 templates/static])**: Deleted the 6 archived/curated modules (`scenario.js`, `review.js`, `ingest.js`, `industry.js`, `navigation-curation.js`, `signals.js`) and 4 transitional modules (`signal-detail.js`, `search.js`, `event-signal.js`, `memory.js`); removed corresponding sidebar entries, `#global-search` bar, and section DOM containers from `templates/index.html` and pruned ES imports, `window.*` globals, and listeners from `static/js/app.js`; updated `tests/unit/test_api.py`, `tests/unit/test_navigation_curation_static.py`, and `tests/unit/test_merged_platform_frontend_contract.py` to enforce `404`, zero dangling references, and the exact 22-file retained surface.
-3. **Phase 3 — Desktop Sidecar Cutover & Final `app/web/` Retirement**: When desktop work is explicitly reopened, migrate desktop shell (`scripts/desktop/build_sidecar.py`, `backend_launcher.py`, `desktop/dist/bootstrap.js`, `setup-wizard.js`, `desktop-notifications.js`, `wind.js`, `resource-monitor.js`, `configuration.js`) and `app/api/main.py` UI route to Research Web (or a dedicated desktop shell), migrate remaining Class B panels (`asset.js`, `commentary.js`, `dashboard.js`, `funds.js`, `monitor.js`, `pipeline-monitor.js`, `research-workbench.js`, `signal-lab.js`, `templates.js`) plus `core.js`/`i18n.js`/`fingpt.js` and their static/JS tests (`legacy_fingpt_cutover.test.mjs`, `alphafoundry_fixture.mjs`), then delete the remaining 22 files under `app/web/` and clean up `scripts/check_doc_sync.py` and `.agents/verification-policy.json`.
+1. **Phase 1 — Dead-Code Removal (Complete)**: Deleted 2 Class A zero-reference files (`static/script.js`, `static/js/closed-loop.js`); 34 -> 32 files.
+2. **Phase 2 — Curated/Archived Section Pruning (Complete)**: Deleted 10 archived/transitional modules (`scenario.js`, `review.js`, `ingest.js`, `industry.js`, `navigation-curation.js`, `signals.js`, `signal-detail.js`, `search.js`, `event-signal.js`, `memory.js`); 32 -> 22 files.
+3. **Phase 3 — Research Web Full React Componentization (Complete)**: Migrated all remaining Research Web workspaces and overlays into `app/research_web/ui_frontend/src/`, leaving `app/web/` untouched at 22 files.
+4. **Phase 4 — Final `app/web/` & Desktop Retirement (Complete, 2026-12-03)**: Deleted all remaining 22 files (`22 -> 0`) under `app/web/`, removed `GET /` and `/static` from `app/api/main.py`, retired desktop assets (`src-tauri/`, `desktop/`, `scripts/desktop/`), and synchronized all tests, governance scripts, and documentation.
 
 ---
 
 ## Required Tests
 
-- Browser verification via Playwright MCP
-- Page load verification
-- Main interaction flow testing
-- Frontend static regression tests for template workbench markup, source switching, placeholder mapping, upload button placement, and preview styles
-- Resource-monitor static contracts for navigation lifecycle, safe process rendering, sampling bounds, responsive layout, and chart fallback
+- `tests/unit/test_api.py::test_legacy_web_routes_retired` (verifies `GET /` and `GET /static/js/app.js` return `404` while `/health` and `/_version` return `200`)
+- `tests/e2e/research_web_phase1_tier1.mjs`, `tier2.mjs`, `tier4.mjs` (verify `app/web/`, `src-tauri/`, `desktop/`, `scripts/desktop/` remain absent and `app/api/main.py` legacy UI routes are retired)
 
 ---
 
 ## Required Documentation Updates
 
-When files in this module change, check:
-- `docs/modules/app_web.md`
-- `docs/ARCHITECTURE.md`
-- `docs/FILE_GUIDE.md`
-- `docs/CHANGELOG.md`
-- `docs/generated/py_file_index.md`
+- `docs/modules/app_web.md`（本文件已于 Phase 4 完成退役归档；`scripts/check_doc_sync.py` 已移除 `app/web/` 规则）
+- `docs/modules/app_api.md`、`docs/ARCHITECTURE.md`、`docs/DEVELOPMENT_MAP.md`、`docs/CHANGELOG.md`、`docs/generated/py_file_index.md`
 
 ---
 
 ## Recent Changes
+
+- **2026-12-03 (Phase 4)**: 历史 `app/web/` **已整体退役**（`22 -> 0` 个文件，原 34 个文件全部移除），同步移除 `app/api/main.py` 中的 `NoCacheStaticFiles`、`/static` 挂载与 `GET /` 模板路由，并完成桌面端资产与 23 个历史静态/桌面测试的退场清理。
 
 - 2026-12-03: Phase 2 退场完成（32 -> 22 个文件：17 个 JS + 5 个模板/静态资源）：删除 6 个归档/导航收拢模块（`scenario.js`、`review.js`、`ingest.js`、`industry.js`、`navigation-curation.js`、`signals.js`）与 4 个过渡模块（`signal-detail.js`、`search.js`、`event-signal.js`、`memory.js`），同步清理 `templates/index.html` 与 `static/js/app.js`，并更新 `tests/unit/test_api.py`、`tests/unit/test_navigation_curation_static.py`、`tests/unit/test_merged_platform_frontend_contract.py`。
 - 2026-12-02: M5 F6 完成 `app/web/` 全部 34 个文件盘点（Class A/B/C）并删除零引用死文件 `app/web/static/js/closed-loop.js`（连同 M1 已删除的 `static/script.js` 共移除 2 个 Class A 文件，保留 32 个 Class B/C 文件）；在 `tests/unit/test_api.py` 新增 `/static` 200 可达与 Class A 404/零悬空引用回归测试，修正 `app/api/main.py` 入口说明并补充三阶段退场路线。

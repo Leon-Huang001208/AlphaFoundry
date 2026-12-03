@@ -295,3 +295,25 @@ test('Phase 3 M1 workspace-types, workspace-utils, and EventLabSection expose re
     assert.ok(eventLabSrc.includes(attr), `EventLabSection.tsx must preserve ${attr}`);
   }
 });
+
+test('R1 high-density table scroll containers enforce keyboard focusability, region semantics, scope="col", and focus-visible CSS', () => {
+  const shellCss = read('app/research_web/ui_frontend/src/styles/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(
+    shellCss,
+    /\.market-table-scroll:focus-visible\s*\{[^}]*outline:\s*2px\s+solid\s+var\(--focus\);[^}]*outline-offset:\s*-2px;/,
+    'shell.css must style .market-table-scroll:focus-visible with var(--focus) outline',
+  );
+
+  for (const rel of [
+    'app/research_web/ui_frontend/src/workspace-utils.tsx',
+    'app/research_web/ui_frontend/src/MarketWorkspace.tsx',
+    'app/research_web/ui_frontend/src/AssetWorkspace.tsx',
+    'app/research_web/ui_frontend/src/OperationsWorkspace.tsx',
+  ]) {
+    const src = read(rel);
+    assert.ok(src.includes('tabIndex={0}'), `${rel} must set tabIndex={0} on .market-table-scroll`);
+    assert.ok(src.includes('role="region"'), `${rel} must set role="region" on .market-table-scroll`);
+    assert.ok(src.includes('aria-label='), `${rel} must set aria-label on .market-table-scroll`);
+    assert.ok(src.includes('scope="col"'), `${rel} must set scope="col" on table <th> headers`);
+  }
+});

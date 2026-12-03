@@ -236,7 +236,13 @@ export function SafeMarkdown({
         i += 1;
       }
       blocks.push(
-        <div key={bKey} className="market-table-scroll">
+        <div
+          key={bKey}
+          className="market-table-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Markdown 数据表格"
+        >
           <table className="market-table rwb-md-table">
             <thead>
               <tr>

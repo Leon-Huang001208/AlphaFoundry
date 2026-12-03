@@ -17,10 +17,8 @@ __pycache__/
 .eggs/
 dist/
 build/
-!desktop/dist/
-!desktop/dist/**
 
-# Node / desktop build artifacts
+# Node / Research Web build artifacts
 node_modules
 node_modules/
 /app/research_web/ui/qa-dist/
@@ -30,8 +28,6 @@ node_modules/
 vendor/deepseek-harness/
 .runtime/dsh-home/
 runtimes/dsh/plugin/lib/
-src-tauri/target/
-src-tauri/tauri.release.conf.json
 
 # Temporary files
 *.tmp

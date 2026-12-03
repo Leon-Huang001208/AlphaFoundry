@@ -51,7 +51,7 @@ Windows 使用 `rwb.cmd`。`runtime status|use` 管理安装后的 Native/Docker
 
 ## 兼容平台
 
-旧 `app/api`、`app/web`、数据库、Connector、Signal Lab 和报告系统仍有实际源码。维护这些区域时从 [Development Map](DEVELOPMENT_MAP.md) 找到对应 `docs/modules/`、`DATA_STORAGE.md` 或 [旧数据源入口](DATA_SOURCES.md)，不要把旧端口、命令或数据要求写回 Research Web 入门文档。
+旧 `app/api`（已移除旧 Web UI 静态/模板路由，保留 `/health`、`/_version` 与 `/api/*`）、数据库、Connector、Signal Lab 和报告系统仍有实际源码；历史 `app/web/` 与桌面端打包资产已于 2026-12-03 在 Phase 4 整体退役。维护在役兼容后端区域时从 [Development Map](DEVELOPMENT_MAP.md) 找到对应 `docs/modules/`、`DATA_STORAGE.md` 或 [旧数据源入口](DATA_SOURCES.md)，不要把旧端口、命令或数据要求写回 Research Web 入门文档。
 
 ## 生成索引
 

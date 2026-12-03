@@ -21,7 +21,6 @@ ARCHITECTURE_MAP = "docs/architecture/research-web/architecture-map.json"
 DOC_RULES = {
     "app/api/": ["docs/modules/app_api.md", "docs/REFERENCE.md"],
     "app/cli/": ["docs/modules/app_cli.md", "docs/REFERENCE.md"],
-    "app/web/": ["docs/modules/app_web.md"],
     "core/contracts/": ["docs/modules/core_contracts.md"],
     "core/services/": ["docs/modules/core_services.md"],
     "data_layer/adapters/": ["docs/modules/data_layer_crawlers.md"],

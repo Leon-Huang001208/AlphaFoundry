@@ -318,8 +318,8 @@ Research Web FastAPI Host（8088）
   Docker 内部端口固定，只有宿主 Web 端口参与分配；可信控制 origin 的成对变更保留原 token。
 - Docker 安装摘要绑定不可变 image ID、依赖锁、DSH/CJPY 与 Compose；公开启动和 Doctor 必须验证该已接受构建。构建候选使用独立 tag，启动等待真实健康后才发布选择；失败只回滚本次创建且再次确认归属的容器。
 - Docker `/state` 使用私有 tmpfs，`/state/runtime` 在每次启动/重启由原认证链重建；日志单独持久绑定到 `/state/logs`，凭据仍为 `/run/rwb-secrets/private`。旧宿主状态保留，不迁移或自动清理；共享数据与 Native 路径不变。
-- 基础研究不要求 PostgreSQL；启用 Hot 时，独立 PostgreSQL schema 承载原文、事件、预算和唯一持久队列。Host 桥是惰性、有界的，Hot 故障不接管基础设置或研究启动。pgvector、Tauri、桌面 sidecar 和旧 `app/api` 生命周期不进入本次 Web 交付。
-- 当前阶段为 Web-only；只有修改桌面专属路径或用户重新开启桌面工作时，才应用桌面原生 CI 和安装级烟测。
+- 基础研究不要求 PostgreSQL；启用 Hot 时，独立 PostgreSQL schema 承载原文、事件、预算和唯一持久队列。Host 桥是惰性、有界的，Hot 故障不接管基础设置或研究启动。pgvector 与旧 `app/api` 生命周期不进入 Research Web 交付；Tauri 桌面壳与桌面 sidecar 已于 2026-12-03 在第四阶段整体退场。
+- 当前产品为纯 **Web-only Research Web**；桌面端资产（`src-tauri/`、`desktop/`、`scripts/desktop/`）及桌面 CI（`desktop-{verify,release}.yml`）已正式退役。
 
 ## 主要子系统
 
@@ -345,7 +345,8 @@ ETF工程模拟由Host内 `portfolio_decisions/` 完成确定性信号、组合�
 
 - 第一阶段 UI（M1–M5）将壳层、导航、设计系统（`tokens.css` + T3 Code 冷色磨砂 `appearance.css` + 13 个基础组件）与 8 页签 `SettingsWorkbench.tsx` 迁入 `ui_frontend/`（编译至 `ui/shell-dist/` 并由 `shell_assets.py` 校验），通过空 DOM 插槽宿主与抽离后的 `.mjs` 控制器（`shell-bridge.mjs` 等 6 个模块）兼容既有 `.mjs` 业务模块与 `qa-dist/`，未新增后端服务、数据库或研究执行循环。历史 `app/web/` 已完成 34 文件盘点并清理 2 个零引用 Class A 死文件（`static/script.js`、`static/js/closed-loop.js`），详见 [app_web 模块文档](modules/app_web.md)。
 - 第二阶段 UI（2026-12-03，R1–R4）将三大核心交互业务工作台（`FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`、`AssetWorkspace.tsx`）迁入 `ui_frontend/` 并保留 `preserveFinGPT` WeKnora iframe 与全部现有 `.mjs` 导出及 `data-*` 契约；补齐设置工作台后端闭环（投递渠道删除与 SSRF-safe/限流/幂等测试发送、账号级外观偏好 `GET/PUT /api/research/appearance`、`ext_finance_mcp` 在线握手验证、进程内安全 `POST /api/research/runtime/refresh` 与管理员受控 `POST /api/server/discovery-tracking/control`）；并完成 `app/web/` Phase 2 退场（32 -> 22 个文件：删除 10 个归档/过渡模块），未新增运行节点、数据库表或第二研究引擎。
-- 第三阶段 UI（2026-12-03，M1–M6，Web-only 全量组件化里程碑）将全部剩余辅助业务工作台（`IntelWorkspace.tsx`、`SimulationWorkspace.tsx`、`SkillsWorkspace.tsx`、`ReportsWorkspace.tsx`、`OperationsWorkspace.tsx`、`ProgressWorkspace.tsx`、`AccountHistoryWorkspace.tsx`、`EventLabSection.tsx`、`workspace-utils.tsx`）与全局浮层（`OverlaysHost.tsx`）迁入 `ui_frontend/src/`，配套四个纯投影桥接模块（`intel-bridge.mjs`、`simulation-bridge.mjs`、`skills-reports-bridge.mjs`、`ops-bridge.mjs`，经 `shell-bridge.mjs` 统一重导出）及 `styles/phase3-*.css` 严格令牌样式，并在 `app.mjs`（`222,782` B `<= 256 KiB`）与 `progress.mjs` 启用 `[data-rwb-react-*]` 监听守卫；主工作台消除业务 `LegacyMarkup` 运行时依赖（仅保留 `workbench.tsx` 单测回退与 `preserveFinGPT`/`[data-plugin-workspace]`/`iframe[data-native-framework]` 等受控挂点），原有后端 Host API、唯一 DSH、DataHub 合同、存储边界及未动用的 `app/web/`（22 文件）与桌面端边界均保持不变。
+- 第三阶段 UI（2026-12-03，M1–M6，Web-only 全量组件化里程碑）将全部剩余辅助业务工作台（`IntelWorkspace.tsx`、`SimulationWorkspace.tsx`、`SkillsWorkspace.tsx`、`ReportsWorkspace.tsx`、`OperationsWorkspace.tsx`、`ProgressWorkspace.tsx`、`AccountHistoryWorkspace.tsx`、`EventLabSection.tsx`、`workspace-utils.tsx`）与全局浮层（`OverlaysHost.tsx`）迁入 `ui_frontend/src/`，配套四个纯投影桥接模块（`intel-bridge.mjs`、`simulation-bridge.mjs`、`skills-reports-bridge.mjs`、`ops-bridge.mjs`，经 `shell-bridge.mjs` 统一重导出）及 `styles/phase3-*.css` 严格令牌样式，并在 `app.mjs`（`222,782` B `<= 256 KiB`）与 `progress.mjs` 启用 `[data-rwb-react-*]` 监听守卫；主工作台消除业务 `LegacyMarkup` 运行时依赖（仅保留 `workbench.tsx` 单测回退与 `preserveFinGPT`/`[data-plugin-workspace]`/`iframe[data-native-framework]` 等受控挂点）。
+- 第四阶段收官（2026-12-03，R1–R3）补齐全部手写高密度 `.market-table-scroll` 滚动容器与表头键盘可达性（`tabIndex={0}`、`role="region"`、语义化 `aria-label`、`<th scope="col">`、`:focus-visible` 焦点环及 390px 窄屏 `min-width: 0` 约束）；同时经用户明确授权完成桌面端资产（`src-tauri/`、`desktop/`、`scripts/desktop/`、`.github/workflows/desktop-{verify,release}.yml`、`pnpm-lock.yaml`）与历史 `app/web/`（`22 -> 0` 文件）整体退役，并移除 `app/api/main.py` 中指向 `app/web/` 的 `GET /` 与 `/static` 挂载（保留 `/health`、`/_version` 与 `/api/*` 后端接口及 `core/settings/` 兼容配置）。
 
 ## 数据与信任边界
 
@@ -357,7 +358,7 @@ ETF工程模拟由Host内 `portfolio_decisions/` 完成确定性信号、组合�
 
 ## 兼容平台
 
-仓库仍保留 `app/api/`、`app/web/`、`core/`、`services/`、`data_layer/`、`storage/`、`signal_lab/` 等旧模块化单体代码，用于历史兼容、桌面维护和既有数据流程。它们是实际代码，但不是当前 Research Web 的启动链或新增能力默认依赖。
+仓库仍保留 `app/api/`（无旧 Web UI 静态/模板挂载，仅提供 `/health`、`/_version` 与 `/api/*`）、`core/`、`services/`、`data_layer/`、`storage/`、`signal_lab/` 等旧模块化单体后端代码，用于历史兼容与既有数据流程；`app/web/` 与桌面端打包（`src-tauri/`、`desktop/`、`scripts/desktop/`）已于 2026-12-03 整体退役移除。在役兼容后端代码不是当前 Research Web 的启动链或新增能力默认依赖。
 
 兼容平台的文件级历史说明位于 [归档](archive/README.md)；仍需维护的模块合同位于 `docs/modules/`、`DATA_STORAGE.md` 和各专项文档。任何把兼容代码重新接入当前产品的工作都必须先更新本边界和 Research Web 架构清单。
 

@@ -3,6 +3,31 @@
   "asOf": "2026-12-03",
   "features": [
     {
+      "id": "ui-phase4-retirement-a11y",
+      "module": "产品体验",
+      "title": "磨砂通透工作台（第四阶段收官：表格键盘可达性与历史入口/桌面端退场）",
+      "summary": "补齐全量高密度表格窄屏横向滚动的键盘聚焦（Tab）、语义角色、aria-label 与焦点环样式，并正式完成历史旧入口 app/web/（22 -> 0）与桌面端打包资产整体退役。",
+      "scope": "workspace-utils.tsx（SafeMarkdown）、MarketWorkspace.tsx、AssetWorkspace.tsx、OperationsWorkspace.tsx 与 shell.css（:focus-visible 与 390px min-width: 0 约束）；移除 app/web/、src-tauri/、desktop/、scripts/desktop/、desktop-{verify,release}.yml 与 app/api/main.py 旧 UI 路由（保留 /health、/_version 与 /api/* 后端接口）。",
+      "next": "完成同候选 GitHub Actions 必需门禁与 macOS 干净安装验证后合入主线；本轮不自动部署或重启宿主机常驻服务。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-ui.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "本机隔离单元、治理门禁与 Chromium 窄屏键盘 E2E 验证已覆盖当前改动；尚待 GitHub Actions 必需检查与 macOS 干净安装复核，未变更宿主机常驻服务，Windows/Linux 原生保持未验证。",
+      "evidence": [
+        {
+          "kind": "reference",
+          "label": "第四阶段收官设计与架构评审记录",
+          "url": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/.ai/reports/2026-12-03-research-web-phase4-retirement.md"
+        }
+      ]
+    },
+    {
       "id": "ui-phase3-full-componentization",
       "module": "产品体验",
       "title": "磨砂通透工作台（第三阶段：全量业务工作台与全局浮层 React 化）",

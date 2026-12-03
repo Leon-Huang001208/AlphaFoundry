@@ -556,7 +556,7 @@ Related files:
 - `services/closed_loop_service.py`
 - `services/pipeline_service.py`
 - `app/api/routes/pipeline.py`
-- `app/web/static/js/pipeline-monitor.js`
+- `app/research_web/ui/operations.mjs`（历史 `app/web/static/js/pipeline-monitor.js` 已于 2026-12-03 Phase 4 退役）
 
 Update this section when:
 

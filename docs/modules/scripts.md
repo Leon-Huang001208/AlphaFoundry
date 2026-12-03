@@ -64,11 +64,12 @@ inferred from this test input.
 ### `scripts/ci_scope.py`
 
 Resolves the tiered `Research Web Checks` execution mode from actual Git base/head diffs (`pull_request` only; `push`/`workflow_dispatch` or unreadable diffs fail closed to `full`):
-- `skip`: desktop-only changes (`src-tauri/`, `desktop/`, `scripts/desktop/`, `services/desktop_platform/`, `docs/desktop_packaging.md`, `.github/workflows/desktop-*`).
-- `docs_only`: documentation/report/generated-index changes only (`docs/`, `.ai/reports/`, `README.md`, `CHANGELOG.md`, etc.).
+- `docs_only`: documentation/report/generated-index changes only (`docs/`, `.ai/reports/`, `README.md`, `CHANGELOG.md`, including retired `docs/desktop_packaging.md`).
 - `js_only`: frontend JS/editorial JS/non-governance JS test changes only (`primary` lane running Node contracts + `services/ai_news` tests without Python pytest; `app/research_web/ui/**/*.css` routes to `scoped` with `tests/research_web/test_static_delivery.py`).
 - `scoped`: single `primary` lane running diff-selected Research Web modules (up to `MAX_SCOPED_MODULES = 45`) and unit modules via `scripts/run_ci_pytest_partitions.py`, plus JS/editorial when touched.
 - `full`: shared infrastructure/workflows/install/core runtime/capabilities/multiuser changes or unknown/oversized diffs (`4` weighted LPT lanes across `FULL_CI_SELECTORS` + `FULL_UNIT_TESTS`).
+
+*(Phase 4 on 2026-12-03 retired `DESKTOP_ONLY_PREFIXES`, `DESKTOP_ONLY_FILES`, `is_desktop_only()`, the `mode="skip"` branch, and the deleted `tests/javascript/legacy_fingpt_cutover.test.mjs` entry in `CHECKS_EXPLICIT_JS_TESTS` alongside `src-tauri/`, `desktop/`, `scripts/desktop/`, and `.github/workflows/desktop-{verify,release}.yml`.)*
 
 Also exposes `--write-github-output`, `--write-selectors`, and `--write-unit-selectors`. Legacy `*_only` helper scripts (`research_web_full_ci_selectors.sh`, `mcp_datahub_ci.py`, `run_mcp_datahub_ci.sh`, `fingpt_workspace_ci.py`, `run_fingpt_workspace_ci.sh`, `run_fingpt_source_ci.sh`, `model_profile_ci.py`, `run_model_profile_ci.sh`, `skill_catalog_ci.py`, `run_skill_catalog_ci.sh`, `run_gateway_documentation_ci.sh`, `run_api_documentation_ci.sh`) have been retired; `scripts/documentation_ci_scope.py` remains for `test_documentation_center.py`.
 
@@ -183,42 +184,9 @@ Update this section when:
   frontend build contracts, DSH identity/build/Corepack shim, ownership marker, safe environment or public setup flags change.
 - `rwb web doctor`, clean-install CI, or the user-facing installation contract changes.
 
-## Desktop launch and packaging
+## Desktop launch and packaging (Retired 2026-12-03)
 
-### `scripts/desktop/backend_launcher.py`
-
-Purpose:
-
-- Starts the desktop FastAPI backend, workers, and crawl scheduler on the loopback-only desktop listener (`127.0.0.1` or `localhost`).
-- Resolves the source root in development and `sys._MEIPASS` in a PyInstaller one-file bundle before starting the backend or child workers.
-- Creates or migrates the per-user desktop `.env`, requires PostgreSQL + pgvector rather than silently creating a SQLite database, keeps user secrets out of launcher diagnostics, and refuses to terminate an unknown process that already owns the selected port.
-- When `RESEARCH_PREVIEW=1` is set by the branch-preview launcher, verifies desktop readiness but does not start duplicate knowledge-worker or crawler watchdogs.
-- `RESEARCH_CRAWLER_AUTOSTART=0` keeps the knowledge worker available but prevents the crawl-scheduler watchdog from starting after an application restart; explicit manual scheduler starts remain available.
-
-### `scripts/desktop/run_preview.js`
-
-Purpose:
-
-- Starts the current Git worktree in a separate Tauri development instance, using a temporary Tauri configuration with a dedicated loopback port (default `8766`).
-- Reuses an available Tauri CLI from another Research Workbench worktree when the current worktree has no `node_modules`, so previewing does not require copying project dependencies.
-- Uses temporary runtime data by default; `--use-stable-data` explicitly reuses the user's desktop configuration for full-workbench acceptance while the preview environment disables startup mutation and background work.
-
-### `scripts/desktop/build_sidecar.py`
-
-Purpose:
-
-- Packages `backend_launcher.py`, application modules, frontend assets, built-in industry graphs, report templates, and report projects into the self-contained Tauri sidecar.
-- Produces platform-specific sidecar names for Tauri; the frozen launcher resolves its bundled project root from PyInstaller resources.
-
-### `scripts/desktop/sidecar_launcher.py`
-
-Purpose:
-
-- Provides a development shim that requires an explicit, existing project root instead of falling back to a developer-specific filesystem path.
-
-Update this section when:
-
-- Desktop launcher configuration, branch-preview behavior, bundled resources, worker startup, or platform path behavior changes.
+`scripts/desktop/` (13 scripts including `backend_launcher.py`, `build_sidecar.py`, `run_preview.js`, `sidecar_launcher.py`, etc.) and `scripts/run_asset_search_e2e.sh` were retired and removed on **2026-12-03** in Phase 4 (`ui-phase4-retirement-20261203`) alongside `src-tauri/` and `desktop/`. See [desktop_packaging 退役说明](../desktop_packaging.md).
 
 ---
 
@@ -298,20 +266,9 @@ Full CLI/security/update contracts and fixture tests are documented in
 [Research Web documentation gate](../research-web-documentation.md).
 
 Update this section when:
-- DOC_RULES mapping changes
+- `DOC_RULES` mapping changes (Phase 4 on 2026-12-03 removed the retired `"app/web/"` mapping)
 - Check logic changes
 - Required docs change
-
-### `scripts/desktop/backend_launcher.py`
-
-Purpose:
-- Starts the FastAPI desktop backend and its knowledge-worker and crawl-scheduler watchdogs.
-- Resolves the shared project/resource root with `RESEARCH_PROJECT_ROOT` first, then PyInstaller's `sys._MEIPASS` for frozen one-file sidecars, and finally the source-tree fallback.
-- Passes that resolved root as the backend cwd and to watchdog child environments, so frozen processes load bundled resources from the same self-contained directory.
-
-Update this section when:
-- Desktop root-resolution precedence changes.
-- Sidecar, watchdog, or worker startup behavior changes.
 
 ---
 
@@ -468,19 +425,9 @@ Update this section when:
 
 ---
 
-### `scripts/desktop/`
+### Recent Changes
 
-Purpose:
-
-- `run_backend.js` is the ESM Tauri development bridge: it derives its directory from `import.meta.url`, delegates to `run_backend.cmd` on Windows and `run_backend.sh` on macOS/Linux, and forwards process arguments and exit status.
-- `build_sidecar.py` packages `backend_launcher.py` as the self-contained PyInstaller sidecar, collecting backend submodules, third-party package data, and required project assets, including `data/industry_graphs/`.
-- `backend_launcher.py` creates an editable per-user `.env` for frozen builds; an absent or unusable `DATABASE_URL` leaves the application in setup-required mode instead of creating a SQLite fallback.
-
-Update this section when:
-
-- Desktop launch routing, ESM compatibility, sidecar packaging inputs, or frozen-build defaults change.
-
----
+- **2026-12-03 (Phase 4)**: 随桌面端与历史 `app/web/` 整体退役，移除 `scripts/desktop/`（13 个脚本）与 `scripts/run_asset_search_e2e.sh`；更新 `scripts/ci_scope.py`（移除 `DESKTOP_ONLY_*` / `mode="skip"` 与 `legacy_fingpt_cutover.test.mjs`）、`scripts/check_doc_sync.py`（移除 `app/web/` 规则）并重生成 `docs/generated/py_file_index.md`。
 
 ### Other `scripts/*.py`
 
