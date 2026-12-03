@@ -81,7 +81,7 @@ def init_vault(root: Path, *, dry_run: bool = True) -> dict[str, Any]:
         if not file_path.exists():
             file_path.write_text(content, encoding="utf-8")
             created.append(str(file_path))
-    log.info("llm_wiki_vault_initialized", root=str(root), created=len(created))
+    log.info("llm_wiki_vault_initialized", root=str(root), created_count=len(created))
     return {"dry_run": False, "root": str(root), "created_files": created}
 
 

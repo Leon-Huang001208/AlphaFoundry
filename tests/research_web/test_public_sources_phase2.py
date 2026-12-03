@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import httpx
@@ -178,4 +179,10 @@ def test_ninth_domain_and_phase2_tool_contracts() -> None:
     assert describe_business_tool("get_prediction_market_odds")["domain_id"] == "industry_alt_data"
 
     guard_text = Path("app/research_web/runtime/guard.mjs").read_text(encoding="utf-8")
-    assert "'datahub_get_industry_alt_data'" in guard_text
+    assert "...DATAHUB_TOOLS" in guard_text
+    manifest = json.loads(
+        Path("app/research_web/runtime/datahub-tools-schema.json").read_text(encoding="utf-8")
+    )
+    assert "get_industry_chain_metrics" in manifest["tools"]
+    assert "get_prediction_market_odds" in manifest["tools"]
+    assert "get_global_fund_flows" in manifest["tools"]

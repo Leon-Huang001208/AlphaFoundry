@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -171,13 +172,20 @@ def test_guard_mjs_includes_missing_datahub_tools() -> None:
     guard_path = Path("app/research_web/runtime/guard.mjs")
     text = guard_path.read_text(encoding="utf-8")
     for expected in (
-        "'datahub_get_bond_data'",
-        "'datahub_get_risk_metrics'",
-        "'datahub_get_market_intraday'",
-        "'datahub_get_company_profile'",
-        "'datahub_get_derivatives_data'",
+        "...DATAHUB_TOOLS",
         "'rwb_datahub_browse_domains'",
         "'rwb_datahub_describe_tool'",
         "'rwb_datahub_execute_tool'",
     ):
         assert expected in text
+    manifest = json.loads(
+        Path("app/research_web/runtime/datahub-tools-schema.json").read_text(encoding="utf-8")
+    )
+    for tool_name in (
+        "get_bond_basicinfo",
+        "get_risk_metrics",
+        "get_stock_quote",
+        "get_stock_company_profile",
+        "search_derivatives",
+    ):
+        assert tool_name in manifest["tools"]
