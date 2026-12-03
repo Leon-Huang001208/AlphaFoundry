@@ -59,3 +59,9 @@ Windows 使用 `rwb.cmd`。`runtime status|use` 管理安装后的 Native/Docker
 
 AlphaDesk AI 问答通过 Research Web 会话 API 与 Node 24 前端构建接入。公开安装、旧入口和切换条件见[问答合同](research-web-ai-qa.md)。
 旧版 FinGPT 退役状态、私网问答链接和切换期间的请求行为见 [FinGPT API](modules/app_api.md#fingpt-api)。
+
+## WorkDisk 本地数据存储与 `rwb local-data`（2026-12-02）
+
+- [WorkDisk 本地存储合同](research-web-local-data-store.md)：WorkDisk 物理校验、分区 SQLite 布局、DataHub/MarketService 读取优先级、PIT/TTL 语义与 HTTP 管理接口。
+- [WorkDisk 容量估算](research-web-storage-estimation.md)：1y/5y/10y 全量与轻量化存储空间估算表。
+- CLI 命令组 `rwb local-data`（`estimate` / `init` / `sync` / `import-cache` / `backfill` / `gaps` / `status` / `read`）注册于 `app/cli/main.py`（`app/cli/commands/local_data.py`）。

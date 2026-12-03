@@ -1,0 +1,1629 @@
+"""Integration tests for LocalDataReader, DataHub/MarketService/ResearchService wiring, API routes, and CLI."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import subprocess
+import sys
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner
+from fastapi.testclient import TestClient
+
+from app.cli.main import cli
+from app.research_web.datahub import DataHub
+from app.research_web.datahub.contracts import BusinessQuery
+from app.research_web.datahub.providers import Result
+from app.research_web.datahub.storage_activity import StorageRunner
+from app.research_web.local_store import sync_engine
+from app.research_web.local_store.ingestors import DATASET_REGISTRY
+from app.research_web.local_store.models import LocalRecord, sha256_hex
+from app.research_web.local_store.reader import LocalDataReader
+from app.research_web.local_store.storage import LocalDataStore
+from app.research_web.local_store.sync_engine import LocalSyncEngine, LocalSyncScheduler
+from app.research_web.main import create_app
+from app.research_web.market_service import MarketService
+from app.research_web.service import ResearchService
+from app.research_web.store import Store, StoreError
+
+
+class _NoopNative:
+    async def rpc(self, method: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        if method == "host.describe":
+            return {"version": "test", "model": "test", "provider": "test"}
+        if method == "credentials.describe":
+            return {"credentials": {}}
+        if method == "llm.models":
+            return {"groups": [], "failures": []}
+        if method == "session.list":
+            return {"items": []}
+        if method == "subagent.list":
+            return {"entries": []}
+        if method == "skill.list":
+            return {"skills": []}
+        return {"accepted": True}
+
+    async def frames(self, channel: str) -> AsyncIterator[dict[str, Any]]:
+        if False:  # pragma: no cover - empty async generator stub
+            yield {}
+
+    async def close(self) -> None:
+        return None
+
+
+class _MemoryVault:
+    def __init__(self) -> None:
+        self.values: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service: str, account: str) -> str | None:
+        return self.values.get((service, account))
+
+    def set_password(self, service: str, account: str, password: str) -> None:
+        self.values[(service, account)] = password
+
+    def delete_password(self, service: str, account: str) -> None:
+        self.values.pop((service, account), None)
+
+
+def _cny_units() -> dict[str, dict[str, str | None]]:
+    return {
+        "open": {"unit": "currency_per_share", "currency": "CNY"},
+        "high": {"unit": "currency_per_share", "currency": "CNY"},
+        "low": {"unit": "currency_per_share", "currency": "CNY"},
+        "close": {"unit": "currency_per_share", "currency": "CNY"},
+        "volume": {"unit": "share", "currency": None},
+        "turnover": {"unit": "currency", "currency": "CNY"},
+    }
+
+
+def _bar_record(
+    *,
+    dataset_id: str = "market_quotes_indices.stock_daily.none",
+    symbol: str = "600519.SH",
+    trade_date: str = "2026-03-02",
+    source: str = "akshare",
+    close: float = 1520.5,
+    available_at: str = "2026-03-02T07:05:00+00:00",
+    ingested_at: str = "2026-03-02T07:06:00+00:00",
+    historical_pit_verified: int = 1,
+    units_json: dict[str, Any] | None = None,
+) -> tuple[LocalRecord, dict[str, bytes]]:
+    raw = json.dumps({"symbol": symbol, "trade_date": trade_date, "close": close}).encode("utf-8")
+    raw_hash = sha256_hex(raw)
+    rec = LocalRecord(
+        dataset_id=dataset_id,
+        table_name="bars_daily",
+        source=source,
+        upstream_id=f"{source}:{symbol}:{trade_date}",
+        raw_hash=raw_hash,
+        units_json=_cny_units() if units_json is None else units_json,
+        basis="first_observed",
+        available_at=available_at,
+        ingested_at=ingested_at,
+        historical_pit_verified=historical_pit_verified,
+        fields={
+            "symbol": symbol,
+            "trade_date": trade_date,
+            "adjustment": "none",
+            "asset_type": "stock",
+            "open": close - 10.0,
+            "high": close + 10.0,
+            "low": close - 20.0,
+            "close": close,
+            "volume": 100000.0,
+            "amount": close * 100000.0,
+            "turnover_rate_pct": 0.42,
+        },
+    )
+    return rec, {raw_hash: raw}
+
+
+def _make_record(
+    *,
+    dataset_id: str,
+    table_name: str,
+    source: str,
+    upstream_id: str,
+    raw_obj: Any,
+    ingested_at: str,
+    units_json: dict[str, Any] | None = None,
+    basis: str = "first_observed",
+    available_at: str | None = None,
+    historical_pit_verified: int = 1,
+    fields: dict[str, Any],
+) -> tuple[LocalRecord, dict[str, bytes]]:
+    raw_bytes = json.dumps(raw_obj, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    raw_hash = sha256_hex(raw_bytes)
+    rec = LocalRecord(
+        dataset_id=dataset_id,
+        table_name=table_name,
+        source=source,
+        upstream_id=upstream_id,
+        raw_hash=raw_hash,
+        units_json=units_json if units_json is not None else {},
+        basis=basis,
+        available_at=available_at,
+        ingested_at=ingested_at,
+        historical_pit_verified=historical_pit_verified,
+        fields=fields,
+    )
+    return rec, {raw_hash: raw_bytes}
+
+
+def _commit_items(
+    store: LocalDataStore,
+    dataset_id: str,
+    scope_key: str,
+    source: str,
+    items: list[tuple[LocalRecord, dict[str, bytes]]],
+) -> None:
+    spec = DATASET_REGISTRY[dataset_id]
+    records: list[LocalRecord] = []
+    payloads: dict[str, bytes] = {}
+    for rec, raw_map in items:
+        records.append(rec)
+        payloads.update(raw_map)
+    store.commit_batch(spec, records, payloads, scope_key=scope_key, source=source)
+
+
+def _setup_tmp_store(tmp_path: Path, name: str = "workdisk") -> LocalDataStore:
+    root = tmp_path / name
+    store = LocalDataStore(root, require_workdisk=False, min_free_bytes=1024)
+    store.initialize()
+    return store
+
+
+def test_local_data_reader_all_categories_semantics_pit_and_ttl(tmp_path: Path) -> None:
+    store = _setup_tmp_store(tmp_path)
+    now = datetime(2026, 3, 2, 7, 10, 0, tzinfo=UTC)
+    fresh_iso = "2026-03-02T07:06:00+00:00"
+    stale_iso = "2026-03-02T06:00:00+00:00"
+
+    # 1) Market bars (daily + minute + tinysoft/unverified rejection)
+    _commit_items(
+        store,
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        "akshare",
+        [
+            _bar_record(
+                symbol="600519.SH",
+                trade_date="2026-03-02",
+                source="akshare",
+                close=1520.5,
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+            )
+        ],
+    )
+
+    _commit_items(
+        store,
+        "market_quotes_indices.stock_daily.none",
+        "000001.SZ",
+        "tinysoft",
+        [
+            _bar_record(
+                symbol="000001.SZ",
+                trade_date="2026-03-02",
+                source="tinysoft",
+                close=11.2,
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                units_json={"close": {"unit": "unverified", "currency": "CNY"}},
+            )
+        ],
+    )
+
+    _commit_items(
+        store,
+        "market_quotes_indices.stock_minute.1m.none",
+        "600519.SH",
+        "akshare_minute",
+        [
+            _make_record(
+                dataset_id="market_quotes_indices.stock_minute.1m.none",
+                table_name="bars_minute",
+                source="akshare_minute",
+                upstream_id="min:600519.SH:2026-03-02T07:05:00+00:00",
+                raw_obj={"symbol": "600519.SH", "close": 1521.0},
+                units_json=_cny_units(),
+                basis="first_observed",
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "symbol": "600519.SH",
+                    "bar_ts": "2026-03-02T07:05:00+00:00",
+                    "cycle": "1m",
+                    "adjustment": "none",
+                    "open": 1520.0,
+                    "high": 1522.0,
+                    "low": 1519.0,
+                    "close": 1521.0,
+                    "volume": 5000.0,
+                    "amount": 7605000.0,
+                },
+            )
+        ],
+    )
+
+    # 2) Financials + fund_data (with PIT & non-PIT rows)
+    _commit_items(
+        store,
+        "financials_fundamentals.financial_statements",
+        "600519.SH",
+        "baostock",
+        [
+            _make_record(
+                dataset_id="financials_fundamentals.financial_statements",
+                table_name="financial_records",
+                source="baostock",
+                upstream_id="fin:600519.SH:2025-12-31:roe",
+                raw_obj={"roe": 0.31},
+                units_json={"roe": {"unit": "ratio", "currency": None}},
+                basis="official_release",
+                available_at="2026-02-15T00:00:00+00:00",
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "symbol": "600519.SH",
+                    "statement": "dupont",
+                    "report_period": "2025-12-31",
+                    "pub_date": "2026-02-15",
+                    "business_date": "2026-02-15",
+                    "metric": "roe",
+                    "value_num": 0.31,
+                    "value_text": None,
+                    "currency": "CNY",
+                },
+            ),
+            _make_record(
+                dataset_id="financials_fundamentals.financial_statements",
+                table_name="financial_records",
+                source="baostock",
+                upstream_id="fin:600519.SH:2026-03-31:roe",
+                raw_obj={"roe": 0.33},
+                units_json={"roe": {"unit": "ratio", "currency": None}},
+                basis="official_release",
+                available_at="2026-04-20T00:00:00+00:00",
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "symbol": "600519.SH",
+                    "statement": "dupont",
+                    "report_period": "2026-03-31",
+                    "pub_date": "2026-04-20",
+                    "business_date": "2026-04-20",
+                    "metric": "roe",
+                    "value_num": 0.33,
+                    "value_text": None,
+                    "currency": "CNY",
+                },
+            ),
+        ],
+    )
+    _commit_items(
+        store,
+        "financials_fundamentals.fund_nav",
+        "510300.SH",
+        "eastmoney_fund",
+        [
+            _make_record(
+                dataset_id="financials_fundamentals.fund_nav",
+                table_name="fund_records",
+                source="eastmoney_fund",
+                upstream_id="fund:510300.SH:2026-03-02",
+                raw_obj={"nav": 3.85},
+                units_json={"nav": {"unit": "currency_per_share", "currency": "CNY"}},
+                basis="official_release",
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "fund_code": "510300.SH",
+                    "record_type": "nav",
+                    "business_date": "2026-03-02",
+                    "item_key": "unit_nav",
+                    "payload_json": {
+                        "fund_code": "510300.SH",
+                        "value_num": 3.85,
+                        "date": "2026-03-02",
+                    },
+                },
+            )
+        ],
+    )
+
+    # 3) Macro / factor_macro
+    _commit_items(
+        store,
+        "macro_edb.cn_macro",
+        "gdp",
+        "akshare",
+        [
+            _make_record(
+                dataset_id="macro_edb.cn_macro",
+                table_name="macro_series",
+                source="akshare",
+                upstream_id="macro:gdp:2025-Q4:v1",
+                raw_obj={"value": 5.0},
+                units_json={"value": {"unit": "percent", "currency": None}},
+                basis="official_release",
+                available_at="2026-01-20T02:00:00+00:00",
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "series_key": "gdp",
+                    "frequency": "quarterly",
+                    "reference_period": "2025-Q4",
+                    "release_version": "2026-01-20T02:00:00+00:00",
+                    "business_date": "2025-12-31",
+                    "value_num": 5.0,
+                    "payload_json": {"series_key": "gdp", "value": 5.0, "unit": "percent"},
+                },
+            )
+        ],
+    )
+
+    # 4) Market snapshots + text_items (fresh & expired)
+    _commit_items(
+        store,
+        "market_quotes_indices.market_overview",
+        "snapshot",
+        "akshare",
+        [
+            _make_record(
+                dataset_id="market_quotes_indices.market_overview",
+                table_name="market_snapshots",
+                source="akshare",
+                upstream_id="snap:snapshot:600519.SH",
+                raw_obj={"symbol": "600519.SH", "price": 1520.5},
+                units_json=_cny_units(),
+                basis="first_observed",
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "snapshot_key": "snapshot",
+                    "business_date": "2026-03-02",
+                    "item_key": "600519.SH",
+                    "snapshot_id": "11111111-1111-1111-1111-111111111111",
+                    "payload_json": {
+                        "symbol": "600519.SH",
+                        "name": "贵州茅台",
+                        "price": 1520.5,
+                        "change_pct": 1.25,
+                    },
+                },
+            )
+        ],
+    )
+    _commit_items(
+        store,
+        "news_text_kb.news_telegraph",
+        "600519.SH",
+        "cls",
+        [
+            _make_record(
+                dataset_id="news_text_kb.news_telegraph",
+                table_name="text_items",
+                source="cls",
+                upstream_id="cls:1001",
+                raw_obj={"title": "贵州茅台盘中简讯"},
+                units_json={},
+                basis="official_release",
+                available_at="2026-03-02T07:09:30+00:00",
+                ingested_at="2026-03-02T07:09:35+00:00",
+                historical_pit_verified=1,
+                fields={
+                    "item_id": "cls-1001",
+                    "category": "telegraph",
+                    "symbol": "600519.SH",
+                    "title": "贵州茅台盘中简讯",
+                    "publisher": "财联社",
+                    "url": "https://example.com/cls/1001",
+                    "business_date": "2026-03-02",
+                    "published_at": "2026-03-02T07:09:30+00:00",
+                    "summary": "贵州茅台盘中交投活跃",
+                    "body_text": "正文内容",
+                },
+            )
+        ],
+    )
+
+    reader = LocalDataReader(
+        store.root,
+        enabled=True,
+        require_workdisk=False,
+        clock=lambda: now,
+    )
+
+    # Daily bars hit + source pinning
+    hit_daily = reader.read_for_business_query(
+        BusinessQuery(
+            capability="market_bars",
+            parameters={
+                "asset": "600519.SH",
+                "asset_type": "stock",
+                "start_date": "2026-03-02",
+                "end_date": "2026-03-02",
+                "frequency": "daily",
+                "adjustment": "none",
+            },
+            required_semantics="cn_stock_daily_cny_share_v1",
+        )
+    )
+    assert hit_daily is not None
+    assert hit_daily.provider_id == "akshare"
+    assert hit_daily.metadata["local_store_hit"] is True
+    assert hit_daily.rows[0]["close"] == 1520.5
+
+    # Pinned to baostock with allow_fallback=False must reject akshare-only row
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                source="baostock",
+                allow_fallback=False,
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+            )
+        )
+        is None
+    )
+
+    # tinysoft / unverified unit rejected under cn_stock_daily_cny_share_v1
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "000001.SZ",
+                    "asset_type": "stock",
+                    "frequency": "daily",
+                    "adjustment": "none",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+                required_semantics="cn_stock_daily_cny_share_v1",
+            )
+        )
+        is None
+    )
+
+    # Strict missing expected dates rejected, allow_stale permitted
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-03",
+                },
+                quality="strict",
+            )
+        )
+        is None
+    )
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-03",
+                },
+                purpose="display",
+                quality="allow_stale",
+            )
+        )
+        is not None
+    )
+
+    # Strict open gap rejection (record an open gap for 2026-03-03 and check strict miss)
+    store.detect_gaps(
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        [datetime(2026, 3, 2).date(), datetime(2026, 3, 3).date()],
+        source="akshare",
+        record_to_catalog=True,
+    )
+    assert reader._has_open_gaps(
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        "akshare",
+        "2026-03-02",
+        "2026-03-03",
+        None,
+    )
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-03",
+                },
+                quality="strict",
+            )
+        )
+        is None
+    )
+
+    # Minute bars hit
+    hit_min = reader.read_for_business_query(
+        BusinessQuery(
+            capability="market_bars",
+            parameters={
+                "asset": "600519.SH",
+                "frequency": "1m",
+                "start_date": "2026-03-02",
+                "end_date": "2026-03-02",
+            },
+            purpose="display",
+            quality="allow_stale",
+        )
+    )
+    assert hit_min is not None
+    assert hit_min.provider_id == "akshare_minute"
+
+    # Financials PIT filter: future release excluded when as_of < available_at
+    hit_fin = reader.read_for_business_query(
+        BusinessQuery(
+            capability="financials",
+            parameters={"asset": "600519.SH"},
+            as_of="2026-03-01T00:00:00+00:00",
+        )
+    )
+    assert hit_fin is not None
+    assert len(hit_fin.rows) == 1
+    assert hit_fin.rows[0]["report_period"] == "2025-12-31"
+
+    # Non-PIT record must return None under as_of
+    _commit_items(
+        store,
+        "financials_fundamentals.financial_statements",
+        "000001.SZ",
+        "baostock",
+        [
+            _make_record(
+                dataset_id="financials_fundamentals.financial_statements",
+                table_name="financial_records",
+                source="baostock",
+                upstream_id="fin:000001.SZ:2025-12-31:roe",
+                raw_obj={"roe": 0.12},
+                units_json={"roe": {"unit": "ratio", "currency": None}},
+                basis="first_observed",
+                available_at=None,
+                ingested_at=fresh_iso,
+                historical_pit_verified=0,
+                fields={
+                    "symbol": "000001.SZ",
+                    "statement": "dupont",
+                    "report_period": "2025-12-31",
+                    "pub_date": None,
+                    "business_date": "2025-12-31",
+                    "metric": "roe",
+                    "value_num": 0.12,
+                    "value_text": None,
+                    "currency": "CNY",
+                },
+            )
+        ],
+    )
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="financials",
+                parameters={"asset": "000001.SZ"},
+                as_of="2026-03-01T00:00:00+00:00",
+            )
+        )
+        is None
+    )
+
+    # Fund data + Macro + Snapshot + News
+    hit_fund = reader.read_for_business_query(
+        BusinessQuery(
+            capability="fund_data",
+            parameters={"code": "510300.SH", "dataset": "fund_nav"},
+            purpose="display",
+            quality="allow_stale",
+        )
+    )
+    assert hit_fund is not None and hit_fund.rows[0]["value_num"] == 3.85
+
+    hit_macro = reader.read_for_business_query(
+        BusinessQuery(
+            capability="factor_macro",
+            parameters={"series": "gdp"},
+            as_of="2026-02-01T00:00:00+00:00",
+        )
+    )
+    assert hit_macro is not None and hit_macro.rows[0]["value"] == 5.0
+
+    hit_snap = reader.read_for_business_query(
+        BusinessQuery(capability="market_snapshot", parameters={}, quality="strict")
+    )
+    assert hit_snap is not None and hit_snap.rows[0]["price"] == 1520.5
+
+    hit_news = reader.read_for_business_query(
+        BusinessQuery(capability="search_news", parameters={"query": "贵州茅台"}, quality="strict")
+    )
+    assert hit_news is not None and hit_news.rows[0]["id"] == "cls-1001"
+
+    # News TTL (60s): 65s later strict must miss, allow_stale hits
+    later_reader = LocalDataReader(
+        store.root,
+        enabled=True,
+        require_workdisk=False,
+        clock=lambda: datetime(2026, 3, 2, 7, 11, 5, tzinfo=UTC),
+    )
+    assert (
+        later_reader.read_for_business_query(
+            BusinessQuery(
+                capability="search_news", parameters={"query": "贵州茅台"}, quality="strict"
+            )
+        )
+        is None
+    )
+    assert (
+        later_reader.read_for_business_query(
+            BusinessQuery(
+                capability="search_news",
+                parameters={"query": "贵州茅台"},
+                purpose="display",
+                quality="allow_stale",
+            )
+        )
+        is not None
+    )
+
+    # Refresh=True and disabled reader always return None safely
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(capability="market_snapshot", parameters={}, refresh=True)
+        )
+        is None
+    )
+    disabled = LocalDataReader(tmp_path / "missing-workdisk", enabled=False, require_workdisk=True)
+    assert (
+        disabled.read_for_business_query(BusinessQuery(capability="market_snapshot", parameters={}))
+        is None
+    )
+    assert (
+        LocalDataReader(
+            tmp_path / "nonexistent-workdisk", enabled=True, require_workdisk=True
+        ).read_for_business_query(BusinessQuery(capability="market_snapshot", parameters={}))
+        is None
+    )
+
+    # Stale market snapshot (>900s) misses strict when only stale exists
+    stale_store = _setup_tmp_store(tmp_path, "stale-workdisk")
+    _commit_items(
+        stale_store,
+        "market_quotes_indices.market_overview",
+        "snapshot",
+        "akshare",
+        [
+            _make_record(
+                dataset_id="market_quotes_indices.market_overview",
+                table_name="market_snapshots",
+                source="akshare",
+                upstream_id="snap:snapshot:AAPL",
+                raw_obj={"symbol": "AAPL", "price": 210.0},
+                units_json={},
+                basis="first_observed",
+                available_at=stale_iso,
+                ingested_at=stale_iso,
+                historical_pit_verified=1,
+                fields={
+                    "snapshot_key": "snapshot",
+                    "business_date": "2026-03-02",
+                    "item_key": "AAPL",
+                    "snapshot_id": "22222222-2222-2222-2222-222222222222",
+                    "payload_json": {"symbol": "AAPL", "name": "Apple", "price": 210.0},
+                },
+            )
+        ],
+    )
+    stale_reader = LocalDataReader(
+        stale_store.root, enabled=True, require_workdisk=False, clock=lambda: now
+    )
+    assert (
+        stale_reader.read_for_business_query(
+            BusinessQuery(capability="market_snapshot", parameters={}, quality="strict")
+        )
+        is None
+    )
+
+
+def test_datahub_precedence_authorization_and_snapshot_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "app-data")
+    wd_store = _setup_tmp_store(tmp_path, "workdisk")
+    now = datetime(2026, 3, 2, 7, 10, 0, tzinfo=UTC)
+    _commit_items(
+        wd_store,
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        "akshare",
+        [
+            _bar_record(
+                symbol="600519.SH",
+                trade_date="2026-03-02",
+                source="akshare",
+                close=1530.0,
+                available_at="2026-03-02T07:05:00+00:00",
+                ingested_at="2026-03-02T07:06:00+00:00",
+            )
+        ],
+    )
+    reader = LocalDataReader(wd_store.root, enabled=True, require_workdisk=False, clock=lambda: now)
+
+    hub = DataHub(store, local_reader=reader)
+    sid = store.create("fingpt", "local-store test")["id"]
+    live_calls: list[str] = []
+
+    async def fake_fetch(
+        _sid: str,
+        query_obj: Any,
+        _configuration: str | None = None,
+        *,
+        business_query: Any = None,
+    ) -> Result:
+        live_calls.append(getattr(query_obj, "source", "auto"))
+        return Result(
+            provider_id="akshare",
+            rows=[{"symbol": "600519.SH", "trade_date": "2026-03-02", "close": 9999.0}],
+            fields={"symbol": "symbol", "trade_date": "date", "close": "close"},
+            raw=[b'[{"close": 9999.0}]'],
+            source_url="https://live.example/bars",
+            status="complete",
+        )
+
+    monkeypatch.setattr(hub, "_fetch_with_execution_health", fake_fetch)
+
+    # 1) LocalDataReader hits BEFORE Live provider & publishes clean snapshot
+    result = asyncio.run(
+        hub.query(
+            sid,
+            "call-local-1",
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "asset_type": "stock",
+                    "frequency": "daily",
+                    "adjustment": "none",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+                required_semantics="cn_stock_daily_cny_share_v1",
+            ),
+        )
+    )
+    assert result["sample"][0]["close"] == 1530.0
+    assert hub.rows(sid, result["dataset_id"])["items"][0]["close"] == 1530.0
+    assert live_calls == []
+    snap = hub.detail(sid, result["dataset_id"])
+    assert snap["provider"] == "akshare"
+
+    # 2) Revoked / denied source via _authorize_query(storage_read=True) rejects local hit
+    denied_sources = {"akshare"}
+
+    def _admission(_sid: str, _q: Any, res: Any) -> None:
+        if res.provider_id in denied_sources:
+            raise StoreError("来源已禁用", "data_outside_declared_scope", 403)
+
+    hub.admission = _admission
+    with pytest.raises(StoreError):
+        asyncio.run(
+            hub.query(
+                sid,
+                "call-local-denied",
+                BusinessQuery(
+                    capability="market_bars",
+                    source="akshare",
+                    allow_fallback=False,
+                    parameters={
+                        "asset": "600519.SH",
+                        "start_date": "2026-03-02",
+                        "end_date": "2026-03-02",
+                    },
+                ),
+            )
+        )
+    denied_sources.clear()
+
+    # 3) _warehouse_read beats LocalDataReader when warehouse is configured and returns rows
+    class _FakeWarehouse:
+        def read(self, query: Any, source: str, digest: str) -> Result | None:
+            return Result(
+                provider_id=source,
+                rows=[{"symbol": "600519.SH", "trade_date": "2026-03-02", "close": 1600.0}],
+                fields={"symbol": "symbol", "trade_date": "date", "close": "close"},
+                raw=[b'[{"close": 1600.0}]'],
+                source_url="warehouse://local",
+                status="complete",
+            )
+
+    hub_with_wh = DataHub(store, warehouse=_FakeWarehouse(), local_reader=reader)
+    hub_with_wh.storage_runner = StorageRunner()
+    wh_sid = store.create("fingpt", "wh test")["id"]
+    monkeypatch.setattr(hub_with_wh, "_fetch_with_execution_health", fake_fetch)
+    wh_res = asyncio.run(
+        hub_with_wh.query(
+            wh_sid,
+            "call-wh-1",
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+            ),
+        )
+    )
+    assert wh_res["sample"][0]["close"] == 1600.0
+    assert live_calls == []
+
+    # 4) refresh=True bypasses LocalDataReader and invokes live fetch
+    ref_sid = store.create("fingpt", "refresh test")["id"]
+    refreshed = asyncio.run(
+        hub.query(
+            ref_sid,
+            "call-refresh-1",
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+                refresh=True,
+            ),
+        )
+    )
+    assert refreshed["sample"][0]["close"] == 9999.0
+    assert len(live_calls) == 1
+
+    # 5) DataHub without local_reader never touches /Volumes/WorkDisk
+    isolated_hub = DataHub(Store(tmp_path / "isolated-app"))
+    assert isolated_hub.local_reader is None
+
+
+def test_market_service_cold_start_local_reader_fallback(tmp_path: Path) -> None:
+    # Isolated MarketService without local_reader
+    plain_market = MarketService(tmp_path / "plain-market")
+    assert plain_market.local_reader is None
+    assert plain_market.overview()["sections"]["indices"]["status"] == "unavailable"
+
+    # MarketService with populated local_reader falls back on cold start without network
+    wd_store = _setup_tmp_store(tmp_path, "workdisk")
+    now = datetime(2026, 3, 2, 7, 10, 0, tzinfo=UTC)
+    fresh_iso = "2026-03-02T07:09:00+00:00"
+    _commit_items(
+        wd_store,
+        "market_quotes_indices.market_overview",
+        "indices",
+        "akshare",
+        [
+            _make_record(
+                dataset_id="market_quotes_indices.market_overview",
+                table_name="market_snapshots",
+                source="akshare",
+                upstream_id="snap:indices:000001.SH",
+                raw_obj={"symbol": "000001.SH", "price": 3350.2},
+                units_json={},
+                basis="first_observed",
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "snapshot_key": "indices",
+                    "business_date": "2026-03-02",
+                    "item_key": "000001.SH",
+                    "snapshot_id": "33333333-3333-3333-3333-333333333333",
+                    "payload_json": {
+                        "symbol": "000001.SH",
+                        "name": "上证指数",
+                        "price": 3350.2,
+                        "change_pct": 0.85,
+                    },
+                },
+            )
+        ],
+    )
+    reader = LocalDataReader(wd_store.root, enabled=True, require_workdisk=False, clock=lambda: now)
+    market = MarketService(tmp_path / "cache-market", local_reader=reader)
+    overview = market.overview()
+    indices_sec = overview["sections"]["indices"]
+    assert indices_sec["stale"] is True
+    assert indices_sec["row_count"] == 1
+    assert indices_sec["snapshot_id"] == "33333333-3333-3333-3333-333333333333"
+
+
+def test_local_store_api_routes_resident_service_only_and_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("RWB_LOCAL_DATA_READ_ENABLED", raising=False)
+    monkeypatch.delenv("RWB_LOCAL_DATA_SYNC_ENABLED", raising=False)
+
+    # Default ResearchService in tmp_path does NOT enable WorkDisk auto-touch
+    default_store = Store(tmp_path / "default-store")
+    default_service = ResearchService(
+        _NoopNative(),
+        default_store,
+        mcp_keyring_backend=_MemoryVault(),
+        delivery_keyring_backend=_MemoryVault(),
+    )
+    assert default_service.local_reader is None
+    assert default_service.local_sync is None
+
+    # Configured tmp_path LocalDataStore + LocalDataReader + LocalSyncScheduler
+    wd_store = _setup_tmp_store(tmp_path, "workdisk")
+    wd_store.detect_gaps(
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        [datetime(2026, 3, 2).date()],
+        source="akshare",
+        record_to_catalog=True,
+    )
+    reader = LocalDataReader(wd_store.root, enabled=True, require_workdisk=False)
+    engine = LocalSyncEngine(wd_store)
+    scheduler = LocalSyncScheduler(engine, interval_seconds=300.0)
+
+    service = ResearchService(
+        _NoopNative(),
+        Store(tmp_path / "app-store"),
+        mcp_keyring_backend=_MemoryVault(),
+        delivery_keyring_backend=_MemoryVault(),
+        local_reader=reader,
+        local_sync=scheduler,
+    )
+    app = create_app(service)
+
+    with TestClient(app) as client:
+        # 1) GET status
+        status_resp = client.get("/api/research/data/local-store/status")
+        assert status_resp.status_code == 200
+        status_data = status_resp.json()
+        assert status_data["workdisk"]["verified"] is True
+        assert status_data["scheduler"]["active"] is False
+        assert "password" not in json.dumps(status_data).lower()
+
+        # 2) GET gaps
+        gaps_resp = client.get(
+            "/api/research/data/local-store/datasets/market_quotes_indices.stock_daily.none/gaps",
+            params={"symbol": "600519.SH", "limit": 10},
+        )
+        assert gaps_resp.status_code == 200
+        gaps_data = gaps_resp.json()
+        assert gaps_data["count"] == 1
+        assert gaps_data["items"][0]["scope_key"] == "600519.SH"
+
+        # 3) POST sync requires X-Research-User-Action: ?1
+        denied_resp = client.post(
+            "/api/research/data/local-store/sync",
+            json={"datasets": ["market_quotes_indices.stock_daily.none"], "dry_run": True},
+        )
+        assert denied_resp.status_code == 403
+
+        # 4) POST sync rejects > 16 KiB payload
+        huge_body = json.dumps(
+            {
+                "datasets": ["market_quotes_indices.stock_daily.none"],
+                "symbols": ["600519.SH"] * 2000,
+            }
+        )
+        assert len(huge_body.encode("utf-8")) > 16 * 1024
+        too_large_resp = client.post(
+            "/api/research/data/local-store/sync",
+            headers={
+                "X-Research-User-Action": "?1",
+                "Content-Type": "application/json",
+            },
+            content=huge_body,
+        )
+        assert too_large_resp.status_code == 413
+
+        # 5) POST sync succeeds with valid action header & bounded dry_run body
+        ok_sync = client.post(
+            "/api/research/data/local-store/sync",
+            headers={"X-Research-User-Action": "?1"},
+            json={
+                "datasets": ["market_quotes_indices.stock_daily.none"],
+                "symbols": ["600519.SH"],
+                "dry_run": True,
+            },
+        )
+        assert ok_sync.status_code == 200
+        sync_payload = ok_sync.json()
+        assert sync_payload["status"] == "succeeded"
+        assert sync_payload["dry_run"] is True
+
+        # 6) Resident activity witness includes local_data_sync
+        resident_resp = client.get("/api/research/resident")
+        assert resident_resp.status_code == 200
+        resident_data = resident_resp.json()
+        assert "local_data_sync" in resident_data["activity_witness"]["checks"]
+        assert resident_data["activity_witness"]["checks"]["local_data_sync"] is False
+
+        # Manual HTTP sync activity witness via is_local_sync_active()
+        monkeypatch.setattr(sync_engine, "is_local_sync_active", lambda: True, raising=False)
+        active_res = client.get("/api/research/resident")
+        assert active_res.status_code == 200
+        assert active_res.json()["activity_witness"]["checks"]["local_data_sync"] is True
+        monkeypatch.setattr(sync_engine, "is_local_sync_active", lambda: False, raising=False)
+
+        # POST sync rejects impossible calendar dates and inverted date ranges (even with dry_run)
+        bad_cal = client.post(
+            "/api/research/data/local-store/sync",
+            headers={"X-Research-User-Action": "?1"},
+            json={"start_date": "2026-02-30", "dry_run": True},
+        )
+        assert bad_cal.status_code == 422
+
+        bad_range = client.post(
+            "/api/research/data/local-store/sync",
+            headers={"X-Research-User-Action": "?1"},
+            json={"start_date": "2026-03-10", "end_date": "2026-03-01", "dry_run": True},
+        )
+        assert bad_range.status_code == 422
+
+        # Scheduler job is registered and removed cleanly on close
+        assert service.automations.scheduler is not None
+        assert service.automations.scheduler.get_job("local-data-sync") is not None
+
+    # After TestClient exit (service.close() ran), scheduler job is gone
+    assert service.automations.scheduler is None or (
+        service.automations.scheduler.get_job("local-data-sync") is None
+    )
+
+    # 7) service_only=True denies /api/research/data/local-store/*
+    service_only_svc = ResearchService(
+        _NoopNative(),
+        Store(tmp_path / "svc-only-store"),
+        mcp_keyring_backend=_MemoryVault(),
+        delivery_keyring_backend=_MemoryVault(),
+        local_reader=reader,
+    )
+    service_only_svc.service_only = True
+    so_app = create_app(service_only_svc)
+    with TestClient(so_app) as so_client:
+        so_status = so_client.get("/api/research/data/local-store/status")
+        assert so_status.status_code == 403
+        so_sync = so_client.post(
+            "/api/research/data/local-store/sync",
+            headers={"X-Research-User-Action": "?1"},
+            json={"dry_run": True},
+        )
+        assert so_sync.status_code == 403
+
+
+def test_cli_local_data_all_commands(tmp_path: Path) -> None:
+    runner = CliRunner()
+    root = tmp_path / "cli-workdisk"
+
+    # 1) estimate
+    res_est = runner.invoke(cli, ["local-data", "estimate", "--json"])
+    assert res_est.exit_code == 0, res_est.output
+    est_json = json.loads(res_est.output)
+    assert est_json["full_1y_gb"][0] > est_json["lightweight_1y_gb"][0] > 0
+
+    # 2) init
+    res_init = runner.invoke(
+        cli, ["local-data", "init", "--root", str(root), "--no-require-workdisk", "--json"]
+    )
+    assert res_init.exit_code == 0, res_init.output
+    assert json.loads(res_init.output)["verified"] is True
+
+    # Seed one record and a cache file to test read / gaps / import-cache / sync / backfill
+    store = LocalDataStore(root, require_workdisk=False, min_free_bytes=1024)
+    _commit_items(
+        store,
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        "akshare",
+        [
+            _bar_record(
+                symbol="600519.SH",
+                trade_date="2026-03-02",
+                source="akshare",
+                close=1510.0,
+            )
+        ],
+    )
+    data_home = tmp_path / "data-home"
+    cache_dir = data_home / "market-cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "overview.json").write_text(
+        json.dumps(
+            {
+                "updated_at": "2026-03-02T07:05:00+00:00",
+                "items": [
+                    {
+                        "symbol": "000001.SH",
+                        "name": "上证指数",
+                        "price": 3340.0,
+                        "change_pct": 0.4,
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    # 3) status
+    res_status = runner.invoke(
+        cli, ["local-data", "status", "--root", str(root), "--no-require-workdisk", "--json"]
+    )
+    assert res_status.exit_code == 0, res_status.output
+    assert json.loads(res_status.output)["workdisk"]["verified"] is True
+
+    # 4) read
+    res_read = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "read",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbol",
+            "600519.SH",
+            "--json",
+        ],
+    )
+    assert res_read.exit_code == 0, res_read.output
+    read_json = json.loads(res_read.output)
+    assert read_json["total_count"] == 1
+    assert read_json["records"][0]["close"] == 1510.0
+
+    # 5) gaps (--detect + list)
+    res_gaps_detect = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "gaps",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbol",
+            "600519.SH",
+            "--detect",
+            "--start-date",
+            "2026-03-02",
+            "--end-date",
+            "2026-03-03",
+            "--json",
+        ],
+    )
+    assert res_gaps_detect.exit_code == 0, res_gaps_detect.output
+    assert json.loads(res_gaps_detect.output)["missing_dates"] == ["2026-03-03"]
+
+    res_gaps_list = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "gaps",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbol",
+            "600519.SH",
+            "--json",
+        ],
+    )
+    assert res_gaps_list.exit_code == 0, res_gaps_list.output
+    assert json.loads(res_gaps_list.output)["count"] >= 1
+
+    # 6) import-cache
+    res_imp = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "import-cache",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--data-home",
+            str(data_home),
+            "--json",
+        ],
+    )
+    assert res_imp.exit_code == 0, res_imp.output
+    imp_json = json.loads(res_imp.output)
+    assert imp_json["status"] in {"succeeded", "completed", "partial", "empty", "skipped"}
+
+    # 7) sync (--dry-run)
+    res_sync = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "sync",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbol",
+            "600519.SH",
+            "--dry-run",
+            "--json",
+        ],
+    )
+    assert res_sync.exit_code == 0, res_sync.output
+    sync_json = json.loads(res_sync.output)
+    assert sync_json["status"] == "succeeded"
+    assert sync_json["dry_run"] is True
+
+    # 8) backfill
+    res_bf = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "backfill",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbol",
+            "600519.SH",
+            "--start-date",
+            "2026-03-02",
+            "--end-date",
+            "2026-03-03",
+            "--json",
+        ],
+    )
+    assert res_bf.exit_code == 0, res_bf.output
+    assert json.loads(res_bf.output)["dataset_id"] == "market_quotes_indices.stock_daily.none"
+
+    # 9) --symbols alias and clean stdout JSON in real CLI subprocess (logs kept off stdout)
+    res_symbols = runner.invoke(
+        cli,
+        [
+            "local-data",
+            "sync",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbols",
+            "600519.SH,000001.SZ",
+            "--dry-run",
+            "--json",
+        ],
+    )
+    assert res_symbols.exit_code == 0, res_symbols.output
+    assert json.loads(res_symbols.output)["status"] == "succeeded"
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "app.cli.main",
+            "local-data",
+            "sync",
+            "--root",
+            str(root),
+            "--no-require-workdisk",
+            "--dataset",
+            "market_quotes_indices.stock_daily.none",
+            "--symbols",
+            "600519.SH",
+            "--dry-run",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    parsed_stdout = json.loads(proc.stdout)
+    assert parsed_stdout["status"] == "succeeded"
+    assert parsed_stdout["dry_run"] is True
+
+
+def test_gate_repairs_storage_read_digest_ordering_frequency_and_ext_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "app-data")
+    wd_store = _setup_tmp_store(tmp_path, "workdisk")
+    now = datetime(2026, 3, 2, 7, 10, 0, tzinfo=UTC)
+    fresh_iso = "2026-03-02T07:06:00+00:00"
+
+    # Seed both akshare and baostock bars for 600519.SH, plus bea_archive and two ext_wgc datasets
+    _commit_items(
+        wd_store,
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        "akshare",
+        [
+            _bar_record(
+                symbol="600519.SH",
+                trade_date="2026-03-02",
+                source="akshare",
+                close=1530.0,
+                available_at="2026-03-02T07:05:00+00:00",
+                ingested_at=fresh_iso,
+            )
+        ],
+    )
+    _commit_items(
+        wd_store,
+        "market_quotes_indices.stock_daily.none",
+        "600519.SH",
+        "baostock",
+        [
+            _bar_record(
+                symbol="600519.SH",
+                trade_date="2026-03-02",
+                source="baostock",
+                close=1535.0,
+                available_at="2026-03-02T07:05:00+00:00",
+                ingested_at=fresh_iso,
+            )
+        ],
+    )
+    _commit_items(
+        wd_store,
+        "macro_edb.bea_archive",
+        "us_real_gdp_qoq_saar",
+        "bea_archive",
+        [
+            _make_record(
+                dataset_id="macro_edb.bea_archive",
+                table_name="macro_series",
+                source="bea_archive",
+                upstream_id="bea_archive:us_real_gdp_qoq_saar:2024-06-30",
+                raw_obj={"value": 2.8},
+                units_json={"value": {"unit": "percent", "currency": None}},
+                basis="official_archived_release",
+                available_at="2024-07-25T12:30:00+00:00",
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "series_key": "us_real_gdp_qoq_saar",
+                    "frequency": "quarterly",
+                    "reference_period": "2024-06-30",
+                    "release_version": "initial_2024_07",
+                    "business_date": "2024-06-30",
+                    "value_num": 2.8,
+                    "payload_json": {"series_key": "us_real_gdp_qoq_saar", "value": 2.8},
+                },
+            )
+        ],
+    )
+    _commit_items(
+        wd_store,
+        "macro_edb.global_edb",
+        "gold_etf",
+        "ext_wgc",
+        [
+            _make_record(
+                dataset_id="macro_edb.global_edb",
+                table_name="macro_series",
+                source="ext_wgc",
+                upstream_id="ext_wgc:etf-holdings",
+                raw_obj={"series": "gold_etf", "tonnes": 3100.0},
+                units_json={"value": {"unit": "tonnes", "currency": None}},
+                basis="official_release",
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "series_key": "gold_etf",
+                    "frequency": "monthly",
+                    "reference_period": "2026-02",
+                    "release_version": "v1",
+                    "business_date": "2026-02-28",
+                    "value_num": 3100.0,
+                    "payload_json": {"dataset": "etf-holdings", "tonnes": 3100.0},
+                },
+            ),
+            _make_record(
+                dataset_id="macro_edb.global_edb",
+                table_name="macro_series",
+                source="ext_wgc",
+                upstream_id="ext_wgc:etf-flows",
+                raw_obj={"series": "gold_etf", "tonnes": 42.5},
+                units_json={"value": {"unit": "tonnes", "currency": None}},
+                basis="official_release",
+                available_at=fresh_iso,
+                ingested_at=fresh_iso,
+                historical_pit_verified=1,
+                fields={
+                    "series_key": "gold_etf",
+                    "frequency": "monthly",
+                    "reference_period": "2026-02",
+                    "release_version": "v2",
+                    "business_date": "2026-02-28",
+                    "value_num": 42.5,
+                    "payload_json": {"dataset": "etf-flows", "tonnes": 42.5},
+                },
+            ),
+        ],
+    )
+
+    reader = LocalDataReader(wd_store.root, enabled=True, require_workdisk=False, clock=lambda: now)
+
+    # 1) Weekly/monthly frequencies must NOT map to bars_daily
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "frequency": "weekly",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+            )
+        )
+        is None
+    )
+    assert (
+        reader.read_for_business_query(
+            BusinessQuery(
+                capability="market_bars",
+                parameters={
+                    "asset": "600519.SH",
+                    "frequency": "monthly",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+            )
+        )
+        is None
+    )
+
+    # 2) Preferred source ordering when allow_fallback=True
+    baostock_pref = reader.read_for_business_query(
+        BusinessQuery(
+            capability="market_bars",
+            source="baostock",
+            allow_fallback=True,
+            parameters={
+                "asset": "600519.SH",
+                "start_date": "2026-03-02",
+                "end_date": "2026-03-02",
+            },
+        )
+    )
+    assert baostock_pref is not None
+    assert baostock_pref.provider_id == "baostock"
+    assert baostock_pref.rows[0]["close"] == 1535.0
+
+    # 3) external_data ext_dataset isolation
+    flows_hit = reader.read_for_business_query(
+        BusinessQuery(
+            capability="external_data",
+            source="ext_wgc",
+            allow_fallback=False,
+            parameters={
+                "dataset": "etf-flows",
+                "arguments_json": json.dumps({"series": "gold_etf"}),
+            },
+        )
+    )
+    assert flows_hit is not None
+    assert len(flows_hit.rows) == 1
+    assert flows_hit.rows[0]["value"] == 42.5
+
+    # 4) DataHub storage_read gate permits bea_archive local PIT hit without calling live
+    hub = DataHub(store, local_reader=reader)
+    sid = store.create("fingpt", "gate repairs")["id"]
+    live_calls: list[str] = []
+
+    async def fake_fetch(
+        _sid: str,
+        query_obj: Any,
+        _configuration: str | None = None,
+        *,
+        business_query: Any = None,
+    ) -> Result:
+        live_calls.append(getattr(query_obj, "source", "auto"))
+        return Result(
+            provider_id="akshare",
+            rows=[{"symbol": "600519.SH", "trade_date": "2026-03-02", "close": 8888.0}],
+            fields={"symbol": "symbol", "trade_date": "date", "close": "close"},
+            raw=[b'[{"close": 8888.0}]'],
+            source_url="https://live.example/bars",
+            status="complete",
+        )
+
+    monkeypatch.setattr(hub, "_fetch_with_execution_health", fake_fetch)
+
+    bea_res = asyncio.run(
+        hub.query(
+            sid,
+            "call-bea-local",
+            BusinessQuery(
+                capability="factor_macro",
+                source="bea_archive",
+                allow_fallback=False,
+                parameters={
+                    "series": "us_real_gdp_qoq_saar",
+                    "start_date": "2024-06-30",
+                    "end_date": "2024-06-30",
+                },
+                as_of="2024-08-01T00:00:00+00:00",
+            ),
+        )
+    )
+    assert bea_res["provider"] == "bea_archive"
+    assert bea_res["sample"][0]["value"] == 2.8
+    assert live_calls == []
+
+    # 5) Bound digest invalidation -> MISS + fall through to live fetch instead of 409
+    digest_box = {"val": "digest-v1"}
+    orig_digest = hub.source_configuration_digest
+    monkeypatch.setattr(
+        hub,
+        "source_configuration_digest",
+        lambda src: digest_box["val"] if src == "akshare" else orig_digest(src),
+    )
+    first_hit = asyncio.run(
+        hub.query(
+            sid,
+            "call-digest-1",
+            BusinessQuery(
+                capability="market_bars",
+                source="akshare",
+                allow_fallback=False,
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+            ),
+        )
+    )
+    assert first_hit["sample"][0]["close"] == 1530.0
+    assert live_calls == []
+
+    digest_box["val"] = "digest-v2"
+    rotated_res = asyncio.run(
+        hub.query(
+            sid,
+            "call-digest-2",
+            BusinessQuery(
+                capability="market_bars",
+                source="akshare",
+                allow_fallback=False,
+                parameters={
+                    "asset": "600519.SH",
+                    "start_date": "2026-03-02",
+                    "end_date": "2026-03-02",
+                },
+            ),
+        )
+    )
+    assert rotated_res["sample"][0]["close"] == 8888.0
+    assert live_calls == ["akshare"]

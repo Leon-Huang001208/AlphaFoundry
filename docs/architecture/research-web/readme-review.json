@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受本次 Research Web UI Phase 2（核心业务页面 React 迁移、设置工作台后端闭环与 app/web/ Phase 2 退场）影响，产品定位、启动入口与说明保持准确。",
-  "reason": "本次改动仅将 FinGPT/Market/Asset 三个核心工作台迁入 ui_frontend/、补齐设置页既有能力的后端接口与安全门控、并将兼容旧壳 app/web/ 由 32 个文件精简至 22 个，未改变根 README 中的产品定位、安装命令与常规用户入口。"
+  "summary": "根 README 未受本次合并后的 WorkDisk 本地存储（#399）及 Research Web UI Phase 2（核心业务页面 React 迁移、设置工作台后端闭环与 app/web/ Phase 2 退场）影响，产品定位、启动入口与说明保持准确。",
+  "reason": "本次合并同时涵盖 WorkDisk LocalDataStore/LocalDataReader 与 UI Phase 2（FinGPT/Market/Asset 迁入 ui_frontend/、设置后端接口与安全门控、app/web/ 由 32 个文件精简至 22 个），均在既有 DataHub/CLI/UI 模块边界内实现，未改变根 README 中的产品定位、安装命令与常规用户入口。"
 }

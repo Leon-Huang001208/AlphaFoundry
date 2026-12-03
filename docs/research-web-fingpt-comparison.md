@@ -343,3 +343,5 @@ MCP/DataHub 精确 lane 的路径选择器。本次不执行 FinGPT 三组比较
 冻结题目与费用授权；域目录通过不产生任何研究质量结论，CI 结果也不代表常驻已部署。
 
 2026-11-27 OpenBB 固定美股日线 Provider 不参与 FinGPT 对比链，未改变其来源冻结、模型调用或比较合同。
+
+<!-- 2026-12-03: verification-workflow sync note — local_store test modules registered in scripts/select_ci_pytest_shard.py and scripts/ci_scope.py; FinGPT comparison contract unchanged. -->

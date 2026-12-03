@@ -46,6 +46,7 @@ LAZY_COMMANDS = {
     "data": ("app.cli.commands.data", "data_group"),
     "ingest": ("app.cli.commands.ingest", "ingest"),
     "knowledge": ("app.cli.commands.ingest", "knowledge"),
+    "local-data": ("app.cli.commands.local_data", "local_data_group"),
     "memory": ("app.cli.commands.memory", "memory"),
     "report": ("app.cli.commands.report", "report"),
     "review": ("app.cli.commands.review", "review"),
