@@ -1,5 +1,7 @@
 # Research Web Tabbit 集成
 
+股市分析 Skill 可使用用户提供的材料。需要打开外部公告或网页时，适用现有浏览器和来源审批。
+
 知识单轮的可信 caller 由原生执行元数据注入，正式读取要求获准根会话当前首 turn；这个身份检查不授权 Tabbit、任意 URL、浏览器工具或目录访问。普通浏览器审批、来源工具和 current 资料读取保留原边界，正式 scope 失败不借浏览器或 current 降级，见[单轮资料合同](research-web-weknora.md#host-批准范围的单轮研究)。
 
 当前知识工具只沿既有Host/DataKey读取当前会话授权的命中片段，不启用Tabbit或赋予浏览器、任意URL和目录访问权限。云端模型所需片段与本机原件分开，读取继续复核身份、版本和来源选择。见[资料合同](research-web-weknora.md)。
