@@ -473,6 +473,22 @@ def test_data_source_page_uses_repository_inventory_and_maintenance_rules():
     assert name in document("reference-data.html").links
 
 
+def test_data_source_catalog_has_offline_filters_and_responsive_table_css():
+    artifact = (ARTIFACTS / "reference-data-sources.html").read_text()
+    catalog = json.loads((ROOT / "docs/manual/data-sources-catalog.json").read_text())
+    assert 'id="ds-catalog"' in artifact
+    assert 'id="ds-toolbar"' in artifact
+    assert 'id="ds-filter-input"' in artifact
+    assert 'class="ds-legacy-group" id="ds-legacy-group"' in artifact
+    assert artifact.count('<article class="ds-card"') == len(catalog["items"])
+    assert ".nw,.nw code{white-space:nowrap;overflow-wrap:normal}" in artifact
+    assert "td:first-child{white-space:nowrap" not in artifact
+    script = artifact.split("<script>")[-1].split("</script>")[0]
+    assert "applyDsFilter" in script
+    for network_call in ("fetch(", "XMLHttpRequest", "WebSocket", "localStorage"):
+        assert network_call not in script
+
+
 def test_search_is_inline_and_includes_body_fields_and_tools():
     content = (ARTIFACTS / "index.html").read_text()
     entries = search_entries(content)

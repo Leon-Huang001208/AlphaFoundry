@@ -30,7 +30,7 @@ main{min-width:0;padding:30px 0 80px}.crumbs{font-size:13px;color:var(--muted);m
 @media(max-width:1200px){.layout{grid-template-columns:220px minmax(0,1fr);gap:28px}.page-toc{display:none}.version{display:none}}@media(max-width:760px){.top{gap:10px;padding:10px 16px;flex-wrap:wrap}.brand{font-size:16px}.menu{display:block}.search-box{order:4;flex-basis:100%;max-width:none}.top select{margin-left:auto}.layout{display:block;padding:0 20px}.sidebar{display:none;position:fixed;top:112px;left:0;bottom:0;width:280px;height:auto;background:var(--bg);border-right:1px solid var(--line);padding:20px;z-index:9}.sidebar.open{display:block}main{padding-top:22px}h1{font-size:29px}h2{font-size:21px}.starts,.home-groups,.topics{grid-template-columns:1fr}.starts{gap:20px}.topics{gap:12px}.pager{font-size:13px}.search-results{max-height:55vh}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .search-results a{overflow-wrap:anywhere}
-td:first-child{white-space:nowrap;overflow-wrap:normal}td:first-child code{white-space:nowrap}
+.nw,.nw code{white-space:nowrap;overflow-wrap:normal}
 .top{min-height:54px;padding:8px 28px;gap:20px}.top-links{display:flex;gap:24px;margin-left:auto;font-size:14px}.top-links a{text-decoration:none;color:var(--muted)}
 .layout{max-width:1540px;padding:0;grid-template-columns:260px minmax(0,1fr) 220px;gap:0}
 .sidebar{top:54px;height:calc(100vh - 54px);padding:24px 20px 32px;background:var(--panel);border-right:1px solid var(--line)}
@@ -56,7 +56,7 @@ CSS += """
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC",sans-serif}
 body{font-size:16px;line-height:1.65}.top{min-height:80px;padding:16px 32px;gap:24px;box-shadow:0 2px 4px #0000000b}.brand{font-size:18px;font-weight:600}.version{display:block;border:1px solid var(--line);padding:4px 8px;border-radius:3px;color:var(--link);font-size:13px;text-decoration:none;white-space:nowrap}.top-links{margin:0;gap:20px;flex:1;align-items:center}.top-links a{font-size:14px;white-space:nowrap}.search-box{position:relative;flex:0 1 240px;margin:0}.search-box input{font-size:14px;padding:7px 10px}.search-results{position:absolute;top:100%;left:0;right:0;min-width:270px;max-height:65vh;box-shadow:0 6px 16px #0002}.theme-control{margin:0}.theme-control label{display:none}.theme-control select{font-size:12px;padding:6px;max-width:110px}
 :root[data-theme=dark] .brand img{filter:brightness(0) invert(1)}
-.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 14px 32px 18px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}.sidebar summary{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;list-style:none}.sidebar summary::-webkit-details-marker{display:none}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:16px;font-size:13px}.sidebar .nav-branch{margin:2px 0}.sidebar .nav-branch>summary{display:flex;align-items:center;gap:4px;padding:0;font-weight:400;color:var(--fg);cursor:pointer;border-radius:3px}.sidebar .nav-branch>summary a{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar .nav-branch>summary .chev{flex:0 0 24px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px;transition:transform .16s ease,color .16s ease;user-select:none}.sidebar .nav-branch>summary .chev:hover{color:var(--fg)}.sidebar .nav-branch[open]>summary .chev{transform:rotate(180deg)}.sidebar .nav-children{margin:2px 0 6px 6px;border-left:1px solid var(--line);padding-left:4px}.sidebar .nav-children .nav-branch>summary a{padding-left:10px;font-size:13px}.sidebar .nav-children .nav-children .nav-child{padding-left:14px;font-size:12.5px}main{padding:28px 44px 72px;max-width:980px}td code{white-space:nowrap;word-break:normal}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.catalogue li p{margin:0;color:var(--muted);font-size:14px}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
+.layout{max-width:none;margin:0;grid-template-columns:260px minmax(0,1fr) 220px}.sidebar{background:var(--panel);border-right:1px solid var(--line);top:80px;height:calc(100vh - 80px);padding:20px 14px 32px 18px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}.sidebar summary{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;list-style:none}.sidebar summary::-webkit-details-marker{display:none}.sidebar a{font-size:14px;line-height:1.65;padding:5px 10px}.sidebar .nav-child{padding-left:16px;font-size:13px}.sidebar .nav-branch{margin:2px 0}.sidebar .nav-branch>summary{display:flex;align-items:center;gap:4px;padding:0;font-weight:400;color:var(--fg);cursor:pointer;border-radius:3px}.sidebar .nav-branch>summary a{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar .nav-branch>summary .chev{flex:0 0 24px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:3px;transition:transform .16s ease,color .16s ease;user-select:none}.sidebar .nav-branch>summary .chev:hover{color:var(--fg)}.sidebar .nav-branch[open]>summary .chev{transform:rotate(180deg)}.sidebar .nav-children{margin:2px 0 6px 6px;border-left:1px solid var(--line);padding-left:4px}.sidebar .nav-children .nav-branch>summary a{padding-left:10px;font-size:13px}.sidebar .nav-children .nav-children .nav-child{padding-left:14px;font-size:12.5px}main{padding:28px 44px 72px;max-width:1240px}.ds-page main{max-width:1360px}td code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}h1{font-size:38px;font-weight:550;line-height:1.2;margin:0 0 26px}h2{font-size:26px;font-weight:600;margin:38px 0 16px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:20px;margin:28px 0 10px}.crumbs{font-size:13px;margin-bottom:24px}.page-toc{top:104px;margin:24px 24px 0 0;padding-left:16px;font-size:13px;max-height:calc(100vh - 125px)}.page-toc strong{font-weight:500}.page-toc a{line-height:1.55}.home-page .layout{max-width:1184px;margin:auto;grid-template-columns:minmax(0,1fr) 180px;gap:32px}.home-page .sidebar{display:none}.home-page main{padding:34px 0 72px;max-width:none}.home-page .crumbs{display:none}.home-page h1{font-size:40px;font-weight:500;margin-bottom:20px}.home-page .catalogue{padding:0;list-style:none;margin-top:24px}.catalogue>li{margin:22px 0}.catalogue>li>a{font-weight:600}.catalogue ul{list-style:none;padding-left:24px;margin:8px 0}.catalogue li li{margin:6px 0}.catalogue a{text-decoration:underline}.catalogue li p{margin:0;color:var(--muted);font-size:14px}.design-banner{border-left:3px solid var(--link);padding:10px 16px;background:var(--panel)}
 @media(min-width:1600px){.home-page .layout{max-width:1280px}}
 @media(max-width:1200px){.top{gap:14px;padding:14px 24px}.top-links{gap:12px}.top-links a{font-size:13px}.search-box{flex-basis:190px}.layout{grid-template-columns:220px minmax(0,1fr)}.page-toc{display:none}.home-page .layout{display:block;max-width:980px}.home-page main{padding:30px 32px}}
 @media(max-width:960px){.top-links{display:none}.search-box{margin-left:auto;flex-basis:260px}}
@@ -111,6 +111,51 @@ h2,h3,[id]{scroll-margin-top:calc(var(--doc-header-height,64px) + 22px)}
  .sidebar,.home-page .sidebar{width:min(290px,100vw)}
  .search-box input{padding:6px 7px}
 }
+.ds-lead{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--link);border-radius:6px;padding:12px 16px;margin:0 0 18px;font-size:14px}
+.ds-lead p{margin:4px 0}
+.ds-toolbar{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:20px 0 24px;display:flex;flex-direction:column;gap:12px}
+.ds-filter-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ds-filter-label{font-size:12px;font-weight:600;color:var(--muted);min-width:48px}
+.ds-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.ds-chip{cursor:pointer;font-size:12.5px;line-height:1.4;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--fg);transition:border-color .15s ease,background .15s ease}
+.ds-chip:hover{border-color:var(--link)}
+.ds-chip[aria-pressed=true]{background:var(--link);border-color:var(--link);color:#fff;font-weight:600}
+.ds-chip small{opacity:.8;margin-left:4px;font-size:11px}
+.ds-search-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ds-search-input{flex:1;min-width:220px;padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-size:14px}
+.ds-count{font-size:13px;color:var(--muted);white-space:nowrap}
+.ds-reset{cursor:pointer;font-size:12.5px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--muted)}
+.ds-reset:hover{color:var(--fg);border-color:var(--link)}
+.ds-cat-group{margin:20px 0 26px}
+.ds-cat-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.ds-cat-head h3{margin:0;font-size:18px}
+.ds-cat-head span{font-size:12.5px;color:var(--muted)}
+.ds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px}
+.ds-card{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);transition:border-color .15s ease}
+.ds-card:hover{border-color:var(--link)}
+.ds-card[hidden],.ds-cat-group[hidden],.ds-empty[hidden]{display:none}
+.ds-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ds-card-name{font-size:15.5px;font-weight:650;line-height:1.4;color:var(--fg);margin:0}
+.ds-badge{flex:0 0 auto;font-size:11.5px;font-weight:600;line-height:1.35;padding:2px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.ds-badge--ready{color:#1a7f37;border-color:#1a7f3755;background:#1a7f3714}
+.ds-badge--cred{color:#9a6700;border-color:#9a670055;background:#9a670014}
+.ds-badge--client{color:#0969a0;border-color:#0969a055;background:#0969a014}
+.ds-badge--limited{color:#b35900;border-color:#b3590055;background:#b3590014}
+.ds-badge--legacy{color:var(--muted);border-color:var(--line);background:var(--panel)}
+@media(prefers-color-scheme:dark){.ds-badge--ready{color:#56d364}.ds-badge--cred{color:#e3b341}.ds-badge--client{color:#78bce5}.ds-badge--limited{color:#f0a150}}
+:root[data-theme=dark] .ds-badge--ready{color:#56d364}:root[data-theme=dark] .ds-badge--cred{color:#e3b341}:root[data-theme=dark] .ds-badge--client{color:#78bce5}:root[data-theme=dark] .ds-badge--limited{color:#f0a150}
+.ds-card-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--muted)}
+.ds-cat-tag{display:inline-block;padding:1px 7px;border-radius:4px;background:var(--panel);border:1px solid var(--line)}
+.ds-field{margin:0;font-size:13.5px;line-height:1.6}
+.ds-field strong{color:var(--muted);font-weight:600;margin-right:4px}
+.ds-details{margin-top:auto;padding-top:6px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--muted)}
+.ds-details summary{cursor:pointer;font-weight:500;color:var(--link);user-select:none}
+.ds-details p{margin:6px 0 0;line-height:1.55;overflow-wrap:anywhere}
+.ds-legacy-group{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:12px 16px;margin:16px 0 28px}
+.ds-legacy-group>summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--fg)}
+.ds-legacy-group .ds-cat-group{margin-top:14px;margin-bottom:4px}
+.ds-empty{padding:24px;text-align:center;border:1px dashed var(--line);border-radius:8px;color:var(--muted);margin:16px 0}
+@media(max-width:900px){.ds-grid{grid-template-columns:1fr}}
 """
 
 SCRIPT = """
@@ -185,6 +230,66 @@ if('IntersectionObserver' in window){const headings=tocLinks.map(link=>document.
 if(location.pathname.endsWith('/index.html')||location.pathname.endsWith('/')){
  const legacy=['overview','deployment','subsystems','flows','details','modules'];
  if(legacy.includes(location.hash.slice(1)))location.replace(themedHref('architecture.html'+location.hash));
+}
+const dsRoot=document.getElementById('ds-catalog');
+if(dsRoot){
+ let dsStatus='all',dsCat='all';
+ const statusBtns=[...dsRoot.querySelectorAll('[data-ds-status]')];
+ const catBtns=[...dsRoot.querySelectorAll('[data-ds-cat]')];
+ const cards=[...dsRoot.querySelectorAll('.ds-card')];
+ const groups=[...dsRoot.querySelectorAll('.ds-cat-group')];
+ const legacyBox=document.getElementById('ds-legacy-group');
+ const input=document.getElementById('ds-filter-input');
+ const countEl=document.getElementById('ds-count');
+ const emptyEl=document.getElementById('ds-empty');
+ const resetBtn=document.getElementById('ds-reset');
+ function applyDsFilter(){
+  const q=(input?input.value:'').trim().toLowerCase();
+  let visible=0;
+  for(const card of cards){
+   const okStatus=dsStatus==='all'||card.dataset.status===dsStatus;
+   const okCat=dsCat==='all'||card.dataset.category===dsCat;
+   const okQuery=!q||(card.dataset.search||'').includes(q);
+   const show=okStatus&&okCat&&okQuery;
+   card.hidden=!show;
+   if(show)visible+=1;
+  }
+  for(const group of groups){
+   const anyVisible=[...group.querySelectorAll('.ds-card')].some(c=>!c.hidden);
+   group.hidden=!anyVisible;
+  }
+  if(legacyBox){
+   const legacyHasVisible=[...legacyBox.querySelectorAll('.ds-card')].some(c=>!c.hidden);
+   if((dsStatus==='legacy'||dsCat==='legacy'||q)&&legacyHasVisible)legacyBox.open=true;
+  }
+  if(countEl)countEl.textContent='当前显示 '+visible+' / '+cards.length+' 项';
+  if(emptyEl)emptyEl.hidden=visible>0;
+ }
+ for(const btn of statusBtns){
+  btn.addEventListener('click',()=>{
+   dsStatus=btn.dataset.dsStatus||'all';
+   statusBtns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+   applyDsFilter();
+  });
+ }
+ for(const btn of catBtns){
+  btn.addEventListener('click',()=>{
+   dsCat=btn.dataset.dsCat||'all';
+   catBtns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+   applyDsFilter();
+  });
+ }
+ if(input)input.addEventListener('input',applyDsFilter);
+ if(resetBtn){
+  resetBtn.addEventListener('click',()=>{
+   dsStatus='all';dsCat='all';
+   if(input)input.value='';
+   statusBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.dsStatus==='all')));
+   catBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.dsCat==='all')));
+   if(legacyBox)legacyBox.open=false;
+   applyDsFilter();
+  });
+ }
 }
 """
 
@@ -629,8 +734,141 @@ def data_sources(root):
         )
         return f'href="{html.escape(href, quote=True)}"'
 
-    markdown = read(root, "docs/DATA_SOURCES.md").split("\n", 1)[1]
-    return re.sub(r'href="([^"]+)"', source_link, render(markdown))
+    catalog = json.loads(read(root, "docs/manual/data-sources-catalog.json"))
+    items = catalog["items"]
+    statuses = catalog["statuses"]
+    categories = catalog["categories"]
+
+    status_counts = {"all": len(items)}
+    cat_counts = {"all": len(items)}
+    for item in items:
+        status_counts[item["status"]] = status_counts.get(item["status"], 0) + 1
+        cat_counts[item["category"]] = cat_counts.get(item["category"], 0) + 1
+
+    def render_card(item):
+        search_blob = " ".join(
+            [
+                item["name"],
+                item["category_label"],
+                item["status_label"],
+                item["provides"],
+                item["coverage"],
+                item["details"],
+            ]
+        ).lower()
+        status_key = html.escape(item["status"], quote=True)
+        cat_key = html.escape(item["category"], quote=True)
+        return (
+            f'<article class="ds-card" data-status="{status_key}" '
+            f'data-category="{cat_key}" data-search="{html.escape(search_blob, quote=True)}">'
+            '<div class="ds-card-top">'
+            f'<h4 class="ds-card-name">{html.escape(item["name"])}</h4>'
+            f'<span class="ds-badge ds-badge--{status_key}">'
+            f'{html.escape(item["status_label"])}</span>'
+            "</div>"
+            '<div class="ds-card-meta">'
+            f'<span class="ds-cat-tag">{html.escape(item["category_label"])}</span>'
+            "</div>"
+            f'<p class="ds-field"><strong>提供数据：</strong>{html.escape(item["provides"])}</p>'
+            f'<p class="ds-field"><strong>覆盖范围：</strong>{html.escape(item["coverage"])}</p>'
+            '<details class="ds-details">'
+            "<summary>技术入口、限制与出处</summary>"
+            f'<p>{html.escape(item["details"])}</p>'
+            "</details>"
+            "</article>"
+        )
+
+    def render_section_groups(section_name):
+        section_items = [item for item in items if item["section"] == section_name]
+        blocks = []
+        for cat in categories:
+            if cat["id"] == "all":
+                continue
+            group_items = [item for item in section_items if item["category"] == cat["id"]]
+            if not group_items:
+                continue
+            cards_html = "".join(render_card(item) for item in group_items)
+            cat_slug = heading_slug(cat["label"])
+            blocks.append(
+                f'<section class="ds-cat-group" data-category="{html.escape(cat["id"], quote=True)}">'
+                f'<div class="ds-cat-head"><h3 id="{cat_slug}">{html.escape(cat["label"])}</h3>'
+                f"<span>{len(group_items)} 项</span></div>"
+                f'<div class="ds-grid">{cards_html}</div>'
+                "</section>"
+            )
+        return "".join(blocks)
+
+    status_chips = "".join(
+        f'<button type="button" class="ds-chip" data-ds-status="{html.escape(st["id"], quote=True)}" '
+        f'aria-pressed="{"true" if st["id"] == "all" else "false"}">'
+        f'{html.escape(st["label"])}<small>{status_counts.get(st["id"], 0)}</small></button>'
+        for st in statuses
+    )
+    cat_chips = "".join(
+        f'<button type="button" class="ds-chip" data-ds-cat="{html.escape(cat["id"], quote=True)}" '
+        f'aria-pressed="{"true" if cat["id"] == "all" else "false"}">'
+        f'{html.escape(cat["label"])}<small>{cat_counts.get(cat["id"], 0)}</small></button>'
+        for cat in categories
+    )
+
+    markdown = read(root, "docs/DATA_SOURCES.md")
+    rules_marker = "## 维护规则"
+    if rules_marker not in markdown:
+        raise ValueError("Missing 维护规则 section in docs/DATA_SOURCES.md")
+    rules_md = rules_marker + markdown.split(rules_marker, 1)[1]
+    rules_html = re.sub(r'href="([^"]+)"', source_link, render(rules_md))
+
+    datahub_href = (
+        "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/"
+        "docs/research-web-datahub.md#查询与来源"
+    )
+    legacy_count = sum(1 for item in items if item["section"] == "legacy")
+
+    return (
+        '<div id="ds-catalog">'
+        '<div class="ds-lead">'
+        f'<p>{html.escape(catalog["summary"])}</p>'
+        '<p>快速跳转：<a href="#行情数据">行情数据</a> · <a href="#文本数据">文本数据</a> · '
+        '<a href="#遗留与参考来源">遗留与参考来源</a> · <a href="#维护规则">维护规则</a> · '
+        f'<a href="{html.escape(datahub_href, quote=True)}">DataHub 查询与来源合同</a></p>'
+        "</div>"
+        '<h2 id="怎么选源">怎么选源</h2>'
+        "<ul>"
+        "<li><strong>先看业务问题与当前状态</strong>：优先选标有「直接可用」的来源；"
+        "涉及付费行情或机构研报时按需启用「需配置凭据」或「需本机客户端」来源。</li>"
+        "<li><strong>行情与财务口径</strong>：A 股基础行情与估值优先本地库 / 东财 / 腾讯 / AkShare，"
+        "机构级数据用 Wind / 聚源 / 同花顺 / 恒生 / 优矿等金融 MCP；"
+        '详细回退顺序见 <a href="'
+        f'{html.escape(datahub_href, quote=True)}">DataHub 查询与来源合同</a>。</li>'
+        "<li><strong>文本与取证</strong>：官方公告、法规与原件优先，聚合新闻用于线索发现，"
+        "研究结论需回溯原始发布者并留存证据。</li>"
+        "</ul>"
+        '<section class="ds-toolbar" id="ds-toolbar" aria-label="数据源筛选">'
+        '<div class="ds-filter-row"><span class="ds-filter-label">状态</span>'
+        f'<div class="ds-chips" role="group" aria-label="按可用状态筛选">{status_chips}</div></div>'
+        '<div class="ds-filter-row"><span class="ds-filter-label">类别</span>'
+        f'<div class="ds-chips" role="group" aria-label="按业务类别筛选">{cat_chips}</div></div>'
+        '<div class="ds-search-row">'
+        '<label class="sr-only" for="ds-filter-input">按关键词筛选数据源</label>'
+        '<input id="ds-filter-input" class="ds-search-input" type="search" '
+        'placeholder="输入关键词筛选数据源（如：K线、公募基金、公告、央行、黄金、Wind、MCP）...">'
+        f'<span class="ds-count" id="ds-count">当前显示 {len(items)} / {len(items)} 项</span>'
+        '<button type="button" class="ds-reset" id="ds-reset">重置筛选</button>'
+        "</div>"
+        "</section>"
+        '<p class="ds-empty" id="ds-empty" hidden>当前筛选条件下没有匹配的数据源，请点击“重置筛选”或放宽关键词。</p>'
+        '<h2 id="行情数据">行情数据</h2>'
+        f'{render_section_groups("market")}'
+        '<h2 id="文本数据">文本数据</h2>'
+        f'{render_section_groups("text")}'
+        '<h2 id="遗留与参考来源">独立 Skill、停用/遗留与纯参考来源</h2>'
+        '<details class="ds-legacy-group" id="ds-legacy-group">'
+        f"<summary>展开查看 {legacy_count} 组已停用 / 历史遗留 / 仅参考条目（筛选「已停用/纯参考」或搜索时自动展开）</summary>"
+        f'{render_section_groups("legacy")}'
+        "</details>"
+        f"{rules_html}"
+        "</div>"
+    )
 
 
 def build(root, legacy):
@@ -955,7 +1193,11 @@ def build(root, legacy):
             + "</script><style>"
             + CSS
             + '</style></head><body id="top"'
-            + (' class="home-page"' if slug == "index" else "")
+            + (
+                ' class="home-page"'
+                if slug == "index"
+                else (' class="ds-page"' if slug == "reference-data-sources" else "")
+            )
             + ">"
             '<a class="skip" href="#content">跳到正文</a><header class="top"><button class="menu" id="nav-toggle" aria-label="展开文档目录" aria-expanded="false" aria-controls="doc-sidebar">目录</button>'
             '<a class="brand" href="index.html">'
