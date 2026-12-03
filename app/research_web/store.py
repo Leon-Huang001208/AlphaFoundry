@@ -10,6 +10,7 @@ import shutil
 import stat
 import tempfile
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from uuid import uuid4
@@ -17,6 +18,24 @@ from uuid import uuid4
 from core.observability import get_logger
 
 log = get_logger(__name__)
+DEFAULT_APPEARANCE_PREFERENCES: dict[str, str] = {
+    "themePreference": "system",
+    "glass": "frosted",
+    "motion": "system",
+    "density": "comfortable",
+    "contrast": "standard",
+    "fontScale": "default",
+    "railMode": "standard",
+}
+APPEARANCE_ALLOWED_VALUES: dict[str, tuple[str, ...]] = {
+    "themePreference": ("system", "light", "dark"),
+    "glass": ("frosted", "solid", "clear"),
+    "motion": ("system", "reduced"),
+    "density": ("comfortable", "compact"),
+    "contrast": ("standard", "high"),
+    "fontScale": ("default", "compact", "large"),
+    "railMode": ("standard", "compact"),
+}
 _OPTIONAL_ASSET_DEFAULTS = {
     "asset_history_jobs": {},
     "asset_history_keys": {},
@@ -739,3 +758,65 @@ class Store:
         finally:
             if descriptor is not None:
                 os.close(descriptor)
+
+    def appearance_preferences(self) -> dict:
+        with self.write_lock:
+            raw = self.data.get("appearance_preferences")
+            preferences = dict(DEFAULT_APPEARANCE_PREFERENCES)
+            customized = False
+            updated_at = None
+            if isinstance(raw, dict):
+                stored_prefs = raw.get("preferences")
+                if isinstance(stored_prefs, dict):
+                    for key, allowed in APPEARANCE_ALLOWED_VALUES.items():
+                        candidate = stored_prefs.get(key)
+                        if isinstance(candidate, str) and candidate in allowed:
+                            preferences[key] = candidate
+                customized = raw.get("customized") is True
+                raw_updated = raw.get("updated_at")
+                if isinstance(raw_updated, str) and raw_updated:
+                    updated_at = raw_updated
+            return {
+                "preferences": preferences,
+                "customized": customized,
+                "updated_at": updated_at,
+            }
+
+    def update_appearance_preferences(
+        self, updates: dict[str, str], *, reset: bool = False
+    ) -> dict:
+        with self.write_lock:
+            had_key = "appearance_preferences" in self.data
+            previous = copy.deepcopy(self.data.get("appearance_preferences"))
+            current = self.appearance_preferences()
+            updated_at = datetime.now(UTC).isoformat()
+            if reset:
+                record = {
+                    "preferences": dict(DEFAULT_APPEARANCE_PREFERENCES),
+                    "customized": False,
+                    "updated_at": updated_at,
+                }
+            else:
+                merged = dict(current["preferences"])
+                for key, value in updates.items():
+                    if (
+                        key not in APPEARANCE_ALLOWED_VALUES
+                        or value not in APPEARANCE_ALLOWED_VALUES[key]
+                    ):
+                        raise StoreError("外观偏好参数非法", "invalid_appearance_preference", 422)
+                    merged[key] = value
+                record = {
+                    "preferences": merged,
+                    "customized": True if updates else current["customized"],
+                    "updated_at": updated_at,
+                }
+            self.data["appearance_preferences"] = record
+            try:
+                self.save()
+            except Exception:
+                if had_key:
+                    self.data["appearance_preferences"] = previous
+                else:
+                    self.data.pop("appearance_preferences", None)
+                raise
+            return self.appearance_preferences()

@@ -4,7 +4,7 @@
 
 顶部、导航、侧栏与抽屉采用语义 `--glass-*` Token 控制磨砂（`frosted`）、通透（`clear`）与不透明（`solid`）三种质感，并叠加极细高光描边（`--glass-highlight`）与层级投影（`--glass-shadow`）。研报、会话正文与行情工作区使用高对比度不透明画布（`#main`）。桌面两级导航与窄屏独立抽屉共享同一套边距和层级。
 
-设置 → 通用（`#/settings/general`）支持实时切换主题（`system` / `light` / `dark`）与 6 项 `APPEARANCE_OPTIONS` 偏好：玻璃质感（`glass`: `frosted`/`clear`/`solid`）、界面动效（`motion`: `system`/`reduced`）、界面密度（`density`: `comfortable`/`compact`）、高对比度（`contrast`: `standard`/`high`）、字号缩放（`fontScale`: `default`/`compact`/`large`）与主导航栏模式（`railMode`: `standard`/`compact`），并提供一键恢复默认外观（`resetDefaults`）；偏好保存在当前浏览器，跨同源标签页与 `rwb-appearance-change` 自定义事件即时同步。
+设置 → 通用（`#/settings/general`）支持实时切换主题（`system` / `light` / `dark`）与 6 项 `APPEARANCE_OPTIONS` 偏好：玻璃质感（`glass`: `frosted`/`clear`/`solid`）、界面动效（`motion`: `system`/`reduced`）、界面密度（`density`: `comfortable`/`compact`）、高对比度（`contrast`: `standard`/`high`）、字号缩放（`fontScale`: `default`/`compact`/`large`）与主导航栏模式（`railMode`: `standard`/`compact`），并提供一键恢复默认外观（`resetDefaults`）；偏好在当前浏览器通过 `localStorage` 与 `rwb-appearance-change` 自定义事件即时生效，同时支持经 `GET/PUT /api/research/appearance` 按账号在服务端持久化同步（`customized: true` 时在页面启动合并同步；`customized: false` 或离线/`401`/`404`/`5xx` 时无感保留本机 `localStorage` 偏好且不抛出错误；`<1050px` 移动端窄屏的临时抽屉展开/收起状态不覆盖已同步的桌面 `railMode` 偏好）。
 
 “美联储官方公告跟踪”的候选状态复用研发进展页现有卡片、状态文字和主题样式。公告摘要、发布时间、来源链接及未核对全文的范围说明由报告原样呈现；冻结资料分页不增加界面布局或主题配置。
 
@@ -215,7 +215,7 @@ DSH 0.2.1 升级只更新空实例模型默认值 `deepseek-flash`，保留旧�
 
 Gold 与 Dollar 沿用本页 token，并将高数据墨水原则落实为连续研究画布：Gold 使用 F2/F9/F6/F5/L4，Dollar 使用 F3/F9/F12/F6/F2/F8，其余信息使用紧凑表格和证据卡；颜色只表达数据语义。每个图显示结论、完整值、单位、日期、来源和无障碍说明，不加载外部字体、CDN、图片或品牌素材。框架锚点、图表局部滚动和 Bot 在 390–1440 像素视口保持页面无横向溢出，reduced-motion 下取消非必要过渡。900px 及以下将标题与快照摘要收为上下两段，日期保持单行；关闭的 Bot 入口收为带可访问名称的 44px 圆形按钮，避免宽文字按钮遮挡图表。页面只保留产品壳的一个 `main` 地标，Gold／Dollar 画布分别使用带名称的 `section` 区域。跨框架切换期间复用同一紧凑加载态，不让上一框架画布或数据短暂进入新路由；Dollar F2 只画最近 30 期，避免 60 个标记破坏图表密度。
 
-本页原记录 2026-09-03 经用户确认的 Codex 风格外观；现已于 2026-12 第一阶段（M1–M5）正式演进为受 T3 Code 移动端 App 启发的**磨砂通透工作台（T3-Code Frosted-Glass Workbench）**（冷色板 `cool slate` + 半透明磨砂层级 + 13 个 React 基础原语 + 组件化壳层与 8 页签设置工作台），保留研究控制器、原生 DSH、路由、审批、业务插槽与下载契约（**Redesign · Preserve**）。不引入原型脚本、演示目录或新的后端。
+本页原记录 2026-09-03 经用户确认的 Codex 风格外观；现已于 2026-12 第一阶段（M1–M5）演进为受 T3 Code 移动端 App 启发的**磨砂通透工作台（T3-Code Frosted-Glass Workbench）**（冷色板 `cool slate` + 半透明磨砂层级 + 13 个 React 基础原语 + 组件化壳层与 8 页签设置工作台），并于 2026-12-03 第二阶段完成核心业务工作台（`FinGPTWorkspace`、`MarketWorkspace`、`AssetWorkspace`）的磨砂样式适配及账号级外观偏好服务端同步（`GET/PUT /api/research/appearance`、`theme.js:applyPreferences`、`SettingsWorkbench.tsx` 同步状态徽标），全部业务工作台样式均位于 `ui_frontend/src/styles/shell.css` 且严格消费 `tokens.css` 语义变量（零 `>3px` 裸 px、零裸 hex 颜色），保留研究控制器、原生 DSH、路由、审批、业务插槽与下载契约（**Redesign · Preserve**）。不引入原型脚本、演示目录或非语义硬编码。
 
 ## 当前实现
 

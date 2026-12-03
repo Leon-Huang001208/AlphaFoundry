@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Path, Query, Request
 
 from .models import (
     AutomationCreate,
@@ -115,3 +117,29 @@ async def delivery_channels(request: Request):
 @router.put("/delivery-channels")
 async def put_delivery_channel(body: DeliveryChannelPut, request: Request):
     return service(request).channels.put(body)
+
+
+@router.delete("/delivery-channels/{channel_id}")
+async def delete_delivery_channel(
+    channel_id: Annotated[str, Path(description="投递渠道 ID")],
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+):
+    return service(request).channels.delete(channel_id, idempotency_key=idempotency_key)
+
+
+@router.post("/delivery-channels/{channel_id}/test")
+async def test_delivery_channel(
+    channel_id: Annotated[str, Path(description="投递渠道 ID")],
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+):
+    svc = service(request)
+    if request.headers.get("X-Research-User-Action") != "?1":
+        raise AutomationError(
+            "需要明确用户操作才可测试投递渠道",
+            "delivery_channel_test_not_admitted",
+            403,
+        )
+    transport = getattr(getattr(svc, "dispatcher", None), "transport", None)
+    return await svc.channels.test(channel_id, transport=transport, idempotency_key=idempotency_key)

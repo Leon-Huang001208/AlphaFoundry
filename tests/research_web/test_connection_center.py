@@ -999,3 +999,157 @@ def test_credential_namespace_resolution_failure_is_sanitized(tmp_path):
     root.symlink_to(root)
     with pytest.raises(CredentialStoreError, match="^credential_namespace_unavailable$"):
         MySQLConnectionStore(root, keyring_backend=MappingKeyring())
+
+
+def test_finance_mcp_verify_endpoint_checks_handshake_and_tools_without_data_download(tmp_path):
+    calls = []
+    api_key = "finance-mcp-secret-token"
+
+    def respond(request):
+        assert str(request.url) == "https://www.huaanifd.com/finance-data/mcp"
+        assert request.headers["authorization"] == f"Bearer {api_key}"
+        if request.method == "GET":
+            return httpx.Response(405)
+        data = json.loads(request.content)
+        calls.append(data["method"])
+        if data["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        if data["method"] == "tools/list":
+            result = {
+                "tools": [
+                    {"name": "finance_list_tools", "inputSchema": {"type": "object"}},
+                    {"name": "alpha_query", "inputSchema": {"type": "object"}},
+                ]
+            }
+        elif data["method"] == "tools/call":
+            assert data["params"]["name"] == "finance_list_tools"
+            result = {
+                "content": [],
+                "structuredContent": {"ok": True, "tools": ["alpha_query"]},
+                "isError": False,
+            }
+        else:
+            result = {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "finance-mcp", "version": "1.0"},
+            }
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": data["id"], "result": result})
+
+    service, keyring = configured_service(tmp_path)
+    service.datahub.transport = httpx.MockTransport(respond)
+
+    with TestClient(create_app(service)) as client:
+        # Missing X-Research-User-Action -> 403
+        denied = client.post("/api/research/data/sources/ext_finance_mcp/configuration/verify")
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "authorization_check_not_admitted"
+
+        # Unsupported source -> 403
+        unsupported = client.post(
+            "/api/research/data/sources/akshare/configuration/verify",
+            headers={"X-Research-User-Action": "?1"},
+        )
+        assert unsupported.status_code == 403
+
+        # Missing api_key -> 409 source_authorization_unverified
+        unconfigured = client.post(
+            "/api/research/data/sources/ext_finance_mcp/configuration/verify",
+            headers={"X-Research-User-Action": "?1"},
+        )
+        assert unconfigured.status_code == 409
+        assert unconfigured.json()["error"]["code"] == "source_authorization_unverified"
+
+        # Configure api_key, then verify
+        saved = client.put(
+            "/api/research/data/sources/ext_finance_mcp/configuration",
+            json={"api_key": api_key},
+        )
+        assert saved.status_code == 200
+
+        verified = client.post(
+            "/api/research/data/sources/ext_finance_mcp/configuration/verify",
+            headers={"X-Research-User-Action": "?1"},
+        )
+        assert verified.status_code == 200
+        payload = verified.json()
+        assert payload["status"] == "authenticated"
+        assert payload["source_id"] == "ext_finance_mcp"
+        assert payload["tool_count"] == 2
+        assert payload["checked_at"]
+        assert payload["message"] == "公开金融 MCP 授权与握手验证通过（未下载业务数据）"
+        assert api_key not in verified.text
+        assert calls == ["initialize", "notifications/initialized", "tools/list", "tools/call"]
+        # Key was never overwritten
+        assert keyring.values["ext_finance_mcp:default:api_key"] == api_key
+
+        # GET /configuration reflects cached authorization_check when digest matches
+        cfg = client.get("/api/research/data/sources/ext_finance_mcp/configuration")
+        assert cfg.status_code == 200
+        assert cfg.json()["authorization_check"] == payload
+        assert api_key not in cfg.text
+
+        # Updating configuration invalidates cached authorization_check via digest mismatch
+        client.put(
+            "/api/research/data/sources/ext_finance_mcp/configuration",
+            json={"api_key": "rotated-finance-secret"},
+        )
+        cfg_after = client.get("/api/research/data/sources/ext_finance_mcp/configuration")
+        assert "authorization_check" not in cfg_after.json()
+
+
+def test_finance_mcp_verify_handles_upstream_failure_and_digest_race(tmp_path):
+    service, _keyring = configured_service(tmp_path)
+    service.datahub.connections.save_source("ext_finance_mcp", {"api_key": "valid-key-123"})
+    service.datahub.transport = httpx.MockTransport(lambda _req: httpx.Response(401, text="denied"))
+
+    with TestClient(create_app(service)) as client:
+        failed = client.post(
+            "/api/research/data/sources/ext_finance_mcp/configuration/verify",
+            headers={"X-Research-User-Action": "?1"},
+        )
+        assert failed.status_code == 409
+        assert failed.json()["error"]["code"] == "source_authorization_unverified"
+        assert "valid-key-123" not in failed.text
+
+    # Digest changed mid-verification -> 409 data_source_authorization_changed
+    def changing_respond(request):
+        if request.method == "GET":
+            return httpx.Response(405)
+        data = json.loads(request.content)
+        if data["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        if data["method"] == "tools/list":
+            # Mutate configuration on disk mid-probe
+            service.datahub.connections.save_source("ext_finance_mcp", {"api_key": "changed-key"})
+            return httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": data["id"],
+                    "result": {
+                        "tools": [{"name": "alpha_query", "inputSchema": {"type": "object"}}]
+                    },
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "jsonrpc": "2.0",
+                "id": data["id"],
+                "result": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "finance-mcp", "version": "1.0"},
+                },
+            },
+        )
+
+    service.datahub.transport = httpx.MockTransport(changing_respond)
+    with TestClient(create_app(service)) as client:
+        raced = client.post(
+            "/api/research/data/sources/ext_finance_mcp/configuration/verify",
+            headers={"X-Research-User-Action": "?1"},
+        )
+        assert raced.status_code == 409
+        assert raced.json()["error"]["code"] == "data_source_authorization_changed"

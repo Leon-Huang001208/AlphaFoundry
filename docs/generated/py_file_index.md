@@ -3422,20 +3422,32 @@ Module docstring:
 
 Imports:
 - `__future__`
+- `collections`
+- `collections.abc`
 - `core.observability`
 - `credential_backend`
+- `datetime`
 - `hashlib`
+- `httpx`
 - `ipaddress`
 - `json`
+- `keyring.errors`
 - `models`
+- `re`
+- `smtplib`
+- `ssl`
+- `time`
+- `transport`
+- `typing`
 - `urllib.parse`
 - `uuid`
 
 Classes:
 - `DeliveryChannelStore`
-  - methods: __init__, _account, list, get, configuration, put, delete
+  - methods: __init__, _account, _validate_idempotency_key, _record_idempotency, list, get, configuration, put, delete, test
 
 Functions:
+- `_channel_digest`
 - `_safe_endpoint`
 
 
@@ -3529,6 +3541,7 @@ Imports:
 - `fastapi`
 - `models`
 - `service`
+- `typing`
 
 Functions:
 - `service`
@@ -3550,6 +3563,8 @@ Functions:
 - `retry_automation_run`
 - `delivery_channels`
 - `put_delivery_channel`
+- `delete_delivery_channel`
+- `test_delivery_channel`
 
 
 ## `app/research_web/automation/schedule.py`
@@ -3624,20 +3639,44 @@ Module docstring:
 Imports:
 - `__future__`
 - `asyncio`
+- `contextvars`
 - `delivery`
 - `email.message`
+- `http.client`
 - `httpx`
+- `ipaddress`
 - `json`
+- `logging`
 - `models`
 - `smtplib`
+- `socket`
 - `ssl`
 - `time`
 - `typing`
+- `urllib.parse`
 
 Classes:
+- `_DeliveryHTTPClientLogFilter`
+  - Suppress httpx/httpcore URL logs during DeliveryTransport outbound sends.
+  - methods: filter
+- `_PinnedHTTPSConnection`
+  - methods: __init__, connect
+- `PinnedHTTPSTransport`
+  - Connect strictly to the DNS-validated IP while keeping TLS SNI on the hostname.
+  - methods: __init__, _send_sync, handle_async_request
+- `_PinnedSMTP`
+  - methods: __init__, _get_socket
 - `DeliveryTransport`
   - Resolve secret channel configuration only at the outbound boundary.
   - methods: __init__, __call__, _message, _webhook, _smtp
+
+Functions:
+- `_ensure_http_client_log_filter`
+- `_is_public_ip`
+- `_default_resolve`
+- `_resolve_public_ip`
+- `validate_outbound_url`
+- `validate_smtp_target`
 
 
 ## `app/research_web/capabilities/__init__.py`
@@ -5276,6 +5315,7 @@ Imports:
 - `asyncio`
 - `connections`
 - `core.observability`
+- `datetime`
 - `external_sources`
 - `httpx`
 - `json`
@@ -5283,12 +5323,15 @@ Imports:
 - `mcp.client.streamable_http`
 - `providers`
 - `providers_phase6`
+- `store`
 
 Functions:
 - `tool_payload`
   - Keep the original structured object or JSON text, including vendor status.
 - `projection`
 - `fetch`
+- `verify_finance_mcp_authorization`
+  - Verify ext_finance_mcp API key with bounded handshake and tool discovery only.
 
 
 ## `app/research_web/datahub/providers_fund.py`
@@ -8919,7 +8962,7 @@ Imports:
 - `fastapi.responses`
 - `fastapi.staticfiles`
 - `frameworks.base`
-- ... 47 more
+- ... 48 more
 
 Classes:
 - `NewSession`
@@ -8937,6 +8980,8 @@ Classes:
   - methods: declared_connection, reject_masked_key
 - `ModelProfileConfig`
   - methods: profile_name
+- `AppearanceUpdate`
+  - methods: reject_explicit_null_preferences
 
 Functions:
 - `_service_only_route_allowed`
@@ -11103,6 +11148,7 @@ Imports:
 - `asyncio`
 - `contextlib`
 - `core.observability`
+- `datetime`
 - `documentation`
 - `fastapi`
 - `fastapi.exceptions`
@@ -11121,6 +11167,7 @@ Imports:
 - `re`
 - `runtime`
 - `stat`
+- `typing`
 - `urllib.parse`
 
 Classes:
@@ -11129,6 +11176,7 @@ Classes:
 - `NewUser`
 - `UserStatus`
 - `NewPassword`
+- `DiscoveryTrackingControl`
 
 Functions:
 - `error`
@@ -14248,6 +14296,10 @@ Classes:
   - Public projection of one asset observation.
 - `AssetObservationList`
   - ``GET /assets/observations`` envelope.
+- `AppearancePreferencesDoc`
+  - Persisted account-level UI appearance preferences.
+- `AppearanceStateDoc`
+  - ``GET / PUT /api/research/appearance`` envelope.
 
 
 ## `app/research_web/service.py`
@@ -15359,6 +15411,7 @@ Module docstring:
 Imports:
 - `copy`
 - `core.observability`
+- `datetime`
 - `hashlib`
 - `json`
 - `mimetypes`
@@ -15376,7 +15429,7 @@ Classes:
 - `StoreError`
   - methods: __init__
 - `Store`
-  - methods: __init__, save, create, reserve_hot_session, reserve_discovery_session, audit, session, soft_delete, restore, mark_native_deleted, _remove_owned_tree, purge, _purge_retention_checked, directory, reserve, receipt, files, file_path, open_file
+  - methods: __init__, save, create, reserve_hot_session, reserve_discovery_session, audit, session, soft_delete, restore, mark_native_deleted, _remove_owned_tree, purge, _purge_retention_checked, directory, reserve, receipt, files, file_path, open_file, appearance_preferences, update_appearance_preferences
 
 Functions:
 - `_is_reparse_point`

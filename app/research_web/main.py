@@ -10,7 +10,7 @@ import shutil
 import stat
 import subprocess
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, urlsplit
@@ -75,6 +75,7 @@ from .report_workflows.models import WorkflowError
 from .research_bot_diagnostics import diagnostic as research_bot_diagnostic
 from .research_bots import research_bot_configuration
 from .research_bots import router as research_bots_router
+from .schemas_responses import AppearanceStateDoc
 from .service import ResearchService
 from .specialists.contracts import Budget as SpecialistBudget
 from .specialists.routes import router as specialists_router
@@ -257,6 +258,33 @@ class ModelProfileConfig(ModelConfig):
         if not value.strip() or any(ord(char) < 32 for char in value):
             raise ValueError("model_profile_name_invalid")
         return value.strip()
+
+
+class AppearanceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    themePreference: Literal["system", "light", "dark"] | None = None
+    glass: Literal["frosted", "solid", "clear"] | None = None
+    motion: Literal["system", "reduced"] | None = None
+    density: Literal["comfortable", "compact"] | None = None
+    contrast: Literal["standard", "high"] | None = None
+    fontScale: Literal["default", "compact", "large"] | None = None
+    railMode: Literal["standard", "compact"] | None = None
+    reset: bool = False
+
+    @model_validator(mode="after")
+    def reject_explicit_null_preferences(self):
+        for field_name in (
+            "themePreference",
+            "glass",
+            "motion",
+            "density",
+            "contrast",
+            "fontScale",
+            "railMode",
+        ):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError("appearance_preference_cannot_be_null")
+        return self
 
 
 _SERVICE_ONLY_READ = frozenset(
@@ -1021,6 +1049,87 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
             "web_access": access,
             "research_bot": research_bot_diagnostic(research_bot_configuration(research)),
         }
+
+    @app.post("/api/research/runtime/refresh")
+    async def refresh_runtime_diagnostics(request: Request):
+        if request.headers.get("X-Research-User-Action") != "?1":
+            raise StoreError(
+                "需要明确用户操作才可刷新运行时诊断",
+                "runtime_refresh_not_admitted",
+                403,
+            )
+        research = svc(request)
+        datahub = getattr(research, "datahub", None)
+        if datahub is not None:
+            if callable(getattr(datahub, "connection_center", None)):
+                try:
+                    datahub.connection_center()
+                except Exception as exc:  # noqa: BLE001 - diagnostic refresh is non-fatal
+                    log.warning(
+                        "runtime_refresh_connection_center_failed",
+                        error_type=type(exc).__name__,
+                    )
+            if callable(getattr(datahub, "catalog", None)):
+                try:
+                    datahub.catalog()
+                except Exception as exc:  # noqa: BLE001 - diagnostic refresh is non-fatal
+                    log.warning(
+                        "runtime_refresh_catalog_failed",
+                        error_type=type(exc).__name__,
+                    )
+        local_integrations = getattr(research, "local_integrations", None)
+        if local_integrations is not None and callable(
+            getattr(local_integrations, "snapshot", None)
+        ):
+            try:
+                local_integrations.snapshot(persist=False)
+            except Exception as exc:  # noqa: BLE001 - diagnostic refresh is non-fatal
+                log.warning(
+                    "runtime_refresh_local_integrations_failed",
+                    error_type=type(exc).__name__,
+                )
+        integrations = getattr(research, "integrations", None)
+        if integrations is not None and callable(getattr(integrations, "status", None)):
+            try:
+                integrations.status("all")
+            except Exception as exc:  # noqa: BLE001 - diagnostic refresh is non-fatal
+                log.warning(
+                    "runtime_refresh_integrations_failed",
+                    error_type=type(exc).__name__,
+                )
+        runtime_state = {
+            **await research.runtime(),
+            "web_access": access,
+            "research_bot": research_bot_diagnostic(research_bot_configuration(research)),
+        }
+        refreshed_at = datetime.now(UTC).isoformat()
+        log.info("runtime_diagnostics_refreshed")
+        return {
+            "ok": True,
+            "refreshed_at": refreshed_at,
+            "runtime": runtime_state,
+        }
+
+    @app.get(
+        "/api/research/appearance",
+        responses={200: {"model": AppearanceStateDoc}},
+    )
+    async def get_appearance(request: Request):
+        return svc(request).store.appearance_preferences()
+
+    @app.put(
+        "/api/research/appearance",
+        responses={200: {"model": AppearanceStateDoc}},
+    )
+    async def put_appearance(body: AppearanceUpdate, request: Request):
+        updates = body.model_dump(exclude={"reset"}, exclude_none=True)
+        result = svc(request).store.update_appearance_preferences(updates, reset=body.reset)
+        log.info(
+            "appearance_preferences_updated",
+            keys=sorted(updates.keys()),
+            reset=body.reset,
+        )
+        return result
 
     @app.get("/api/research/models")
     async def models(request: Request):

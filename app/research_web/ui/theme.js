@@ -136,12 +136,31 @@
     syncControls();
     emitChange({ type: 'reset', preference: controller.preference, resolved: controller.resolved, snapshot: appearance.snapshot() });
   };
-  window.ResearchWebTheme = { controller, appearance, syncControls, resetDefaults };
+  const applyPreferences = (preferences, { persist = true, silent = false } = {}) => {
+    if (preferences && typeof preferences === 'object') {
+      if (Object.hasOwn(preferences, 'themePreference')) {
+        controller.setPreference(preferences.themePreference, { persist, silent: true });
+      }
+      for (const name of Object.keys(APPEARANCE_OPTIONS)) {
+        if (Object.hasOwn(preferences, name)) {
+          appearance.set(name, preferences[name], { persist, silent: true });
+        }
+      }
+    }
+    syncControls();
+    const snapshot = appearance.snapshot();
+    if (!silent) {
+      emitChange({ type: 'sync', preference: controller.preference, resolved: controller.resolved, snapshot });
+    }
+    return { themePreference: controller.preference, ...snapshot };
+  };
+  window.ResearchWebTheme = { controller, appearance, syncControls, resetDefaults, applyPreferences };
   window.__RWB_APPEARANCE__ = {
     controller,
     appearance,
     syncControls,
     resetDefaults,
+    applyPreferences,
     options: APPEARANCE_OPTIONS,
     STORAGE_KEY,
     appearanceKey,

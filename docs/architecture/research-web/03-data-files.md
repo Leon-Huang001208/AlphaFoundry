@@ -1094,3 +1094,6 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 
 <!-- 2026-12-02 七域全量统一与文件读取边界复核 -->
 2026-12-02 DataHub 扩展 `providers_intel.py`、`providers_event_sources.py`、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，新增系统只读文件与导出入口 `/api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `/api/research/data/system/{scope_key}/{did}/export`，并将全市场与情报读取统一到账号与系统级 DataHub 快照链；未改变既有存储结构、凭据隔离与运行拓扑，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
+
+<!-- 2026-12-03 UI Phase 2 存储与控制态边界复核 -->
+2026-12-03 Research Web UI Phase 2 仅在既有持久化边界内扩展四项受控记录，不新增数据库表或外部存储服务：（1）`Store` 在账号 `index.json` 新增 `appearance` 偏好对象（含 7 项闭合枚举字段、`customized` 与 `updated_at`，原子锁写且多用户按账号根隔离）；（2）`DeliveryChannelStore` 在原渠道存储与系统 keyring 上保留有界幂等删除/测试回执（坏/缺失密钥不阻断删除且按 digest 脱敏记日志）；（3）`DataHub` 在内存 `authorization_checks["ext_finance_mcp"]` 保存与 `source_configuration_digest` 绑定的在线握手状态（不落盘或轮换 `api_key`）；（4）多用户 `private_pool` 在内存记录受控非主账号的 `discovery_tracking_paused` / `discovery_restoration` 状态，不触碰常驻 `3081/8088` 与账号业务数据。详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。

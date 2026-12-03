@@ -949,3 +949,895 @@ test('all 13 shell primitives mount in React 19 with full ARIA, className mergin
     }
   }
 });
+
+
+function installR1DomHarness() {
+  const prev = {
+    window: globalThis.window,
+    document: globalThis.document,
+    Node: globalThis.Node,
+    Element: globalThis.Element,
+    HTMLElement: globalThis.HTMLElement,
+    SVGElement: globalThis.SVGElement,
+    HTMLIFrameElement: globalThis.HTMLIFrameElement,
+    HTMLInputElement: globalThis.HTMLInputElement,
+    HTMLTextAreaElement: globalThis.HTMLTextAreaElement,
+    HTMLSelectElement: globalThis.HTMLSelectElement,
+    Event: globalThis.Event,
+    CustomEvent: globalThis.CustomEvent,
+    ResizeObserver: globalThis.ResizeObserver,
+    echarts: globalThis.echarts,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+    addEventListener: globalThis.addEventListener,
+    removeEventListener: globalThis.removeEventListener,
+    dispatchEvent: globalThis.dispatchEvent,
+  };
+
+  class FakeEvent {
+    constructor(type, opts = {}) {
+      this.type = type;
+      this.bubbles = Boolean(opts.bubbles);
+      this.cancelable = Boolean(opts.cancelable);
+      this.defaultPrevented = false;
+      this.target = null;
+      this.currentTarget = null;
+    }
+    preventDefault() {
+      if (this.cancelable) this.defaultPrevented = true;
+    }
+    stopPropagation() {}
+  }
+
+  class FakeNode {
+    constructor(nodeType, nodeName) {
+      this.nodeType = nodeType;
+      this.nodeName = nodeName;
+      this.parentNode = null;
+      this.childNodes = [];
+      this.ownerDocument = null;
+      this._listeners = new Map();
+    }
+    get parentElement() {
+      return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null;
+    }
+    get firstChild() {
+      return this.childNodes[0] || null;
+    }
+    get lastChild() {
+      return this.childNodes[this.childNodes.length - 1] || null;
+    }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 ? this.parentNode.childNodes[idx + 1] || null : null;
+    }
+    appendChild(child) {
+      if (child.nodeType === 11) {
+        for (const c of [...child.childNodes]) this.appendChild(c);
+        return child;
+      }
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      child.ownerDocument = this.ownerDocument;
+      this.childNodes.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      if (!ref) return this.appendChild(child);
+      if (child.nodeType === 11) {
+        for (const c of [...child.childNodes]) this.insertBefore(c, ref);
+        return child;
+      }
+      if (child.parentNode) child.parentNode.removeChild(child);
+      const idx = this.childNodes.indexOf(ref);
+      child.parentNode = this;
+      child.ownerDocument = this.ownerDocument;
+      if (idx < 0) this.childNodes.push(child);
+      else this.childNodes.splice(idx, 0, child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) {
+        this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+      }
+      return child;
+    }
+    replaceWith(...nodes) {
+      const parent = this.parentNode;
+      if (!parent) return;
+      for (const n of nodes) {
+        parent.insertBefore(typeof n === 'string' ? this.ownerDocument.createTextNode(n) : n, this);
+      }
+      parent.removeChild(this);
+    }
+    contains(target) {
+      let cur = target;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+    get textContent() {
+      if (this.nodeType === 3 || this.nodeType === 8) return this.nodeValue ?? '';
+      return this.childNodes.map((c) => c.textContent).join('');
+    }
+    set textContent(val) {
+      if (this.nodeType === 3 || this.nodeType === 8) {
+        this.nodeValue = String(val ?? '');
+        return;
+      }
+      this.childNodes = [];
+      if (val !== '' && val != null) {
+        this.appendChild(this.ownerDocument.createTextNode(String(val)));
+      }
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) {
+      this._listeners.get(type)?.delete(fn);
+    }
+    dispatchEvent(event) {
+      event.target = event.target || this;
+      let cur = this;
+      while (cur) {
+        event.currentTarget = cur;
+        for (const fn of cur._listeners.get(event.type) || []) {
+          fn.call(cur, event);
+        }
+        if (!event.bubbles) break;
+        cur = cur.parentNode;
+      }
+      return !event.defaultPrevented;
+    }
+  }
+
+  class FakeElement extends FakeNode {
+    constructor(tagName, ownerDocument) {
+      super(1, tagName.toUpperCase());
+      this.tagName = tagName.toUpperCase();
+      this.ownerDocument = ownerDocument;
+      this.attributes = new Map();
+      this.style = {};
+      this.dataset = {};
+      this._innerHTML = '';
+      this._value = '';
+      this.disabled = false;
+      this.hidden = false;
+      this.classList = {
+        add: (...names) => {
+          const cur = new Set(String(this.className || '').split(/\s+/).filter(Boolean));
+          names.forEach((n) => cur.add(n));
+          this.className = [...cur].join(' ');
+        },
+        remove: (...names) => {
+          const cur = new Set(String(this.className || '').split(/\s+/).filter(Boolean));
+          names.forEach((n) => cur.delete(n));
+          this.className = [...cur].join(' ');
+        },
+        contains: (name) => String(this.className || '').split(/\s+/).includes(name),
+        toggle: (name, force) => {
+          const has = this.classList.contains(name);
+          const next = force === undefined ? !has : Boolean(force);
+          if (next) this.classList.add(name);
+          else this.classList.remove(name);
+          return next;
+        },
+      };
+    }
+    get id() {
+      return this.attributes.get('id') || '';
+    }
+    set id(v) {
+      this.setAttribute('id', v);
+    }
+    get className() {
+      return this.attributes.get('class') || '';
+    }
+    set className(v) {
+      this.setAttribute('class', v);
+    }
+    get value() {
+      return this._value;
+    }
+    set value(v) {
+      this._value = v == null ? '' : String(v);
+    }
+    get options() {
+      return this.tagName === 'SELECT' ? this.querySelectorAll('option') : undefined;
+    }
+    get innerHTML() {
+      return this._innerHTML;
+    }
+    set innerHTML(v) {
+      this._innerHTML = String(v ?? '');
+      this.childNodes = [];
+    }
+    setAttribute(name, value) {
+      const k = String(name);
+      const v = String(value ?? '');
+      this.attributes.set(k, v);
+      if (k.startsWith('data-')) {
+        const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        this.dataset[camel] = v;
+      }
+    }
+    getAttribute(name) {
+      return this.attributes.has(name) ? this.attributes.get(name) : null;
+    }
+    hasAttribute(name) {
+      return this.attributes.has(name);
+    }
+    removeAttribute(name) {
+      this.attributes.delete(name);
+    }
+    matches(selector) {
+      const s = selector.trim();
+      if (s.startsWith('#')) return this.id === s.slice(1);
+      if (s.startsWith('.')) return this.classList.contains(s.slice(1));
+      const attrMatch = /^\[([a-z0-9_-]+)(?:="([^"]*)")?\]$/i.exec(s);
+      if (attrMatch) {
+        if (!this.hasAttribute(attrMatch[1])) return false;
+        return attrMatch[2] === undefined || this.getAttribute(attrMatch[1]) === attrMatch[2];
+      }
+      return this.tagName === s.toUpperCase();
+    }
+    querySelectorAll(selector) {
+      const parts = selector.split(',').map((p) => p.trim()).filter(Boolean);
+      const out = [];
+      const walk = (node) => {
+        for (const child of node.childNodes) {
+          if (child.nodeType === 1) {
+            if (parts.some((p) => child.matches(p))) out.push(child);
+            walk(child);
+          }
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    }
+    focus() {}
+    click() {
+      this.dispatchEvent(new FakeEvent('click', { bubbles: true, cancelable: true }));
+    }
+  }
+
+  const doc = {
+    nodeType: 9,
+    body: null,
+    head: null,
+    activeElement: null,
+    createElement(tag) {
+      return new FakeElement(tag, doc);
+    },
+    createElementNS(_ns, tag) {
+      return new FakeElement(tag, doc);
+    },
+    createTextNode(text) {
+      const n = new FakeNode(3, '#text');
+      n.nodeValue = String(text ?? '');
+      n.ownerDocument = doc;
+      return n;
+    },
+    createComment(text) {
+      const n = new FakeNode(8, '#comment');
+      n.nodeValue = String(text ?? '');
+      n.ownerDocument = doc;
+      return n;
+    },
+    createDocumentFragment() {
+      const n = new FakeNode(11, '#document-fragment');
+      n.ownerDocument = doc;
+      return n;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById(id) {
+      return doc.body.querySelector(`#${id}`);
+    },
+    querySelector(sel) {
+      return doc.body.querySelector(sel);
+    },
+    querySelectorAll(sel) {
+      return doc.body.querySelectorAll(sel);
+    },
+  };
+  doc.body = new FakeElement('body', doc);
+  doc.head = new FakeElement('head', doc);
+  doc.defaultView = globalThis;
+
+  const observers = [];
+  const chartCalls = { init: 0, setOption: 0, resize: 0, dispose: 0 };
+
+  class FakeSubElement extends FakeElement {}
+  globalThis.Node = FakeNode;
+  globalThis.Element = FakeElement;
+  globalThis.HTMLElement = FakeElement;
+  globalThis.SVGElement = FakeSubElement;
+  globalThis.HTMLIFrameElement = FakeSubElement;
+  globalThis.HTMLInputElement = FakeSubElement;
+  globalThis.HTMLTextAreaElement = FakeSubElement;
+  globalThis.HTMLSelectElement = FakeSubElement;
+  globalThis.Event = FakeEvent;
+  globalThis.CustomEvent = FakeEvent;
+  globalThis.document = doc;
+  globalThis.window = globalThis;
+  const winListeners = new Map();
+  globalThis.addEventListener = (t, fn) => {
+    if (!winListeners.has(t)) winListeners.set(t, new Set());
+    winListeners.get(t).add(fn);
+  };
+  globalThis.removeEventListener = (t, fn) => {
+    winListeners.get(t)?.delete(fn);
+  };
+  globalThis.dispatchEvent = (ev) => {
+    for (const fn of winListeners.get(ev?.type) || []) fn(ev);
+    return true;
+  };
+  globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+  globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+  globalThis.ResizeObserver = class {
+    constructor(cb) {
+      this.cb = cb;
+      observers.push(this);
+    }
+    observe() {}
+    disconnect() {
+      this.disconnected = true;
+    }
+    trigger() {
+      this.cb([]);
+    }
+  };
+  globalThis.echarts = {
+    init() {
+      chartCalls.init += 1;
+      return {
+        setOption() {
+          chartCalls.setOption += 1;
+        },
+        resize() {
+          chartCalls.resize += 1;
+        },
+        dispose() {
+          chartCalls.dispose += 1;
+        },
+      };
+    },
+  };
+
+  return {
+    doc,
+    Event: FakeEvent,
+    observers,
+    chartCalls,
+    cleanup() {
+      Object.assign(globalThis, prev);
+    },
+  };
+}
+
+test('R1 createWorkbench mounts FinGPTWorkspace, MarketWorkspace, AssetWorkspace, preserves preserveFinGPT & LegacyMarkup', async () => {
+  const path = await import('node:path');
+  const url = await import('node:url');
+  const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../..');
+  const env = installR1DomHarness();
+  try {
+    const { createWorkbench } = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/shell-dist/shell.js')).href);
+    const container = env.doc.createElement('div');
+    env.doc.body.appendChild(container);
+    const wb = createWorkbench(container);
+
+    const flush = async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    };
+
+    const { primaryRailModel } = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/shell.mjs')).href);
+    const { topbarModel } = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/shell-bridge.mjs')).href);
+    const baseShell = {
+      className: 'app-shell',
+      topbar: topbarModel({
+        route: { page: 'fingpt', raw: '#/fingpt' },
+        activePage: 'fingpt',
+        title: 'FinGPT',
+        searchQuery: '',
+        runtimeBadge: null,
+        accountSummary: { label: '单用户', userId: 'acct-1' },
+      }),
+      rail: primaryRailModel({
+        page: 'fingpt',
+        brandHref: '#/fingpt',
+        items: [],
+        engine: { isClawNative: false, modeLabel: 'Native', statusLabel: '已连接' },
+        accountSummary: { label: '单用户', userId: 'acct-1' },
+      }),
+      sidebar: null,
+      context: null,
+      overlays: '',
+      preserveFinGPT: false,
+      appearance: null,
+    };
+
+    // 1. FinGPTWorkspace mount + XSS safety + stable #prompt across streaming tokens
+    let submitted = null;
+    wb.paint({
+      ...baseShell,
+      page: '',
+      fingpt: {
+        page: 'fingpt',
+        accountNamespace: 'acct-1',
+        title: 'FinGPT',
+        sessionId: 's-1',
+        messages: [
+          {
+            id: 'm1',
+            role: 'assistant',
+            content: '看 [JS](javascript:alert(1)) 与 [协议相对](//evil.example/payload) 与 [安全内链](/assets/600519) 与 **核心结论**',
+            citations: [{ id: 'c1', title: '一季报', source: 'Wind', href: 'https://example.com/r' }],
+            approvals: [{ id: 'ap-1', title: '确认导入', status: 'pending' }],
+          },
+        ],
+        streaming: true,
+        draft: '初稿问题',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'quick',
+        researchDepthOptions: [
+          { value: 'quick', label: '快速' },
+          { value: 'deep', label: '深度' },
+          { value: 'agent', label: 'Agent' },
+          { value: 'specialist', label: '专家' },
+        ],
+        researchAsOf: '2026-10-01',
+        researchSourceScope: 'datahub',
+        researchSourceScopes: ['datahub', 'web'],
+        researchSourceOptions: [
+          { value: 'datahub', label: 'DataHub' },
+          { value: 'web', label: '网页' },
+          { value: 'uploads', label: '上传' },
+        ],
+        quickSkills: [{ id: 's1', label: '财报速读', prompt: '速读财报' }],
+        specialist: { active: true, title: '专家研究', budgetTokens: '64k' },
+        pendingQuestionnaire: {
+          id: 'q-1',
+          title: '参数确认',
+          status: 'pending',
+          fields: [{ id: 'f1', label: '口径', type: 'text', value: 'TTM' }],
+        },
+        onSubmit: (p) => {
+          submitted = p;
+        },
+      },
+    });
+    await flush();
+    const prompt1 = container.querySelector('#prompt');
+    assert.ok(prompt1);
+    assert.ok(container.querySelector('[data-specialist-budget]'));
+    assert.ok(container.querySelector('[data-specialist-confirm]'));
+    assert.ok(container.querySelector('[data-cancel]'));
+    assert.ok(container.querySelector('[data-upload]'));
+    assert.ok(container.querySelector('[data-slash-search]'));
+    assert.ok(container.querySelector('[data-skill-shortcut]'));
+    assert.ok(container.querySelector('[data-new]'));
+    const copyBtn = container.querySelector('[data-copy-message="0"]');
+    assert.ok(copyBtn);
+    assert.equal(copyBtn.getAttribute('data-copy-session'), 's-1');
+    const fbGood = container.querySelector('[data-answer-feedback="good"]');
+    assert.ok(fbGood);
+    assert.equal(fbGood.getAttribute('data-message'), 'm1');
+    const apApprove = container.querySelector('[data-approval="ap-1"]');
+    assert.ok(apApprove);
+    assert.equal(apApprove.getAttribute('data-decision'), 'approve');
+    const qForm = container.querySelector('[data-question-form="q-1"]');
+    assert.ok(qForm);
+    assert.equal(qForm.getAttribute('data-q-session'), 's-1');
+    assert.equal(container.querySelectorAll('[data-research-source]').length, 3);
+    const mdLinks = container.querySelectorAll('.rwb-md-link');
+    assert.equal(mdLinks.length, 1);
+    assert.equal(mdLinks[0].getAttribute('href'), '/assets/600519');
+    assert.equal(container.querySelectorAll('.rwb-md-blocked-link').length, 2);
+
+    // Re-paint streaming token update on same account: #prompt node identity stays stable
+    wb.paint({
+      ...baseShell,
+      page: '',
+      fingpt: {
+        page: 'fingpt',
+        accountNamespace: 'acct-1',
+        title: 'FinGPT',
+        messages: [{ id: 'm1', role: 'assistant', content: '流式追加文本', streaming: true }],
+        streaming: true,
+        draft: '初稿问题',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'quick',
+        researchDepthOptions: [{ value: 'quick', label: '快速' }],
+        researchAsOf: '2026-10-01',
+        researchSourceScope: 'datahub',
+        researchSourceScopes: ['datahub'],
+        researchSourceOptions: [{ value: 'datahub', label: 'DataHub' }],
+        quickSkills: [],
+        onSubmit: (p) => {
+          submitted = p;
+        },
+      },
+    });
+    await flush();
+    assert.equal(container.querySelector('#prompt'), prompt1);
+    container.querySelector('#composer').dispatchEvent(new env.Event('submit', { bubbles: true, cancelable: true }));
+    assert.deepEqual(submitted, { prompt: '初稿问题', sessionId: undefined });
+
+    // 1b. #/qa coexists [data-qa-app], session toolbar, [data-reload-session], and #composer/#prompt
+    wb.paint({
+      ...baseShell,
+      page: '',
+      fingpt: {
+        page: 'qa',
+        accountNamespace: 'acct-1',
+        title: 'QA',
+        sessionId: 's-qa-1',
+        error: '读取失败',
+        contextExpanded: false,
+        messages: [],
+        streaming: false,
+        draft: '',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'quick',
+        researchDepthOptions: [{ value: 'quick', label: '快速' }],
+        researchAsOf: '',
+        researchSourceScope: 'datahub',
+        researchSourceOptions: [{ value: 'datahub', label: 'DataHub' }],
+        quickSkills: [],
+      },
+    });
+    await flush();
+    assert.ok(container.querySelector('[data-qa-app]'));
+    assert.ok(container.querySelector('[data-reload-session]'));
+    const qaToolbar = container.querySelector('.session-toolbar');
+    assert.ok(qaToolbar?.querySelector('[data-toggle-context]'));
+    assert.ok(container.querySelector('#composer'));
+    assert.ok(container.querySelector('#prompt'));
+
+    // 1c. #/claw session-level approvals, stepped QuestionnaireCard, claw composer menu & data-cm-open
+    wb.paint({
+      ...baseShell,
+      page: '',
+      fingpt: {
+        page: 'claw',
+        accountNamespace: 'acct-1',
+        title: 'Claw',
+        sessionId: 's-claw-9',
+        messages: [],
+        streaming: false,
+        draft: '',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'quick',
+        researchDepthOptions: [{ value: 'quick', label: '快速' }],
+        researchAsOf: '',
+        researchSourceScope: 'datahub',
+        researchSourceOptions: [{ value: 'datahub', label: 'DataHub' }],
+        quickSkills: [],
+        clawCommandsOpen: true,
+        clawCommandView: 'root',
+        clawCommandItems: [{ id: 'cmd-1', label: '选择技能', description: 'desc' }],
+        approvals: [{ id: 'apr-s1', title: '会话审批', detail: '请确认', status: 'pending' }],
+        pendingQuestionnaire: {
+          id: 'qs-1',
+          title: '分步问卷',
+          status: 'pending',
+          activeIndex: 0,
+          fields: [],
+          steps: [{ id: 'st-0', question: '请选择口径', options: [{ value: 'TTM', label: 'TTM' }], selected: ['TTM'] }],
+        },
+      },
+    });
+    await flush();
+    assert.ok(container.querySelector('[data-approval="apr-s1"]'));
+    assert.equal(container.querySelector('[data-question-form="qs-1"]')?.getAttribute('data-q-index'), '0');
+    assert.ok(container.querySelectorAll('input').some((el) => el.name === 'selection-0'));
+    assert.ok(
+      container.querySelectorAll('textarea').some((el) => (el.name || el.getAttribute('name')) === 'custom-0'),
+    );
+    assert.ok(container.querySelector('#claw-composer-menu'));
+    assert.equal(container.querySelector('#composer-add')?.getAttribute('data-cm-open'), 'root');
+    assert.equal(container.querySelector('#composer-model')?.getAttribute('data-cm-open'), 'models');
+
+    // busy=true disables controls, then busy=false cleanly clears disabled (no sticky disabled)
+    wb.paint({
+      ...baseShell,
+      page: '',
+      fingpt: {
+        page: 'claw',
+        accountNamespace: 'acct-1',
+        title: 'Claw',
+        sessionId: 's-claw-9',
+        messages: [],
+        streaming: false,
+        busy: true,
+        draft: '',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'quick',
+        researchDepthOptions: [{ value: 'quick', label: '快速' }],
+        researchAsOf: '',
+        researchSourceScope: 'datahub',
+        researchSourceOptions: [{ value: 'datahub', label: 'DataHub' }],
+        quickSkills: [],
+        approvals: [{ id: 'apr-s1', title: '会话审批', detail: '请确认', status: 'pending' }],
+        pendingQuestionnaire: {
+          id: 'qs-1',
+          title: '分步问卷',
+          status: 'pending',
+          activeIndex: 0,
+          fields: [],
+          steps: [{ id: 'st-0', question: '请选择口径', options: [{ value: 'TTM', label: 'TTM' }], selected: ['TTM'] }],
+        },
+      },
+    });
+    await flush();
+    const isBtnDisabled = (el) => Boolean(el && (el.disabled || el.hasAttribute('disabled')));
+    assert.equal(isBtnDisabled(container.querySelector('[data-approval="apr-s1"]')), true);
+    assert.equal(isBtnDisabled(container.querySelector('[data-questionnaire-submit="qs-1"]')), true);
+    assert.equal(isBtnDisabled(container.querySelector('#composer-add')), true);
+    assert.equal(isBtnDisabled(container.querySelector('#composer-model')), true);
+
+    wb.paint({
+      ...baseShell,
+      page: '',
+      fingpt: {
+        page: 'claw',
+        accountNamespace: 'acct-1',
+        title: 'Claw',
+        sessionId: 's-claw-9',
+        messages: [],
+        streaming: false,
+        busy: false,
+        draft: '',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'quick',
+        researchDepthOptions: [{ value: 'quick', label: '快速' }],
+        researchAsOf: '',
+        researchSourceScope: 'datahub',
+        researchSourceOptions: [{ value: 'datahub', label: 'DataHub' }],
+        quickSkills: [],
+        approvals: [{ id: 'apr-s1', title: '会话审批', detail: '请确认', status: 'pending' }],
+        pendingQuestionnaire: {
+          id: 'qs-1',
+          title: '分步问卷',
+          status: 'pending',
+          activeIndex: 0,
+          fields: [],
+          steps: [{ id: 'st-0', question: '请选择口径', options: [{ value: 'TTM', label: 'TTM' }], selected: ['TTM'] }],
+        },
+      },
+    });
+    await flush();
+    assert.equal(isBtnDisabled(container.querySelector('[data-approval="apr-s1"]')), false);
+    assert.equal(isBtnDisabled(container.querySelector('[data-questionnaire-submit="qs-1"]')), false);
+    assert.equal(isBtnDisabled(container.querySelector('#composer-add')), false);
+    assert.equal(isBtnDisabled(container.querySelector('#composer-model')), false);
+
+    // 2. preserveFinGPT native iframe frame takes precedence over fingpt model
+    wb.paint({
+      ...baseShell,
+      preserveFinGPT: true,
+      page: '<div class="fingpt-native-frame">native</div>',
+      fingpt: {
+        page: 'fingpt',
+        accountNamespace: 'acct-1',
+        title: 'FinGPT',
+        messages: [],
+        streaming: false,
+        draft: '',
+        model: 'm-fast',
+        modelOptions: [{ value: 'm-fast', label: 'Fast' }],
+        researchDepth: 'standard',
+        researchDepthOptions: [{ value: 'standard', label: '标准' }],
+        researchAsOf: '',
+        researchSourceScope: 'all',
+        researchSourceOptions: [{ value: 'all', label: '全源' }],
+        quickSkills: [],
+      },
+    });
+    await flush();
+    assert.equal(container.querySelector('[data-rwb-react-fingpt="true"]'), null);
+    assert.ok(container.querySelector('.page-content').innerHTML.includes('fingpt-native-frame'));
+
+    // 3. MarketWorkspace dashboard + ECharts ResizeObserver + dispose() lifecycle + all 6 views
+    wb.paint({
+      ...baseShell,
+      page: '',
+      market: {
+        marketView: 'dashboard',
+        title: '市场看板',
+        indices: [
+          {
+            code: '000001.SH',
+            name: '上证指数',
+            market: 'A股',
+            value: '3300.00',
+            changePct: '+1.20%',
+            tone: 'up',
+            mode: 'intraday',
+            points: [3260, 3280, 3300],
+          },
+        ],
+        timelineDays: [{ date: '2026-10-10', label: '10-10', count: 1, active: true }],
+        dayEvents: [{ id: 'ev1', date: '2026-10-10', title: '央行报告', summary: '摘要' }],
+      },
+    });
+    await flush();
+    const chartNode = container.querySelector('[data-md-chart="000001.SH"]');
+    assert.ok(chartNode);
+    assert.equal(chartNode.getAttribute('data-chart-ready'), 'true');
+    assert.ok(env.chartCalls.init >= 1);
+    env.observers.forEach((o) => o.trigger());
+    assert.ok(env.chartCalls.resize >= 1);
+    const selectDateForm = container.querySelector('[data-md-select-date]');
+    assert.ok(selectDateForm);
+    const submitDateBtn = selectDateForm.querySelector('button');
+    assert.ok(submitDateBtn);
+    assert.equal(submitDateBtn.getAttribute('data-md-action'), null);
+
+    for (const view of ['overview', 'quotes', 'sectors', 'calendar', 'workbench']) {
+      wb.paint({
+        ...baseShell,
+        page: '',
+        market: {
+          marketView: view,
+          title: `Market ${view}`,
+          heatmapTiles: view === 'overview' ? [{ id: 'ht-1', name: '白酒', changePct: '+2.1%', tone: 'up', href: 'https://example.com/sector' }] : [],
+          quotesColumns: [
+            { key: 'code', label: '代码', sortable: true },
+            { key: 'change_pct', label: '涨跌幅', sortable: true },
+          ],
+          quotesRows: [{ id: 'r1', cells: { code: '600519.SH', change_pct: '+1.2%' } }],
+          calendarColumns: [{ key: 'title', label: '事件' }],
+          calendarRows: [{ id: 'c1', cells: { title: 'FOMC' } }],
+          dailyStatus: view === 'workbench'
+            ? {
+                state: 'ready',
+                groups: [
+                  { id: 'events', title: '事件与交易日历', detail: 'd1', stage: 'live', message: 'm1', canPreview: true, canExecute: false, executeLabel: '导入' },
+                  { id: 'scores', title: '六维研究证据', detail: 'd2', stage: 'live', message: 'm2', canPreview: true, canExecute: true, executeLabel: '导入' },
+                ],
+              }
+            : null,
+        },
+      });
+      await flush();
+      assert.equal(container.querySelector('.market-page').getAttribute('data-market-view'), view);
+      if (view === 'overview') {
+        const tileLink = container.querySelector('.market-heatmap-tile');
+        assert.ok(tileLink);
+        assert.equal(tileLink.getAttribute('target'), '_blank');
+        assert.equal(tileLink.getAttribute('rel'), 'noopener noreferrer');
+      }
+      if (view === 'quotes') {
+        assert.equal(container.querySelector('[data-market-search]')?.tagName, 'FORM');
+        assert.equal(container.querySelector('[data-market-search-draft]')?.tagName, 'INPUT');
+        assert.ok(container.querySelector('[data-market-action="refresh"]'));
+        assert.ok(container.querySelector('[data-sort="code"]'));
+        assert.ok(container.querySelector('[data-sort="change_pct"]'));
+      }
+      if (view === 'calendar') {
+        const modeBtn = container.querySelector('[data-financial-calendar-action="mode"]');
+        assert.ok(modeBtn);
+        assert.equal(modeBtn.getAttribute('data-value'), 'week');
+        assert.equal(container.querySelector('[data-financial-calendar-market]')?.tagName, 'SELECT');
+      }
+      if (view === 'workbench') {
+        assert.ok(container.querySelector('[data-market-daily-group="events"]'));
+        assert.ok(container.querySelector('[data-market-daily-group="scores"]'));
+      }
+    }
+    assert.ok(env.chartCalls.dispose >= 1);
+
+    // 4. AssetWorkspace: <rwb-watchlist-import> namespace/draft isolation + indexes workbench view
+    wb.paint({
+      ...baseShell,
+      page: '',
+      assets: {
+        section: 'assets',
+        accountNamespace: 'acct-A',
+        draftInstanceId: 'draft-A',
+        symbol: '600519.SH',
+        assetIdentity: 'stock:600519.SH',
+        assetName: '贵州茅台',
+        activeTopic: 'overview',
+        title: '贵州茅台',
+        listDrawerOpen: true,
+        listsJson: JSON.stringify([{ id: 'l1', name: '核心持仓' }]),
+        topicTabs: [{ id: 'overview', label: '概览', active: true }],
+      },
+    });
+    await flush();
+    const importElA = container.querySelector('rwb-watchlist-import');
+    assert.ok(importElA);
+    assert.equal(importElA.getAttribute('data-account-namespace'), 'acct-A');
+
+    wb.paint({
+      ...baseShell,
+      page: '',
+      assets: {
+        section: 'assets',
+        accountNamespace: 'acct-B',
+        draftInstanceId: 'draft-B',
+        symbol: '600519.SH',
+        assetIdentity: 'stock:600519.SH',
+        assetName: '贵州茅台',
+        activeTopic: 'news',
+        title: '贵州茅台',
+        listDrawerOpen: true,
+        listsJson: '[]',
+        watchlists: [{ id: 'wl-1', name: '核心持仓' }],
+        topicTabs: [{ id: 'news', label: '资讯', active: true }],
+        topicBlocks: [
+          {
+            id: 'news-items',
+            title: '相关资讯',
+            items: [
+              { id: 'n-bad', title: '恶意协议相对', href: '//evil.example/payload' },
+              { id: 'n-ok', title: '官方公告', href: 'https://example.com/ok' },
+            ],
+          },
+        ],
+      },
+    });
+    await flush();
+    const importElB = container.querySelector('rwb-watchlist-import');
+    assert.ok(importElB);
+    assert.notEqual(importElB, importElA);
+    assert.equal(importElB.getAttribute('data-account-namespace'), 'acct-B');
+    assert.ok(container.querySelector('[data-asset-select]'));
+    assert.ok(container.querySelector('[data-asset-observation]'));
+    assert.ok(container.querySelector('[data-watchlist-item]'));
+    assert.ok(container.querySelector('[data-asset-note]'));
+    assert.ok(container.querySelector('[data-asset-alert]'));
+    assert.ok(container.querySelector('[data-asset-news-slot]'));
+    const topicLinks = container.querySelector('.asset-topic-list')?.querySelectorAll('a') || [];
+    assert.equal(topicLinks.length, 1);
+    assert.equal(topicLinks[0].getAttribute('href'), 'https://example.com/ok');
+    assert.equal(topicLinks[0].getAttribute('rel'), 'noopener noreferrer');
+
+    wb.paint({
+      ...baseShell,
+      page: '',
+      assets: {
+        section: 'indexes',
+        accountNamespace: 'acct-B',
+        draftInstanceId: 'draft-idx',
+        symbol: '',
+        assetIdentity: '',
+        assetName: '指数研究',
+        activeTopic: 'overview',
+        title: '指数研究',
+        topicTabs: [],
+        workbenchQuery: '沪深300',
+      },
+    });
+    await flush();
+    assert.equal(container.querySelector('[data-workbench-query]')?.tagName, 'FORM');
+
+    // 5. Unmigrated modules continue rendering via LegacyMarkup
+    wb.paint({
+      ...baseShell,
+      page: '<div data-legacy-intel="true">Discovery Intel</div>',
+    });
+    await flush();
+    assert.ok(container.querySelector('.page-content').innerHTML.includes('data-legacy-intel="true"'));
+  } finally {
+    env.cleanup();
+  }
+});

@@ -21,7 +21,7 @@ export const QA_NAVIGATION = [
 ];
 
 export const settingsSections = Object.freeze([
-  { id: 'general', label: '通用', eyebrow: 'GENERAL', description: '管理仅影响当前浏览器的显示偏好。' },
+  { id: 'general', label: '通用', eyebrow: 'GENERAL', description: '管理当前账号与浏览器的显示偏好。' },
   { id: 'users', label: '用户管理', eyebrow: 'USER MANAGEMENT', description: '邀请用户，并管理账号和研究实例。', adminOnly: true },
   { id: 'model', label: '模型服务', eyebrow: 'MODEL SERVICE', description: '配置 Research Runtime 使用的模型服务。', refreshable: true },
   { id: 'data', label: '数据源', eyebrow: 'DATA CONNECTIONS', description: '管理专业数据源、API 数据源与公开来源。', refreshable: true },
