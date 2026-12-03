@@ -299,7 +299,7 @@ jobs:
           assert (package / 'qa_worker/worker.mjs').is_file()
           perspectives = package / 'skills/investor-perspectives'
           entries = list(perspectives.glob('*/SKILL.md'))
-          assert len(entries) == 32
+          assert len(entries) == 33
           assert all((entry.parent / 'references/casebook.md').is_file() for entry in entries)
           assert all((entry.parent / 'references/voice.md').is_file() for entry in entries)
           assert not (package / 'qa_frontend').exists()
