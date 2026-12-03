@@ -5,14 +5,16 @@ import {fileURLToPath} from 'node:url';
 
 export const API_DOMAINS = ['sessions','datahub','assets','capabilities','mcp','events','ai-news','report-workflows','legacy-reports','automation','hot','knowledge','frameworks','operations','integrations','local-integrations','strategy','documentation'];
 export const MCP_SUBPAGES = [
-  'stock','fund','index','bond','docs','economic','analytics',
+  'stock','fund','index','bond','docs','economic','analytics','derivatives','industry-alt',
   'search-stocks','get-stock-price-indicators','get-stock-kline','get-stock-quote','get-stock-basicinfo','get-stock-fundamentals','get-stock-equity-holders','get-stock-events','get-stock-technicals','get-risk-metrics','get-stock-financials','get-stock-market-snapshot','get-stock-limit-up-pool','get-stock-billboard','get-stock-company-profile','get-stock-fund-flow','get-stock-margin-trading','search-assets','get-trading-calendar',
   'search-funds','get-fund-price-indicators','get-fund-kline','get-fund-quote','get-fund-info','get-fund-financials','get-fund-holdings','get-fund-performance','get-fund-holders','get-fund-company-info','get-fund-detail',
   'get-index-price-indicators','get-index-kline','get-index-quote','get-index-basicinfo','get-index-fundamentals','get-index-technicals','get-industry-classification-snapshot',
   'get-bond-basicinfo','get-bond-issuer-info','get-bond-market-data','get-bond-financial-data',
-  'get-company-announcements','get-financial-news','get-stock-disclosure','search-announcements','get-stock-news','search-research-reports','get-intel-feed',
+  'get-company-announcements','get-financial-news','get-stock-disclosure','search-announcements','get-stock-news','search-research-reports','read-research-report','get-earnings-transcript','get-intel-feed',
   'get-economic-data','get-economic-series','get-economic-calendar',
   'get-financial-data',
+  'search-derivatives','get-futures-kline','get-futures-positions','get-option-chain','get-commodity-spot','get-commodity-fundamentals',
+  'get-industry-chain-metrics','get-prediction-market-odds','get-global-fund-flows',
 ];
 export const SKILL_CATEGORIES = [
   'document-research',

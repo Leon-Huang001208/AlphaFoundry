@@ -110,3 +110,6 @@ HTTP 受理、Provider 执行结束、数据质量可用分别判断。`status=c
 
 <!-- 2026-12-03 Phase 1 契约所有权与两级 OAuth 收敛 -->
 2026-12-03 `mcp_facade/tools.py` 仅保留 7 个 `rwb_*` 只读/控制协议配套工具；入站 OAuth 主发现范围收敛为 `["rwb.read", "rwb.data.configured"]`（`rwb.data.query` 保留向后兼容别名用于历史授予读取 `status`/`cancel`，暴露 6 个工具，不能静默升权）；`rwb.data.configured` 暴露全部 7 域 52 个业务工具与 7 个协议配套工具（共 59 个工具），7 域与 52 工具契约权威移入 `app/research_web/datahub/{domains,task_contracts,public_data}.py`，`DataHubBackend.query` 死方法移除。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：DataHub 业务工具目录扩展至 9 域 63 工具（新增 `derivatives_data` 6 工具、`industry_alt_data` 3 工具及 `read_research_report`、`get_earnings_transcript`），连同 10 个 `rwb_*` 配套工具共 73 个入站 MCP 工具。**

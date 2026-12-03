@@ -351,6 +351,7 @@
       "id": "datahub",
       "sources": [
         "app/research_web/datahub/",
+        "app/research_web/finboard/",
         "app/research_web/local_store/",
         "app/research_web/runtime/public-data.mjs",
         "app/research_web/market_store/",
@@ -602,7 +603,12 @@
     {
       "id": "capabilities",
       "sources": [
-        "app/research_web/capabilities/"
+        "app/research_web/capabilities/",
+        "app/research_web/llm_wiki/",
+        "app/research_web/model_updater/",
+        "app/research_web/research_skills/",
+        "app/research_web/framework_evolution/",
+        "app/research_web/quant_audit/"
       ],
       "documents": [
         "docs/research-web-capabilities.md",

@@ -1031,3 +1031,6 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 | `POST` | `/api/server/discovery-tracking/control` | `multiuser/gateway.py`（位于通配代理尾块之前）：仅 `admin(request)` + `X-Research-User-Action: ?1`，严格校验 `action=refresh_status\|pause\|resume`；对 `primary_user_id` 执行 `pause`/`resume` 返回 `409 resident_discovery_protected`，对托管非主账号安全更新受控状态 |
 
 详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对 DataHub HTTP `/tools/{tool_name}/execute` 与入站 `/mcp` 路由同步支持 9 域 63 业务工具与 3 个混合发现元工具，未破坏既有接口。**

@@ -1104,3 +1104,6 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 
 <!-- 2026-12-03 DataHub Phase 1 契约归位与四态可用性复核 -->
 2026-12-03 Phase 1 将 7 域 52 工具业务契约权威由 `mcp_facade/` 迁回 `app/research_web/datahub/{domains,task_contracts,public_data}.py`（`mcp_facade/{domains,task_contracts}.py` 与 `mcp_facade/backend.py` 仅保留薄重导出，`datahub/` 内部零反向导入 `mcp_facade/`），并在 `task_contracts.py` 与 `domains.py` 基于 `IMPLEMENTED_BINDINGS` 和 `DIRECT_CAPABILITY_ROUTES` 自动派生每项工具的四态可用性（`available` 35、`credential_required` 11、`qa_only` 5、`planned` 1）与真实域状态（`bond_data`、`analytics_data` 为 `credential_required`，其余 5 域为 `available`）。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对新增数据源与大结果落盘摘要均遵循冻结快照与单文件体积上限约束，`llm_wiki` 采用纯 Markdown 增量库。**

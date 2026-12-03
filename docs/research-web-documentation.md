@@ -262,3 +262,6 @@ MCP 手册按「数据工具（DataHub Tools）」统一命名列出七个 Wind 
 
 <!-- 2026-12-03 Phase 1 SSOT 文档中心同步 -->
 2026-12-03 将文档中心重命名并对齐为「数据工具（DataHub Tools）」与「Skills（研究技能）」，`scripts/documentation_center.py` 保持默认 `build` 路径 100% 标准库纯离线执行，并新增 `--sync` 子命令从 live 源码同步生成 `api-reference.json`（454 操作 / 433 参数 / 9+445 响应口径）、`datahub-tools-catalog.json`（52 工具四态可用性）与 `skill-reference.md`（89 能力包及 22 项 `data_contract_missing` 5A 状态）。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：静态文档中心同步扩展至 9 域 63 业务工具与 10 个 `rwb_*` 协议配套工具，并更新 `DOCUMENT_NAMES` 与 `datahub-tools-catalog.json`。**

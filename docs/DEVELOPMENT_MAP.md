@@ -992,3 +992,6 @@ OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb
 2026-12-02：`scripts/documentation_ci_scope.py`、`scripts/build_documentation_center.mjs` 与 `app/research_web/documentation.py` 同步登记 MCP 全量 7 域 + 52 单工具三级文档子页（共 59 项 `MCP_SUBPAGES`），`app/research_web/ui/datahub-client.mjs` 与 `providers_*.py` 统一收口 `/api/research/data/*` 数据链路，保持 `gateway_documentation_only` 及既有 CI 拓扑不变。
 
 - `app/research_web/local_store/`、`app/cli/commands/local_data.py` 与 `tests/research_web/test_local_store_*.py`：WorkDisk 本地数据存储、增量同步引擎与读取优先层，文档入口见 `docs/research-web-local-data-store.md` 与 `docs/research-web-storage-estimation.md`（2026-12-03 已纳入 `scripts/select_ci_pytest_shard.py` 与 `scripts/ci_scope.py`）。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：在 `app/research_web/` 新增 `finboard`、`llm_wiki`、`model_updater`、`research_skills`、`framework_evolution` 与 `quant_audit` 六个子模块并登记于 `architecture-map.json`。**

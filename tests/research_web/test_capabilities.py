@@ -1052,6 +1052,12 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
     }
     added_tool_ids = {
         "datahub_get_external_data",
+        "datahub_get_company_profile",
+        "datahub_get_bond_data",
+        "datahub_get_risk_metrics",
+        "datahub_get_market_intraday",
+        "datahub_get_derivatives_data",
+        "datahub_get_industry_alt_data",
         "rwb_list_automations",
         "rwb_prepare_automation_update",
         "rwb_run_automation",

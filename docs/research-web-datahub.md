@@ -806,3 +806,6 @@ DataHub 业务目录已扩展至全 7 个 Wind 业务域共 52 个工具（20 �
 在 `DataHub._query`（仅 `BusinessQuery` 且 `refresh=False`）中，当实例注入或经 `RWB_LOCAL_DATA_READ_ENABLED=1` 开启 `LocalDataReader` 时，读取顺序为 `ResearchWarehouse` → `LocalDataReader` → 会话 Snapshot Cache → 上游 Live Provider。`DataHub` 默认不连接 WorkDisk，未开启或未挂载时保持 `None` 隔离。
 
 `DataHub._local_store_read` 在采纳本地命中前强制执行 `_authorize_query(..., storage_read=True, system_scope=system_scope)` 与 `source_configuration_digest` 复验，并由 `LocalDataReader` 校验来源锁定、`cn_stock_daily_cny_share_v1` 语义（拒绝 `tinysoft` 与未核实单位）、`quality="strict"` 日期/缺口与新鲜度 TTL（行情 900s、资讯 60s），以及 `as_of` 的 PIT 条件（`historical_pit_verified == 1` 且 `available_at <= as_of`）。完整合同见 [WorkDisk 本地存储合同](research-web-local-data-store.md)。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：新增 `ext_gjresearch`（含实测可用的 `gjquant` 因子查询）与 10 个免密钥公开源适配器（`ext_sec_edgar`、`ext_earnings_transcripts`、`ext_fed_text`、`ext_global_commodity`、`ext_tech_industry`、`ext_polymarket`、`ext_ici_fund_flows`、`ext_trading_economics`、`ext_sw_crowding`、`ext_rss_feeds`），并接入 `finboard` 专题看板引擎的 `RwbDataHubProvider`。**

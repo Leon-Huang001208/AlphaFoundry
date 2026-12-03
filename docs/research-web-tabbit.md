@@ -359,3 +359,6 @@ FinGPT 的 web 检索范围同时约束 tabbit_tabs 附加与 tabbit_browser 调
 
 完整合同见 `docs/research-web-specialists.md`；源码、离线合同、真实模型与现场部署分别验收。
 常驻 FinGPT 的执行器由 Native 安装清单和私网配置绑定。Tabbit 能力继续沿已配置会话和既有授权路径使用。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：`runtime/guard.mjs` 补齐 4 个既有核心工具名及 `derivatives_data` / `industry_alt_data` 只读工具白名单，Tabbit 运行时边界保持不变。**
