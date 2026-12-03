@@ -79,6 +79,16 @@ DIRECT_CAPABILITY_ROUTES: dict[str, frozenset[str]] = {
             "factor_macro",
         }
     ),
+    "ext_sec_edgar": frozenset({"financials", "search_announcements"}),
+    "ext_earnings_transcripts": frozenset({"search_research"}),
+    "ext_fed_text": frozenset({"search_news", "factor_macro"}),
+    "ext_global_commodity": frozenset({"derivatives_data"}),
+    "ext_tech_industry": frozenset({"industry_alt_data"}),
+    "ext_polymarket": frozenset({"industry_alt_data"}),
+    "ext_ici_fund_flows": frozenset({"industry_alt_data"}),
+    "ext_trading_economics": frozenset({"factor_macro"}),
+    "ext_sw_crowding": frozenset({"index_data"}),
+    "ext_rss_feeds": frozenset({"search_news"}),
     "eastmoney_market": frozenset(
         {"search_assets", "trading_calendar", "market_snapshot", "index_data"}
     ),

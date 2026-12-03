@@ -5779,6 +5779,36 @@ Functions:
 - `project_calendar`
 
 
+## `app/research_web/datahub/providers_public_phase2.py`
+
+Module docstring:
+> Keyless public overseas, tech-chain, commodity, and dashboard external providers (Phase 2).
+
+Imports:
+- `__future__`
+- `asyncio`
+- `core.observability`
+- `csv`
+- `external_sources`
+- `httpx`
+- `io`
+- `json`
+- `providers`
+- `re`
+- `typing`
+- `urllib.parse`
+- `xml.etree.ElementTree`
+
+Functions:
+- `normalize_cik`
+- `validate_public_https_url`
+- `_parse_rss_xml`
+- `_parse_csv_rows`
+- `_build_request`
+- `fetch`
+  - Fetch bounded read-only data from allowlisted keyless public sources.
+
+
 ## `app/research_web/datahub/providers_reference_evidence.py`
 
 Module docstring:
@@ -6406,6 +6436,11 @@ Classes:
 - `FuturesPositions`
 - `OptionChain`
 - `CommoditySpot`
+- `EarningsTranscript`
+- `CommodityFundamentals`
+- `IndustryChainMetrics`
+- `PredictionMarketOdds`
+- `GlobalFundFlows`
 - `EconomicCalendar`
   - methods: validate_calendar_scope
 - `SearchAssets`

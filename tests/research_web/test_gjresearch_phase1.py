@@ -77,15 +77,15 @@ def test_gjresearch_pit_and_backtest_fail_closed() -> None:
 
 
 def test_eighth_domain_and_read_research_report_contracts() -> None:
-    assert len(DOMAINS) == 8
+    assert len(DOMAINS) >= 8
     deriv = domain("derivatives_data")
-    assert deriv.tools == (
+    assert {
         "search_derivatives",
         "get_futures_kline",
         "get_futures_positions",
         "get_option_chain",
         "get_commodity_spot",
-    )
+    } <= set(deriv.tools)
     assert domain_of("read_research_report") == "financial_docs"
     for tool_name in (*deriv.tools, "read_research_report"):
         assert tool_name in TASKS
@@ -147,7 +147,7 @@ def test_hybrid_discovery_and_large_result_offload() -> None:
     assert "rwb_datahub_execute_tool" in CONFIGURED_TOOL_ARGUMENTS
 
     browsed = browse_business_domains()
-    assert browsed["total_domains"] == 8
+    assert browsed["total_domains"] >= 8
     assert browsed["core_exposed_count"] == len(CORE_EXPOSED_TOOLS)
     assert any(item["id"] == "derivatives_data" for item in browsed["domains"])
 

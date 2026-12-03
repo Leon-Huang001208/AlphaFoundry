@@ -116,7 +116,7 @@ export const RESEARCH_TOOLS = new Set([
   'datahub_get_market_snapshot', 'datahub_get_market_intraday', 'datahub_get_index_data',
   'datahub_get_financials', 'datahub_get_market_activity', 'datahub_get_company_profile',
   'datahub_get_risk_metrics', 'datahub_get_bond_data', 'datahub_get_derivatives_data',
-  'datahub_get_factor_macro', 'datahub_get_fund_data',
+  'datahub_get_industry_alt_data', 'datahub_get_factor_macro', 'datahub_get_fund_data',
   'rwb_query_latest_cls_news', 'datahub_search_news', 'datahub_search_announcements', 'datahub_search_research', 'datahub_search_web',
   'datahub_get_database_schema', 'datahub_query_table', 'datahub_get_external_data',
   'rwb_datahub_browse_domains', 'rwb_datahub_describe_tool', 'rwb_datahub_execute_tool',

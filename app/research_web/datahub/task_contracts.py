@@ -718,10 +718,50 @@ class CommoditySpot(TaskArguments):
     limit: int = Field(default=200, ge=1, le=500)
 
 
+class EarningsTranscript(TaskArguments):
+    asset: str = Field(
+        min_length=1, max_length=32, description="美股或港股代码（如 AAPL.US / 00700.HK）"
+    )
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class CommodityFundamentals(TaskArguments):
+    dataset: Literal["worldbank_pink_sheet", "cftc_disaggregated"] = "worldbank_pink_sheet"
+    commodity: str | None = Field(default=None, max_length=64, description="商品名称或代码")
+    indicator: str | None = Field(default=None, max_length=64, description="官方指标编号")
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class IndustryChainMetrics(TaskArguments):
+    metric: str = Field(
+        default="semi_ip",
+        min_length=2,
+        max_length=40,
+        description="供应链指标键（如 semi_ip/computer_ip/elec_orders/semi_ppi/data_center_const 或 FRED 序列号）",
+    )
+    start_date: str | None = None
+    end_date: str | None = None
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class PredictionMarketOdds(TaskArguments):
+    dataset: Literal["markets", "events"] = "markets"
+    category: str | None = Field(
+        default=None, max_length=64, description="主题或标签（如 macro/fed/earnings）"
+    )
+    query: str | None = Field(default=None, max_length=120)
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class GlobalFundFlows(TaskArguments):
+    dataset: Literal["weekly_flows"] = "weekly_flows"
+    limit: int = Field(default=50, ge=1, le=200)
+
+
 class EconomicCalendar(TaskArguments):
     start_date: str | None = None
     end_date: str | None = None
-    scope: Literal["forexfactory", "official_schedule"] = "forexfactory"
+    scope: Literal["forexfactory", "official_schedule", "trading_economics"] = "forexfactory"
     source_id: Literal["fed_fomc", "bls_cpi", "bls_jobs"] | None = None
 
     @model_validator(mode="after")
@@ -729,7 +769,7 @@ class EconomicCalendar(TaskArguments):
         if self.scope == "forexfactory":
             if not self.start_date or not self.end_date:
                 raise ValueError("calendar_dates_required")
-        elif self.source_id is None:
+        elif self.scope == "official_schedule" and self.source_id is None:
             raise ValueError("official_schedule_source_id_required")
         return self
 
@@ -1085,6 +1125,12 @@ TASKS = {
             "按研报编号读取国内研报全文 Markdown 或外资研报长摘要（通过 GJ-Research MCP）。",
         ),
         (
+            "get_earnings_transcript",
+            "search_research",
+            EarningsTranscript,
+            "免密钥检索美股或港股上市公司业绩电话会纪要公开内容。",
+        ),
+        (
             "get_intel_feed",
             "external_data",
             IntelFeed,
@@ -1147,6 +1193,31 @@ TASKS = {
             CommoditySpot,
             "获取大宗商品与黄金现货价格行情数据。",
         ),
+        (
+            "get_commodity_fundamentals",
+            "derivatives_data",
+            CommodityFundamentals,
+            "免密钥获取全球大宗商品官方价格指标、CFTC 持仓与供需库存数据。",
+        ),
+        # industry_alt_data (3 tools)
+        (
+            "get_industry_chain_metrics",
+            "industry_alt_data",
+            IndustryChainMetrics,
+            "免密钥获取 AI 与半导体七层供应链及行业景气度中观指标。",
+        ),
+        (
+            "get_prediction_market_odds",
+            "industry_alt_data",
+            PredictionMarketOdds,
+            "免密钥获取 Polymarket 预测市场事件概率与隐含预期。",
+        ),
+        (
+            "get_global_fund_flows",
+            "industry_alt_data",
+            GlobalFundFlows,
+            "免密钥获取美国 ICI 共同基金与 ETF 资金流公开统计。",
+        ),
     )
 }
 
@@ -1185,11 +1256,16 @@ _DIRECT_EXTERNAL_TOOL_SOURCES: dict[str, tuple[str, ...]] = {
     "get_stock_disclosure": ("ext_eastmoney",),
     "get_stock_news": ("ext_golddata",),
     "get_intel_feed": ("ext_golddata_intel",),
-    "get_economic_calendar": ("ext_forexfactory", "ext_official_schedule"),
+    "get_economic_calendar": ("ext_forexfactory", "ext_official_schedule", "ext_trading_economics"),
     "get_company_announcements": ("ext_finance_mcp",),
     "search_announcements": ("ext_finance_mcp",),
     "search_research_reports": ("ext_finance_mcp", "ext_gjresearch"),
     "read_research_report": ("ext_gjresearch",),
+    "get_earnings_transcript": ("ext_earnings_transcripts",),
+    "get_commodity_fundamentals": ("ext_global_commodity",),
+    "get_industry_chain_metrics": ("ext_tech_industry",),
+    "get_prediction_market_odds": ("ext_polymarket",),
+    "get_global_fund_flows": ("ext_ici_fund_flows",),
 }
 
 _FUND_TOOL_DATASETS: dict[str, frozenset[str]] = {
@@ -2334,6 +2410,13 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                 allow_fallback=False,
                 parameters={"dataset": values["source_id"]},
             )
+        if scope == "trading_economics":
+            return request_id, BusinessQuery(
+                capability="external_data",
+                source="ext_trading_economics",
+                allow_fallback=False,
+                parameters={"dataset": "calendar"},
+            )
         if not start or not end:
             raise ValueError("calendar_dates_required")
         if (date.fromisoformat(end) - date.fromisoformat(start)).days >= 31:
@@ -2407,7 +2490,41 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
         )
         return request_id, query
 
+    if name == "get_earnings_transcript":
+        query = BusinessQuery(
+            capability="search_research",
+            source="ext_earnings_transcripts",
+            allow_fallback=False,
+            parameters={"asset": values["asset"], "limit": values.get("limit", 10)},
+        )
+        log.info(
+            "mcp_business_query_validated",
+            tool=name,
+            capability=query.capability,
+            source=query.source,
+        )
+        return request_id, query
+
     if capability == "derivatives_data":
+        if name == "get_commodity_fundamentals":
+            comm_params = {
+                key: value
+                for key, value in values.items()
+                if key in {"dataset", "commodity", "indicator", "limit"} and value is not None
+            }
+            query = BusinessQuery(
+                capability="derivatives_data",
+                source="ext_global_commodity",
+                allow_fallback=False,
+                parameters=comm_params,
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
         dataset_map = {
             "search_derivatives": "search_derivatives",
             "get_futures_kline": "futures_kline",
@@ -2438,6 +2555,42 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             source="ext_gjresearch",
             allow_fallback=False,
             parameters=deriv_params,
+        )
+        log.info(
+            "mcp_business_query_validated",
+            tool=name,
+            capability=query.capability,
+            source=query.source,
+        )
+        return request_id, query
+
+    if capability == "industry_alt_data":
+        source_map = {
+            "get_industry_chain_metrics": "ext_tech_industry",
+            "get_prediction_market_odds": "ext_polymarket",
+            "get_global_fund_flows": "ext_ici_fund_flows",
+        }
+        alt_params = {
+            key: value
+            for key, value in values.items()
+            if key
+            in {
+                "dataset",
+                "metric",
+                "series",
+                "category",
+                "query",
+                "start_date",
+                "end_date",
+                "limit",
+            }
+            and value is not None
+        }
+        query = BusinessQuery(
+            capability="industry_alt_data",
+            source=source_map[name],
+            allow_fallback=False,
+            parameters=alt_params,
         )
         log.info(
             "mcp_business_query_validated",
@@ -2588,6 +2741,7 @@ CORE_EXPOSED_TOOLS: frozenset[str] = frozenset(
         "read_research_report",
         "get_economic_series",
         "get_futures_kline",
+        "get_industry_chain_metrics",
     }
 )
 

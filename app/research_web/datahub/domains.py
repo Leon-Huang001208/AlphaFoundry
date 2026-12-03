@@ -129,6 +129,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
             "get_stock_news",
             "search_research_reports",
             "read_research_report",
+            "get_earnings_transcript",
             "get_intel_feed",
         ),
         status="available",
@@ -150,15 +151,27 @@ DOMAINS: tuple[BusinessDomain, ...] = (
     BusinessDomain(
         id="derivatives_data",
         name="衍生品与大宗商品",
-        description="期货合约搜索、期货日线行情与结算价、期货持仓/仓单/基差与国债 CTD、期权链与隐含波动率及大宗商品现货。",
+        description="期货合约搜索、期货日线行情与结算价、期货持仓/仓单/基差与国债 CTD、期权链与隐含波动率及大宗商品现货与官方供需库存。",
         tools=(
             "search_derivatives",
             "get_futures_kline",
             "get_futures_positions",
             "get_option_chain",
             "get_commodity_spot",
+            "get_commodity_fundamentals",
         ),
-        status="credential_required",
+        status="available",
+    ),
+    BusinessDomain(
+        id="industry_alt_data",
+        name="产业链与另类数据",
+        description="AI 与半导体七层供应链景气度指标、预测市场事件概率（Polymarket）及海外基金资金流（ICI）。",
+        tools=(
+            "get_industry_chain_metrics",
+            "get_prediction_market_odds",
+            "get_global_fund_flows",
+        ),
+        status="available",
     ),
 )
 

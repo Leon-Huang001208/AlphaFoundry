@@ -313,13 +313,29 @@ def register_tools(server, store, backend, datahub=None):
             if registered
             else business_directory(())
         )
-        payload = bounded(
-            {
+        raw_payload = {
+            **catalog,
+            "business_directory_format": directory["format"],
+            "business_domains": directory["domains"],
+        }
+        if len(json.dumps(raw_payload, ensure_ascii=False).encode()) > RESPONSE_BYTES // 2:
+            compact_domains = [
+                {
+                    **domain_entry,
+                    "tools": [
+                        {key: value for key, value in tool_entry.items() if key != "input_schema"}
+                        for tool_entry in domain_entry.get("tools", [])
+                    ],
+                }
+                for domain_entry in directory["domains"]
+            ]
+            raw_payload = {
                 **catalog,
                 "business_directory_format": directory["format"],
-                "business_domains": directory["domains"],
+                "business_domains": compact_domains,
+                "schema_discovery_tool": "rwb_datahub_describe_tool",
             }
-        )
+        payload = bounded(raw_payload)
         return CallToolResult(
             content=[
                 TextContent(
