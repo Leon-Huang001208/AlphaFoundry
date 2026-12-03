@@ -224,7 +224,7 @@ test('capability center renders every built-in Skill and disables receipt-gated 
   assert.equal(fixture.owned_method_version,'1.0.0');
   const investors = builtinResearchSkills.filter(item => item.category.startsWith('投资大师 · '));
   assert.equal(investors.filter(item => item.category === '投资大师 · 国内').length, 9);
-  assert.equal(investors.filter(item => item.category === '投资大师 · 国外').length, 23);
+  assert.equal(investors.filter(item => item.category === '投资大师 · 国外').length, 24);
   assert.deepEqual(builtinResearchSkills.filter(item => !investors.includes(item) && !ownedIDs.includes(item.id)).map(item => item.id).sort(), fixture.baseline_skill_ids);
   assert.equal(builtinResearchSkills.length, fixture.expected_skill_count + investors.length);
   assert.equal(new Set(builtinResearchSkills.map(item => item.id)).size, builtinResearchSkills.length);
