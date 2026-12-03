@@ -1170,10 +1170,44 @@ export interface IntelWorkspaceProps {
     briefs?: Array<{ briefId: string; version: number; channelId: string; cutoff: string }>;
     briefHasMore?: boolean;
     follows?: Array<{ followId: string; version: number; kind: string; target: string; name: string; enabled: boolean }>;
-    plans?: Array<{ planId: string; version: number; name: string; enabled: boolean; scheduleLabel?: string }>;
+    plans?: Array<{
+      planId: string;
+      version: number;
+      name: string;
+      enabled: boolean;
+      scheduleLabel?: string;
+      channelId?: string;
+      firstRunAt?: string;
+      intervalSeconds?: number;
+      windowSeconds?: number;
+      maxEvents?: number;
+      timezone?: string;
+      sort?: string;
+    }>;
     selectedPlanId?: string;
+    editPlan?: string;
+    editPlanVersion?: number;
+    planDraft?: {
+      name?: string;
+      channelId?: string;
+      firstRunAt?: string;
+      intervalSeconds?: string | number;
+      windowSeconds?: string | number;
+      maxEvents?: string | number;
+      timezone?: string;
+      sort?: string;
+      enabled?: boolean;
+    } | null;
     planRuns?: Array<{ runId: string; status: string; createdAt?: string; summary?: string }>;
-    sources?: Array<{ id: string; name?: string; enabled?: boolean; coverage?: string; parsedCount?: number }>;
+    sources?: Array<{
+      id: string;
+      name?: string;
+      enabled?: boolean;
+      coverage?: string;
+      parsedCount?: number;
+      frequencySeconds?: number;
+      catalogActivationAllowed?: boolean;
+    }>;
     researchRows?: Array<{ runId: string; title: string; runState: string; deliveryState: string; stateVerified?: boolean; errorCode?: string; updatedAt?: string; sessionId?: string; targetMode?: 'claw' | 'fingpt'; manifestHash?: string; artifacts?: Array<{ id: string; name: string; url?: string; format?: string; verified?: boolean; changed?: boolean; sha256?: string }> }>;
     researchHasMore?: boolean;
     researchDraft?: { runId: string; state: string } | null;
@@ -1271,6 +1305,9 @@ export interface IntelWorkspaceProps {
       section?: string;
       status?: string;
       data?: Record<string, unknown> | null;
+      selection?: Record<string, unknown> | null;
+      sourceDetail?: Record<string, unknown> | null;
+      preview?: Record<string, unknown> | null;
     } | null;
   } | null;
   onRefresh?: () => void;

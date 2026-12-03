@@ -894,8 +894,40 @@ export function projectHot(hotState = {}) {
       scheduleLabel: p?.nextDueAt
         ? `下次触发 ${hotTime(p.nextDueAt, p.config?.timezone || timezone)}`
         : undefined,
+      channelId: safeText(p?.config?.channelId) || undefined,
+      firstRunAt: safeText(p?.config?.firstRunAt) || undefined,
+      intervalSeconds: Number.isFinite(Number(p?.config?.intervalSeconds))
+        ? Number(p.config.intervalSeconds)
+        : undefined,
+      windowSeconds: Number.isFinite(Number(p?.config?.windowSeconds))
+        ? Number(p.config.windowSeconds)
+        : undefined,
+      maxEvents: Number.isFinite(Number(p?.config?.maxEvents))
+        ? Number(p.config.maxEvents)
+        : undefined,
+      timezone: safeText(p?.config?.timezone) || undefined,
+      sort: safeText(p?.config?.sort) || undefined,
     })),
     selectedPlanId: safeText(s.selectedPlan) || undefined,
+    editPlan: safeText(s.editPlan) || undefined,
+    editPlanVersion: Number.isFinite(Number(s.editPlanVersion))
+      ? Number(s.editPlanVersion)
+      : undefined,
+    planDraft:
+      s.planDraft && typeof s.planDraft === 'object'
+        ? {
+            name: safeText(s.planDraft.name) || undefined,
+            channelId: safeText(s.planDraft.channelId) || undefined,
+            firstRunAt: safeText(s.planDraft.firstRunAt) || undefined,
+            intervalSeconds: s.planDraft.intervalSeconds,
+            windowSeconds: s.planDraft.windowSeconds,
+            maxEvents: s.planDraft.maxEvents,
+            timezone: safeText(s.planDraft.timezone) || undefined,
+            sort: safeText(s.planDraft.sort) || undefined,
+            enabled:
+              typeof s.planDraft.enabled === 'boolean' ? s.planDraft.enabled : undefined,
+          }
+        : null,
     planRuns: asArray(s.planRuns).map((r) => ({
       runId: safeText(r?.runId),
       status: safeText(r?.state || r?.status || 'unknown'),
@@ -908,6 +940,11 @@ export function projectHot(hotState = {}) {
       enabled: Boolean(src?.enabled),
       coverage: safeText(src?.latest_snapshot?.coverage || src?.collection_state),
       parsedCount: src?.pending_items ?? undefined,
+      frequencySeconds: Number(src?.frequency_seconds ?? src?.frequencySeconds ?? 0),
+      catalogActivationAllowed:
+        src?.catalog_activation_allowed !== undefined
+          ? src.catalog_activation_allowed !== false
+          : src?.catalogActivationAllowed !== false,
     })),
     researchRows: asArray(s.researchRows).map((row) => ({
       runId: safeText(row?.runId),
@@ -1623,6 +1660,19 @@ export function projectAihot(aihotState = {}, route = {}) {
           data:
             s.management.data && typeof s.management.data === 'object'
               ? JSON.parse(JSON.stringify(s.management.data))
+              : null,
+          selection:
+            (s.management.draft || s.management.selection) &&
+            typeof (s.management.draft || s.management.selection) === 'object'
+              ? JSON.parse(JSON.stringify(s.management.draft || s.management.selection))
+              : null,
+          sourceDetail:
+            s.management.sourceDetail && typeof s.management.sourceDetail === 'object'
+              ? JSON.parse(JSON.stringify(s.management.sourceDetail))
+              : null,
+          preview:
+            s.management.preview && typeof s.management.preview === 'object'
+              ? JSON.parse(JSON.stringify(s.management.preview))
               : null,
         }
       : null,

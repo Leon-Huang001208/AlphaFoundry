@@ -772,3 +772,134 @@ test('Gate 2 Shard 2 regressions: scheduleDraft/canContinueSource, archive month
     /@media\s*\(max-width:\s*40\.625rem\)[\s\S]*\.aihot-participants\s*\{[\s\S]*inset-inline-start:\s*0;[\s\S]*inset-inline-end:\s*auto;/,
   );
 });
+
+test('Gate 2 Shard 2 follow-up: aihot.management detail/preview/banners, hot.sources bounds/catalog, and hot.plans draft sync', () => {
+  const mgmtModel = intelWorkspaceModel({
+    route: parseRoute('#/aihot/manage?section=sources'),
+    aihotState: {
+      tab: 'manage',
+      canManage: true,
+      management: {
+        section: 'sources',
+        status: { state: 'running' },
+        error: '试抓警告',
+        notice: '已保存配置',
+        data: { rows: [{ id: 'src-a', name: 'Source A', kind: 'rss', enabled: true }] },
+        selection: {
+          id: 'src-a',
+          name: 'Source A',
+          kind: 'rss',
+          tier: 'T1_5',
+          interval_minutes: 15,
+          participation_mode: 'hot_signal',
+          site_fulltext: true,
+          config: { feedUrl: 'https://example.com/feed.xml' },
+          enabled: true,
+        },
+        sourceDetail: { runs: [{ id: 'run-1', status: 'ok' }], audit: [{ action: 'update' }] },
+        preview: { items: [{ title: 'Preview 1' }] },
+      },
+    },
+  });
+  assert.equal(mgmtModel.error, '试抓警告');
+  assert.equal(mgmtModel.message, '已保存配置');
+  assert.equal(mgmtModel.aihot.management.selection.tier, 'T1_5');
+  assert.equal(mgmtModel.aihot.management.selection.interval_minutes, 15);
+  assert.equal(mgmtModel.aihot.management.selection.participation_mode, 'hot_signal');
+  assert.equal(mgmtModel.aihot.management.selection.site_fulltext, true);
+  assert.equal(
+    mgmtModel.aihot.management.selection.config.feedUrl,
+    'https://example.com/feed.xml',
+  );
+  assert.deepEqual(mgmtModel.aihot.management.sourceDetail.runs, [{ id: 'run-1', status: 'ok' }]);
+  assert.deepEqual(mgmtModel.aihot.management.preview.items, [{ title: 'Preview 1' }]);
+
+  const hotSourcesModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/hot?view=sources'),
+    hotController: {
+      state: {
+        view: 'sources',
+        status: { state: 'initialized' },
+        sources: [
+          {
+            id: 'src-default',
+            operator: 'Default Src',
+            enabled: true,
+            frequency_seconds: 0,
+            catalog_activation_allowed: false,
+          },
+          {
+            id: 'src-custom',
+            operator: 'Custom Src',
+            enabled: false,
+            frequency_seconds: 300,
+            catalog_activation_allowed: true,
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(hotSourcesModel.hot.sources[0].frequencySeconds, 0);
+  assert.equal(hotSourcesModel.hot.sources[0].catalogActivationAllowed, false);
+  assert.equal(hotSourcesModel.hot.sources[1].frequencySeconds, 300);
+  assert.equal(hotSourcesModel.hot.sources[1].catalogActivationAllowed, true);
+
+  const hotPlansModel = intelWorkspaceModel({
+    route: parseRoute('#/intel/hot?view=plans'),
+    hotController: {
+      state: {
+        view: 'plans',
+        status: { state: 'initialized' },
+        editPlan: 'plan-1',
+        editPlanVersion: 3,
+        planDraft: {
+          name: 'Macro Daily',
+          channelId: 'ch-macro',
+          firstRunAt: '2026-10-20T08:00:00.000Z',
+          intervalSeconds: 43200,
+          windowSeconds: 86400,
+          maxEvents: 12,
+          timezone: 'Asia/Shanghai',
+          sort: 'heat',
+          enabled: true,
+        },
+        plans: [
+          {
+            planId: 'plan-1',
+            version: 3,
+            config: {
+              name: 'Macro Daily',
+              channelId: 'ch-macro',
+              firstRunAt: '2026-10-20T08:00:00.000Z',
+              intervalSeconds: 43200,
+              windowSeconds: 86400,
+              maxEvents: 12,
+              timezone: 'Asia/Shanghai',
+              sort: 'heat',
+              enabled: true,
+            },
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(hotPlansModel.hot.editPlan, 'plan-1');
+  assert.equal(hotPlansModel.hot.editPlanVersion, 3);
+  assert.equal(hotPlansModel.hot.planDraft.channelId, 'ch-macro');
+  assert.equal(hotPlansModel.hot.planDraft.intervalSeconds, 43200);
+  assert.equal(hotPlansModel.hot.planDraft.sort, 'heat');
+  assert.equal(hotPlansModel.hot.plans[0].channelId, 'ch-macro');
+  assert.equal(hotPlansModel.hot.plans[0].windowSeconds, 86400);
+  assert.equal(hotPlansModel.hot.plans[0].maxEvents, 12);
+  assert.equal(hotPlansModel.hot.plans[0].sort, 'heat');
+
+  const tsx = read('app/research_web/ui_frontend/src/IntelWorkspace.tsx');
+  assert.match(tsx, /min="0"\s+max="86400"/);
+  assert.match(tsx, /disabled=\{!catalogAllowed\}/);
+  assert.match(tsx, /required=\{Boolean\(catalogAllowed && draft\.useCatalog\)\}/);
+  assert.match(tsx, /hot\?\.editPlan,\s*hot\?\.planDraft/);
+  assert.match(tsx, /mgmt\.sourceDetail/);
+  assert.match(tsx, /mgmt\.preview/);
+  assert.match(tsx, /采集运行、内容、统计与审计历史/);
+  assert.match(tsx, /本次免费试抓结果/);
+});

@@ -2303,6 +2303,13 @@ function DiscoveryWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
   );
 }
 
+function toLocalDatetimeInput(value?: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.slice(0, 23);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, -1);
+}
+
 function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
   const hot = props.hot;
   const [filterDraft, setFilterDraft] = useState({
@@ -2340,6 +2347,7 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
     maxEvents: '10',
     timezone: hot?.timezone || 'Asia/Shanghai',
     sort: 'importance',
+    enabled: false,
     reason: '',
   });
   const [correctionForm, setCorrectionForm] = useState<{
@@ -2369,15 +2377,43 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
         ? prev
         : hot?.filters.channelId || hot?.channels[0]?.channelId || '',
     );
-    setPlanForm((prev) => ({
-      ...prev,
-      channelId:
-        prev.channelId && hot?.channels.some((c) => c.channelId === prev.channelId)
-          ? prev.channelId
-          : hot?.filters.channelId || hot?.channels[0]?.channelId || '',
-      timezone: prev.timezone || hot?.timezone || 'Asia/Shanghai',
-    }));
-  }, [hot?.filters.channelId, hot?.channels, hot?.timezone]);
+  }, [hot?.filters.channelId, hot?.channels]);
+
+  useEffect(() => {
+    const defaultChannel = hot?.filters.channelId || hot?.channels[0]?.channelId || '';
+    const defaultTimezone = hot?.timezone || 'Asia/Shanghai';
+    const matchedPlan = hot?.editPlan
+      ? (hot.plans || []).find((p) => p.planId === hot.editPlan)
+      : undefined;
+    const draft = hot?.planDraft || matchedPlan;
+    if (draft || hot?.editPlan) {
+      setPlanForm({
+        name: String(draft?.name || '频道周期简报'),
+        channelId: String(draft?.channelId || defaultChannel),
+        firstRunAt: toLocalDatetimeInput(draft?.firstRunAt),
+        intervalSeconds: String(draft?.intervalSeconds ?? 86400),
+        windowSeconds: String(draft?.windowSeconds ?? 86400),
+        maxEvents: String(draft?.maxEvents ?? 10),
+        timezone: String(draft?.timezone || defaultTimezone),
+        sort: String(draft?.sort || 'importance'),
+        enabled: Boolean(draft?.enabled),
+        reason: '',
+      });
+    } else {
+      setPlanForm({
+        name: '频道周期简报',
+        channelId: defaultChannel,
+        firstRunAt: '',
+        intervalSeconds: '86400',
+        windowSeconds: '86400',
+        maxEvents: '10',
+        timezone: defaultTimezone,
+        sort: 'importance',
+        enabled: false,
+        reason: '',
+      });
+    }
+  }, [hot?.editPlan, hot?.planDraft, hot?.plans, hot?.filters.channelId, hot?.channels, hot?.timezone]);
 
   useEffect(() => {
     setFilterDraft({
@@ -3224,9 +3260,10 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
       {hot.view === 'sources' ? (
         <div className="hot-source-grid">
           {(hot.sources || []).map((src) => {
+            const catalogAllowed = src.catalogActivationAllowed !== false;
             const draft = sourceDrafts[src.id] || {
               enabled: src.enabled ? 'true' : 'false',
-              frequencySeconds: '3600',
+              frequencySeconds: String(src.frequencySeconds ?? 0),
               useCatalog: false,
               reason: '',
             };
@@ -3251,11 +3288,12 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                   data-hot-form="source"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    const allowCatalog = catalogAllowed && draft.useCatalog;
                     props.onHotSubmit?.('source', {
                       sourceId: src.id,
                       enabled: draft.enabled,
                       frequencySeconds: draft.frequencySeconds,
-                      useCatalog: draft.useCatalog ? 'true' : 'false',
+                      useCatalog: allowCatalog ? 'true' : 'false',
                       reason: draft.reason,
                     });
                   }}
@@ -3278,12 +3316,13 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                     </Select>
                   </label>
                   <label>
-                    抓取间隔（秒）
+                    采集间隔（秒，0 使用默认值）
                     <input
                       name="frequencySeconds"
                       type="number"
-                      min="60"
-                      max="604800"
+                      min="0"
+                      max="86400"
+                      step="1"
                       required
                       value={draft.frequencySeconds}
                       onChange={(e) =>
@@ -3298,7 +3337,8 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                     <input
                       type="checkbox"
                       name="useCatalog"
-                      checked={draft.useCatalog}
+                      disabled={!catalogAllowed}
+                      checked={Boolean(catalogAllowed && draft.useCatalog)}
                       onChange={(e) =>
                         setSourceDrafts({
                           ...sourceDrafts,
@@ -3309,11 +3349,12 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                     按目录授权启用采集
                   </label>
                   <label>
-                    修改原因
+                    目录激活理由
                     <textarea
                       name="reason"
                       rows={2}
-                      required
+                      maxLength={1000}
+                      required={Boolean(catalogAllowed && draft.useCatalog)}
                       value={draft.reason}
                       onChange={(e) =>
                         setSourceDrafts({
@@ -3426,7 +3467,22 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                       data-plan={plan.planId}
                       disabled={disabled}
                       onClick={() => {
-                        setPlanForm((prev) => ({ ...prev, name: plan.name }));
+                        setPlanForm({
+                          name: plan.name,
+                          channelId:
+                            plan.channelId ||
+                            hot.filters.channelId ||
+                            hot.channels[0]?.channelId ||
+                            '',
+                          firstRunAt: toLocalDatetimeInput(plan.firstRunAt),
+                          intervalSeconds: String(plan.intervalSeconds ?? 86400),
+                          windowSeconds: String(plan.windowSeconds ?? 86400),
+                          maxEvents: String(plan.maxEvents ?? 10),
+                          timezone: plan.timezone || hot.timezone || 'Asia/Shanghai',
+                          sort: plan.sort || 'importance',
+                          enabled: Boolean(plan.enabled),
+                          reason: '',
+                        });
                         props.onHotAction?.('edit-plan', { planId: plan.planId });
                       }}
                     >
@@ -3455,10 +3511,13 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
             data-hot-form="brief-plan"
             onSubmit={(e) => {
               e.preventDefault();
-              props.onHotSubmit?.('brief-plan', planForm);
+              props.onHotSubmit?.('brief-plan', {
+                ...planForm,
+                enabled: planForm.enabled ? 'true' : 'false',
+              });
             }}
           >
-            <h2>配置周期简报</h2>
+            <h2>{hot.editPlan ? '编辑周期简报' : '新建周期简报'}</h2>
             <label>
               名称
               <input
@@ -3578,14 +3637,28 @@ function HotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
             </label>
             <div className="button-row">
               <Button type="submit" variant="primary" disabled={disabled}>
-                保存周期简报计划
+                {hot.editPlan ? '保存计划' : '保存为停用计划'}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 data-hot-action="new-plan"
                 disabled={disabled}
-                onClick={() => props.onHotAction?.('new-plan')}
+                onClick={() => {
+                  setPlanForm({
+                    name: '频道周期简报',
+                    channelId: hot.filters.channelId || hot.channels[0]?.channelId || '',
+                    firstRunAt: '',
+                    intervalSeconds: '86400',
+                    windowSeconds: '86400',
+                    maxEvents: '10',
+                    timezone: hot.timezone || 'Asia/Shanghai',
+                    sort: 'importance',
+                    enabled: false,
+                    reason: '',
+                  });
+                  props.onHotAction?.('new-plan');
+                }}
               >
                 新建另一计划
               </Button>
@@ -4740,6 +4813,27 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
     setOutlineOpen(Boolean(aihot?.outlineOpen));
   }, [aihot?.outlineOpen]);
 
+  const mgmtSelection = aihot?.management?.selection || null;
+  useEffect(() => {
+    if (!mgmtSelection) return;
+    const rawCfg =
+      mgmtSelection.configText ??
+      (mgmtSelection.config ? JSON.stringify(mgmtSelection.config, null, 2) : '{\n  "feedUrl": ""\n}');
+    setNewsSourceForm({
+      id: String(mgmtSelection.id || ''),
+      name: String(mgmtSelection.name || ''),
+      kind: String(mgmtSelection.kind || 'rss'),
+      tier: String(mgmtSelection.tier || 'T2'),
+      interval: String(mgmtSelection.interval_minutes ?? 30),
+      mode: String(mgmtSelection.participation_mode || 'editorial'),
+      config: typeof rawCfg === 'string' ? rawCfg : JSON.stringify(rawCfg, null, 2),
+      fulltext: Boolean(mgmtSelection.site_fulltext),
+      enabled: Boolean(mgmtSelection.enabled),
+      reason: String(mgmtSelection.reason || ''),
+      editing: Boolean(mgmtSelection.id),
+    });
+  }, [mgmtSelection]);
+
   useEffect(() => {
     const closeOpenFaces = () => {
       if (!pageRef.current) return;
@@ -4827,6 +4921,9 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
           </Button>
         </nav>
 
+        {props.error ? <StatusBanner tone="danger">{props.error}</StatusBanner> : null}
+        {props.message ? <StatusBanner tone="info">{props.message}</StatusBanner> : null}
+
         {mgmt?.accessDenied ? (
           <StateView variant="error" title="采编管理">
             <p>仅管理员可以配置全局信源、模型与预算。你可以在本模块阅读已发布资讯。</p>
@@ -4860,11 +4957,24 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                             variant="secondary"
                             data-news-source={rowId}
                             onClick={() => {
+                              const rawCfg =
+                                r.configText ??
+                                (r.config && typeof r.config === 'object'
+                                  ? JSON.stringify(r.config, null, 2)
+                                  : undefined);
                               setNewsSourceForm((prev) => ({
                                 ...prev,
                                 id: rowId,
                                 name: String(r.name || ''),
                                 kind: String(r.kind || 'rss'),
+                                tier: String(r.tier || prev.tier || 'T2'),
+                                interval: String(r.interval_minutes ?? prev.interval ?? '30'),
+                                mode: String(r.participation_mode || prev.mode || 'editorial'),
+                                config: typeof rawCfg === 'string' ? rawCfg : prev.config,
+                                fulltext:
+                                  r.site_fulltext !== undefined
+                                    ? Boolean(r.site_fulltext)
+                                    : prev.fulltext,
                                 enabled: Boolean(r.enabled),
                                 editing: true,
                               }));
@@ -5086,6 +5196,22 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
                       ) : null}
                     </div>
                   </form>
+                  {mgmt.sourceDetail ? (
+                    <details className="aihot-panel" open>
+                      <summary>采集运行、内容、统计与审计历史</summary>
+                      <pre className="ai-news-json">
+                        {JSON.stringify(mgmt.sourceDetail, null, 2)}
+                      </pre>
+                    </details>
+                  ) : null}
+                  {mgmt.preview ? (
+                    <details className="aihot-panel" open>
+                      <summary>本次免费试抓结果</summary>
+                      <pre className="ai-news-json">
+                        {JSON.stringify(mgmt.preview, null, 2)}
+                      </pre>
+                    </details>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -5401,6 +5527,7 @@ function AihotWorkspaceView({ props }: { props: IntelWorkspaceProps }) {
       </div>
 
       {props.error ? <StatusBanner tone="danger">{props.error}</StatusBanner> : null}
+      {props.message ? <StatusBanner tone="info">{props.message}</StatusBanner> : null}
 
       {isReadingDetail && aihot.detail ? (
         <article className="aihot-detail">

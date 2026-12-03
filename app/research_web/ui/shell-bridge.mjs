@@ -18,6 +18,7 @@ import {
 import { renderActivities, renderDatasets, renderFiles, renderDelivery, statusText, documentCreationPayload, documentEditValue, documentTargets } from './views.mjs';
 import { projectMenuPosition } from './conversation-menus.mjs';
 import { moveStepWithFeedback, newWorkflowStep } from './capability-editor.mjs';
+import { capabilityWorkspaceHash } from './capability-workspace.mjs';
 import { reportHref } from './report-workspace.mjs';
 import { startWorkbenchQuery } from './workbench.mjs';
 import { intelWorkspaceModel } from './intel-bridge.mjs';
@@ -2028,22 +2029,13 @@ export function createPhase3ModelBuilders(ctx) {
         onMountPluginHost: (el) => { if (el) pluginWorkspace.sync(); },
         onRefresh: () => void capabilityActions.handleClick({ capRefresh: '' }),
         onKindChange: (kind) => {
-          cap.kindFilter = ['method', 'workflow'].includes(kind) ? 'skill' : ['tool', 'data'].includes(kind) ? 'connector' : kind;
-          cap.context = ['method', 'workflow', 'tool', 'data'].includes(kind) ? kind : '';
-          if (['skill', 'workflow'].includes(kind)) cap.kind = kind;
-          cap.category = ''; cap.query = ''; cap.dataDetail = null; cap.dataDetailKind = ''; cap.form = ''; cap.detail = null; cap.tool = null;
-          if (cap.kindFilter === 'connector') {
-            if (!['library', 'connections', 'market'].includes(cap.view)) cap.view = 'library';
-            void mcpController.loadRuntimeInventory().then(() => render());
-          } else if (cap.kindFilter === 'skill') {
-            if (!['library', 'mine', 'plans'].includes(cap.view)) cap.view = 'library';
-          } else cap.view = 'library';
-          render();
+          ctx.history.pushState(null, '', capabilityWorkspaceHash(kind || 'skill'));
+          void showRoute();
         },
         onViewChange: (view) => {
           if (cap.kindFilter === 'skill' && view === 'plans') { ctx.history.pushState(null, '', '#/automations'); void showRoute(); return; }
           const kindParam = cap.context || cap.kindFilter || 'skill';
-          ctx.history.pushState(null, '', `#/skills?kind=${encodeURIComponent(kindParam)}&view=${encodeURIComponent(view)}`);
+          ctx.history.pushState(null, '', capabilityWorkspaceHash(kindParam, view));
           void showRoute();
         },
         onFilterChange: (patch = {}) => { Object.assign(cap, patch); render(); },
@@ -2062,13 +2054,32 @@ export function createPhase3ModelBuilders(ctx) {
           else void capabilityActions.handleClick({ useSkill: entry.id });
         },
         onManageEntry: async (id) => {
-          if (cap.dataView === 'sources' || catalog.dataCatalog?.sources?.some(s => s.id === id)) {
+          if (!id) return;
+          if (catalog.dataCatalog?.sources?.some(s => s.id === id) || (cap.dataDetail?.id === id && cap.dataDetailKind === 'source')) {
+            cap.detail = null; cap.tool = null;
             await capabilityActions.handleClick({ dataSourceDetail: id });
             return;
           }
-          if (cap.detail?.id !== id && catalog.capabilities.some(c => c.id === id)) await capabilityController.open(id);
-          cap.form = 'manage';
-          render();
+          if (catalog.dataCatalog?.capabilities?.some(c => c.id === id) || (cap.dataDetail?.id === id && cap.dataDetailKind === 'capability')) {
+            cap.detail = null; cap.tool = null;
+            const detail = cap.dataDetail?.id === id && cap.dataDetailKind === 'capability'
+              ? cap.dataDetail
+              : await capabilityController.run(() => api.dataCapability(id));
+            if (detail) { cap.dataDetail = detail; cap.dataDetailKind = 'capability'; cap.form = 'manage'; render(); }
+            return;
+          }
+          const tool = catalog.tools?.find(t => t.id === id);
+          if (tool) {
+            cap.detail = null; cap.dataDetail = null; cap.dataDetailKind = '';
+            cap.tool = tool; cap.form = 'manage';
+            render();
+            return;
+          }
+          if (cap.detail?.id === id || catalog.capabilities?.some(c => c.id === id)) {
+            cap.tool = null; cap.dataDetail = null; cap.dataDetailKind = '';
+            if (cap.detail?.id !== id) await capabilityController.open(id);
+            if (cap.detail?.id === id) { cap.form = 'manage'; render(); }
+          }
         },
         onCreateCapability: (mode) => capabilityController.create(mode),
         onImportCapabilityFile: (file) => void capabilityController.import(file),
