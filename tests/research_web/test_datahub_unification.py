@@ -437,6 +437,8 @@ def test_acceptance_all_7_domains_52_tools_and_fail_closed_execute(tmp_path):
         "financial_docs",
         "economic_data",
         "analytics_data",
+        "derivatives_data",
+        "industry_alt_data",
     ]
     sample_by_domain = {
         "stock_data": "search_stocks",
@@ -446,6 +448,8 @@ def test_acceptance_all_7_domains_52_tools_and_fail_closed_execute(tmp_path):
         "financial_docs": "get_intel_feed",
         "economic_data": "get_economic_data",
         "analytics_data": "get_financial_data",
+        "derivatives_data": "search_derivatives",
+        "industry_alt_data": "get_industry_chain_metrics",
     }
 
     with TestClient(_offline_app(tmp_path)) as client:
@@ -461,10 +465,12 @@ def test_acceptance_all_7_domains_52_tools_and_fail_closed_execute(tmp_path):
             "financial_docs": "available",
             "economic_data": "available",
             "analytics_data": "credential_required",
+            "derivatives_data": "available",
+            "industry_alt_data": "available",
         }
         assert {item["id"]: item["status"] for item in domains} == expected_domain_statuses
         all_tools = [tool["name"] for item in domains for tool in item["tools"]]
-        assert len(all_tools) == 52
+        assert len(all_tools) == 63
 
         for domain_id, tool_name in sample_by_domain.items():
             detail = client.get(f"/api/research/data/tools/{tool_name}")
