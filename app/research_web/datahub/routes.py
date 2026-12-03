@@ -569,6 +569,7 @@ async def business_query(
             allow_fallback=False,
             purpose="research",
             quality="strict",
+            limit_before_search=True,
             parameters=parameters,
         )
     try:

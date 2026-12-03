@@ -261,7 +261,11 @@ async def cls_telegraph(client, query: BusinessQuery, result: Result):
         raise ProviderError("invalid_limit")
     raw_keyword = query.parameters.get("query")
     keyword = raw_keyword.strip() if isinstance(raw_keyword, str) and raw_keyword.strip() else None
-    fetch_rn = max(raw_limit, 100) if keyword is not None else raw_limit
+    fetch_rn = (
+        max(raw_limit, 100)
+        if (keyword is not None and not query.limit_before_search)
+        else raw_limit
+    )
     result_cap = min(raw_limit, top_k) if top_k is not None else raw_limit
     result.source_url = "https://www.cls.cn/telegraph"
     raw = await response_bytes(
