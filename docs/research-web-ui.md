@@ -991,9 +991,25 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
   - 通用页签接入账号级外观偏好同步（`GET/PUT /api/research/appearance` + `data-appearance-sync-status` 徽标）、进程内运行时诊断安全刷新（`POST /api/research/runtime/refresh`，`data-runtime-refresh=""`）以及管理员多用户发现追踪受控操作（`POST /api/server/discovery-tracking/control`；主常驻实例 `3081/8088` 显示受保护徽标并拒绝暂停/恢复）。
   - 数据源页签为 `ext_finance_mcp` 增加显式在线握手校验按钮 `data-verify-source-auth="ext_finance_mcp"`（「验证 MCP 连接（不取数据）」）与 `authorization_check` 状态展示；渠道页签补齐渠道测试发送（SSRF 防护 + 滑动窗口限流 + 幂等键 + 脱敏错误）与删除二次确认（引用保护 `409`）。
 
-#### 第一/二阶段后续项
+### 第三阶段全量业务工作台与全局浮层组件化（2026-12-03，M1–M6）
 
-已完成的第二阶段项与仍待第三阶段或产品确认的后续项统一维护于 [阶段待确认事项清单](research-web-ui-phase1-pending.md)。
+第三阶段在不更改任何后端 HTTP/SSE 路由、唯一 DSH 执行器、DataHub 合同或存储边界，且保持 `app/web/` 剩余 22 个文件与桌面路径原封不动的前提下，完成了 Web 工作台全部剩余业务页面与全局交互浮层的 React 19 全量组件化迁入：
+
+- **M1 共享契约、安全工具与 EventLab 复用区**：
+  - `workspace-types.ts` 扩展覆盖 Domain 1–4 全部业务工作台及 `OverlaysHostProps` 的类型定义（`WorkbenchProps` 新增字段均保持可选兼容）；`workspace-utils.tsx` 提供共享的 `sanitizeHref`、`SafeMarkdown` 与紧凑 `DataTable`（所有 React `.tsx` 组件禁用 `dangerouslySetInnerHTML`，仅保留 `workbench.tsx` 的单测兼容 `LegacyMarkup`）。
+  - `EventLabSection.tsx` 抽取统一事件研究时间线与策略事件评分界面，由 `#/intel/timeline` 与 `#/simulation/events|scores` 复用。
+- **M2–M4b 全域业务工作台与桥接纯投影（Domain 1–4）**：
+  - **Domain 1（`IntelWorkspace.tsx` + `intel-bridge.mjs` + `styles/phase3-intel.css`）**：承接 `#/intel*`（含 `#intel-detail-title` 详情抽屉与 `Escape` 回焦）、`#/intel/discovery`（`.d-drawer`、`.inert` 隔离、`Escape` 关闭与触发源回焦）、`#/intel/hot`、`#/intel/signals` 与 `#/assets?view=dossiers`、`#/intel/timeline`（委托 `EventLabSection`）、`#/intel/search` 与 `#/aihot*`（含 `.aihot-outline-dialog` 与 `.aihot-faces[open]`）。
+  - **Domain 2（`SimulationWorkspace.tsx` + `simulation-bridge.mjs` + `styles/phase3-simulation.css`）**：承接 `#/frameworks`、`#/frameworks/:slug`（稳定 `iframe[data-native-framework]` 宿主 ref、`app.mjs` 身份与 revision 门控防止 Bot 流式更新时重绑清屏、以及 React `[data-framework-bot-slot]`）、`#/simulation` / `#/simulation/etf`（严格映射 `etf-paper`）、`#/simulation/strategies`、`#/simulation/events` 与 `#/simulation/scores`。
+  - **Domain 3（`SkillsWorkspace.tsx` + `ReportsWorkspace.tsx` + `skills-reports-bridge.mjs` + `styles/phase3-skills-reports.css`）**：承接 `#/skills`（`library`/`mine`/`plans`/`connections`/MCP 市场与 `.mcp-server-dialog`/`market`/`data`/`#cap-editor-form`/`.capability-preview-dialog`，以及空叶零子节点 `[data-plugin-workspace]` 宿主供 `plugins-workspace.mjs` 安全挂载）、`#/automations` 与 `#/reports*`。
+  - **Domain 4（`OperationsWorkspace.tsx` + `ProgressWorkspace.tsx` + `AccountHistoryWorkspace.tsx` + `OverlaysHost.tsx` + `ops-bridge.mjs` + `styles/phase3-ops-overlays.css`）**：承接 `#/research-bots`、`#/fingpt?view=projects` 与 `#/claw?view=projects|plans|skills`（发出 `data-rwb-react-claw-views="true"`，不发射 `data-rwb-react-fingpt`）、`#/operations`、`#/progress`、`#/history`、`#/account` 及全局浮层 `OverlaysHost`（`#rename-form`/`#rename-title`、`#delete-session-form`、`#purge-session-form`、`#document-create-form`/`#document-edit-form`、`.nav-project-dialog`、`.session-action-menu`/`.session-project-menu`、`.scenario-panel` 抽屉与 `.inert`/回焦协调）。
+- **M5–M6 壳层集成、监听守卫、`shell-dist/` 构建与多维验收**：
+  - `workbench.tsx` 与 `entry.tsx` 接入全量 React 工作台与 `OverlaysHost`；`shell-bridge.mjs` 统一重导出各 Phase 3 桥接投影构造器；`app.mjs` 保持 `222,782` 字节（`<= 256 KiB` 预算内），向 `workbench.paint(...)` 传递 `page: ''` 与 `overlays: ''`，并在 `app.mjs` 与 `progress.mjs` 根事件监听中添加 `!target.closest('[data-rwb-react-*]')` 守卫及跳过 React 托管根下的命令式 `replaceWith` / `button.disabled` / `.inert` / `restore` 操作；所有既有 `.mjs` 纯函数与控制器导出全部保留。
+  - 四个 `phase3-*.css` 模块与 `styles/shell.css` 保持 `0` 处 `>3px` 裸 `px` 与 `0` 处裸 hex 颜色，编译生成 `app/research_web/ui/shell-dist/` 并通过 `test_static_delivery.py` 的 `test_css_custom_properties_resolve` 检验；配套单元与孤立 Playwright Chrome 端到端回归见 `tests/javascript/research_web_phase3_{intel,simulation,skills_reports,ops,pages}.test.mjs` 与 `tests/e2e/research_web_phase3_pages.mjs`。
+
+#### 各阶段后续项
+
+已完成的第二、三阶段项与仍待桌面端重启后处理的后续项统一维护于 [阶段待确认事项清单](research-web-ui-phase1-pending.md)。
 
 | 项目 | 当前状态与后续范围 |
 | --- | --- |
@@ -1001,8 +1017,8 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 | 图表与外观偏好 | 第二阶段已完成 `GET/PUT /api/research/appearance` 账号级同步、本地 `localStorage` 降级与移动端 `railMode` 隔离（`<=1050px`）。 |
 | 运行与发现 | 第二阶段已完成 `POST /api/research/runtime/refresh` 进程内诊断刷新与 `POST /api/server/discovery-tracking/control` 受控操作；主实例（`3081/8088`）发现追踪暂停/恢复保持受保护拒绝（`409`）。 |
 | `ext_finance_mcp` 校验 | 第二阶段已开放 `POST /api/research/data/sources/ext_finance_mcp/configuration/verify`（仅握手与工具列表探活，不下载业务数据、不轮换密钥）及前端验证按钮。 |
-| 历史工作台 | 第二阶段已完成 `app/web/` 10 个已归档/过渡 JS 文件退场（**32 -> 22 个文件**：17 JS + 5 模板/静态资源）；剩余 22 个文件留待第三阶段桌面 sidecar 切往 Research Web 后整体退役，详见 [app_web 模块文档](modules/app_web.md)。 |
-| 业务页面组件化 | 第二阶段已完成 `FinGPTWorkspace`、`MarketWorkspace`、`AssetWorkspace` 三大核心页面迁移；其余辅助模块（`discovery`、`signals`、`simulation`、`skills`、`reports`、`research-bot`、`progress`、`frameworks`、`operations`）仍走 `LegacyMarkup` 插槽，留待第三阶段按需迁入。 |
+| 历史工作台 | 第二阶段已完成 `app/web/` 10 个已归档/过渡 JS 文件退场（**32 -> 22 个文件**：17 JS + 5 模板/静态资源）；第三阶段（Web-only）保持剩余 22 个文件不变，留待桌面端工作显式重启后随桌面 sidecar 切往 Research Web 整体退役，详见 [app_web 模块文档](modules/app_web.md)。 |
+| 业务页面组件化 | **第三阶段已完成 Web-only 全量组件化里程碑**：继第二阶段三大核心页之后，全部剩余辅助业务工作台（`IntelWorkspace`、`SimulationWorkspace`、`SkillsWorkspace`、`ReportsWorkspace`、`OperationsWorkspace`、`ProgressWorkspace`、`AccountHistoryWorkspace`、`EventLabSection`、`workspace-utils`）及全局浮层（`OverlaysHost`）均已迁入 React 19 组件，主工作台消除业务 `LegacyMarkup` 运行时依赖，仅保留单测兼容回退与受控原生/iframe 挂点。 |
 
 ### DataHub 契约归位与文档中心 SSOT 同步（2026-12-03，Phase 1）
 

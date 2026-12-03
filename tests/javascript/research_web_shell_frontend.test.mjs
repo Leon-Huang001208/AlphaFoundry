@@ -36,16 +36,25 @@ test('ui_frontend package manifest and lockfile pin the approved React 19 toolch
   }
 });
 
-test('ui_frontend shell.css uses zero bare px > 3px and zero bare hex colors', () => {
-  const css = read('app/research_web/ui_frontend/src/styles/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const barePx = [...css.matchAll(/(\d+(?:\.\d+)?)px\b/g)]
-    .map((m) => Number(m[1]))
-    .filter((value) => value > 3);
-  assert.deepEqual(barePx, [], `Unexpected bare px > 3px: ${barePx.join(', ')}`);
-  const bareHex = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]);
-  assert.deepEqual(bareHex, [], `Unexpected bare hex literals: ${bareHex.join(', ')}`);
-  assert.match(css, /var\(--text\)/);
-  assert.match(css, /var\(--surface\)/);
+test('ui_frontend styles/*.css use zero bare px > 3px and zero bare hex colors', () => {
+  const stylesDir = new URL('app/research_web/ui_frontend/src/styles/', root);
+  const cssFiles = fs.readdirSync(stylesDir).filter((name) => name.endsWith('.css')).sort();
+  assert.ok(cssFiles.includes('shell.css'), 'styles/shell.css must exist');
+
+  for (const fileName of cssFiles) {
+    const raw = fs.readFileSync(new URL(fileName, stylesDir), 'utf8');
+    const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+    const barePx = [...css.matchAll(/(\d+(?:\.\d+)?)px\b/g)]
+      .map((m) => Number(m[1]))
+      .filter((value) => value > 3);
+    assert.deepEqual(barePx, [], `${fileName}: Unexpected bare px > 3px: ${barePx.join(', ')}`);
+    const bareHex = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]);
+    assert.deepEqual(bareHex, [], `${fileName}: Unexpected bare hex literals: ${bareHex.join(', ')}`);
+    if (fileName === 'shell.css') {
+      assert.match(css, /var\(--text\)/);
+      assert.match(css, /var\(--surface\)/);
+    }
+  }
 });
 
 test('ui_frontend entry exports mountResearchShell and health markers while legacy shell remains untouched', () => {
@@ -220,4 +229,69 @@ test('R1 workspace source contracts, shell-bridge models, and app.mjs routing ho
   assert.equal(clawModel.clawCommandView, 'models');
   assert.equal(clawModel.busy, false);
   assert.match(appSource, /!button\.closest\?\.\('\[data-rwb-react-fingpt\]'\)/);
+});
+
+test('all ui_frontend TSX components disallow dangerouslySetInnerHTML and LegacyMarkup (except documented workbench fallback)', async () => {
+  const path = await import('node:path');
+  const url = await import('node:url');
+  const rootDir = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../..');
+  const srcDir = path.join(rootDir, 'app/research_web/ui_frontend/src');
+
+  const collectTsx = (dir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...collectTsx(full));
+      else if (entry.name.endsWith('.tsx')) out.push(full);
+    }
+    return out;
+  };
+
+  const tsxFiles = collectTsx(srcDir).sort();
+  assert.ok(tsxFiles.length > 0, 'expected .tsx files under ui_frontend/src');
+
+  for (const absPath of tsxFiles) {
+    const rel = path.relative(rootDir, absPath);
+    const src = fs.readFileSync(absPath, 'utf8');
+    assert.equal(src.includes('dangerouslySetInnerHTML'), false, `${rel} must not use dangerouslySetInnerHTML`);
+    if (path.basename(absPath) !== 'workbench.tsx') {
+      assert.equal(src.includes('LegacyMarkup'), false, `${rel} must not use LegacyMarkup`);
+    }
+  }
+});
+
+test('Phase 3 M1 workspace-types, workspace-utils, and EventLabSection expose required contracts', () => {
+  const typesSrc = read('app/research_web/ui_frontend/src/workspace-types.ts');
+  for (const iface of [
+    'EventLabSectionProps',
+    'IntelWorkspaceProps',
+    'SimulationWorkspaceProps',
+    'SkillsWorkspaceProps',
+    'ReportsWorkspaceProps',
+    'OperationsWorkspaceProps',
+    'ProgressWorkspaceProps',
+    'AccountHistoryWorkspaceProps',
+    'OverlaysHostProps',
+  ]) {
+    assert.match(typesSrc, new RegExp(`export interface ${iface}\\b`), `workspace-types.ts must export ${iface}`);
+  }
+
+  const utilsSrc = read('app/research_web/ui_frontend/src/workspace-utils.tsx');
+  assert.match(utilsSrc, /export function sanitizeHref\(/);
+  assert.match(utilsSrc, /export function SafeMarkdown\(/);
+  assert.match(utilsSrc, /export function DataTable\(/);
+  assert.equal(utilsSrc.includes('dangerouslySetInnerHTML'), false);
+
+  const eventLabSrc = read('app/research_web/ui_frontend/src/EventLabSection.tsx');
+  assert.match(eventLabSrc, /export function EventLabSection\(/);
+  for (const attr of [
+    'data-event-timeline',
+    'data-event-filter',
+    'data-event-item',
+    'data-event-lab',
+    'data-event-study-run',
+    'data-event-score',
+  ]) {
+    assert.ok(eventLabSrc.includes(attr), `EventLabSection.tsx must preserve ${attr}`);
+  }
 });

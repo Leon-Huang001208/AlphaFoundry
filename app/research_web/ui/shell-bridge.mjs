@@ -15,7 +15,32 @@ import {
   renderLockedWorkflowSummary,
   renderPrimaryRail,
 } from './shell.mjs';
-import { renderActivities, renderDatasets, renderFiles, renderDelivery, statusText } from './views.mjs';
+import { renderActivities, renderDatasets, renderFiles, renderDelivery, statusText, documentCreationPayload, documentEditValue, documentTargets } from './views.mjs';
+import { projectMenuPosition } from './conversation-menus.mjs';
+import { moveStepWithFeedback, newWorkflowStep } from './capability-editor.mjs';
+import { capabilityWorkspaceHash } from './capability-workspace.mjs';
+import { reportHref } from './report-workspace.mjs';
+import { startWorkbenchQuery } from './workbench.mjs';
+import { intelWorkspaceModel } from './intel-bridge.mjs';
+import { simulationWorkspaceModel } from './simulation-bridge.mjs';
+import { skillsWorkspaceModel, reportsWorkspaceModel } from './skills-reports-bridge.mjs';
+import {
+  operationsWorkspaceModel,
+  progressWorkspaceModel,
+  accountHistoryWorkspaceModel,
+  overlaysHostModel,
+} from './ops-bridge.mjs';
+
+export {
+  intelWorkspaceModel,
+  simulationWorkspaceModel,
+  skillsWorkspaceModel,
+  reportsWorkspaceModel,
+  operationsWorkspaceModel,
+  progressWorkspaceModel,
+  accountHistoryWorkspaceModel,
+  overlaysHostModel,
+};
 
 const PAGE_LABELS = {
   fingpt: 'FinGPT',
@@ -1293,5 +1318,1065 @@ export function assetWorkspaceModel({
     onSelectSymbol,
     onRefresh,
     onHandoffToFinGPT,
+  };
+}
+
+export function createPhase3ModelBuilders(ctx) {
+  const {
+    root, api, controller, state, catalog,
+    getPageGeneration, getSuccess, setSuccess, getHistoryFilter, setHistoryFilter,
+    getWorkbenchBusy, setWorkbenchBusy, getWorkbenchQueries, setWorkbenchQueries, workbenchDrafts, workbenchOwner,
+    etfState, getFrameworkState, getFrameworkBot, setFrameworkBot, getCloseFrameworkStream, setCloseFrameworkStream,
+    frameworkEmbedBridge, bindFrameworkIframe, loadFrameworkPage, sendFrameworkQuestion, verifyFrameworkQuestion,
+    getAutomationFormOpen, setAutomationFormOpen, getAutomationBusy,
+    getOperationsRange, setOperationsRange, operationsData, loadOperations,
+    getReportWorkflowDetail, getReportPageLoading, getReportPageError, getReportWorkflowBusy,
+    reportWorkflowsAllowed, loadReportPage, reportOperations,
+    qaActive, visibleSessions, isDossierRoute, render, showRoute, loadCatalog, loadWorkbench, closeProjectEditor, safeLog,
+    intelController, discoveryController, hotController, dossierController, eventLabController, strategyController,
+    aihotController, capabilityController, capabilityActions, mcpController, automationForms, researchBots,
+    clawActions, progress, pluginWorkspace, sessionActions, conversationNavigation, scenarioController,
+    reactOverlays, openSessionOverlayDialog,
+  } = ctx;
+
+  function buildSyntheticForm(dataset = {}, values = {}) {
+    const form = ctx.document.createElement('form');
+    for (const [k, v] of Object.entries(dataset)) {
+      if (v !== undefined && v !== null) form.dataset[k] = String(v);
+    }
+    for (const [name, raw] of Object.entries(values || {})) {
+      const items = Array.isArray(raw) ? raw : [raw];
+      for (const item of items) {
+        if (item === undefined || item === null || item === false) continue;
+        const input = ctx.document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = item === true ? 'on' : String(item);
+        form.appendChild(input);
+      }
+    }
+    return form;
+  }
+
+  async function runWorkbenchSearchQuery(section, payload) {
+    if (getWorkbenchBusy()) return;
+    const current = workbenchOwner();
+    const capId = section === 'market' ? 'search_news' : section === 'industry' ? 'search_research' : 'search_announcements';
+    const query = {
+      capability: capId,
+      source: String(payload?.source || 'auto'),
+      parameters: {
+        ...(payload?.query ? { query: String(payload.query) } : {}),
+        ...(payload?.limit ? { limit: Number(payload.limit) } : {}),
+      },
+    };
+    workbenchDrafts.set(section, query);
+    setWorkbenchBusy(true);
+    state.error = '';
+    render();
+    try {
+      let record = await startWorkbenchQuery(api, section, query, getWorkbenchQueries(), current);
+      if (!current()) return;
+      setWorkbenchQueries([...getWorkbenchQueries().filter(item => item.id !== record.id), record]);
+      render();
+      for (let attempt = 0; attempt < 80 && record.status === 'running' && current(); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        if (!current()) return;
+        record = await api.dataQuery(record.id);
+        if (!current()) return;
+        setWorkbenchQueries([...getWorkbenchQueries().filter(item => item.id !== record.id), record]);
+        render();
+      }
+      if (record.status === 'completed') setSuccess('真实数据快照已生成，可交给 FinGPT 或 Claw。');
+      else if (record.status === 'failed') state.error = `查询失败：${record.failure_code || '未知错误'}`;
+    } catch (error) {
+      if (current()) state.error = error.message;
+      safeLog('business_query_failed', { section, code: error.code || 'request_failed' });
+    } finally {
+      if (current()) { setWorkbenchBusy(false); render(); }
+    }
+  }
+
+  async function handoffWorkbenchSearchQuery(mode, section) {
+    const latest = [...getWorkbenchQueries()].filter(q => q?.section === section).sort((a, b) => (b?.created_at || 0) - (a?.created_at || 0))[0];
+    const datasetId = latest?.dataset?.dataset_id;
+    if (getWorkbenchBusy() || !latest?.session_id || !datasetId) return;
+    const current = workbenchOwner();
+    setWorkbenchBusy(true);
+    state.error = '';
+    render();
+    try {
+      const manifest = await api.datasetManifest(latest.session_id, datasetId);
+      if (!current()) return;
+      if (!manifest.query?.parameters) throw new Error('查询快照缺少原始参数，无法交接。');
+      const result = await api.handoff({
+        source_session_id: latest.session_id,
+        target_mode: mode,
+        section,
+        dataset_ids: [datasetId],
+        context: { section, source: manifest.query.source, parameters: manifest.query.parameters, requested_at: manifest.retrieved_at, as_of: manifest.as_of },
+      }, crypto.randomUUID());
+      if (!current()) return;
+      const destination = result.mode === 'fingpt' && qaActive() ? 'qa' : result.mode;
+      ctx.history.pushState(null, '', `#/${destination}?session=${encodeURIComponent(result.session_id)}`);
+      const targetTicket = getPageGeneration() + 1;
+      await showRoute();
+      if (getPageGeneration() !== targetTicket || state.route.page !== destination || state.route.sessionId !== result.session_id) return;
+      controller.setDraft(result.draft || '请基于冻结的页面资料继续研究。');
+      setSuccess('页面参数和数据集已冻结到新会话，确认草稿后再发送。');
+      await loadCatalog(['sessions']);
+      if (targetTicket === getPageGeneration()) render();
+    } catch (error) {
+      if (current()) state.error = error.message;
+      safeLog('business_handoff_failed', { section, code: error.code || 'request_failed' });
+    } finally {
+      if (current()) { setWorkbenchBusy(false); render(); }
+    }
+  }
+
+  function buildOverlaysModel() {
+    const nav = conversationNavigation.state(state.route.page);
+    const mode = state.route.page;
+    const moveMenuFor = () => {
+      const btn = root.querySelector('.session-action-menu [data-nav-move-menu]');
+      const rect = btn?.getBoundingClientRect?.() || { left: 8, right: 200, top: 8 };
+      const owner = btn?.closest?.('.session-action-menu')?.getBoundingClientRect?.() || rect;
+      return projectMenuPosition({ left: owner.left, right: owner.right, top: rect.top }, { width: ctx.window.innerWidth, height: ctx.window.innerHeight });
+    };
+    return overlaysHostModel({
+      renameDialog: reactOverlays.rename ? { open: true, ...reactOverlays.rename } : null,
+      deleteDialog: reactOverlays.del ? { open: true, ...reactOverlays.del } : null,
+      purgeDialog: reactOverlays.purge ? { open: true, ...reactOverlays.purge } : null,
+      documentEditor: reactOverlays.doc,
+      projectEditor: nav?.editor ? { open: true, id: nav.editor.id || null, name: nav.editor.name || '', busy: Boolean(nav.busy), error: nav.error || '' } : null,
+      sessionMenu: sessionActions.sessionMenu,
+      navigation: nav,
+      sessions: catalog.sessions,
+      activeSessionId: state.detail?.id || null,
+      scenarioState: scenarioController.state,
+      onRenameChange: (title) => { if (reactOverlays.rename) { reactOverlays.rename.title = title; render(); } },
+      onRenameSubmit: async (titleVal) => {
+        const dlg = reactOverlays.rename;
+        const trimmed = String(titleVal ?? dlg?.title ?? '').trim();
+        if (!dlg?.sessionId || !trimmed || dlg.busy) {
+          if (dlg) { dlg.error = '会话名称不能为空。'; render(); }
+          return;
+        }
+        dlg.busy = true; dlg.error = ''; render();
+        try {
+          const result = await api.rename(dlg.sessionId, trimmed);
+          if (state.detail?.id === dlg.sessionId) state.detail.title = result.title || trimmed;
+          reactOverlays.rename = null;
+          setSuccess('会话名称已更新。');
+          await loadCatalog(['sessions']);
+        } catch (error) { if (reactOverlays.rename === dlg) dlg.error = error.message; }
+        finally { if (reactOverlays.rename === dlg) dlg.busy = false; render(); }
+      },
+      onRenameCancel: () => { reactOverlays.rename = null; render(); },
+      onDeleteConfirm: async () => {
+        const dlg = reactOverlays.del;
+        if (!dlg?.sessionId || dlg.busy) return;
+        const removed = catalog.sessions.find(s => s.id === dlg.sessionId) || { id: dlg.sessionId, mode: state.route.page };
+        dlg.busy = true; dlg.error = ''; render();
+        try {
+          await api.deleteSession(removed.id);
+          reactOverlays.del = null;
+          setSuccess('会话已移至“已删除”，将在 30 天后永久删除。');
+          if (state.route.sessionId === removed.id) {
+            ctx.history.pushState(null, '', `#/${researchSessionPage(removed)}`);
+            await showRoute();
+          }
+          await loadCatalog(['sessions']);
+        } catch (error) { if (reactOverlays.del === dlg) dlg.error = error.message; }
+        finally { if (reactOverlays.del === dlg) dlg.busy = false; render(); }
+      },
+      onDeleteCancel: () => { reactOverlays.del = null; render(); },
+      onPurgeConfirm: async () => {
+        const dlg = reactOverlays.purge;
+        if (!dlg?.sessionId || dlg.busy) return;
+        dlg.busy = true; dlg.error = ''; render();
+        try {
+          await api.purgeSession(dlg.sessionId);
+          reactOverlays.purge = null;
+          setSuccess('会话及其 DSH 日志、附件、数据集和产物已永久删除。');
+          await loadCatalog(['deletedSessions', 'sessions']);
+        } catch (error) { if (reactOverlays.purge === dlg) dlg.error = error.message; }
+        finally { if (reactOverlays.purge === dlg) dlg.busy = false; render(); }
+      },
+      onPurgeCancel: () => { reactOverlays.purge = null; render(); },
+      onDocumentDraftChange: (patch) => {
+        if (!reactOverlays.doc) return;
+        reactOverlays.doc.draft = { ...(reactOverlays.doc.draft || {}), ...(patch || {}) };
+      },
+      onDocumentTargetChange: (targetIndex) => {
+        const ed = reactOverlays.doc;
+        if (!ed) return;
+        const sel = documentTargets(ed.result)[Number(targetIndex)];
+        if (sel) {
+          ed.draft = { target: Number(targetIndex), value: sel.value ?? '', value_type: typeof sel.value === 'number' ? 'number' : typeof sel.value === 'boolean' ? 'boolean' : 'string', mode: ed.draft?.mode || 'file' };
+          render();
+        }
+      },
+      onDocumentCreateSubmit: async (values) => {
+        const ed = reactOverlays.doc;
+        if (!ed || ed.busy || ed.sessionId !== state.detail?.id) return;
+        ed.draft = { ...(values || {}) };
+        let body;
+        try { body = documentCreationPayload({ ...ed.draft, format: ed.creating }); }
+        catch (error) { ed.error = error.message; render(); return; }
+        ed.busy = true; ed.error = ''; render();
+        try {
+          const result = await api.documentOperation(ed.sessionId, body);
+          if (reactOverlays.doc !== ed || ed.sessionId !== state.detail?.id) return;
+          ed.lastResult = result;
+          if (result.status !== 'completed' || !result.output) { ed.error = '生成未完成：' + (result.code || result.status); return; }
+          const read = await api.documentOperation(ed.sessionId, { format: body.format, operation: 'read', mode: 'file', file_id: result.output.id });
+          if (reactOverlays.doc !== ed || ed.sessionId !== state.detail?.id) return;
+          if (read.status !== 'completed') { ed.error = '文件已生成，但读回未完成；可刷新文件列表下载。'; return; }
+          ed.creating = null; ed.file = result.output; ed.result = { ...read, output: result.output }; ed.draft = null;
+          await showRoute();
+        } catch (error) { if (reactOverlays.doc === ed) ed.error = error.message; }
+        finally { ed.busy = false; render(); }
+      },
+      onDocumentEditSubmit: async (values) => {
+        const ed = reactOverlays.doc;
+        if (!ed || ed.busy || ed.sessionId !== state.detail?.id) return;
+        const target = documentTargets(ed.result)[Number(values?.target)];
+        if (!target) return;
+        const rawVal = String(values?.value ?? '');
+        const valType = String(values?.value_type || 'string');
+        const opMode = String(values?.mode || 'file');
+        const change = { ...target.change };
+        if (change.kind === 'cell') {
+          try { change.value = documentEditValue(rawVal, valType); }
+          catch (error) { ed.error = error.message; render(); return; }
+        } else change.text = rawVal;
+        ed.draft = { target: Number(values?.target), value: rawVal, mode: opMode, value_type: valType };
+        ed.busy = true; ed.error = ''; render();
+        try {
+          const result = await api.documentOperation(ed.sessionId, { format: ed.result.format, operation: 'modify', mode: opMode, file_id: ed.file.id, expected_sha256: ed.result.sha256, changes: [change] });
+          if (reactOverlays.doc !== ed || state.detail?.id !== ed.sessionId) return;
+          ed.lastResult = result;
+          if (result.status === 'completed' && result.output) {
+            const read = await api.documentOperation(ed.sessionId, { format: result.format, operation: 'read', mode: 'file', file_id: result.output.id });
+            if (reactOverlays.doc !== ed || state.detail?.id !== ed.sessionId) return;
+            if (read.status !== 'completed') { ed.error = '新文件已生成，但读回未完成；原编辑内容仍保留。'; return; }
+            ed.file = result.output; ed.result = { ...read, output: result.output }; ed.draft = null;
+            await showRoute();
+          } else ed.error = `未完成修改：${result.code || result.status}`;
+        } catch (error) { if (reactOverlays.doc === ed) ed.error = error.message; }
+        finally { ed.busy = false; render(); }
+      },
+      onDocumentClose: () => { reactOverlays.doc = null; render(); },
+      onProjectEditorChange: (name) => { if (nav?.editor) nav.editor.name = name; },
+      onProjectEditorSubmit: async (name) => {
+        if (!nav?.editor) return;
+        const saved = await conversationNavigation.projectSave(mode, name, nav.editor.id);
+        if (saved && state.route.page === mode) root.querySelector('[data-nav-project-create]')?.focus({ preventScroll: true });
+      },
+      onProjectEditorClose: () => closeProjectEditor(),
+      onSessionMenuAction: async (action, payload) => {
+        const sid = payload?.sessionId;
+        if (action === 'rename') { openSessionOverlayDialog('rename', sid); return; }
+        if (action === 'delete') { openSessionOverlayDialog('delete', sid); return; }
+        if (action === 'open-move' && sessionActions.sessionMenu) {
+          sessionActions.sessionMenu.move = moveMenuFor();
+          render();
+          return;
+        }
+        if (action === 'pin') {
+          const saved = await conversationNavigation.pin(mode, { kind: 'session', id: sid });
+          if (saved) conversationNavigation.revealSession(mode, sid, catalog.sessions);
+          sessionActions.sessionMenu = null; render();
+          return;
+        }
+        if (action === 'order') {
+          await conversationNavigation.reorder(mode, 'pinned', { kind: 'session', id: sid }, Number(payload?.delta));
+          sessionActions.sessionMenu = null; render();
+          return;
+        }
+        if (action === 'move-target') {
+          const row = catalog.sessions.find(item => item.id === sid && item.mode === mode);
+          if (row && (row.project_id || 'default') !== payload?.projectId) {
+            const moved = await conversationNavigation.moveSession(mode, row.id, payload.projectId);
+            if (moved) conversationNavigation.revealSession(mode, row.id, catalog.sessions);
+          }
+          sessionActions.sessionMenu = null; render();
+        }
+      },
+      onSessionMenuHoverMove: (open) => {
+        if (!sessionActions.sessionMenu) return;
+        if (open) {
+          if (!sessionActions.sessionMenu.move) {
+            sessionActions.sessionMenu.move = moveMenuFor();
+            render();
+          }
+        } else if (sessionActions.sessionMenu.move) {
+          sessionActions.sessionMenu.move = null;
+          render();
+        }
+      },
+      onSessionMenuClose: () => {
+        if (!sessionActions.sessionMenu) return;
+        sessionActions.sessionMenu = null;
+        render();
+      },
+      onScenarioFieldChange: (field, value) => {
+        if (field === 'source_session') { void scenarioController.selectMaterialSession(value); return; }
+        if (field === 'source_browse') { void scenarioController.selectSourceSession(value); return; }
+        const nextVal = field === 'material_ids' && Array.isArray(value) && scenarioController.state.context?.workspace_material
+          ? [...value, `file:${scenarioController.state.context.workspace_material.file_id}`]
+          : value;
+        scenarioController.edit(field, nextVal);
+      },
+      onScenarioPreview: () => void scenarioController.preview(),
+      onScenarioFreeze: () => void scenarioController.prepare(),
+      onScenarioLookup: () => void scenarioController.lookup(),
+      onScenarioOpen: () => void scenarioController.handle({ type: 'click', preventDefault() {}, target: { closest: () => ({ dataset: { scenarioAction: 'open' } }) } }),
+      onScenarioIndependent: () => void scenarioController.handle({ type: 'click', preventDefault() {}, target: { closest: () => ({ dataset: { scenarioAction: 'independent' } }) } }),
+      onScenarioClose: () => scenarioController.close(),
+    });
+  }
+
+  function buildEventLabCallbacks() {
+    const el = eventLabController;
+    const click = (dataset) => el.handle({ type: 'click', target: { closest: (sel) => sel === '.event-lab' ? true : sel === 'button' ? { disabled: false, dataset } : null } });
+    const submit = (attr, values, extraDataset = {}) => {
+      const form = buildSyntheticForm(extraDataset, values);
+      form.setAttribute(attr, '');
+      return el.handle({ type: 'submit', preventDefault() {}, target: { closest: (sel) => sel === 'form' ? form : sel === '.event-lab' ? true : null } });
+    };
+    return {
+      onFilterChange: (filters) => { el.state.filters = { ...(filters || {}) }; render(); },
+      onApplyFilters: (filters) => { el.state.filters = { ...(filters || {}) }; void el.load(); },
+      onSelectEvent: (id, selected) => {
+        el.state.selected = selected ? [...new Set([...el.state.selected, id])] : el.state.selected.filter(v => v !== id);
+        render();
+      },
+      onOpenEventDetail: (id) => void click({ eventDetail: id }),
+      onConfirmEvent: (ids) => { el.state.selected = ids || []; void click({ eventAction: 'confirm' }); },
+      onRejectEvent: (ids) => { el.state.selected = ids || []; void click({ eventAction: 'reject' }); },
+      onFreezeEvent: (ids) => { el.state.selected = ids || []; void click({ eventAction: 'freeze' }); },
+      onOpenCoverage: () => void click({ eventAction: 'coverage' }),
+      onLoadMore: () => void click({ eventAction: 'more' }),
+      onCloseDetail: () => void click({ eventAction: 'close' }),
+      onViewEventVersions: (id) => void click({ eventVersions: id }),
+      onViewEventVersion: (id, revision) => void click({ eventId: id, eventVersion: String(revision) }),
+      onViewLatestEvent: (id) => void click({ eventLatest: id }),
+      onContinueSource: (jobId) => void click({ sourceNext: jobId }),
+      onCreateEvent: (p) => void submit('data-event-create', { title: p.title, category: p.category, occurrence_start: p.occurrenceStart, occurrence_end: p.occurrenceEnd || '', market: p.markets || [], lifecycle: p.lifecycle, description: p.description || '' }),
+      onMergeEvents: (p) => void submit('data-event-merge', { title: p.title, reason: p.reason }),
+      onReviseEvent: (p) => void submit('data-event-revise', { title: p.title, category: p.category, occurrence_start: p.occurrenceStart, occurrence_end: p.occurrenceEnd || '', date_precision: p.datePrecision, market: p.markets || [], lifecycle: p.lifecycle, description: p.description || '', reason: p.reason }, { eventId: p.eventId, eventRevision: String(p.expectedRevision) }),
+      onSplitEvent: (p) => {
+        const c = p.children || [];
+        void submit('data-event-split', { reason: p.reason, child_0_title: c[0]?.title || '', child_0_occurrence_start: c[0]?.occurrenceStart || '', child_0_occurrence_end: c[0]?.occurrenceEnd || '', child_1_title: c[1]?.title || '', child_1_occurrence_start: c[1]?.occurrenceStart || '', child_1_occurrence_end: c[1]?.occurrenceEnd || '' }, { eventId: p.eventId, eventRevision: String(p.expectedRevision) });
+      },
+      onRefreshSource: (p) => void submit('data-event-source', { source: p.source, ...(p.year ? { year: p.year } : {}) }),
+      onSelectScheduleSource: (sourceId) => { el.state.scheduleSource = sourceId; render(); },
+      onSaveSchedule: (p) => void submit('data-event-schedule', { source: p.source, enabled: Boolean(p.enabled), interval_hours: p.intervalHours }),
+      onStudyDraftChange: (patch) => {
+        el.state.studyDraft ||= {};
+        const next = {};
+        if ('familyId' in patch) next.family_id = patch.familyId;
+        if ('title' in patch) next.title = patch.title;
+        if ('indexId' in patch) next.index_id = patch.indexId;
+        if ('bundleId' in patch) next.bundle_id = patch.bundleId;
+        if ('role' in patch) next.role = patch.role;
+        if ('family' in patch) next.family = patch.family;
+        if ('rule' in patch) next.rule = patch.rule;
+        if ('direction' in patch) next.direction = patch.direction;
+        if ('freezeId' in patch) next.freeze_id = patch.freezeId;
+        Object.assign(el.state.studyDraft, next);
+        render();
+      },
+      onCreateStudy: (draft) => void submit('data-event-study', { family_id: draft.familyId, title: draft.title, index_id: draft.indexId, bundle_id: draft.bundleId, role: draft.role, family: draft.family, rule: draft.rule, direction: draft.direction, freeze_id: draft.freezeId }),
+      onImportStudySource: (kind, values) => {
+        const attrMap = { prices: 'data-event-import', calendar: 'data-event-calendar', native: 'data-event-native', link: 'data-event-links' };
+        if (attrMap[kind]) void submit(attrMap[kind], values || {});
+      },
+      onAnalyzeStudy: (id) => void click({ studyAnalyze: id }),
+      onPreflightStudy: (id) => void click({ studyPreflight: id }),
+      onViewStudyDetail: (id) => void click({ studyDetail: id }),
+      onViewStudyHistory: (id) => void click({ studyHistory: id }),
+      onViewStudyRun: (id) => void click({ studyRun: id }),
+      onToggleStudySelection: (id, selected) => {
+        el.state.studySelection = selected ? [...new Set([...(el.state.studySelection || []), id])] : (el.state.studySelection || []).filter(v => v !== id);
+        render();
+      },
+      onSealStudies: (ids) => void submit('data-event-seal', { study_id: ids || [] }),
+      onEvaluateBatch: (batchId, ack) => void submit('data-event-evaluate', { batch_id: batchId, acknowledge: Boolean(ack) }),
+      onRunStudy: (p) => void submit('data-event-score', { inputs_id: p.inputsId, validation_id: p.validationId || '', overlay_id: p.overlayIds || [] }),
+      onViewScoreDetail: (id) => void click({ scoreDetail: id }),
+    };
+  }
+
+  function buildIntelModel() {
+    const ev = buildEventLabCallbacks();
+    const disClick = (action, id = '') => discoveryController.handle({ type: 'click', preventDefault() {}, target: { closest: (sel) => sel === '.discovery-page' ? true : sel === '[data-discovery-action]' ? { dataset: { discoveryAction: action, id: String(id), index: String(id) } } : null, matches: () => false } });
+    const hotDsMap = { channelId: 'channel', sort: 'sort', eventId: 'event', runId: 'run', briefId: 'brief', version: 'version', followId: 'follow', planId: 'plan', sourceId: 'source' };
+    const dossierClick = (action, extra = {}) => dossierController.handle({ type: 'click', preventDefault() {}, target: { closest: (sel) => sel === '[data-dossier-workspace]' ? true : sel === '[data-dossier-action]' ? { dataset: { dossierAction: action, ...extra } } : null } });
+    return intelWorkspaceModel({
+      route: state.route,
+      state,
+      intelController,
+      discoveryController,
+      dossierController,
+      hotController,
+      eventResearch: eventLabController,
+      aihotState: aihotController.state,
+      catalog,
+      workbench: {
+        queryDraft: workbenchDrafts.get(state.route.section || 'market'),
+        queries: getWorkbenchQueries(),
+        busy: getWorkbenchBusy(),
+      },
+      notices: [],
+      callbacks: {
+        onEventFilterChange: ev.onFilterChange,
+        onEventApplyFilters: ev.onApplyFilters,
+        onEventSelect: ev.onSelectEvent,
+        onEventOpenDetail: ev.onOpenEventDetail,
+        onEventConfirm: ev.onConfirmEvent,
+        onEventReject: ev.onRejectEvent,
+        onEventFreeze: ev.onFreezeEvent,
+        onEventOpenCoverage: ev.onOpenCoverage,
+        onEventLoadMore: ev.onLoadMore,
+        onEventCreate: ev.onCreateEvent,
+        onEventMerge: ev.onMergeEvents,
+        onEventRevise: ev.onReviseEvent,
+        onEventSplit: ev.onSplitEvent,
+        onEventViewVersions: ev.onViewEventVersions,
+        onEventViewVersion: ev.onViewEventVersion,
+        onEventViewLatest: ev.onViewLatestEvent,
+        onEventRefreshSource: ev.onRefreshSource,
+        onEventSelectScheduleSource: ev.onSelectScheduleSource,
+        onEventSaveSchedule: ev.onSaveSchedule,
+        onEventContinueSource: ev.onContinueSource,
+        onEventCloseDetail: ev.onCloseDetail,
+        onRefresh: () => {
+          if (state.route.page === 'aihot') void aihotController.refresh();
+          else if (isDossierRoute(state.route)) void Promise.all([dossierController.load(), dossierController.state.mode === 'dossiers' ? dossierController.loadDetail() : Promise.resolve()]);
+          else if (state.route.intelTab === 'discovery') void disClick('refresh');
+          else if (state.route.intelTab === 'hot' || state.route.section === 'hot') void hotController.action({ dataset: { hotAction: 'refresh' } });
+          else if (state.route.intelTab === 'search') void loadWorkbench();
+          else { intelController.cancel(); void intelController.load({ refresh: true }); }
+        },
+        onIntelFilterChange: (patch = {}) => {
+          Object.assign(intelController.state, patch);
+          intelController.state.limit = 20;
+          if ('platform' in patch) intelController.state.account = 'all';
+          if ('impact' in patch) {
+            intelController.cancel(); intelController.closeDetail();
+            const cur = intelController.state.entries?.[intelController.state.tab];
+            if (cur) cur.data = null;
+            void intelController.load();
+          } else render();
+        },
+        onIntelStockSubmit: (code) => {
+          intelController.state.code = String(code || '').trim();
+          intelController.state.stockError = /^[0-9]{6}$/.test(intelController.state.code) ? '' : '请输入六位 A 股代码，例如 600519。';
+          if (!intelController.state.stockError) {
+            intelController.cancel(); intelController.state.limit = 20;
+            const cur = intelController.state.entries?.[intelController.state.tab];
+            if (cur) cur.data = null;
+            void intelController.load();
+          } else render();
+        },
+        onIntelAction: (action, id) => {
+          if (action === 'refresh') { intelController.cancel(); void intelController.load({ refresh: true }); }
+          else if (action === 'event' || action === 'report') void intelController.openDetail(action, id);
+          else if (action === 'close') intelController.closeDetail();
+          else if (action === 'detail-retry') void intelController.openDetail(intelController.state.detailKind, intelController.state.detailId);
+          else if (action === 'more') { intelController.state.limit = Number(intelController.state.limit || 20) + 20; render(); }
+          else if (action === 'wsc-more') void intelController.load({ more: true });
+          else if (action === 'industry') { intelController.state.industry = id || ''; intelController.state.limit = 20; render(); }
+          else if (action === 'report-prev' || action === 'report-next') {
+            intelController.cancel(); intelController.closeDetail();
+            const cur = intelController.state.entries?.[intelController.state.tab];
+            if (cur) { cur.offset = Math.max(0, (cur.offset || 0) + (action === 'report-next' ? 20 : -20)); cur.data = null; }
+            void intelController.load();
+          } else if (action === 'handoff') {
+            const title = intelController.state.detail?.event?.title || intelController.state.detail?.title || '';
+            const dest = qaActive() ? 'qa' : 'fingpt';
+            ctx.history.pushState(null, '', `#/${dest}`);
+            void showRoute().then(() => {
+              if (title) controller.setDraft(`请基于外部情报「${title}」核查相关研究依据与后续影响。`);
+              render();
+            });
+          }
+        },
+        onDiscoveryAction: (action, id) => void disClick(action, id),
+        onDiscoveryFilterChange: (key, value) => {
+          if (key === 'query') discoveryController.state.query = String(value || '');
+          else if (key === 'publisher') { discoveryController.state.publisher = String(value || ''); discoveryController.state.selected = ''; discoveryController.state.drawer = null; }
+          else if (key === 'associationEvent') discoveryController.state.associationEvent = String(value || '');
+          else { discoveryController.state.filters[key] = String(value || ''); discoveryController.state.selected = ''; discoveryController.state.drawer = null; }
+          render();
+        },
+        onDiscoveryDraftChange: (field, value) => { discoveryController.editDraft(field, value); render(); },
+        onDiscoverySubmit: (kind) => { if (kind === 'research') void discoveryController.prepare(); else void discoveryController.saveTrack(); },
+        onHotAction: (action, payload = {}) => {
+          const dataset = { hotAction: action };
+          for (const [k, v] of Object.entries(payload || {})) if (v !== undefined && v !== null) dataset[hotDsMap[k] || k] = String(v);
+          void hotController.action({ dataset });
+        },
+        onHotSubmit: (formKind, values) => {
+          const ds = { hotForm: formKind };
+          if (formKind === 'research-execute' && values?.runId) ds.hotRun = String(values.runId);
+          const normalizedValues = formKind === 'source' && values
+            ? { ...values, useCatalog: values.useCatalog === true || values.useCatalog === 'true' || values.useCatalog === 'on' ? 'on' : false }
+            : values;
+          void hotController.submit(buildSyntheticForm(ds, normalizedValues));
+        },
+        onHotSelectMaterial: (materialId, selected) => hotController.selectMaterial(materialId, selected),
+        onDossierAction: (action, payload = {}) => {
+          if (action === 'refresh') void Promise.all([dossierController.load(), dossierController.state.mode === 'dossiers' ? dossierController.loadDetail() : Promise.resolve()]);
+          else if (action === 'select' && payload?.dossierId) { ctx.history.pushState(null, '', `#/assets?view=dossiers&dossier=${encodeURIComponent(payload.dossierId)}`); void showRoute(); }
+          else if (action === 'form') { dossierController.state.form = dossierController.state.form === payload?.form ? '' : (payload?.form || ''); dossierController.state.review = null; render(); }
+          else if (action === 'archive') void dossierController.mutate('archive', { archived: !dossierController.state.detail?.archived }, (body, options) => api.updateDossier(dossierController.state.id, body, options));
+          else if (action === 'scan') void dossierClick('scan');
+          else if (action === 'tracking') void dossierController.mutate('tracking', { enabled: dossierController.state.detail?.tracking?.enabled !== true }, (body, options) => api.setDossierTracking(dossierController.state.id, body, options), { close: false });
+          else if (action === 'revise') void dossierClick('revise', { id: payload?.recordId || '' });
+          else if (action === 'evidence') void dossierController.evidence(payload?.evidenceId);
+          else if (action === 'link-preview') void dossierController.evidence(payload?.linkId, 'link');
+          else if (action === 'close-preview') { dossierController.state.preview = null; dossierController.state.previewError = ''; render(); }
+          else if (action === 'confirm-import' && dossierController.state.review) void dossierController.submit(dossierController.state.review.name, dossierController.state.review.values, { expectedRevision: dossierController.state.review.revision });
+          else if (action === 'edit-import') { dossierController.state.review = null; render(); }
+          else if (action === 'handoff') void dossierController.prepare({ mode: payload?.mode, action: payload?.action || dossierController.state.forms?.handoff?.action || 'update_view' });
+          else if (action === 'more') void dossierController.load({ more: true });
+          else if (action === 'timeline-more') void dossierClick('timeline-more');
+        },
+        onDossierFilterChange: (key, value) => {
+          dossierController.state[key] = value;
+          if (key === 'handoffAction') { dossierController.state.forms.handoff = { ...(dossierController.state.forms.handoff || {}), action: value }; }
+          if (key === 'includeArchived') void dossierController.load();
+          else render();
+        },
+        onDossierSubmit: (formName, values) => {
+          if (['evidence', 'link'].includes(formName)) {
+            dossierController.state.forms[formName] = values;
+            dossierController.state.review = { name: formName, values, revision: dossierController.state.detail?.revision };
+            render();
+          } else void dossierController.submit(formName, values);
+        },
+        onSearchSubmit: (payload) => void runWorkbenchSearchQuery(state.route.section || 'market', payload),
+        onSearchHandoff: (mode) => void handoffWorkbenchSearchQuery(mode, state.route.section || 'market'),
+        onAihotAction: (action, payload = {}) => {
+          if (action === 'refresh') void aihotController.refresh();
+          else if (action === 'load-month' && payload.month) void aihotController.loadMonth(payload.month);
+          else if (action === 'toggle-month' && payload.month) aihotController.toggleMonth(payload.month, payload.open !== 'false');
+          else if (action === 'story-view') aihotController.setStoryView({ filter: payload.filter, order: payload.order });
+          else if (action === 'load-group') void aihotController.loadGroup();
+          else if (action === 'copy') void aihotController.copy(payload.kind || 'link');
+          else if (action === 'download') aihotController.download();
+          else if (action === 'news-source' && payload.id) void aihotController.management.action('source.detail', { id: payload.id });
+          else if (action === 'news-new') { aihotController.management.state.selection = null; aihotController.management.state.draft = null; aihotController.management.state.preview = null; render(); }
+          else if (action === 'news-submit' && payload.form) {
+            const { form: formKind, ...fields } = payload;
+            void aihotController.management.submit(buildSyntheticForm({ newsForm: formKind }, fields));
+          }
+          else if (action === 'brief' || action === 'handoff') {
+            const itemTitle = aihotController.state.detail?.title || aihotController.state.report?.title || 'AI 热点资讯';
+            const dest = qaActive() ? 'qa' : 'fingpt';
+            ctx.history.pushState(null, '', `#/${dest}`);
+            void showRoute().then(() => {
+              controller.setDraft(action === 'brief' ? `请整理「${itemTitle}」的研究简报与核查要点。` : `请基于「${itemTitle}」继续深入研究并核实原文来源。`);
+              render();
+            });
+          }
+        },
+      },
+    });
+  }
+
+  function buildSimulationModel() {
+    const sc = strategyController;
+    const stClick = (dataset) => sc.handle({ type: 'click', target: { closest: (sel) => sel === '.strategy-validation' ? true : { dataset } } });
+    const fwState = getFrameworkState();
+    const fwBot = getFrameworkBot();
+    return simulationWorkspaceModel({
+      route: state.route,
+      state,
+      frameworkState: fwState,
+      frameworkBot: { ...fwBot, bridgeReady: frameworkEmbedBridge.ready(state.route.frameworkSlug, fwState.data?.snapshot?.revision) },
+      frameworkEmbedBridge,
+      strategyController,
+      eventResearch: eventLabController,
+      etfState,
+      notices: [],
+      callbacks: {
+        onRefresh: () => {
+          if (state.route.page === 'frameworks') void loadFrameworkPage();
+          else if (state.route.simulationView === 'strategies') void stClick({ strategyAction: 'reload' });
+          else if (['events', 'scores'].includes(state.route.simulationView)) void eventLabController.load();
+          else void loadWorkbench();
+        },
+        onFrameworkRetry: () => void loadFrameworkPage(),
+        onFrameworkAnchor: (anchor) => {
+          if (state.route.frameworkTab === anchor) return;
+          ctx.history.replaceState(null, '', `#/frameworks/${encodeURIComponent(state.route.frameworkSlug || '')}?tab=${encodeURIComponent(anchor)}`);
+          state.route.frameworkTab = anchor;
+          render();
+        },
+        onFrameworkBotOpen: () => {
+          if (!frameworkEmbedBridge.ready(state.route.frameworkSlug, getFrameworkState().data?.snapshot?.revision)) return;
+          getFrameworkBot().open = true;
+          render();
+        },
+        onFrameworkBotClose: () => {
+          const bot = getFrameworkBot();
+          if (bot.errorCode === 'framework_snapshot_changed') {
+            getCloseFrameworkStream()(); setCloseFrameworkStream(() => {});
+            setFrameworkBot({ open: false, mode: 'explain', sessionId: '', detail: null, draft: '', busy: false, error: '', errorCode: '' });
+          } else bot.open = false;
+          render();
+        },
+        onFrameworkBotDraftChange: (value) => { getFrameworkBot().draft = value; render(); },
+        onFrameworkBotSubmit: (question) => { getFrameworkBot().draft = question; void sendFrameworkQuestion(question); },
+        onFrameworkBotVerify: () => void verifyFrameworkQuestion(getFrameworkBot().draft),
+        onBindFrameworkIframe: (el, slug, revision) => bindFrameworkIframe(el, slug, revision),
+        onEtfReplaySubmit: async (file) => {
+          if (getWorkbenchBusy()) return;
+          if (!file || file.size > 8 * 1024 * 1024) { state.error = '输入文件须小于 8 MiB'; render(); return; }
+          const current = workbenchOwner();
+          setWorkbenchBusy(true); state.error = ''; render();
+          try {
+            const body = JSON.parse(await file.text());
+            if (!current()) return;
+            const result = await api.etfReplay(body, crypto.randomUUID());
+            if (!current()) return;
+            etfState.result = result;
+            await loadWorkbench();
+          } catch (error) { if (current()) state.error = error.message; safeLog('etf_paper_replay_failed'); }
+          finally { if (current()) { setWorkbenchBusy(false); render(); } }
+        },
+        onEtfSelectRun: async (runId) => {
+          if (!runId || getWorkbenchBusy()) return;
+          const current = workbenchOwner();
+          setWorkbenchBusy(true);
+          try { const result = await api.etfRun(runId); if (current()) etfState.result = result; }
+          catch (error) { if (current()) state.error = error.message; safeLog('etf_paper_detail_failed'); }
+          finally { if (current()) { setWorkbenchBusy(false); render(); } }
+        },
+        onStrategySelectFile: (file) => { sc.state.file = file || null; render(); },
+        onStrategyImport: () => void sc.handle({ type: 'submit', preventDefault() {}, target: { closest: () => true, matches: (sel) => sel === '[data-strategy-import]' } }),
+        onStrategyDraftChange: (patch) => { Object.assign(sc.state.draft, patch || {}); render(); },
+        onStrategyRun: () => void sc.handle({ type: 'submit', preventDefault() {}, target: { closest: () => true, matches: (sel) => sel === '[data-strategy-config]' } }),
+        onStrategyReload: () => void stClick({ strategyAction: 'reload' }),
+        onStrategySelectRun: (runId) => void stClick({ strategyRun: runId }),
+        onStrategySelectRule: (ruleId) => void sc.handle({ type: 'change', target: { closest: () => true, matches: (sel) => sel === '[data-strategy-event-rule]', value: ruleId, dataset: {} } }),
+        onStrategyEventsPage: (offset) => void stClick({ strategyOffset: String(offset) }),
+        eventLab: buildEventLabCallbacks(),
+      },
+    });
+  }
+
+  function buildSkillsModel() {
+    const cap = capabilityController.state;
+    const splitLines = (value) => String(value || '').split('\n').map(line => line.trim()).filter(Boolean);
+    const syncEditorToState = (draft) => {
+      if (!draft) return;
+      const prev = cap.editor || {};
+      const prevMeta = prev.metadata || {};
+      const nextFiles = (draft.files || []).map((f) => ({
+        ...f,
+        ...(f.reviewed && f.sha256 ? { sha256: f.sha256 } : {}),
+      }));
+      cap.editor = {
+        ...prev,
+        name: draft.name,
+        slug: draft.slug,
+        kind: draft.kind,
+        description: draft.description,
+        instructions: draft.instructions,
+        metadata: {
+          ...prevMeta,
+          name: draft.name,
+          slug: draft.slug,
+          description: draft.description,
+          category: draft.category,
+          scenarios: Array.isArray(draft.scenarios) ? draft.scenarios : splitLines(draft.scenariosText),
+          default_formats: draft.defaultFormats || prevMeta.default_formats || [],
+          inputs: draft.inputs || [],
+          required_tools: draft.requiredTools || prevMeta.required_tools || [],
+          dependencies: Array.isArray(draft.dependencies) ? draft.dependencies : splitLines(draft.dependenciesText),
+          method_policy: {
+            required: splitLines(draft.methodRequiredText),
+            recommended: splitLines(draft.methodRecommendedText),
+            excluded: splitLines(draft.methodExcludedText),
+          },
+        },
+        steps: (draft.steps || []).map((st) => ({
+          client_key: st.clientKey || st.client_key || '',
+          type: st.type || '分析',
+          title: st.title || '',
+          instruction: st.instruction || '',
+          skill_id: st.skillId || st.skill_id || null,
+          tools: Array.isArray(st.tools) ? [...st.tools] : [],
+        })),
+        files: nextFiles,
+        reviewed_scripts: nextFiles.filter((f) => f.reviewed && f.sha256).map((f) => f.sha256),
+      };
+    };
+    return skillsWorkspaceModel({
+      route: state.route, state, catalog,
+      capabilityState: { ...cap, automationFormOpen: getAutomationFormOpen() },
+      mcpState: mcpController.state,
+      automationState: { formOpen: getAutomationFormOpen(), busy: getAutomationBusy() },
+      pluginState: { mounted: Boolean(root.querySelector('[data-plugin-workspace]')) },
+      notices: [],
+      callbacks: {
+        onMountPluginHost: (el) => { if (el) pluginWorkspace.sync(); },
+        onRefresh: () => void capabilityActions.handleClick({ capRefresh: '' }),
+        onKindChange: (kind) => {
+          ctx.history.pushState(null, '', capabilityWorkspaceHash(kind || 'skill'));
+          void showRoute();
+        },
+        onViewChange: (view) => {
+          if (cap.kindFilter === 'skill' && view === 'plans') { ctx.history.pushState(null, '', '#/automations'); void showRoute(); return; }
+          const kindParam = cap.context || cap.kindFilter || 'skill';
+          ctx.history.pushState(null, '', capabilityWorkspaceHash(kindParam, view));
+          void showRoute();
+        },
+        onFilterChange: (patch = {}) => { Object.assign(cap, patch); render(); },
+        onPreviewEntry: (entry) => {
+          if (!entry?.id) return;
+          if (entry.kind === 'tool') void capabilityActions.handleClick({ toolDetail: entry.id });
+          else if (entry.kind === 'data') void capabilityActions.handleClick({ dataCapabilityDetail: entry.id });
+          else void capabilityActions.handleClick({ skillDetail: entry.id });
+        },
+        onClosePreview: () => { if (!capabilityActions.closePreview({ restoreFocus: false })) capabilityController.close(); },
+        onUseEntry: (entry) => {
+          if (!entry?.id) return;
+          if (entry.kind === 'method') void capabilityActions.handleClick({ useMethod: entry.id });
+          else if (entry.kind === 'tool') void capabilityActions.handleClick({ useTool: entry.id });
+          else if (entry.kind === 'data') void capabilityActions.handleClick({ useDataTool: entry.toolId || entry.id });
+          else void capabilityActions.handleClick({ useSkill: entry.id });
+        },
+        onManageEntry: async (id) => {
+          if (!id) return;
+          if (catalog.dataCatalog?.sources?.some(s => s.id === id) || (cap.dataDetail?.id === id && cap.dataDetailKind === 'source')) {
+            cap.detail = null; cap.tool = null;
+            await capabilityActions.handleClick({ dataSourceDetail: id });
+            return;
+          }
+          if (catalog.dataCatalog?.capabilities?.some(c => c.id === id) || (cap.dataDetail?.id === id && cap.dataDetailKind === 'capability')) {
+            cap.detail = null; cap.tool = null;
+            const detail = cap.dataDetail?.id === id && cap.dataDetailKind === 'capability'
+              ? cap.dataDetail
+              : await capabilityController.run(() => api.dataCapability(id));
+            if (detail) { cap.dataDetail = detail; cap.dataDetailKind = 'capability'; cap.form = 'manage'; render(); }
+            return;
+          }
+          const tool = catalog.tools?.find(t => t.id === id);
+          if (tool) {
+            cap.detail = null; cap.dataDetail = null; cap.dataDetailKind = '';
+            cap.tool = tool; cap.form = 'manage';
+            render();
+            return;
+          }
+          if (cap.detail?.id === id || catalog.capabilities?.some(c => c.id === id)) {
+            cap.tool = null; cap.dataDetail = null; cap.dataDetailKind = '';
+            if (cap.detail?.id !== id) await capabilityController.open(id);
+            if (cap.detail?.id === id) { cap.form = 'manage'; render(); }
+          }
+        },
+        onCreateCapability: (mode) => capabilityController.create(mode),
+        onImportCapabilityFile: (file) => void capabilityController.import(file),
+        onCancelForm: () => { cap.form = ''; cap.editor = null; capabilityController.close(); },
+        onSaveEditorDraft: (draft) => { syncEditorToState(draft); void capabilityController.save(); },
+        onEditorAction: (action, payload = {}) => {
+          if (!cap.editor) return;
+          if (payload?.draft) syncEditorToState(payload.draft);
+          const ed = cap.editor;
+          const hasSyncedDraft = Boolean(payload?.draft);
+          if (action === 'inputAdd' && !hasSyncedDraft) ed.metadata.inputs.push({ name: '', label: '', type: 'text', required: true });
+          else if (action === 'inputRemove' && !hasSyncedDraft) ed.metadata.inputs.splice(Number(payload.index), 1);
+          else if (action === 'stepAdd' && !hasSyncedDraft) ed.steps.push(newWorkflowStep());
+          else if (action === 'stepRemove' && !hasSyncedDraft) ed.steps.splice(Number(payload.index), 1);
+          else if (action === 'stepMove') {
+            if (!hasSyncedDraft) {
+              const fb = moveStepWithFeedback(ed.steps, Number(payload.index), Number(payload.direction));
+              ed.steps = fb.steps; cap.stepAnnouncement = fb.announcement;
+            }
+          } else if (action === 'packageFileAdd' && !hasSyncedDraft) ed.files.push({ path: '', content: '' });
+          else if (action === 'packageFileRemove') {
+            if (!hasSyncedDraft) ed.files.splice(Number(payload.index), 1);
+            ed.reviewed_scripts = [];
+          } else if (action === 'reviewScript') {
+            void capabilityController.run(async () => {
+              const file = ed.files?.[Number(payload.index)];
+              if (!file || typeof file.content !== 'string' || !/^scripts\/.*\.py$/.test(file.path)) {
+                throw new Error('只可审查当前候选的研究 Python 脚本。');
+              }
+              const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(file.content));
+              file.sha256 = [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+              ed.reviewed_scripts = [...new Set([...(ed.reviewed_scripts || []), file.sha256])];
+              cap.success = '已记录你对当前脚本字节的审查确认；仍需保存并检查。';
+            });
+            return;
+          }
+          render();
+        },
+        onSubmitCreation: async (goal) => {
+          cap.goal = String(goal || '');
+          const result = await controller.createCapabilitySession(cap.kind, cap.goal.trim());
+          if (result?.id) { capabilityController.close(); await showRoute(); await loadCatalog(['sessions']); }
+        },
+        onSubmitCopy: (payload) => { cap.copy = { name: payload?.name || '', slug: payload?.slug || '' }; void capabilityController.copy(); },
+        onCapabilityAction: async (id, action) => {
+          if (id && cap.detail?.id !== id) await capabilityController.open(id);
+          if (action === 'edit') capabilityController.edit();
+          else if (action === 'copy') { cap.form = 'copy'; cap.copy = {}; render(); }
+          else if (['check', 'publish', 'enable', 'disable'].includes(action)) void capabilityController.action(action);
+        },
+        onCapabilityVersionAction: async (id, action, version) => {
+          if (id && cap.detail?.id !== id) await capabilityController.open(id);
+          if (action === 'versions') void capabilityController.versions();
+          else if (action === 'versionDetail') void capabilityController.version(Number(version));
+          else if (action === 'rollback') void capabilityController.action('rollback', Number(version));
+        },
+        onProbeSource: (sourceId) => void capabilityActions.handleClick({ probeSource: sourceId }),
+        onOpenAutomationForm: (open) => { setAutomationFormOpen(Boolean(open)); render(); },
+        onSaveAutomation: (values) => {
+          const form = buildSyntheticForm({}, {
+            name: values.name, target: values.target, schedule_kind: values.schedule_kind,
+            timezone: values.timezone, time: values.time, weekday: values.weekday, day: values.day,
+            once_at: values.once_at, channel_id: values.channel_ids || [],
+            include_attachments: Boolean(values.include_attachments), input_template: values.input_template,
+          });
+          void automationForms.saveAutomation(form);
+        },
+        onAutomationAction: (id, action) => {
+          const map = { run: 'runAutomation', enable: 'enableAutomation', disable: 'disableAutomation', delete: 'deleteAutomation', 'retry-run': 'retryAutomationRun', 'migrate-legacy': 'migrateReportSchedule' };
+          if (map[action]) void capabilityActions.handleClick({ [map[action]]: id });
+        },
+        onSaveDeliveryChannel: (values) => void automationForms.saveDeliveryChannel(buildSyntheticForm({}, values)),
+        onMCPAction: (action, payload = {}) => {
+          if (action === 'sync') void mcpController.handleClick({ mcpSync: '' });
+          else if (action === 'retry') void mcpController.handleClick({ mcpMarketRetry: '' });
+          else if (action === 'search') void mcpController.loadMarketplace();
+          else if (action === 'selectRegistry') void mcpController.handleChange({ dataset: { mcpRegistry: '' }, value: payload.registryId || '' });
+          else if (action === 'queryChange') mcpController.handleInput({ dataset: { mcpQuery: '' }, value: payload.query || '' });
+          else if (action === 'approveApproval') void mcpController.handleClick({ mcpApprovalApprove: payload.approvalId || '' });
+          else if (action === 'denyApproval') void mcpController.handleClick({ mcpApprovalDeny: payload.approvalId || '' });
+        },
+        onOpenMCPServer: (identity) => void mcpController.handleClick({ mcpServerDetail: '', registryId: identity.registryId, serverName: identity.serverName, serverVersion: identity.serverVersion }),
+        onCloseMCPServer: () => mcpController.closeDialog({ restoreFocus: false }),
+        onMCPInstallAction: (action, payload = {}) => {
+          if (action === 'selectTarget') { mcpController.handleChange({ dataset: { mcpInstallTarget: '' }, value: payload.target || '' }); return; }
+          if (action === 'preview') {
+            if (payload.target && mcpController.state.installation.target !== payload.target) mcpController.state.installation.target = payload.target;
+            void mcpController.handleClick({ mcpInstallPreview: '' });
+            return;
+          }
+          if (action === 'confirm') {
+            const form = ctx.document.querySelector('[data-mcp-install-form]');
+            const restore = [];
+            if (form && payload?.environmentValues) {
+              const cb = form.querySelector('[data-mcp-install-confirm]');
+              if (cb && typeof payload.confirmed === 'boolean') cb.checked = payload.confirmed;
+              for (const input of form.querySelectorAll('[data-mcp-env-value]')) {
+                const name = input.dataset.mcpEnvName;
+                if (name && Object.hasOwn(payload.environmentValues, name) && !input.value) {
+                  input.value = String(payload.environmentValues[name] ?? '');
+                  restore.push(input);
+                }
+              }
+            }
+            const pending = mcpController.handleClick({ mcpInstallConfirmAction: '' });
+            restore.forEach((input) => { input.value = ''; });
+            void pending;
+            return;
+          }
+          if (action === 'reset') void mcpController.handleClick({ mcpInstallReset: '' });
+          else if (action === 'probe') void mcpController.handleClick({ mcpInstallProbe: '' });
+          else if (action === 'enable') void mcpController.handleClick({ mcpInstallEnable: '' });
+          else if (action === 'disable') void mcpController.handleClick({ mcpInstallDisable: '' });
+          else if (action === 'remove') void mcpController.handleClick({ mcpInstallRemove: '' });
+          else if (action === 'authorizeTool') void mcpController.handleClick({ mcpAuthorizeTool: payload.toolName || '' });
+          else if (action === 'oauth') void mcpController.handleClick({ mcpOauthStart: '' });
+        },
+        onMCPToolPolicySubmit: (toolName, payload) => {
+          const form = buildSyntheticForm({ mcpToolPolicy: toolName }, { risk_tier: payload.riskTier, allow_unattended: Boolean(payload.allowUnattended) });
+          form.setAttribute('data-mcp-tool-policy', toolName);
+          void mcpController.handleSubmit(form);
+        },
+        onMCPPublisherAction: (action, source) => {
+          mcpController.state.publisher.source = String(source ?? '');
+          void mcpController.handleClick({ mcpPublisherAction: action });
+        },
+      },
+    });
+  }
+
+  function buildReportsModel() {
+    return reportsWorkspaceModel({
+      route: state.route, state,
+      reportWorkspace: { items: catalog.reportWorkflows, detail: getReportWorkflowDetail(), loading: getReportPageLoading(), error: getReportPageError(), busy: getReportWorkflowBusy(), allowed: reportWorkflowsAllowed },
+      reportOperations, allowed: reportWorkflowsAllowed, loading: getReportPageLoading(), busy: getReportWorkflowBusy(), error: getReportPageError(), notices: [],
+      callbacks: {
+        onRefresh: () => { if (!getReportWorkflowBusy()) void loadReportPage(); },
+        onDirectoryFilterChange: ({ query, status }) => {
+          const params = new URLSearchParams({ q: String(query || '').slice(0, 120), status: String(status || 'all') });
+          ctx.history.pushState(null, '', `#/reports?${params}`);
+          void showRoute();
+        },
+        onTabChange: (tab) => { ctx.history.pushState(null, '', reportHref(state.route.reportProjectId, tab, tab === 'production' ? state.route.reportRunId : '')); void showRoute(); },
+        onSelectRun: (runId) => { ctx.history.pushState(null, '', reportHref(state.route.reportProjectId, state.route.reportTab || 'production', runId)); void showRoute(); },
+        onTriggerRun: (projectId, historical) => void reportOperations.handle(historical ? { runHistoricalReportWorkflow: projectId } : { runReportWorkflow: projectId }),
+        onCancelRun: (runId) => void reportOperations.handle({ cancelReportRun: runId }),
+        onRetryRun: (runId) => void reportOperations.handle({ retryReportRun: runId }),
+        onProbeProvider: (providerId) => void reportOperations.handle({ probeReportProvider: providerId }),
+        onReportAction: (action, payload = {}) => {
+          if (action === 'prepareWeeklyProduction') void reportOperations.handle({ prepareWeeklyProduction: payload?.projectId || state.route.reportProjectId });
+          else if (action === 'publishWeeklyProduction') void reportOperations.handle({ publishWeeklyProduction: payload?.version });
+        },
+        onSaveSchedule: (projectId, values) => void reportOperations.saveSchedule(projectId, {
+          kind: values.kind, enabled: Boolean(values.enabled && values.kind !== 'manual'), timezone: 'Asia/Shanghai',
+          once_at: values.kind === 'once' ? values.onceAt || null : null,
+          weekday: values.kind === 'weekly' ? Number(values.weekday) : null,
+          hour: values.kind === 'weekly' ? Number(values.hour) : null,
+          minute: values.kind === 'weekly' ? Number(values.minute) : null,
+        }),
+      },
+    });
+  }
+
+  function buildOperationsModel(section) {
+    const botClick = (attrs, dataset = {}) => researchBots.handle({ type: 'click', target: { closest: (sel) => sel === '[data-research-bots]' ? true : sel === 'button' ? { hasAttribute: (a) => attrs.includes(a), dataset } : null } });
+    return operationsWorkspaceModel({
+      section, notices: [], route: state.route, catalog,
+      researchBotsState: researchBots.state, clawWorkspace: clawActions.workspace,
+      operationsRange: getOperationsRange(), operationsData,
+      onRefresh: () => {
+        if (section === 'research-bots') void researchBots.activate();
+        else if (section === 'claw-views') {
+          if (state.route.clawView === 'projects') void clawActions.loadProjects();
+          else if (state.route.clawView === 'plans') void loadCatalog(['automations', 'automationRuns']);
+          else void loadCatalog(['capabilities', 'tools']);
+        } else void loadOperations();
+      },
+      onBotNew: () => void botClick(['data-bot-new']),
+      onBotCancel: () => void botClick(['data-bot-cancel']),
+      onBotDraftChange: (patch) => {
+        if (!researchBots.state.draft || !patch) return;
+        const d = researchBots.state.draft;
+        if ('name' in patch) d.name = patch.name;
+        if ('model' in patch) d.model = patch.model;
+        d.config ||= {};
+        if ('avatar' in patch) d.config.avatar = patch.avatar;
+        if ('color' in patch) d.config.color = patch.color;
+        if ('intervalMinutes' in patch) d.config.interval_minutes = patch.intervalMinutes;
+        if ('objective' in patch) d.config.objective = patch.objective;
+        if ('keywordsText' in patch) d.config.keywords = String(patch.keywordsText || '').split(/[,，]/).map(v => v.trim()).filter(Boolean);
+        if ('watchlistText' in patch) d.config.watchlist = String(patch.watchlistText || '').split(/[,，]/).map(v => v.trim()).filter(Boolean);
+        if ('approvedTools' in patch) d.config.approved_tools = patch.approvedTools;
+      },
+      onBotSubmit: (draft) => {
+        const form = buildSyntheticForm({}, {
+          name: draft.name, avatar: draft.avatar, color: draft.color,
+          interval_minutes: String(draft.intervalMinutes), objective: draft.objective,
+          keywords: draft.keywordsText, watchlist: draft.watchlistText, model: draft.model,
+          approved_tools: draft.approvedTools || [], skills: draft.skills || [], arguments: draft.argumentsJson || '{}',
+        });
+        form.setAttribute('data-bot-form', '');
+        const host = ctx.document.createElement('div');
+        host.setAttribute('data-research-bots', '');
+        host.appendChild(form);
+        void researchBots.handle({ type: 'submit', preventDefault() {}, target: form });
+      },
+      onBotAction: (botId, action) => void botClick([], { botId, botAction: action }),
+      onBotCloseHistory: () => void botClick(['data-bot-close-history']),
+      onBotOlderHistory: () => void botClick(['data-bot-older-history']),
+      onClawProjectSelect: (projectId) => { ctx.history.pushState(null, '', `#/${state.route.page}?view=projects&project=${encodeURIComponent(projectId)}`); void showRoute(); },
+      onClawProjectCreate: (name) => {
+        const form = buildSyntheticForm({}, { name }); form.setAttribute('data-claw-project-create', '');
+        void clawActions.handleSubmit(form);
+      },
+      onClawProjectRename: (projectId, name) => {
+        const form = buildSyntheticForm({ clawProjectUpdate: projectId }, { name }); form.setAttribute('data-claw-project-update', projectId);
+        void clawActions.handleSubmit(form);
+      },
+      onClawProjectArchive: (projectId, archived) => void clawActions.handleClick({ clawProjectArchive: projectId, archived: String(Boolean(archived)) }),
+      onClawNewSession: (projectId) => void clawActions.handleClick({ clawNewSession: projectId }),
+      onClawMoveSession: (sessionId, projectId) => void clawActions.handleChange({ matches: (sel) => sel === '[data-claw-session-project]', dataset: { clawSessionProject: sessionId }, value: projectId }),
+      onClawReferenceTargetChange: (sessionId) => { clawActions.workspace.targetSession = sessionId; render(); },
+      onClawReferenceFile: ({ fileId, sourceSessionId, sha256 }) => void clawActions.handleClick({ clawReference: fileId, sourceSession: sourceSessionId, sha256: sha256 || '' }),
+      onClawScheduleAction: (action, id) => {
+        if (action === 'refresh') void clawActions.handleClick({ clawScheduleRefresh: '' });
+        else if (action === 'new-task') { ctx.history.pushState(null, '', '#/claw'); void showRoute(); }
+        else if (action === 'edit-in-chat') void clawActions.handleClick({ clawEditTask: id });
+        else if (['run', 'enable', 'disable', 'delete'].includes(action)) void capabilityActions.handleClick({ [`${action}Automation`]: id });
+      },
+      onClawSkillShortcut: (skillId) => void capabilityActions.handleClick({ skillDetail: skillId }),
+      onOperationsRangeChange: (range) => { setOperationsRange(range); void loadOperations(); },
+    });
+  }
+
+  function buildProgressModel() {
+    const progHref = (tab, filters) => {
+      const params = new URLSearchParams();
+      if (tab === 'changelog') {
+        if (filters.kind && filters.kind !== 'all') params.set('kind', filters.kind);
+      } else if (filters.status && filters.status !== 'all') params.set('status', filters.status);
+      if (filters.month) params.set('month', filters.month);
+      if (filters.module) params.set('module', filters.module);
+      if (filters.item) params.set('item', filters.item);
+      return `#/progress${tab === 'changelog' ? '/changelog' : ''}${params.size ? `?${params}` : ''}`;
+    };
+    return progressWorkspaceModel({
+      progressState: progress.controller.state, route: state.route, notices: [],
+      onTabChange: (tab) => { ctx.location.hash = tab === 'changelog' ? '#/progress/changelog' : '#/progress'; },
+      onFilterChange: (patch = {}) => {
+        const next = { status: state.route.progressStatus || 'all', kind: state.route.progressKind || 'all', module: state.route.progressModule || '', item: state.route.progressItem || '', month: state.route.progressMonth || '', ...patch };
+        ctx.location.hash = progHref(state.route.progressTab || 'overview', next);
+      },
+      onSelectTarget: (itemId) => {
+        const nextHash = progHref(state.route.progressTab || 'overview', { status: state.route.progressStatus || 'all', kind: state.route.progressKind || 'all', module: state.route.progressModule || '', item: itemId, month: '' });
+        if (nextHash !== ctx.window.location.hash) ctx.location.hash = nextHash;
+        else ctx.document.getElementById(`progress-item-${itemId}`)?.scrollIntoView?.({ block: 'nearest' });
+      },
+      onRetry: () => void progress.controller.load({ retry: true }),
+    });
+  }
+
+  function buildAccountHistoryModel() {
+    const section = state.route.page === 'account' ? 'account' : 'history';
+    return accountHistoryWorkspaceModel({
+      section, route: state.route,
+      sessions: visibleSessions(catalog.sessions),
+      deletedSessions: visibleSessions(catalog.deletedSessions),
+      historyFilter: getHistoryFilter(), historyBusy: state.busy,
+      historyError: catalog.errors?.sessions || catalog.errors?.deletedSessions || null,
+      account: globalThis.__RWB_ACCOUNT__ || null, notices: [],
+      onHistoryFilterChange: (query) => { setHistoryFilter(query); render(); },
+      onHistoryViewChange: (view) => { ctx.location.hash = view === 'deleted' ? '#/history?view=deleted' : '#/history'; },
+      onHistoryModeChange: (mode) => {
+        const params = new URLSearchParams();
+        if (state.route.historyView === 'deleted') params.set('view', 'deleted');
+        if (mode && mode !== 'all') params.set('mode', mode);
+        ctx.location.hash = `#/history${params.size ? `?${params}` : ''}`;
+      },
+      onRenameSession: (id) => openSessionOverlayDialog('rename', id),
+      onDeleteSession: (id) => openSessionOverlayDialog('delete', id),
+      onPurgeSession: (id) => openSessionOverlayDialog('purge', id),
+      onRestoreSession: async (id) => {
+        if (state.busy) return;
+        state.busy = true; state.error = ''; render();
+        try { await api.restoreSession(id); setSuccess('会话已恢复。'); await loadCatalog(['deletedSessions', 'sessions']); }
+        catch (error) { state.error = error.message; }
+        finally { state.busy = false; render(); }
+      },
+      onAccountAction: (action) => {
+        if (action === 'refresh-history') void loadCatalog([state.route.historyView === 'deleted' ? 'deletedSessions' : 'sessions']);
+        else if (action === 'refresh') void loadCatalog(['runtime']);
+      },
+    });
+  }
+
+  return {
+    buildOverlaysModel, buildIntelModel, buildSimulationModel, buildSkillsModel,
+    buildReportsModel, buildOperationsModel, buildProgressModel, buildAccountHistoryModel,
   };
 }

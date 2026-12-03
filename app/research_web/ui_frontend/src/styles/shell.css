@@ -1700,3 +1700,9 @@
   transition: none;
   animation: none;
 }
+
+/* Keep collapsed bot slot measurable when floating launcher uses position: fixed */
+.rwb-simulation-workspace[data-rwb-react-simulation="true"] .framework-bot-slot {
+  min-width: 1px;
+  min-height: 1px;
+}
