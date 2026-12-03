@@ -307,7 +307,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
 
     parent = "reference-skills.html"
     index = (ARTIFACTS / parent).read_text()
-    assert "74 项" in index
+    assert "75 项，其中投资大师 33 项" in index
     assert {
         "内置技能分类",
         "skill-的输入与依赖",
@@ -321,6 +321,8 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     assert rows.keys() == skill_category_names()
     assert len(rows) == len(expected) and set(rows.values()) == expected.keys()
     by_href = {entry["href"]: entry["text"] for entry in search_entries(index)}
+    oneil = by_href["reference-skills-investors-international.html#william-oneil-perspective"]
+    assert "CAN SLIM" in oneil and "欧奈尔" in oneil
     client = TestClient(create_app())
     for filename, title in rows.items():
         response = client.get(f"/api/research/documentation/{filename}")

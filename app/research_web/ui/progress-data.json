@@ -1,7 +1,26 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-02",
+  "asOf": "2026-12-03",
   "features": [
+    {
+      "id": "william-oneil-perspective",
+      "module": "研究能力",
+      "title": "威廉·欧奈尔 CAN SLIM 研究视角",
+      "summary": "在内置技能和文档中心加入威廉·欧奈尔，支持从国外投资大师分类或全文搜索打开。",
+      "scope": "CAN SLIM 方法、公开材料、模拟案例和规则来源，随 RWB 技能包发布。",
+      "next": "核对候选的技能发布、文档检索和 macOS 安装。",
+      "owner": "RWB 项目维护者",
+      "source": "https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/manual/skill-reference.md",
+      "updated": "2026-12-03",
+      "status": "validating",
+      "platforms": [
+        "macos"
+      ],
+      "included": true,
+      "activation": "unknown",
+      "limitations": "常驻实例启用和 Windows/Linux 原生验收待核。",
+      "evidence": []
+    },
     {
       "id": "ui-phase1-frosted-workbench",
       "module": "产品体验",

@@ -1718,6 +1718,29 @@
     "output": "交付竞争优势与持续条件、所有者收益假设、安全边际和反例。",
     "limits": "会计利润不能直接代替所有者收益，优势的持续性与价格应分别验证。"
   },
+  "william-oneil-perspective": {
+    "kind": "skill",
+    "name": "William J. O’Neil（威廉·欧奈尔）",
+    "category": "投资大师 · 国外",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [
+      "research_run_script"
+    ],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "用 CAN SLIM 核对增长质量、市场方向、相对强度及放量突破。",
+    "materials": "提供截至决策时点的日线与周线、可比成交量、基准与板块表现、已披露的可比 EPS 和营收。",
+    "example": "判断成长股是否仍在有效买入区，并列出试仓、加仓和退出的条件。",
+    "output": "交付动作、支持与反证、枢轴与实际成交价、风险线及复核条件。",
+    "limits": "历史判断使用当时可得数据。规则数字需核对版本口径，跳空及流动性会影响成交。"
+  },
   "zhang-lei-perspective": {
     "kind": "skill",
     "name": "张磊",
