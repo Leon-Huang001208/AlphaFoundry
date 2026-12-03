@@ -1232,7 +1232,7 @@ class DataHub:
         overrides: dict[str, Any] | None = None,
     ):
         """Validate one 7-domain business tool invocation and execute via DataHub.query."""
-        from ..mcp_facade.task_contracts import business_query
+        from .task_contracts import business_query
 
         if not isinstance(arguments, dict):
             raise StoreError("工具参数必须是对象", "invalid_data_query", 400)
@@ -1261,7 +1261,7 @@ class DataHub:
         call_id: str | None = None,
     ):
         """System/workspace-scoped DataHub query under datahub_system/{scope_key}."""
-        from ..mcp_facade.task_contracts import business_query
+        from .task_contracts import business_query
 
         if scope_key not in SYSTEM_SCOPES:
             raise StoreError("系统数据域未登记", "invalid_system_scope", 400)
@@ -2133,7 +2133,8 @@ class DataHub:
                     result.rows = [
                         row
                         for row in result.rows
-                        if needle in str(row.get("content", "")).casefold()
+                        if needle
+                        in f"{row.get('title') or ''} {row.get('content') or ''}".casefold()
                     ]
                     if before and not result.rows:
                         result.status = "empty"

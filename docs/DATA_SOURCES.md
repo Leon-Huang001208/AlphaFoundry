@@ -8,7 +8,8 @@
 Research Workbench 查数据时先看本页。**2026-11-22** 在 `92ae4ae` 基线上增补了 FRED／BLS 的本次观测；其他条目保留 2026-11-15 按 `0ca0f4c0` 实现与已有记录核对的范围。表中状态描述具体入口的接入和验证范围；当前账号是否能取、能取到哪天，以请求当时的权限、响应和覆盖为准。
 
 公开维护主表是本页。机器可执行入口见 [DataHub 外部来源登记](../app/research_web/datahub/external_sources.json)，
-七域现有工具及覆盖状态见[业务工具合同](research-web-business-tools.md#七域工具缺口)。
+七域 52 工具契约与四态可用性明细见[数据工具（DataHub Tools）](manual/pages/reference-mcp.md)及[业务工具合同](research-web-business-tools.md#七域工具缺口)，
+账号级连接检查步骤见[确认当前账号能用哪些数据](manual/pages/guide-data.md)（文档中心交互目录页为 `reference-data-sources.html`）。
 AlphaDesk 的逐端点证据另在本机私有补充 `~/.research-workbench/source-catalog/AlphaDesk.md` 中维护。
 
 ## 怎么选源

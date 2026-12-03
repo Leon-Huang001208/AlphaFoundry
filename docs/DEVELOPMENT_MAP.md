@@ -8,7 +8,7 @@ Mac mini 不可变 Release-Slot 本地交付与服务解耦由 `research_workben
 未知或其他业务变动仍使用全量路径。安装及业务服务链不变。
 
 `datahub/contracts.py::stock_kline_query` 为 assets 普通 history 和
-`mcp_facade/task_contracts.py` 共用的 completed raw daily 请求构造与校验。
+`datahub/task_contracts.py` 共用的 completed raw daily 请求构造与校验。
 `asset_workspace.py::_run_block` 仅在新合同覆盖的股票历史窗口接入，保留原来源与刷新；
 其他形态继续原路径。定点回归见 test_asset_loading、test_asset_workspace 与 test_mcp_task_contracts。
 
@@ -954,8 +954,7 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 
 ## DataHub 七域目录
 
-业务工具的域归属由 `mcp_facade/domains.py` 持有：七域为有序不可变对象，各自显式列出全量 52 个工具清单（含 `bond_data` 4 项与 `analytics_data` 1 项）。`task_contracts.py` 从该目录派生合同的域身份并校验
-工具归属唯一，`tools.py` 与 `server.py` 的 discovery 输出按域分组。CI 选择器
+业务工具的域归属与四态可用性权威由 `app/research_web/datahub/domains.py` 与 `app/research_web/datahub/task_contracts.py` 持有（`mcp_facade/{domains,task_contracts}.py` 仅作兼容重导出）：七域为有序不可变对象，各自显式列出全量 52 个工具清单（含 `bond_data` 4 项与 `analytics_data` 1 项，`credential_required` 域状态由代码派生核验）。`task_contracts.py` 从该目录派生合同的域身份并校验工具归属唯一，`tools.py` 与 `server.py` 的 discovery 输出按域分组；`public_data.py` 持有公开宏观查询构建 helper。CI 选择器
 `scripts/mcp_datahub_ci.py` 只承载精确路径判断，分片入口与证据暂存保持原样。
 
 ## 壳层前端构建与第一阶段磨砂工作台（2026-11-30 至 2026-12-02，M1–M5）

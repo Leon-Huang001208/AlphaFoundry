@@ -14,7 +14,7 @@ Host 批准的单轮研究继续使用同一 query／hit_id 工具，不注册�
 
 方法不再有独立页面或选择器。历史 `kind=method`、稳定 ID、不可变版本、`method_ids`、最多三项组合、采用记录和权限门继续有效；复制内置方法生成普通 Skill 草稿，保留程序、输入输出和检查标准，须经原检查与发布流程。副本不继承方法采用记录身份，原版本不改写。普通 Workflow 在技能中展示，报告专属流程仍从报告生产进入；定时任务以 `#/automations` 薄入口复用原调度。
 
-入站 MCP 与出站能力中心保持两种方向：原 `rwb.read` 四项工具只读批准冻结材料、无 Provider 调用；显式新增 `rwb.data.query` 后才可见公开 FRED／BLS 的 query／status／cancel 三工具，经 grant 绑定的 Store-only 上下文调用原 DataHub／Provider，不创建 DSH 研究会话。旧 grant 不因刷新自动增权，RWB 继续复验账号、来源、撤权和金融质量；外部宿主不继承供应商凭据、插件安装或工作流权限。出站 DSH 工具／安装／版本及 MCP Prompts、Tasks、Skills、Apps 的原边界不变。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
+入站 MCP 与出站能力中心保持两种方向：原 `rwb.read` 四项工具只读批准冻结材料、无 Provider 调用；显式登记的 `rwb-weknora` 可另申请主范围 `rwb.data.configured`（兼容历史 `rwb.data.query` 别名用于 `status`/`cancel`，不静默升权）调用七域 DataHub 工具及 `rwb_datahub_catalog` / `status` / `cancel`，经 grant 绑定的 Store-only 上下文调用原 DataHub／Provider，不创建 DSH 研究会话。旧 grant 不因刷新自动增权，RWB 继续复验账号、来源、撤权和金融质量；外部宿主不继承供应商凭据、插件安装或工作流权限。出站 DSH 工具／安装／版本及 MCP Prompts、Tasks、Skills、Apps 的原边界不变。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
 
 业务报告项目在独立“报告生产”入口管理；通用 Workflow 仍是能力中心步骤模板。现有原生绑定与报告运行复用唯一 DSH，界面分类不授予工具权限，不新增报告引擎。
 
@@ -358,7 +358,7 @@ WeKnora 只读客户端发现既有四项工具，当前授权所选材料决定
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
 
 <!-- 2026-12-01 测试夹具模板克隆优化 -->
-2026-12-01 `CapabilityCatalog._from_template_clone` 仅在 `tests/research_web/conftest.py` 受控夹具条件下（全新 `capabilities/` 目录且无 `seed_packages` / `pack_packages` / `runtime_identity` / `importlib.metadata` / `ast.walk` / `CapabilityCatalog` 方法 monkeypatch）将已完整构建的 session 模板深拷贝至测试临时目录，跳过重复的 88 项内置包（其中 74 项默认启用）哈希、AST 与迁移重建；生产构造路径 `CapabilityCatalog.__init__` 及全部安全校验保持 100% 不变。
+2026-12-01 `CapabilityCatalog._from_template_clone` 仅在 `tests/research_web/conftest.py` 受控夹具条件下（全新 `capabilities/` 目录且无 `seed_packages` / `pack_packages` / `runtime_identity` / `importlib.metadata` / `ast.walk` / `CapabilityCatalog` 方法 monkeypatch）将已完整构建的 session 模板深拷贝至测试临时目录，跳过重复的内置能力包哈希、AST 与迁移重建（当前基线含 89 项内置包：75 项 `skill` 含 33 位投资大师、4 项 `workflow`、10 项 `method`，其中 22 项处于 `data_contract_missing`）；生产构造路径 `CapabilityCatalog.__init__` 及全部安全校验保持 100% 不变。
 
-<!-- 2026-12-02 七域全量能力与 MCP 授权收敛 -->
-2026-12-02 DataHub 能力目录扩展至 20 项能力与 72 个数据源；入站 MCP 移除 `rwb_datahub_query` 与 `rwb_datahub_business_query`，`rwb.read + rwb.data.query` 暴露 6 个只读/控制工具，`rwb.data.configured` 暴露 7 个公共工具及七域全量 52 个业务工具（共 59 个工具），`bond_data` 与 `analytics_data` 凭据受限工具保持 fail-closed 授权语义，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
+<!-- 2026-12-03 Phase 1 契约所有权、四态可用性与 OAuth 收敛 -->
+2026-12-03 7 域 52 工具契约与四态可用性派生权威迁至 `app/research_web/datahub/{domains,task_contracts,public_data}.py`（`available` 35、`credential_required` 11、`qa_only` 5、`planned` 1；`bond_data` 与 `analytics_data` 域状态为 `credential_required`）；入站 MCP 仅保留 7 个 `rwb_*` 协议配套工具，主 OAuth 范围收敛为 `["rwb.read", "rwb.data.configured"]`（`rwb.data.query` 仅保留作为历史兼容别名暴露 6 个工具，不能静默升权）。

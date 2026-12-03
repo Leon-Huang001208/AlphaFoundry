@@ -135,7 +135,15 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         ],
     }
     assert len(catalog["business_domains"]) == 7
-    assert all(item["status"] == "available" for item in catalog["business_domains"])
+    assert {item["id"]: item["status"] for item in catalog["business_domains"]} == {
+        "stock_data": "available",
+        "fund_data": "available",
+        "index_data": "available",
+        "bond_data": "credential_required",
+        "financial_docs": "available",
+        "economic_data": "available",
+        "analytics_data": "credential_required",
+    }
     wind = next(source for source in catalog["sources"] if source["id"] == "wind")
     assert wind["readiness"]["integration_completed"] is True
     assert wind["readiness"]["callable"] is False

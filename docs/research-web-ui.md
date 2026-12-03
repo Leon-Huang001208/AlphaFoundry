@@ -987,3 +987,8 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 | 运行与发现 | 当前提供 `GET /api/research/runtime` 与 `GET /api/server/discovery-tracking-status` 只读诊断；如需增加写操作，请确认权限与审计范围。 |
 | 历史工作台 | M1 + M5 已完成 `app/web/` 全部 34 个文件盘点并删除 2 个 Class A 死文件（`static/script.js`、`static/js/closed-loop.js`）；其余 32 个 Class B/C 文件仍服务 `app/api/main.py`、桌面 sidecar 与回归测试，完整清单与三阶段退场路线见 [app_web 模块文档](modules/app_web.md)。 |
 | 业务页面组件化 | 第二阶段推进其余 `.mjs` 业务模块（FinGPT、Claw、市场、资产、情报、框架、策略模拟、能力中心、运行与用量）迁移至 React 组件。 |
+
+### DataHub 契约归位与文档中心 SSOT 同步（2026-12-03，Phase 1）
+
+- `app/research_web/ui/progress-data.json` 同步 `33` 项投资大师统计并新增 `datahub-ssot-docs-unification-phase1` 进展条目；`docs/CHANGELOG.md` 自动生成区经 `node scripts/check_product_progress.mjs --write` 保持一致（前端壳层、路由与设置界面代码未作结构调整）。
+- 文档中心（`/api/research/documentation/`）同步展示「数据工具（DataHub Tools）」四态可用性徽章与「Skills（研究技能）」89 项内置能力包（75 项 Skill 含 33 位投资大师、4 项 Workflow、10 项 Method）逐项状态徽章，移除原先误导性的整页计算器停用横幅。

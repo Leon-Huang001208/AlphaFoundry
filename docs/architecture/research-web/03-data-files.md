@@ -89,7 +89,7 @@ global-v1 九指数保存于原账号 market-cache 的独立分集，不写入�
 
 ## 批准冻结材料的外部读取
 
-原 `rwb.read` 四工具的白名单继续绑定账户、上下文、对象及原件 SHA256，只读批准的公开／合成冻结材料且不触发 Provider。另行同意 `rwb.data.query` 后，账号 Host 在原 Store 登记 grant 专属数据上下文，经原 DataHub／Provider 查询公开 FRED／BLS并保存 manifest、rows 与 raw；status 返回前核验归属及摘要，撤权后不返回内容，不把这些结果自动加入旧四工具选材。该 Store-only 上下文不创建 DSH 研究会话；RWB 保留来源、单位、日期、缺失、coverage及PIT语义，`provider_defined` 和当前vintage不因取得文件就升级为已核单位／历史可得。没有新增存储服务、OCR或转码。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
+原 `rwb.read` 四工具的白名单继续绑定账户、上下文、对象及原件 SHA256，只读批准的公开／合成冻结材料且不触发 Provider。另行同意 `rwb.data.configured`（或兼容历史 `rwb.data.query` 授予的 `status`/`cancel` 读取）后，账号 Host 在原 Store 登记 grant 专属数据上下文，经原 DataHub／Provider 执行查询并保存 manifest、rows 与 raw；status 返回前核验归属及摘要，撤权后不返回内容，不把这些结果自动加入旧四工具选材。该 Store-only 上下文不创建 DSH 研究会话；RWB 保留来源、单位、日期、缺失、coverage及PIT语义，`provider_defined` 和当前vintage不因取得文件就升级为已核单位／历史可得。没有新增存储服务、OCR或转码。见[只读合同](../../research-web-mcp-facade.md)与[查询合同](../../research-web-mcp-datahub.md)。
 
 ## 交付日志与业务文件分离（2026-10-31）
 
@@ -1095,6 +1095,8 @@ AlphaDesk 回合正文与事件写入账号会话下的 `.control/qa.json`。冻
 <!-- 2026-12-02 七域全量统一与文件读取边界复核 -->
 2026-12-02 DataHub 扩展 `providers_intel.py`、`providers_event_sources.py`、`providers_fund.py`、`providers_bond.py` 与 `providers_analytics.py`，新增系统只读文件与导出入口 `/api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `/api/research/data/system/{scope_key}/{did}/export`，并将全市场与情报读取统一到账号与系统级 DataHub 快照链；未改变既有存储结构、凭据隔离与运行拓扑，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
 
-## WorkDisk 本地数据存储布局（2026-12-02）
+## WorkDisk 本地数据存储布局与七域契约收敛（2026-12-03）
 
 `app/research_web/local_store/` 管理外部 WorkDisk（默认 `/Volumes/WorkDisk/Data/RWB/market-data`）的分年/分月 SQLite 分区（`partitions/market_bars/`、`partitions/financials/`、`partitions/macro_edb/`、`partitions/text_kb/`）、内容寻址 zlib 压缩原始载荷（`originals/<aa>/<sha256>.zlib`）与目录元数据（`catalog.sqlite3`、`.rwb-market-data-manifest.json`）。所有写操作校验 WorkDisk APFS UUID `2BC466D2-FD62-4395-86AC-45CFF653BC51`、拒绝符号链接并受 `.rwb-market-data.lock`（POSIX `flock`）保护；周期增量同步仅在 `RWB_LOCAL_DATA_SYNC_ENABLED=1` 或显式注入时复用既有 `APScheduler` 注册 `local-data-sync` 任务，并在 `ResearchService.close()` 中排空移除。详述见 [WorkDisk 本地存储合同](../../research-web-local-data-store.md)。
+
+2026-12-03 Phase 1 将 7 域 52 工具业务契约权威由 `mcp_facade/` 迁回 `app/research_web/datahub/{domains,task_contracts,public_data}.py`（`mcp_facade/{domains,task_contracts}.py` 与 `mcp_facade/backend.py` 仅保留薄重导出，`datahub/` 内部零反向导入 `mcp_facade/`），并在 `task_contracts.py` 与 `domains.py` 基于 `IMPLEMENTED_BINDINGS` 和 `DIRECT_CAPABILITY_ROUTES` 自动派生每项工具的四态可用性（`available` 35、`credential_required` 11、`qa_only` 5、`planned` 1）与真实域状态（`bond_data`、`analytics_data` 为 `credential_required`，其余 5 域为 `available`）。

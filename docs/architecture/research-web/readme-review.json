@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "Add the William O’Neil CAN SLIM perspective to the built-in skills and documentation center, alongside the upstream LocalDataReader and documentation updates.",
-  "reason": "The existing skill seed, versioned resources and search index support CAN SLIM. The upstream local-store bridge and documentation updates preserve the top-level architecture and the README entry points."
+  "summary": "Phase 1 DataHub contract ownership convergence, 4-state availability SSOT, OAuth scope consolidation, and Documentation Center automation.",
+  "reason": "Moving tool contracts from mcp_facade to datahub, adding 4-state availability metadata, consolidating OAuth scopes to rwb.read/rwb.data.configured, and automating Documentation Center SSOT snapshots do not alter root README installation, startup, or runtime entry points."
 }

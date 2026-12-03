@@ -392,16 +392,17 @@ class BusinessDomainTests(unittest.TestCase):
         )
         self.assertEqual(len(domains()), 7)
         by_id = {item.id: item for item in domains()}
-        for domain_id in (
-            "stock_data",
-            "fund_data",
-            "index_data",
-            "bond_data",
-            "financial_docs",
-            "economic_data",
-            "analytics_data",
-        ):
-            self.assertEqual(by_id[domain_id].status, "available")
+        expected_statuses = {
+            "stock_data": "available",
+            "fund_data": "available",
+            "index_data": "available",
+            "bond_data": "credential_required",
+            "financial_docs": "available",
+            "economic_data": "available",
+            "analytics_data": "credential_required",
+        }
+        for domain_id, expected_status in expected_statuses.items():
+            self.assertEqual(by_id[domain_id].status, expected_status)
         self.assertEqual(
             by_id["bond_data"].tools,
             (
@@ -445,9 +446,15 @@ class BusinessDomainTests(unittest.TestCase):
             self.assertEqual(domain_metadata(name)["rwb.business"]["domain"], owners[name])
 
     def test_all_seven_domains_are_active_and_non_empty(self):
+        from app.research_web.datahub.domains import domain_availability
+
         self.assertEqual(len(TASKS), 52)
         for item in domains():
-            self.assertEqual(item.status, "available")
+            expected_status = (
+                "credential_required" if item.id in {"bond_data", "analytics_data"} else "available"
+            )
+            self.assertEqual(item.status, expected_status)
+            self.assertEqual(domain_availability(item.id), item.status)
             self.assertTrue(len(item.tools) > 0)
             self.assertEqual(tools_in(item.id), item.tools)
 
@@ -1074,3 +1081,188 @@ class WindSevenDomainExpansionTests(unittest.TestCase):
                     resolve(bq, environ={}, connection_statuses={})
                 self.assertEqual(caught.exception.code, "data_capability_unavailable")
                 self.assertEqual(caught.exception.status, 503)
+
+
+class DatahubContractOwnershipAndFixesTests(unittest.TestCase):
+    def test_canonical_datahub_ownership_and_compat_reexports(self):
+        import ast
+        from pathlib import Path
+
+        from app.research_web.datahub import domains as canonical_domains
+        from app.research_web.datahub import public_data as canonical_public_data
+        from app.research_web.datahub import task_contracts as canonical_contracts
+        from app.research_web.mcp_facade import domains as compat_domains
+        from app.research_web.mcp_facade import task_contracts as compat_contracts
+
+        self.assertEqual(
+            canonical_domains.BusinessDomain.__module__, "app.research_web.datahub.domains"
+        )
+        self.assertEqual(
+            canonical_contracts.TaskContract.__module__, "app.research_web.datahub.task_contracts"
+        )
+        self.assertEqual(
+            canonical_public_data.public_data_query.__module__,
+            "app.research_web.datahub.public_data",
+        )
+        self.assertIs(compat_contracts.TASKS, canonical_contracts.TASKS)
+        self.assertIs(compat_contracts.business_query, canonical_contracts.business_query)
+        self.assertIs(compat_domains.DOMAINS, canonical_domains.DOMAINS)
+        self.assertIs(compat_domains.domain_of, canonical_domains.domain_of)
+
+        root = Path(__file__).resolve().parents[2]
+        datahub_files = sorted((root / "app" / "research_web" / "datahub").glob("*.py"))
+        for py_file in [*datahub_files, root / "app" / "research_web" / "workbench.py"]:
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    mod = node.module or ""
+                    if "mcp_facade" in mod and any(
+                        part in mod for part in ("task_contracts", "domains", "backend")
+                    ):
+                        self.fail(f"{py_file.name} still imports {mod}")
+
+    def test_index_quote_accepts_global_ids_and_rejects_global_intraday(self):
+        from app.research_web.datahub.task_contracts import _GLOBAL_INDEX_IDS
+
+        for idx in sorted(_GLOBAL_INDEX_IDS):
+            _, q = business_query("get_index_quote", {"request_id": f"idx-{idx}", "index": idx})
+            self.assertEqual((q.capability, q.source), ("index_data", "global_indices"))
+            self.assertEqual(
+                q.parameters, {"dataset": "quotes", "index": idx, "index_set": "global-v1"}
+            )
+            with self.assertRaisesRegex(ValueError, "global_index_intraday_unsupported"):
+                business_query(
+                    "get_index_quote",
+                    {
+                        "request_id": f"idx-intra-{idx}",
+                        "index": idx,
+                        "begin": "2026-01-05 09:30:00",
+                        "end": "2026-01-05 15:00:00",
+                    },
+                )
+        _, cn_intra = business_query(
+            "get_index_quote",
+            {
+                "request_id": "cn-intra",
+                "windcode": "000300.SH",
+                "begin": "2026-01-05 09:30:00",
+                "end": "2026-01-05 15:00:00",
+            },
+        )
+        self.assertEqual(cn_intra.capability, "market_intraday")
+        for bad in ("600519.SH", "899050.BJ", "INVALID"):
+            with self.assertRaises(ValueError):
+                business_query("get_index_quote", {"request_id": "bad-idx", "index": bad})
+
+    def test_stock_price_indicators_excludes_index_set(self):
+        with self.assertRaises(ValueError):
+            business_query(
+                "get_stock_price_indicators",
+                {"request_id": "spi-bad", "assets": ["600519.SH"], "index_set": "core-v1"},
+            )
+        _, q = business_query(
+            "get_stock_price_indicators",
+            {"request_id": "spi-ok", "windcode": "600519.SH", "indexes": "price,pe_ttm"},
+        )
+        self.assertEqual((q.capability, q.source), ("market_snapshot", "auto"))
+        self.assertNotIn("index_set", q.parameters)
+        self.assertEqual(q.parameters["assets"], ["600519.SH"])
+
+    def test_stock_technicals_defaults_to_fund_flow_and_enforces_window(self):
+        self.assertIn("fund_flow", TASKS["get_stock_technicals"].description)
+        with self.assertRaisesRegex(ValueError, "activity_window_required"):
+            business_query(
+                "get_stock_technicals", {"request_id": "st-missing", "windcode": "600519.SH"}
+            )
+        with self.assertRaisesRegex(ValueError, "workload_too_large"):
+            business_query(
+                "get_stock_technicals",
+                {
+                    "request_id": "st-long",
+                    "windcode": "600519.SH",
+                    "start_date": "2026-01-01",
+                    "end_date": "2026-03-02",
+                },
+            )
+        _, q = business_query(
+            "get_stock_technicals",
+            {
+                "request_id": "st-ok",
+                "windcode": "600519.SH",
+                "start_date": "2026-01-01",
+                "end_date": "2026-01-15",
+            },
+        )
+        self.assertEqual(q.capability, "market_activity")
+        self.assertEqual(q.parameters["dataset"], "fund_flow")
+
+    def test_stock_events_fills_30_day_default_and_guards_window(self):
+        from datetime import date, timedelta
+
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        _, q = business_query(
+            "get_stock_events", {"request_id": "ev-default", "windcode": "600519.SH"}
+        )
+        self.assertEqual(q.capability, "market_activity")
+        self.assertEqual(q.parameters["dataset"], "events")
+        self.assertEqual(q.parameters["end_date"], today.isoformat())
+        self.assertEqual(q.parameters["start_date"], (today - timedelta(days=29)).isoformat())
+
+        with self.assertRaisesRegex(ValueError, "workload_too_large"):
+            business_query(
+                "get_stock_events",
+                {
+                    "request_id": "ev-long",
+                    "windcode": "600519.SH",
+                    "start_date": "2025-01-01",
+                    "end_date": "2025-03-02",
+                },
+            )
+        future_day = (today + timedelta(days=2)).isoformat()
+        with self.assertRaisesRegex(ValueError, "invalid_date_range"):
+            business_query(
+                "get_stock_events",
+                {"request_id": "ev-future", "windcode": "600519.SH", "end_date": future_day},
+            )
+        assert date.fromisoformat(q.parameters["end_date"]) >= date.fromisoformat(
+            q.parameters["start_date"]
+        )
+
+    def test_four_state_availability_derivation_counts_and_metadata(self):
+        from collections import Counter
+
+        from app.research_web.datahub.task_contracts import (
+            tool_availability,
+            tool_availability_detail,
+        )
+
+        counts = Counter(tool_availability(name) for name in TASKS)
+        self.assertEqual(
+            dict(counts),
+            {"available": 35, "credential_required": 11, "qa_only": 5, "planned": 1},
+        )
+        self.assertEqual(
+            {name for name in TASKS if tool_availability(name) == "qa_only"},
+            {
+                "search_funds",
+                "get_fund_performance",
+                "get_fund_holders",
+                "get_fund_company_info",
+                "get_index_fundamentals",
+            },
+        )
+        self.assertEqual(
+            {name for name in TASKS if tool_availability(name) == "planned"},
+            {"get_fund_price_indicators"},
+        )
+        self.assertEqual(
+            tool_availability_detail("get_stock_events")["status"], "credential_required"
+        )
+        self.assertEqual(
+            tool_availability_detail("get_stock_events")["implemented_sources"], ["tinysoft"]
+        )
+        self.assertIn("availability", domain_metadata("get_stock_kline")["rwb.business"])
+        directory = business_directory()
+        for dom in directory["domains"]:
+            for entry in dom["tools"]:
+                self.assertEqual(entry["availability"], tool_availability(entry["name"]))

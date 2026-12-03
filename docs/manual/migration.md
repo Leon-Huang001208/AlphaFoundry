@@ -30,19 +30,13 @@
 示例先覆盖已实现的目录读取、技能选择与冻结材料发现；不为写作重新取供应商数据或调用模型。
 实操输出的业务记录与时点不能仅凭 schema 虚构，真实研究执行保持原资格要求。
 
-## 接口窗口交接
+## 接口契约同步约定
 
-用户给定线程：01a208b8-5c56-78f2-8306-f02814df9c88，标题“查找 WeKnora 读取 RWB DataHub 方式”。
-已通过应用消息说明文件所有权并请求其已实现/合并/部署版本、schema、字段口径与已验证样例。
-相关 PR #338 已合并为 d8be7c41，但现场主实例仍为 beefb617；未把新增工具与岗底斯样例列作线上可用。
-接口窗口已进入独立的 asset-business-query 实现，文档窗口不修改该候选的业务接口文件。
-本次联络请求已发送，尚未收到独立的已发布新契约确认，因此正式参考继续绑定原发布快照。
+参考快照与工具目录均由同源源码自动同步生成（`scripts/documentation_center.py --sync` 从 `create_app().openapi()` 生成 `docs/manual/api-reference.json`，从 `app.research_web.datahub` 生成 `docs/manual/datahub-tools-catalog.json`，从 `app.research_web.capabilities` 生成 `docs/manual/skill-reference.md`）。接收新接口变更时：
 
-参考快照初始绑定已发布的 575ebe63 OpenAPI；指南按已合并源码核对。接收新版本时：
-
-1. 保存接口窗口确认的版本与 schema/字段定义落点。
+1. 先核对业务域归属、输入 schema、四态可用性与 `IMPLEMENTED_BINDINGS`。
 2. 复核单位、币种、频率、日期、复权、PIT、缺失、来源权限与实际样例。
-3. 同一次生成更新分域参考和兼容单页，人工更新指南的业务解释。
+3. 同一次生成更新分域参考、兼容单页与 SSOT 快照，人工更新指南的业务解释。
 4. 契约验证与实际业务验证分开记录；尚未部署时不写作线上能力。
 
 ## 写作约定

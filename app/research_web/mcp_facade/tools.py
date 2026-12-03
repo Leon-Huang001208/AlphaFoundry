@@ -6,16 +6,16 @@ from typing import Annotated, Literal
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from core.observability import get_logger
 
+from ..datahub.task_contracts import TASKS, business_directory, domain_metadata
 from ..multiuser.accounts import AccountError
 from .backend import ReadError, canonical_id
 from .config import RESPONSE_BYTES
-from .models import DATA_SCOPE, SCOPE
-from .task_contracts import TASKS, business_directory, domain_metadata
+from .models import CONFIGURED_DATA_SCOPE, SCOPE, has_data_scope
 
 log = get_logger(__name__)
 # These defaults only apply to the standard view. Preserve omission across the
@@ -57,7 +57,7 @@ def register_tools(server, store, backend, datahub=None):
         readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
     )
 
-    def principal(*, query=False):
+    def principal(*, query=False, configured=False):
         token = get_access_token()
         if token is None:
             raise ReadError("access_denied")
@@ -77,7 +77,8 @@ def register_tools(server, store, backend, datahub=None):
                 tuple(token.scopes),
             )
             or SCOPE not in record.scopes
-            or (query and DATA_SCOPE not in record.scopes)
+            or (query and not has_data_scope(record.scopes))
+            or (configured and CONFIGURED_DATA_SCOPE not in record.scopes)
         ):
             raise ReadError("access_denied")
         return record
@@ -257,11 +258,11 @@ def register_tools(server, store, backend, datahub=None):
     if datahub is None:
         return
 
-    async def data_operation(operation, *args, **kwargs):
+    async def data_operation(operation, *args, configured=False, **kwargs):
         try:
-            record = principal(query=True)
+            record = principal(query=True, configured=configured)
             result = await operation(record, *args, **kwargs)
-            if principal(query=True) != record:
+            if principal(query=True, configured=configured) != record:
                 raise ReadError("access_denied")
             return bounded(result)
         except (ReadError, AccountError, ValueError) as exc:
@@ -290,9 +291,9 @@ def register_tools(server, store, backend, datahub=None):
         return await data_operation(datahub.cancel, query_id)
 
     @server.tool(annotations=annotations)
-    async def rwb_datahub_catalog() -> dict:
+    async def rwb_datahub_catalog() -> CallToolResult:
         """List this account's callable DataHub sources, implemented bindings and business parameters. Reuses existing configuration and permissions; does not call suppliers or return credentials."""
-        catalog = await data_operation(datahub.configured_catalog)
+        catalog = await data_operation(datahub.configured_catalog, configured=True)
         registered = (
             {tool.name: tool for tool in await server.list_tools()}
             if callable(getattr(datahub, "task_query", None))
@@ -303,12 +304,20 @@ def register_tools(server, store, backend, datahub=None):
             if registered
             else business_directory(())
         )
-        return bounded(
+        payload = bounded(
             {
                 **catalog,
                 "business_directory_format": directory["format"],
                 "business_domains": directory["domains"],
             }
+        )
+        return CallToolResult(
+            content=[
+                TextContent(
+                    type="text",
+                    text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                )
+            ]
         )
 
     if callable(getattr(datahub, "task_query", None)):
@@ -322,7 +331,9 @@ def register_tools(server, store, backend, datahub=None):
                         arguments = {
                             key: value for key, value in arguments.items() if value is not None
                         }
-                    return await data_operation(datahub.task_query, tool_name, arguments)
+                    return await data_operation(
+                        datahub.task_query, tool_name, arguments, configured=True
+                    )
 
                 operation.__name__ = tool_name
                 operation.__doc__ = (
