@@ -296,7 +296,7 @@ function startPhase3FixtureServer() {
     if (url.pathname.startsWith('/api/research/data/tools/') && url.pathname.endsWith('/execute')) {
       const toolName = url.pathname.split('/')[5];
       if (toolName === 'get_intel_feed') {
-        const feed = body?.args?.feed || body?.feed || 'overview';
+        const feed = body?.arguments?.feed || body?.args?.feed || body?.feed || 'overview';
         if (feed === 'story_focus') {
           return sendJson({ data_success: true, payload: { stories: [{ id: 'st-1', title: '算力基建主线', focus_level: '高', why_now: '资本开支持续上修', market_chain: '算力 -> 光模块', next_watch: '关注指引兑现', timeline: [{ at: `${todayIso}T08:00:00Z`, event_id: 'ev-intel-1', title: '算力资本开支扩张' }] }] } });
         }
@@ -317,7 +317,19 @@ function startPhase3FixtureServer() {
           return sendJson({ data_success: true, payload: { event: { id: 'ev-intel-1', title: 'AI 算力景气延续', impact: 'high', credibility: 'high', first_public_at: `${todayIso}T08:00:00Z`, last_change: '多家云厂商上调全年资本开支' }, explanation: { text: '上游算力芯片与光模块订单同步扩张。' }, articles: [{ source: '财联社', received_at: `${todayIso}T08:00:00Z`, url: 'https://example.com/ev1', content: '原文报道摘要' }], revisions: [] } });
         }
         if (feed === 'report_detail') {
-          return sendJson({ data_success: true, payload: { id: 'rep-intel-1', title: '半导体行业深度研究', source: '券商研究所', published_at: `${todayIso}T08:00:00Z`, summary: '景气周期上行', processing: { status: 'complete', sections: [] } } });
+          return sendJson({
+            data_success: true,
+            payload: {
+              id: 'rep-intel-1',
+              title: '半导体行业深度研究',
+              source: '券商研究所',
+              published_at: `${todayIso}T08:00:00Z`,
+              summary: '景气周期上行',
+              content:
+                '## 深度财报对比\n\n| 股票代码 | 营业收入(亿元) | 归母净利润(亿元) | 净资产收益率 | 市盈率TTM | 自由现金流(亿元) |\n| --- | --- | --- | --- | --- | --- |\n| 688981.SH | 580.42 | 64.18 | 11.85% | 42.50x | 92.30 |',
+              processing: { status: 'complete', sections: [] },
+            },
+          });
         }
         return sendJson({
           data_success: true,
@@ -464,7 +476,21 @@ function startPhase3FixtureServer() {
     if (url.pathname === '/api/research/plugins' || url.pathname.startsWith('/api/server/plugins/')) return sendJson({ items: [], reviews: [] });
     if (url.pathname === '/api/research/mcp/registries') return sendJson({ items: [{ id: 'official', name: 'Official Registry', official: true }] });
     if (url.pathname.startsWith('/api/research/mcp/')) return sendJson({ items: [], count: 0 });
-    if (url.pathname === '/api/research/automations') return sendJson({ items: [] });
+    if (url.pathname === '/api/research/automations') {
+      return sendJson({
+        items: [
+          {
+            id: 'auto-e2e-1',
+            name: '每周五半导体景气度跟踪与估值对比自动化研究日程',
+            target_id: 'company-research',
+            target_version: 3,
+            schedule: { kind: 'weekly', weekday: 4, hour: 16, minute: 0 },
+            next_run_at: `${todayIso} 16:00`,
+            enabled: true,
+          },
+        ],
+      });
+    }
     if (url.pathname === '/api/research/automation-runs') return sendJson({ items: [] });
     if (url.pathname === '/api/research/delivery-channels') return sendJson({ items: [] });
 
@@ -576,6 +602,74 @@ async function assertLayoutAndContrast(page, label) {
   assert.ok(Number(metrics.headingOpacity) >= 0.8, `[${label}] heading opacity too low: ${metrics.headingOpacity}`);
 }
 
+async function assertKeyboardTableScroll(page, { precedingSelector, tableSelector, expectedLabel, label }) {
+  await page.waitForSelector(tableSelector, { state: 'visible' });
+  const tableState = await page.evaluate(
+    ({ sel }) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      return {
+        tabIndex: el.getAttribute('tabindex'),
+        role: el.getAttribute('role'),
+        ariaLabel: el.getAttribute('aria-label') || '',
+        scopeColCount: el.querySelectorAll('thead th[scope="col"]').length,
+        thCount: el.querySelectorAll('thead th').length,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      };
+    },
+    { sel: tableSelector },
+  );
+  assert.ok(tableState, `[${label}] missing ${tableSelector}`);
+  assert.equal(tableState.tabIndex, '0', `[${label}] ${tableSelector} must have tabindex="0"`);
+  assert.equal(tableState.role, 'region', `[${label}] ${tableSelector} must have role="region"`);
+  assert.ok(tableState.ariaLabel.trim().length > 0, `[${label}] ${tableSelector} must have non-empty aria-label`);
+  if (expectedLabel) {
+    assert.equal(tableState.ariaLabel, expectedLabel, `[${label}] unexpected aria-label`);
+  }
+  assert.ok(tableState.thCount > 0 && tableState.scopeColCount === tableState.thCount, `[${label}] all <th> must have scope="col"`);
+  assert.ok(
+    tableState.scrollWidth > tableState.clientWidth,
+    `[${label}] expected overflowing table at 390px: scrollWidth=${tableState.scrollWidth}, clientWidth=${tableState.clientWidth}`,
+  );
+
+  await page.waitForSelector(precedingSelector, { state: 'visible' });
+  await page.locator(precedingSelector).focus();
+  let focused = false;
+  for (let step = 0; step < 12; step += 1) {
+    await page.keyboard.press('Tab');
+    focused = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), tableSelector);
+    if (focused) break;
+  }
+  assert.equal(focused, true, `[${label}] Tab from ${precedingSelector} did not focus ${tableSelector}`);
+
+  const focusMetrics = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const style = getComputedStyle(el);
+    return {
+      matchesFocusVisible: el.matches(':focus-visible'),
+      outlineStyle: style.outlineStyle,
+      scrollLeftBefore: el.scrollLeft,
+    };
+  }, tableSelector);
+  assert.equal(focusMetrics.matchesFocusVisible, true, `[${label}] ${tableSelector} must match :focus-visible on Tab`);
+  assert.notEqual(focusMetrics.outlineStyle, 'none', `[${label}] ${tableSelector} must show visible outline`);
+
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(
+    ({ sel, before }) => {
+      const el = document.querySelector(sel);
+      return Boolean(el) && el.scrollLeft > before;
+    },
+    { sel: tableSelector, before: focusMetrics.scrollLeftBefore },
+  );
+  const scrollLeftAfter = await page.evaluate((sel) => document.querySelector(sel)?.scrollLeft || 0, tableSelector);
+  assert.ok(
+    scrollLeftAfter > focusMetrics.scrollLeftBefore,
+    `[${label}] ArrowRight must increase scrollLeft (before=${focusMetrics.scrollLeftBefore}, after=${scrollLeftAfter})`,
+  );
+}
+
 const fixture = startPhase3FixtureServer();
 await new Promise((resolve) => fixture.server.listen(0, '127.0.0.1', resolve));
 const origin = fixture.origin();
@@ -620,8 +714,8 @@ try {
   // 1. Intel Overview: tab switch, item detail drawer, Escape/close
   await page.goto(`${origin}/#/intel/overview`);
   await page.waitForSelector('[data-rwb-react-intel="true"]');
-  await page.waitForSelector('[data-intel-action="event"][data-id="ev-intel-1"]', { timeout: 10000 });
-  await page.click('[data-intel-action="event"][data-id="ev-intel-1"]');
+  await page.waitForSelector('.intel-event-row[data-intel-action="event"][data-id="ev-intel-1"]', { timeout: 10000 });
+  await page.click('.intel-event-row[data-intel-action="event"][data-id="ev-intel-1"]');
   await page.waitForSelector('#intel-detail-title');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#intel-detail-title', { state: 'detached' });
@@ -849,6 +943,30 @@ try {
     }
   }
 
+  // 13. Mobile 390x844 keyboard table accessibility: Operations schedule & SafeMarkdown table
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${origin}/#/claw?view=plans`);
+  await page.waitForSelector('[data-rwb-react-claw-views="true"] [data-claw-schedules]');
+  await assertKeyboardTableScroll(page, {
+    precedingSelector: '[data-claw-case="schedule"]',
+    tableSelector: '[data-claw-schedules] .market-table-scroll',
+    expectedLabel: '已确认日程',
+    label: '390px claw-schedules',
+  });
+
+  await page.goto(`${origin}/#/intel/research-reports`);
+  await page.waitForSelector('[data-intel-action="report"][data-id="rep-intel-1"]', { timeout: 10000 });
+  await page.click('[data-intel-action="report"][data-id="rep-intel-1"]');
+  await page.waitForSelector('.intel-document .market-table-scroll', { timeout: 10000 });
+  await assertKeyboardTableScroll(page, {
+    precedingSelector: '.intel-detail-section > summary',
+    tableSelector: '.intel-document .market-table-scroll',
+    expectedLabel: 'Markdown 数据表格',
+    label: '390px intel-safemarkdown-table',
+  });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#intel-detail-title', { state: 'detached' });
+
   assert.deepEqual(externalRequests, [], `Unexpected external requests: ${externalRequests.join(', ')}`);
   assert.deepEqual(failedLocalRequests, [], `Failed local requests: ${failedLocalRequests.join(', ')}`);
   assert.deepEqual(pageErrors, [], `Browser page errors: ${pageErrors.join('; ')}`);
@@ -868,6 +986,7 @@ try {
         'progress-history-account-overlays',
         'phase1-phase2-regression',
         'viewports-1440-1280-768-390-light-dark-frosted-clear-solid',
+        'mobile-390-keyboard-table-scroll',
       ],
     }),
   );

@@ -171,7 +171,16 @@ function startPhase2FixtureServer() {
   const todayIso = new Date().toISOString().slice(0, 10);
   const assetDatasets = {
     'ds-overview': [{ asset: '600519.SH', name: '贵州茅台', price: 1520, change_pct: 4.25, pe_ttm: 22.1, pb: 7.4 }],
-    'ds-financials': [{ report_period: '2026-09-30', revenue: 120000000000, net_profit_parent: 60000000000, roe: 24.5 }],
+    'ds-financials': [
+      {
+        report_period: '2026-09-30',
+        revenue: 120000000000,
+        net_profit_parent: 60000000000,
+        roe: 24.5,
+        gross_margin_pct: 91.8,
+        operating_cashflow: 68500000000,
+      },
+    ],
     'ds-capital': [{ date: todayIso, main_net: 450000000, north_net: 120000000 }],
     'ds-history': [
       { date: '2026-12-01', open: 1480, high: 1495, low: 1475, close: 1490, volume: 10000 },
@@ -446,8 +455,8 @@ function startPhase2FixtureServer() {
               losers: [{ asset: '000001.SZ', name: '平安银行', change_pct: -2.15 }],
             },
             rows: [
-              { asset: '600519.SH', code: '600519', name: '贵州茅台', exchange: 'SH', price: 1520.0, change_pct: 4.25, volume: 3200000, amount: 4864000000 },
-              { asset: '000001.SZ', code: '000001', name: '平安银行', exchange: 'SZ', price: 11.2, change_pct: -2.15, volume: 95000000, amount: 1064000000 },
+              { asset: '600519.SH', code: '600519', name: '贵州茅台(SH600519-主)', exchange: 'SH', price: 1520.0, change_pct: 4.25, volume: 3200000000, amount: 4864000000 },
+              { asset: '000001.SZ', code: '000001', name: '平安银行(SZ000001-深)', exchange: 'SZ', price: 11.2, change_pct: -2.15, volume: 9500000000, amount: 1064000000 },
             ],
           },
           industry: {
@@ -756,6 +765,75 @@ async function assertLayoutAndContrast(page, label) {
   assert.ok(Number(metrics.headingOpacity) >= 0.8, `[${label}] heading opacity too low: ${metrics.headingOpacity}`);
 }
 
+async function assertKeyboardTableScroll(page, { precedingSelector, tableSelector, expectedLabel, label }) {
+  await page.waitForSelector(tableSelector, { state: 'visible' });
+  const tableState = await page.evaluate(
+    ({ sel }) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      return {
+        tabIndex: el.getAttribute('tabindex'),
+        role: el.getAttribute('role'),
+        ariaLabel: el.getAttribute('aria-label') || '',
+        scopeColCount: el.querySelectorAll('thead th[scope="col"]').length,
+        thCount: el.querySelectorAll('thead th').length,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      };
+    },
+    { sel: tableSelector },
+  );
+  assert.ok(tableState, `[${label}] missing ${tableSelector}`);
+  assert.equal(tableState.tabIndex, '0', `[${label}] ${tableSelector} must have tabindex="0"`);
+  assert.equal(tableState.role, 'region', `[${label}] ${tableSelector} must have role="region"`);
+  assert.ok(tableState.ariaLabel.trim().length > 0, `[${label}] ${tableSelector} must have non-empty aria-label`);
+  if (expectedLabel) {
+    assert.equal(tableState.ariaLabel, expectedLabel, `[${label}] unexpected aria-label`);
+  }
+  assert.ok(tableState.thCount > 0 && tableState.scopeColCount === tableState.thCount, `[${label}] all <th> must have scope="col"`);
+  assert.ok(
+    tableState.scrollWidth > tableState.clientWidth,
+    `[${label}] expected overflowing table at 390px: scrollWidth=${tableState.scrollWidth}, clientWidth=${tableState.clientWidth}`,
+  );
+
+  await page.waitForSelector(precedingSelector, { state: 'visible' });
+  await page.locator(precedingSelector).focus();
+  let focused = false;
+  for (let step = 0; step < 12; step += 1) {
+    await page.keyboard.press('Tab');
+    focused = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), tableSelector);
+    if (focused) break;
+  }
+  assert.equal(focused, true, `[${label}] Tab from ${precedingSelector} did not focus ${tableSelector}`);
+
+  const focusMetrics = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const style = getComputedStyle(el);
+    return {
+      matchesFocusVisible: el.matches(':focus-visible'),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      scrollLeftBefore: el.scrollLeft,
+    };
+  }, tableSelector);
+  assert.equal(focusMetrics.matchesFocusVisible, true, `[${label}] ${tableSelector} must match :focus-visible on Tab`);
+  assert.notEqual(focusMetrics.outlineStyle, 'none', `[${label}] ${tableSelector} must show visible outline`);
+
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(
+    ({ sel, before }) => {
+      const el = document.querySelector(sel);
+      return Boolean(el) && el.scrollLeft > before;
+    },
+    { sel: tableSelector, before: focusMetrics.scrollLeftBefore },
+  );
+  const scrollLeftAfter = await page.evaluate((sel) => document.querySelector(sel)?.scrollLeft || 0, tableSelector);
+  assert.ok(
+    scrollLeftAfter > focusMetrics.scrollLeftBefore,
+    `[${label}] ArrowRight must increase scrollLeft (before=${focusMetrics.scrollLeftBefore}, after=${scrollLeftAfter})`,
+  );
+}
+
 const fixture = startPhase2FixtureServer();
 await new Promise((resolve) => fixture.server.listen(0, '127.0.0.1', resolve));
 const origin = fixture.origin();
@@ -1057,7 +1135,7 @@ try {
     }
   }
 
-  // 6. Mobile 390x844 drawer check on #/fingpt
+  // 6. Mobile 390x844 drawer check on #/fingpt + horizontal table keyboard accessibility
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/#/fingpt`);
   await page.waitForSelector('.topbar .menu-toggle');
@@ -1065,6 +1143,24 @@ try {
   await page.waitForSelector('.secondary-sidebar.mobile-open');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('.secondary-sidebar')?.classList.contains('mobile-open'));
+
+  await page.goto(`${origin}/#/market?view=quotes`);
+  await page.waitForSelector('tr[data-symbol="600519.SH"]');
+  await assertKeyboardTableScroll(page, {
+    precedingSelector: '[data-market-action="export"]',
+    tableSelector: '.market-quotes-stack .market-table-scroll',
+    expectedLabel: '实时行情表',
+    label: '390px market-quotes',
+  });
+
+  await page.goto(`${origin}/#/assets?asset=600519.SH&asset_type=stock&view=financials`);
+  await page.waitForSelector('[data-rwb-react-asset="true"][data-asset-identity="stock:600519.SH"]');
+  await assertKeyboardTableScroll(page, {
+    precedingSelector: '[data-asset-tab="research"]',
+    tableSelector: '[data-asset-topic-slot] .market-table-scroll',
+    expectedLabel: '财务明细',
+    label: '390px asset-financials',
+  });
 
   assert.deepEqual(externalRequests, [], `Unexpected external requests: ${externalRequests.join(', ')}`);
   assert.deepEqual(pageErrors, [], `Browser page errors: ${pageErrors.join('; ')}`);
@@ -1080,6 +1176,7 @@ try {
         'unmigrated-modules-zero-errors',
         'viewports-1440-1280-768-390-light-dark-frosted-clear-solid',
         'mobile-390-drawer',
+        'mobile-390-keyboard-table-scroll',
       ],
     }),
   );

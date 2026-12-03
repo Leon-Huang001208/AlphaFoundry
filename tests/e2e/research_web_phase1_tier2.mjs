@@ -5,7 +5,6 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -30,9 +29,6 @@ import {
   startModeBBackend,
   waitForShellReady,
 } from './research_web_phase1_helpers.mjs';
-
-const RETIRED_CLOSED_LOOP = 'closed-loop' + '.js';
-const RETIRED_SCRIPT = 'script' + '.js';
 
 export async function runTier2({ mode = 'all', keepArtifacts = false, sharedBrowser = null } = {}) {
   const out = await createOutputDir({ keepArtifacts, label: 'tier2' });
@@ -250,7 +246,7 @@ print('ok')`,
           ]) {
             await page.goto(`${modeAOrigin}/#/market`, { waitUntil: 'domcontentloaded' });
             await waitForShellReady(page);
-            await page.waitForSelector('#main .md-market-grid');
+            await page.waitForSelector('#main [data-rwb-react-market="true"] .md-timeline-panel');
             await page.evaluate(
               ({ t, g }) => {
                 window.__RWB_APPEARANCE__.controller.setPreference(t);
@@ -264,20 +260,20 @@ print('ok')`,
               { t: theme, g: glass },
             );
             await assertContrastSelectors('#/market', theme, glass, [
-              '#main .market-subtitle',
-              '#main .md-score-summary small',
-              '#main .md-axis small',
+              '#main [data-rwb-react-market="true"] .market-page-title .rwb-muted',
+              '#main [data-rwb-react-market="true"] .md-timeline-panel .rwb-card-subtitle',
+              '#main [data-rwb-react-market="true"] .md-timeline-panel .rwb-muted',
               'body',
             ]);
 
             await page.goto(`${modeAOrigin}/#/reports`, { waitUntil: 'domcontentloaded' });
             await waitForShellReady(page);
-            await page.waitForSelector('#main .report-directory-table td');
+            await page.waitForSelector('#main [data-rwb-react-reports="true"] .market-table td');
             await assertContrastSelectors('#/reports', theme, glass, [
-              '#main .report-workspace .muted',
-              '#main .report-directory-table th',
-              '#main .report-directory-table td',
-              '#main .report-directory-table td small',
+              '#main [data-rwb-react-reports="true"] .rwb-section-head .rwb-muted-sm',
+              '#main [data-rwb-react-reports="true"] .market-table th',
+              '#main [data-rwb-react-reports="true"] .market-table td',
+              '#main [data-rwb-react-reports="true"] .market-table td .rwb-muted-sm',
               'body',
             ]);
           }
@@ -1022,15 +1018,17 @@ print('ok')`,
     // F6 Boundaries (5 cases)
     // =========================================================================
     results.push(
-      await runCase('T2-F6-01', { feature: 'F6', tier: 'T2', name: 'Deleted Class A Paths Return 404 on app/api/main.py' }, async () => {
+      await runCase('T2-F6-01', { feature: 'F6', tier: 'T2', name: 'Retired Legacy UI Paths Return 404 on app/api/main.py' }, async () => {
         const res = await runSubprocess(pyExe, [
           '-c',
           `from fastapi.testclient import TestClient
 from app.api.main import app
 client = TestClient(app)
-assert client.get('/').status_code == 200
-assert client.get('/static/js/' + '${RETIRED_CLOSED_LOOP}').status_code == 404
-assert client.get('/static/' + '${RETIRED_SCRIPT}').status_code == 404
+assert client.get('/health').status_code == 200
+assert client.get('/_version').status_code == 200
+assert client.get('/').status_code == 404
+assert client.get('/static/js/app.js').status_code == 404
+assert client.get('/static/style.css').status_code == 404
 print('ok')`,
         ]);
         assert.equal(res.code, 0, `${res.stdout}\n${res.stderr}`);
@@ -1038,96 +1036,33 @@ print('ok')`,
     );
 
     results.push(
-      await runCase('T2-F6-02', { feature: 'F6', tier: 'T2', name: 'Legacy app/web/templates/index.html Renders Cleanly at 1440 & 390' }, async () => {
-        const webRoot = path.join(REPO_ROOT, 'app/web');
-        const staticRoot = path.join(webRoot, 'static');
-        const legacyStreams = new Set();
-        const legacyServer = http.createServer((req, res) => {
-          const u = new URL(req.url, 'http://127.0.0.1');
-          if (u.pathname === '/') {
-            const html = fs.readFileSync(path.join(webRoot, 'templates/index.html'), 'utf8').replace('__RWB_CONFIG_CSRF__', 'e2e-csrf');
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(html);
-            return;
+      await runCase('T2-F6-02', { feature: 'F6', tier: 'T2', name: 'Retired Static & Desktop Paths Return 404 and Stay Absent on Disk' }, async () => {
+        const origins = modeB ? [modeAOrigin, modeB.origin] : [modeAOrigin];
+        for (const targetOrigin of origins) {
+          for (const retiredPath of ['/static/js/app.js', '/static/configuration.css']) {
+            const resp = await fetch(`${targetOrigin}${retiredPath}`);
+            assert.equal(resp.status, 404, `${targetOrigin}${retiredPath} -> ${resp.status}`);
           }
-          if (u.pathname === '/health') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ok', persistence: { database_connected: true, status: 'ready' } }));
-            return;
-          }
-          if (u.pathname.startsWith('/static/')) {
-            const full = path.resolve(staticRoot, u.pathname.slice('/static/'.length));
-            if (!full.startsWith(staticRoot + path.sep) || !fs.existsSync(full)) {
-              res.writeHead(404);
-              res.end();
-              return;
-            }
-            const ext = path.extname(full);
-            const mime = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' }[ext] || 'application/octet-stream';
-            res.writeHead(200, { 'Content-Type': mime });
-            fs.createReadStream(full).pipe(res);
-            return;
-          }
-          if (req.headers.accept?.includes('text/event-stream') || u.pathname.includes('events') || u.pathname.includes('stream')) {
-            res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
-            res.write(': ok\n\n');
-            legacyStreams.add(res);
-            req.on('close', () => legacyStreams.delete(res));
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ items: [], sources: [], status: 'ok' }));
-        });
-        await new Promise((resolve) => legacyServer.listen(0, '127.0.0.1', resolve));
-        const origin = `http://127.0.0.1:${legacyServer.address().port}`;
-        const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-        await context.route('**/*', async (route) => {
-          const parsed = new URL(route.request().url());
-          if (parsed.origin !== origin) {
-            // Stub external CDN libs in offline test while keeping strict local /static/ checks
-            await route.fulfill({
-              status: 200,
-              contentType: parsed.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
-              body: '',
-            });
-            return;
-          }
-          await route.continue();
-        });
-        const page = await context.newPage();
-        const guards = attachPageGuards(page);
-        try {
-          for (const [width, height] of [
-            [1440, 900],
-            [390, 844],
-          ]) {
-            await page.setViewportSize({ width, height });
-            await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
-            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-          }
-          guards.assertClean('T2-F6-02');
-        } finally {
-          for (const s of legacyStreams) {
-            try { s.end(); } catch { /* ignore */ }
-          }
-          legacyStreams.clear();
-          await context.close();
-          await new Promise((resolve) => {
-            legacyServer.close(resolve);
-            legacyServer.closeAllConnections?.();
-          });
+        }
+        for (const absentDir of [
+          path.join(REPO_ROOT, 'app', 'web'),
+          path.join(REPO_ROOT, 'src' + '-tauri'),
+          path.join(REPO_ROOT, 'desktop'),
+          path.join(REPO_ROOT, 'scripts', 'desktop'),
+        ]) {
+          assert.equal(fs.existsSync(absentDir), false, `Retired directory still exists: ${absentDir}`);
         }
       }),
     );
 
     results.push(
-      await runCase('T2-F6-03', { feature: 'F6', tier: 'T2', name: 'Retained Class B Files Syntactically Valid (node --check)' }, async () => {
+      await runCase('T2-F6-03', { feature: 'F6', tier: 'T2', name: 'Surviving Phase 1/2/3 E2E ESM Scripts Syntactically Valid (node --check)' }, async () => {
         for (const rel of [
-          'app/web/static/js/app.js',
-          'app/web/static/js/wind.js',
-          'app/web/static/js/pipeline-monitor.js',
+          'tests/e2e/research_web_phase1_tier1.mjs',
+          'tests/e2e/research_web_phase2_pages.mjs',
+          'tests/e2e/research_web_phase3_pages.mjs',
         ]) {
-          assert.ok(fs.existsSync(path.join(REPO_ROOT, rel)), `Missing Class B file ${rel}`);
+          assert.ok(fs.existsSync(path.join(REPO_ROOT, rel)), `Missing surviving E2E script ${rel}`);
           const chk = await runSubprocess('node', ['--check', rel]);
           assert.equal(chk.code, 0, `${rel}: ${chk.stderr}`);
         }
@@ -1135,19 +1070,27 @@ print('ok')`,
     );
 
     results.push(
-      await runCase('T2-F6-04', { feature: 'F6', tier: 'T2', name: 'Zero Broken <script>/import References to Deleted Class A Files' }, async () => {
-        const res = await runSubprocess(pyExe, ['-m', 'pytest', '-q', 'tests/unit/test_api.py', '-k', 'TestLegacyWebStaticAssets']);
+      await runCase('T2-F6-04', { feature: 'F6', tier: 'T2', name: 'API Retirement Contract Passes (test_legacy_web_routes_retired)' }, async () => {
+        const res = await runSubprocess(pyExe, ['-m', 'pytest', '-q', 'tests/unit/test_api.py', '-k', 'test_legacy_web_routes_retired']);
         assert.equal(res.code, 0, `${res.stdout}\n${res.stderr}`);
       }),
     );
 
     results.push(
-      await runCase('T2-F6-05', { feature: 'F6', tier: 'T2', name: 'docs/modules/app_web.md Matches Actual Files on Disk' }, async () => {
+      await runCase('T2-F6-05', { feature: 'F6', tier: 'T2', name: 'docs/modules/app_web.md Matches Phase 4 Complete Retirement on Disk' }, async () => {
         const doc = fs.readFileSync(path.join(REPO_ROOT, 'docs/modules/app_web.md'), 'utf8');
-        assert.ok(doc.includes(RETIRED_CLOSED_LOOP) && doc.includes(RETIRED_SCRIPT));
-        for (const retained of ['app.js', 'wind.js', 'pipeline-monitor.js']) {
-          assert.ok(doc.includes(retained), `app_web.md missing retained file ${retained}`);
-          assert.ok(fs.existsSync(path.join(REPO_ROOT, 'app/web/static/js', retained)));
+        assert.ok(doc.includes('已整体退役'), 'app_web.md missing 已整体退役 marker');
+        assert.ok(doc.includes('Phase 4'), 'app_web.md missing Phase 4 marker');
+        assert.ok(doc.includes('22 -> 0'), 'app_web.md missing 22 -> 0 count transition');
+        assert.ok(doc.includes('2026-12-03'), 'app_web.md missing 2026-12-03 retirement date');
+        assert.ok(doc.includes('app/api/main.py'), 'app_web.md missing app/api/main.py note');
+        for (const retired of [
+          path.join(REPO_ROOT, 'app', 'web'),
+          path.join(REPO_ROOT, 'src' + '-tauri'),
+          path.join(REPO_ROOT, 'desktop'),
+          path.join(REPO_ROOT, 'scripts', 'desktop'),
+        ]) {
+          assert.equal(fs.existsSync(retired), false, `Retired directory still exists: ${retired}`);
         }
       }),
     );
