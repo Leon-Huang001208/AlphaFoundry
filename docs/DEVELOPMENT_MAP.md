@@ -1,5 +1,7 @@
 # Research Workbench Development Map
 
+> **2026-12-03 DataHub 四通道收敛（Phase 2）**：`datahub/task_contracts.py` 新增 `dsh_schema_document` / `dsh_tool_definitions` 并导出 `app/research_web/runtime/datahub-tools-schema.json`，将内部 DSH 运行时（`runtime/public-data.mjs`、`guard.mjs`、`research-tools.mjs`、`launch_runtime.py`、`projection.py`、`fingpt_compare_node.mjs`）、能力中心（`capabilities/{models,tools,seeds,catalog}.py`、`qa_tools.py`、`scenarios/contracts.json`、`ui/{data-catalog,capability-actions,capability-workspace}.mjs`）与 `./rwb data` CLI（`app/cli/commands/data.py`）统一至 7 域 52 个规范 Wind 工具，保留历史会话/Automation 只读兼容并保持 `research-web-bootstrap.yml`（62 skills / 78 tools / 8 scenarios）与 `documentation_center.py` 标准库构建不变。
+
 Mac mini 不可变 Release-Slot 本地交付与服务解耦由 `research_workbench_entrypoint/resident/deploy.py`（接通 `controller.py` 子命令与 `bootstrap.py` `RESEARCH_HOME`）、`research_workbench_entrypoint/resident/admission.py`、`app/research_web/service_manager.py`、`app/research_web/main.py`、`/api/research/resident`、`app/research_web/automation/service.py` 以及 `app/research_web/multiuser/{resident.py,resident_binding.py,gateway.py}` 共同实现：以 `<home>/releases/<sha8>-<ts>/` + `<home>/current`/`previous` 符号链接取代就地检出覆写，以 `<home>/resident/service.json` 作为单源配置并同步 `manifest.json`/`resident.json`，通过 `deploy-journal.json` 与 `transaction.json` 共同提供维护围栏，对应离线回归位于 `tests/research_web/test_resident_deploy.py`。
 
 `git_safety.mjs`正式CLI通过`--backup-root`把外盘恢复点目录传给原执行器，

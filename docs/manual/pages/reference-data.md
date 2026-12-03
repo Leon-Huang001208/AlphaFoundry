@@ -77,7 +77,7 @@ ProviderBinding 的 capability_id、source_id、datasets、implemented 和 seman
 
 ## 数据工具四态可用性模型
 
-52 个 Wind 七域业务工具的静态可用性状态由 `app/research_web/datahub/task_contracts.py`（`tool_availability`）与 `domains.py`（`domain_availability`）从 `IMPLEMENTED_BINDINGS`、`SOURCE_SPECS`（离线默认配置）与 `broker.DIRECT_CAPABILITY_ROUTES` 自动派生，在 HTTP `GET /api/research/data/tools` 与 MCP `tools/list` / `rwb_datahub_catalog` 中作为 `availability` 字段暴露：
+52 个 Wind 七域业务工具的静态可用性状态由 `app/research_web/datahub/task_contracts.py`（`tool_availability`）与 `domains.py`（`domain_availability`）从 `IMPLEMENTED_BINDINGS`、`SOURCE_SPECS`（离线默认配置）与 `broker.DIRECT_CAPABILITY_ROUTES` 自动派生，在 HTTP `GET /api/research/data/tools`、MCP `tools/list` / `rwb_datahub_catalog`、内部 DSH 运行时工具目录及 `./rwb data domains|tools|describe|catalog` 中保持同一套 `availability` 状态：
 
 | 状态 | 派生判定规则（离线默认环境） | 工具数 | 典型说明 |
 | --- | --- | --- | --- |

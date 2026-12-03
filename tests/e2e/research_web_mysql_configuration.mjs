@@ -41,8 +41,8 @@ const source = state => ({
 const catalog = state => ({
   summary: {capabilities: 15, sources: 22, callable_sources: readiness(state).callable ? 1 : 0, needs_configuration: readiness(state).callable ? 0 : 1, unavailable: 0},
   capabilities: [
-    {id: 'database_schema', name: '数据库目录', category: '数据源', description: '逐级读取数据库结构。', tool_id: 'datahub_get_database_schema', source_count: 1, callable_source_count: readiness(state).callable ? 1 : 0, fields: ['database', 'table_name'], markets: ['用户数据库'], assets: ['数据库']},
-    {id: 'table_query', name: '数据库单表查询', category: '数据源', description: '受控参数化单表查询。', tool_id: 'datahub_query_table', source_count: 1, callable_source_count: readiness(state).callable ? 1 : 0, fields: ['用户选择列'], markets: ['用户数据库'], assets: ['表']},
+    {id: 'database_schema', name: '数据库目录', category: '数据源', description: '逐级读取数据库结构。', tool_id: '', source_count: 1, callable_source_count: readiness(state).callable ? 1 : 0, fields: ['database', 'table_name'], markets: ['用户数据库'], assets: ['数据库']},
+    {id: 'table_query', name: '数据库单表查询', category: '数据源', description: '受控参数化单表查询。', tool_id: 'get_financial_data', source_count: 1, callable_source_count: readiness(state).callable ? 1 : 0, fields: ['用户选择列'], markets: ['用户数据库'], assets: ['表']},
   ],
   sources: [source(state)], bindings: [],
 });

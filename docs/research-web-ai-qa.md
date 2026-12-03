@@ -33,3 +33,7 @@ Research Web 的 FinGPT 使用迁入的 AlphaDesk React 问答组件及 Node 研
 ## 完整工作台替换后的数据上下文
 
 显式原生工作台配置启用时，FinGPT 浏览器入口改用[WeKnora 完整工作台](research-web-fingpt-workspace.md)，本文件保留旧执行合同。旧聊天退役判据不适用于 DataHub 保留的 `data_only` 上下文或原生 MCP 查询创建的 `mcp_data_grant_id` 上下文；二者继续支持原数据读取，但不展示为聊天、不新开模型回合。精确删除旧聊天不会删除正式报告及真实共享材料。
+
+## QA 工具目录 52 工具收敛（2026-12-03 Phase 2）
+
+`app/research_web/qa_tools.py` 的 `READ_CAPABILITIES` 已收敛至 `TASKS` 规范读工具（排除 `database_schema`/`table_query`）与 `web_search`（映射 `search_web`），执行时直接调用 `business_query(name, ...)` 并保留 `as_of` 截止日约束；同时保留 `LEGACY_QA_TOOL_CAPABILITIES`，仅用于兼容已持久化历史会话/Automation `qa_tool_scope` 中的旧 `datahub_*` 工具名只读重放，且 `web_search` / `search_research_reports`（及历史 `datahub_search_web` / `datahub_search_research`）同步写入会话 `web_search_sources` 证据表。

@@ -39,6 +39,7 @@ SYSTEM_SCOPES = frozenset(
         "frameworks",
         "event_timeline",
         "market_scoring",
+        "cli",
     }
 )
 MAX_SYSTEM_SNAPSHOTS = 64

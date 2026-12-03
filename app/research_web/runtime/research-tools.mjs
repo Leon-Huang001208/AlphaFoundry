@@ -189,7 +189,16 @@ export async function trustedDirectory(ctx, exec, config) {
 /** Bounded native source metadata, even before the Host receives durable events. */
 export async function trustedSearchActivities(ctx, exec, config) {
   const trusted = await trustedSession(ctx, exec, config);
-  const allowed = new Set(['web_search', 'datahub_search_web', 'datahub_search_research']);
+  const allowed = new Set([
+    'web_search',
+    'search_research_reports',
+    'search_announcements',
+    'get_financial_news',
+    'get_stock_news',
+    'get_intel_feed',
+    'datahub_search_web',
+    'datahub_search_research',
+  ]);
   const activities = [];
   const text = (value, depth = 0) => {
     if (depth > 8) return '';

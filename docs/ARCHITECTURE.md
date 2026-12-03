@@ -1,5 +1,7 @@
 # Research Workbench 架构总览
 
+> **2026-12-03 DataHub 四通道收敛（Phase 2）**：HTTP API（`/api/research/data/tools*`）、入站 MCP（`/mcp`）、内部 DSH Agent（`runtime/public-data.mjs` + `datahub-tools-schema.json`）与 `./rwb data` CLI（`app/cli/commands/data.py`）四条通道共用同一套 7 域 52 工具契约；未新增进程、数据库或执行引擎，未配置商业凭据与 `planned` 工具保持 fail-closed。
+
 资产观察普通不复权历史日 K 与入站 MCP 共用 DataHub 的 stock_kline_query 请求合同，
 仍沿资产 API/原账号 Host → DataHub → Broker/仓库/Provider → 冻结快照；不新增服务或 MCP 回环。
 适用范围、原复权/分时兼容和验收边界见[业务工具合同](research-web-business-tools.md#k-线与仓库规划)。

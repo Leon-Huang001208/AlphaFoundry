@@ -7,7 +7,7 @@ author: Skill Forge
 
 # cls - 财联社电报爬取技能 (仅 CLI 版本)
 
-仅支持项目内 legacy CLI 调用：`python scripts/cls.py --args`。当前 Research Web 是否可调用财联社来源，必须以 DataHub Provider 状态、合同测试和真实验收为准。
+仅支持项目内 legacy CLI 调用：`python scripts/cls.py --args`（不经过已迁移为 52 工具 DataHub CLI 的 `./rwb data`）。当前 Research Web 是否可调用财联社来源，必须以 DataHub Provider 状态（如 `./rwb data catalog --json` / `get_financial_news`）、合同测试和真实验收为准。
 
 ## 功能特点
 

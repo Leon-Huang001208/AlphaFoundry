@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受 Research Web UI Phase 2（核心业务页面迁移、设置工作台后端闭环与 app/web/ 退场）及 Phase 1 DataHub 契约归位、四态可用性、OAuth 两级主 scope 收敛与文档中心 SSOT 自动同步影响，产品定位、启动入口与说明保持准确。",
-  "reason": "合并涵盖 UI Phase 2（FinGPT/Market/Asset 迁入 ui_frontend/、设置后端接口与 app/web/ 32->22 文件退场）以及 Phase 1（工具契约归位 datahub/、四态可用性派生、OAuth rwb.read/rwb.data.configured 主分级与 documentation_center.py --sync SSOT 自动化），均在既有模块边界内实现，未改变根 README 中的产品定位、安装命令、启动方式或常规用户入口。"
+  "summary": "根 README 未受 DataHub Channels Phase 2（DSH 52 工具收敛、能力/QA/UI 对齐与 ./rwb data CLI 迁移及文档中心 SSOT 同步）影响，产品定位、安装命令与常规 Web 启动入口保持准确。",
+  "reason": "Phase 2 将内部 DSH 运行时（public-data.mjs、guard.mjs、launch_runtime.py）、能力中心/QA/目录 UI 与 ./rwb data CLI 统一至既有 7 域 52 个规范 Wind 工具契约，并同步更新参考手册与模块文档；根 README 已涵盖 52 业务工具与安装/Web 启动入口且未包含已退役连接器命令或旧 datahub_* 列表，无需修改根 README。"
 }

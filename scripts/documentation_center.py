@@ -556,6 +556,7 @@ def _mcp_tool_meta_bar(domain_slug, domain_title, tool_info):
         f'<span class="mcp-badge {badge_cls}">{html.escape(badge_label)}</span>'
         f'<a href="{domain_slug}.html">{html.escape(domain_title)}</a>'
         '<a href="reference-api-datahub.html">HTTP 统一执行接口</a>'
+        '<a href="reference-mcp.html#cli-调用入口rwb-data">CLI 调用（./rwb data）</a>'
         '<a href="reference-data-sources.html">数据源清单</a>'
         "</div>"
     )
@@ -1189,6 +1190,7 @@ def build(root, legacy):
                             )
                         sidebar += "</div></details>"
                     for anchor, label in (
+                        ("cli-调用入口rwb-data", "CLI 调用 · ./rwb data"),
                         ("后续工具与数据源接入规划roadmap", "接入规划 · Roadmap"),
                         (
                             "入站-mcp-协议配套工具与-oauth-权限分级",
@@ -1839,8 +1841,28 @@ def sync_skill_reference_readiness(root):
     empty_catalog = {"sources": [], "bindings": []}
     for cid, entry in entries.items():
         package = seeds[cid]
+        metadata = package["metadata"]
+        entry["kind"] = package["kind"]
         entry["initial_status"] = builtin_initial_status(cid)
-        entry["data_readiness"] = data_preflight(package["metadata"], empty_catalog)
+        entry["data_readiness"] = data_preflight(metadata, empty_catalog)
+        for key in (
+            "name",
+            "category",
+            "inputs",
+            "required_tools",
+            "default_formats",
+            "data_requirements",
+        ):
+            entry[key] = metadata.get(key, [])
+        if "method_spec" in package:
+            entry["procedure"] = package["method_spec"]["procedure"]
+        if package["steps"]:
+            entry["steps"] = [
+                {key: step[key] for key in ("title", "tools", "skill_id") if key in step}
+                for step in package["steps"]
+            ]
+        elif "steps" in entry:
+            del entry["steps"]
     updated_json = json.dumps(entries, ensure_ascii=False, indent=2)
     updated_md = raw[: match.start(2)] + updated_json + "\n" + raw[match.start(3) :]
     path.write_text(updated_md, encoding="utf-8")

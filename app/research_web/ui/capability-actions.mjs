@@ -406,7 +406,9 @@ export function createCapabilityActions({
       return true;
     }
     if ('useDataTool' in data) {
-      const tool = catalog.tools.find((item) => item.id === data.useDataTool && item.selectable);
+      const tool = data.useDataTool
+        ? catalog.tools.find((item) => item.id === data.useDataTool && item.selectable)
+        : null;
       if (!tool) {
         state.error = '这项数据能力目前没有可调用来源。';
         render();

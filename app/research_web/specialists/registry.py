@@ -18,7 +18,7 @@ _ROLES = {
     "industry": {
         "responsibility": "研究供需、景气及竞争格局，区分事实与推断，不决定仓位。",
         "skills": ["industry-research"],
-        "tools": ["datahub_search_news"],
+        "tools": ["get_financial_news"],
     },
     "quant": {
         "responsibility": "基于获授权的本会话快照进行可复算描述统计，不冒充预测或回测。",

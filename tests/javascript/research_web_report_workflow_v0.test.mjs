@@ -30,7 +30,7 @@ const reportWorkflow = () => ({
     },
   },
   steps: [
-    { client_key: 'prepare-data', type: '取数', title: '准备数据', instruction: '形成共享快照', tools: ['datahub_get_market_bars'] },
+    { client_key: 'prepare-data', type: '取数', title: '准备数据', instruction: '形成共享快照', tools: ['get_stock_kline'] },
     { client_key: 'refresh-workbook', type: '刷新底稿', title: '刷新 Excel', instruction: '刷新并完整重算', tools: ['workbook_refresh'] },
   ],
 });

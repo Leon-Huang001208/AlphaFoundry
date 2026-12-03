@@ -57,7 +57,16 @@ def evidence_index(files, datasets, activities):
     for activity in activities:
         if (
             activity.get("title")
-            not in {"web_search", "datahub_search_web", "datahub_search_research"}
+            not in {
+                "web_search",
+                "search_research_reports",
+                "search_announcements",
+                "get_financial_news",
+                "get_stock_news",
+                "get_intel_feed",
+                "datahub_search_web",
+                "datahub_search_research",
+            }
             or activity.get("status") != "completed"
         ):
             continue

@@ -14,6 +14,10 @@ from app.research_web.projection import project
 
 
 @pytest.mark.parametrize(
+    "tool_name",
+    ["get_stock_kline", "rwb_query_latest_cls_news", "datahub_get_market_bars"],
+)
+@pytest.mark.parametrize(
     "outcome,expected",
     [
         ("failed", "failed"),
@@ -23,10 +27,10 @@ from app.research_web.projection import project
         ("empty", "completed"),
     ],
 )
-def test_datahub_domain_failure_is_not_shown_as_success(outcome, expected):
+def test_datahub_domain_failure_is_not_shown_as_success(tool_name, outcome, expected):
     result = project(
         [
-            event(1, "tool/call", {"callId": "data", "name": "datahub_get_market_bars"}),
+            event(1, "tool/call", {"callId": "data", "name": tool_name}),
             event(
                 2,
                 "tool/result",

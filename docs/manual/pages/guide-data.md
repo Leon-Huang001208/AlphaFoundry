@@ -43,6 +43,16 @@ console.table(catalog.sources.map(source => ({
 
 每个 `sources` 条目的 `readiness` 包含 `callable`、`allowed` 和 `integration_state`。结合条目的 `limitations` 判断是否适合本次任务。
 
+## 用 `./rwb data` CLI 离线核对目录与工具
+
+无需启动 Web 服务，也可以在终端用 `./rwb data` 命令读取同一份本地目录与 52 工具可用性摘要（不会触发上游网络探测或泄露凭据）：
+
+```bash
+./rwb data catalog --json
+./rwb data tools --status available --json
+./rwb data describe get_fund_detail --json
+```
+
 ## 常见错误
 
 - `401` 时回到 Research Web 重新登录。
