@@ -1,5 +1,7 @@
 # Research Web 前端
 
+文档中心的「技能参考 → 投资大师 · 国外」收录威廉·欧奈尔 CAN SLIM 研究视角。页面搜索支持中英文姓名和 CAN SLIM。能力中心从内置种子发布同一 Skill，选择后按会话冻结版本读取方法和案例。
+
 > **2026-12-02 常驻状态与维护提示兼容**：`/api/research/resident` 与 Automation 围栏同步读取 `<home>/resident/service.json`、`.rwb-release.json` 与 `deploy-journal.json` 返回 `revision`、`maintenance` 与 `alphadesk_qa`，前端页面与交互流程保持不变。
 
 基金、指数与其他研究台查询若引用了已失效的旧会话，首次请求会在受理前返回专用错误。页面重新创建当前账号的查询会话并重试一次，历史快照继续由原会话权限控制。
