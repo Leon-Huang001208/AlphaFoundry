@@ -876,7 +876,10 @@ def create_app(service: ResearchService | None = None) -> FastAPI:
                 (
                     "local_data_sync",
                     lambda: bool(
-                        (research.local_sync is not None and research.local_sync.active)
+                        (
+                            getattr(research, "local_sync", None) is not None
+                            and getattr(research, "local_sync", None).active
+                        )
                         or (
                             callable(getattr(_local_sync_engine, "is_local_sync_active", None))
                             and _local_sync_engine.is_local_sync_active()
