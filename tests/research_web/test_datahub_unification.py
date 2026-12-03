@@ -637,5 +637,20 @@ async def test_cls_telegraph_filters_keyword_case_insensitively_and_caps_top_k(t
         )
         assert no_match["status"] == "empty"
         assert no_match["row_count"] == 0
+
+        pre_sliced = await hub.query(
+            sid,
+            "call-news-pre-slice",
+            BusinessQuery(
+                capability="search_news",
+                source="cls",
+                allow_fallback=False,
+                limit_before_search=True,
+                parameters={"query": "Maotai", "limit": 1},
+            ),
+        )
+        assert captured_params[-1]["rn"] == "1"
+        assert pre_sliced["status"] == "empty"
+        assert pre_sliced["row_count"] == 0
     finally:
         await hub.close()
