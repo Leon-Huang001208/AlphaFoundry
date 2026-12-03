@@ -497,6 +497,8 @@ export function GlassModal({
   closeLabel = '关闭',
   closeOnBackdrop = true,
   closeOnEscape = true,
+  returnFocusSelector,
+  fallbackFocusSelector,
   className,
 }: {
   title: ReactNode;
@@ -509,12 +511,32 @@ export function GlassModal({
   closeLabel?: string;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
+  returnFocusSelector?: string;
+  fallbackFocusSelector?: string;
   className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
+  const returnSelectorRef = useRef<string | undefined>(returnFocusSelector || fallbackFocusSelector);
+  returnSelectorRef.current = returnFocusSelector || fallbackFocusSelector;
   const heading = useId();
+
+  const restoreModalFocus = () => {
+    const prior = previousFocus.current;
+    previousFocus.current = null;
+    if (prior && prior.isConnected !== false && typeof prior.focus === 'function') {
+      prior.focus({ preventScroll: true });
+      return;
+    }
+    const selector = returnSelectorRef.current;
+    if (selector && typeof document !== 'undefined') {
+      const fallback = document.querySelector<HTMLElement>(selector);
+      if (fallback && fallback.isConnected !== false && typeof fallback.focus === 'function') {
+        fallback.focus({ preventScroll: true });
+      }
+    }
+  };
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -522,9 +544,13 @@ export function GlassModal({
     if (open) {
       if (!wasOpen.current) {
         const active = document.activeElement;
-        previousFocus.current = active && typeof (active as HTMLElement).focus === 'function'
-          ? (active as HTMLElement)
-          : null;
+        previousFocus.current =
+          active &&
+          active !== document.body &&
+          active !== document.documentElement &&
+          typeof (active as HTMLElement).focus === 'function'
+            ? (active as HTMLElement)
+            : null;
       }
       if (!element.open) {
         if (typeof element.showModal === 'function') element.showModal();
@@ -534,7 +560,9 @@ export function GlassModal({
         const focusables = Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
           node => !node.hasAttribute('disabled') && !node.closest('[hidden], [inert]'),
         );
-        const autoTarget = element.querySelector<HTMLElement>('[autofocus]');
+        const autoTarget = element.querySelector<HTMLElement>(
+          '[autofocus], [data-autofocus], input#rename-title',
+        );
         const target =
           (autoTarget && !autoTarget.hasAttribute('disabled') && !autoTarget.closest('[hidden], [inert]')
             ? autoTarget
@@ -555,20 +583,17 @@ export function GlassModal({
     }
     if (wasOpen.current) {
       wasOpen.current = false;
-      const prior = previousFocus.current;
-      previousFocus.current = null;
-      if (prior && prior.isConnected !== false && typeof prior.focus === 'function') {
-        prior.focus({ preventScroll: true });
-      }
+      restoreModalFocus();
     }
   }, [open]);
 
   useEffect(() => {
     return () => {
-      const prior = previousFocus.current;
-      previousFocus.current = null;
-      if (wasOpen.current && prior && prior.isConnected !== false && typeof prior.focus === 'function') {
-        prior.focus({ preventScroll: true });
+      if (wasOpen.current) {
+        wasOpen.current = false;
+        restoreModalFocus();
+      } else {
+        previousFocus.current = null;
       }
     };
   }, []);
