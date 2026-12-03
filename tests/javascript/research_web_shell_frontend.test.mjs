@@ -71,12 +71,19 @@ test('ui_frontend entry exports mountResearchShell and health markers while lega
 });
 
 
-test('R1 exports FinGPTWorkspace, MarketWorkspace, AssetWorkspace and workspace builders without unsafe HTML injection', async () => {
-  const fs = await import('node:fs');
+test('R1 shell-dist bundle exports FinGPTWorkspace, MarketWorkspace, AssetWorkspace and shell primitives', async (t) => {
   const path = await import('node:path');
   const url = await import('node:url');
-  const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../..');
-  const shellBundle = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/shell-dist/shell.js')).href);
+  const rootDir = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../..');
+  const shellDistEntry = path.join(rootDir, 'app/research_web/ui/shell-dist/shell.js');
+  if (!fs.existsSync(shellDistEntry)) {
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
+    return;
+  }
+  const shellBundle = await import(url.pathToFileURL(shellDistEntry).href);
   assert.equal(typeof shellBundle.FinGPTWorkspace, 'function');
   assert.equal(typeof shellBundle.MarketWorkspace, 'function');
   assert.equal(typeof shellBundle.AssetWorkspace, 'function');
@@ -88,18 +95,24 @@ test('R1 exports FinGPTWorkspace, MarketWorkspace, AssetWorkspace and workspace 
   assert.equal(typeof shellBundle.ContextPanel, 'function');
   assert.equal(typeof shellBundle.mountResearchShell, 'function');
   assert.equal(typeof shellBundle.getShellHealth, 'function');
+});
+
+test('R1 workspace source contracts, shell-bridge models, and app.mjs routing hold without shell-dist', async () => {
+  const path = await import('node:path');
+  const url = await import('node:url');
+  const rootDir = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '../..');
 
   for (const rel of [
     'app/research_web/ui_frontend/src/FinGPTWorkspace.tsx',
     'app/research_web/ui_frontend/src/MarketWorkspace.tsx',
     'app/research_web/ui_frontend/src/AssetWorkspace.tsx',
   ]) {
-    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert.equal(src.includes('dangerouslySetInnerHTML'), false, `${rel} must not use dangerouslySetInnerHTML`);
     assert.equal(src.includes('LegacyMarkup'), false, `${rel} must not use LegacyMarkup`);
   }
 
-  const bridge = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/shell-bridge.mjs')).href);
+  const bridge = await import(url.pathToFileURL(path.join(rootDir, 'app/research_web/ui/shell-bridge.mjs')).href);
   assert.equal(typeof bridge.fingptWorkspaceModel, 'function');
   assert.equal(typeof bridge.marketWorkspaceModel, 'function');
   assert.equal(typeof bridge.assetWorkspaceModel, 'function');
@@ -108,7 +121,7 @@ test('R1 exports FinGPTWorkspace, MarketWorkspace, AssetWorkspace and workspace 
   assert.equal(typeof bridge.sidebarModel, 'function');
   assert.equal(typeof bridge.contextPanelModel, 'function');
 
-  const mdView = await import(url.pathToFileURL(path.join(root, 'app/research_web/ui/market-dashboard-view.mjs')).href);
+  const mdView = await import(url.pathToFileURL(path.join(rootDir, 'app/research_web/ui/market-dashboard-view.mjs')).href);
   assert.equal(typeof mdView.marketDashboardViewModel, 'function');
   assert.equal(typeof mdView.dashboardTabs, 'function');
   assert.equal(typeof mdView.workbenchPage, 'function');

@@ -757,7 +757,10 @@ test('shell-bridge workspace models project FinGPT, Market (6 views), and Assets
 
 test('FinGPTWorkspace blocks XSS payloads, preserves #prompt stability, respects preserveFinGPT, and fires callbacks', async (t) => {
   if (!fs.existsSync(shellDistEntry)) {
-    t.skip('shell-dist/shell.js not built');
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
     return;
   }
   const env = installPhase2DomHarness();
@@ -909,7 +912,10 @@ test('FinGPTWorkspace blocks XSS payloads, preserves #prompt stability, respects
 
 test('MarketWorkspace renders all 6 views, handles date/drawer/detail/replay actions, and cleans up ECharts or falls back cleanly', async (t) => {
   if (!fs.existsSync(shellDistEntry)) {
-    t.skip('shell-dist/shell.js not built');
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
     return;
   }
   const env = installPhase2DomHarness();
@@ -1001,7 +1007,10 @@ test('MarketWorkspace renders all 6 views, handles date/drawer/detail/replay act
 
 test('AssetWorkspace isolates <rwb-watchlist-import> per account/draft, supports all subroutes/topics, and cleans up Chart.js', async (t) => {
   if (!fs.existsSync(shellDistEntry)) {
-    t.skip('shell-dist/shell.js not built');
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
     return;
   }
   const env = installPhase2DomHarness();
@@ -1132,7 +1141,10 @@ test('AssetWorkspace isolates <rwb-watchlist-import> per account/draft, supports
 
 test('MarketWorkspace and AssetWorkspace block unsafe hrefs (//, javascript:, data:, vbscript:) and enforce noopener noreferrer on external https links', async (t) => {
   if (!fs.existsSync(shellDistEntry)) {
-    t.skip('shell-dist/shell.js not built');
+    if (process.env.RWB_REQUIRE_SHELL_DIST === '1') {
+      assert.fail(`shell-dist/shell.js missing while RWB_REQUIRE_SHELL_DIST=1: ${shellDistEntry}`);
+    }
+    t.skip('shell-dist/shell.js is not built in pre-build unit lane');
     return;
   }
   const env = installPhase2DomHarness();
