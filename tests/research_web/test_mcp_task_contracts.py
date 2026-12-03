@@ -313,6 +313,7 @@ class BusinessContractTests(unittest.TestCase):
                 "financial_docs",
                 "economic_data",
                 "analytics_data",
+                "derivatives_data",
             },
         )
         tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
@@ -353,6 +354,7 @@ class BusinessContractTests(unittest.TestCase):
                 "financial_docs",
                 "economic_data",
                 "analytics_data",
+                "derivatives_data",
             ],
         )
         self.assertEqual(
@@ -388,9 +390,10 @@ class BusinessDomainTests(unittest.TestCase):
                 "financial_docs",
                 "economic_data",
                 "analytics_data",
+                "derivatives_data",
             ],
         )
-        self.assertEqual(len(domains()), 7)
+        self.assertEqual(len(domains()), 8)
         by_id = {item.id: item for item in domains()}
         expected_statuses = {
             "stock_data": "available",
@@ -400,6 +403,7 @@ class BusinessDomainTests(unittest.TestCase):
             "financial_docs": "available",
             "economic_data": "available",
             "analytics_data": "credential_required",
+            "derivatives_data": "credential_required",
         }
         for domain_id, expected_status in expected_statuses.items():
             self.assertEqual(by_id[domain_id].status, expected_status)
@@ -422,6 +426,7 @@ class BusinessDomainTests(unittest.TestCase):
                 "search_announcements",
                 "get_stock_news",
                 "search_research_reports",
+                "read_research_report",
                 "get_intel_feed",
             ),
         )
@@ -448,10 +453,12 @@ class BusinessDomainTests(unittest.TestCase):
     def test_all_seven_domains_are_active_and_non_empty(self):
         from app.research_web.datahub.domains import domain_availability
 
-        self.assertEqual(len(TASKS), 52)
+        self.assertEqual(len(TASKS), 58)
         for item in domains():
             expected_status = (
-                "credential_required" if item.id in {"bond_data", "analytics_data"} else "available"
+                "credential_required"
+                if item.id in {"bond_data", "analytics_data", "derivatives_data"}
+                else "available"
             )
             self.assertEqual(item.status, expected_status)
             self.assertEqual(domain_availability(item.id), item.status)
@@ -1239,7 +1246,7 @@ class DatahubContractOwnershipAndFixesTests(unittest.TestCase):
         counts = Counter(tool_availability(name) for name in TASKS)
         self.assertEqual(
             dict(counts),
-            {"available": 35, "credential_required": 11, "qa_only": 5, "planned": 1},
+            {"available": 35, "credential_required": 17, "qa_only": 5, "planned": 1},
         )
         self.assertEqual(
             {name for name in TASKS if tool_availability(name) == "qa_only"},

@@ -614,6 +614,27 @@ CAPABILITY_SPECS: tuple[CapabilitySpec, ...] = (
         ["用户数据库"],
         ["表", "视图"],
     ),
+    (
+        "derivatives_data",
+        "衍生品与大宗商品数据",
+        "衍生品与商品",
+        "查询期货合约、期货行情与持仓/仓单、期权链与隐含波动率及大宗商品现货数据。",
+        [
+            "dataset",
+            "asset",
+            "code",
+            "underlying",
+            "asset_type",
+            "exchange",
+            "start_date",
+            "end_date",
+            "trade_date",
+            "limit",
+        ],
+        ["code", "trade_date", "close", "volume", "open_interest", "iv"],
+        ["中国期货", "中国期权", "大宗商品"],
+        ["期货", "期权", "大宗商品"],
+    ),
 )
 
 BINDING_SPECS = {
@@ -1100,6 +1121,104 @@ def build_catalog(
             markets=["中国债市"],
             assets=["债券"],
             coverage="金融 MCP 债券资料（需配置金融 MCP 令牌）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="bond_data",
+            source_id="ext_gjresearch",
+            datasets=[
+                "bond_basicinfo",
+                "bond_issuer_info",
+                "bond_market_data",
+                "bond_financial_data",
+                "convertible_bond",
+                "yield_curve",
+            ],
+            priority=1,
+            implemented=True,
+            markets=["中国债市"],
+            assets=["债券", "可转债"],
+            coverage="国金金工 GJ-Research MCP 中债估值、收益率曲线及可转债条款/估值（非 PIT）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="derivatives_data",
+            source_id="ext_gjresearch",
+            datasets=[
+                "search_derivatives",
+                "futures_kline",
+                "futures_positions",
+                "option_chain",
+                "option_iv",
+                "commodity_spot",
+            ],
+            priority=1,
+            implemented=True,
+            markets=["中国期货", "中国期权", "大宗商品"],
+            assets=["期货", "期权", "大宗商品"],
+            coverage="国金金工 GJ-Research MCP 期货行情/持仓/仓单、期权行情与隐含波动率、黄金现货（非 PIT）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="market_bars",
+            source_id="ext_gjresearch",
+            datasets=["hk_eq_daily_price", "hk_eq_idx_daily_price", "cn_eq_daily_price"],
+            priority=4,
+            implemented=True,
+            markets=["港股", "沪深A股"],
+            assets=["股票", "指数"],
+            coverage="国金金工 GJ-Research MCP 港股个股与指数日线（空白域主源）及 A 股日线兜底（非 PIT）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="financials",
+            source_id="ext_gjresearch",
+            datasets=["hk_eq_financials", "cn_eq_financials"],
+            priority=4,
+            implemented=True,
+            markets=["港股", "沪深A股"],
+            assets=["股票"],
+            coverage="国金金工 GJ-Research MCP 港股三表与财务指标（空白域主源）及 A 股兜底（非 PIT）。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="search_news",
+            source_id="ext_gjresearch",
+            datasets=["cls_news"],
+            priority=1,
+            implemented=True,
+            markets=["中国市场", "全球市场"],
+            assets=["新闻"],
+            coverage="国金金工 GJ-Research MCP 财联社历史新闻与关键词检索。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="search_research",
+            source_id="ext_gjresearch",
+            datasets=["report_search", "report_read"],
+            priority=1,
+            implemented=True,
+            markets=["中国市场", "海外市场"],
+            assets=["研究报告"],
+            coverage="国金金工 GJ-Research MCP 国内研报检索/全文 Markdown 读取及外资研报摘要检索。",
+        ).model_dump(mode="json")
+    )
+    bindings.append(
+        ProviderBinding(
+            capability_id="factor_macro",
+            source_id="ext_gjresearch",
+            datasets=["cn_macro_data", "global_macro_data"],
+            priority=2,
+            implemented=True,
+            markets=["中国宏观", "全球宏观"],
+            assets=["宏观指标"],
+            coverage="国金金工 GJ-Research MCP 中国与全球宏观及中观行业视图（非 PIT）。",
         ).model_dump(mode="json")
     )
     bindings.append(

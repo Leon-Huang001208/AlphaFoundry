@@ -53,6 +53,44 @@ PROBE_TIMEOUT = 15
 
 SAMPLE_BUDGET_BYTES = 32768
 SAMPLE_STRING_LIMIT = 16384
+LARGE_RESULT_INLINE_ROWS = 200
+LARGE_RESULT_INLINE_BYTES = 65536
+
+
+def summarize_large_result(
+    rows: list[dict],
+    snapshot_path: str | None = None,
+    *,
+    max_inline_rows: int = LARGE_RESULT_INLINE_ROWS,
+    max_inline_bytes: int = LARGE_RESULT_INLINE_BYTES,
+) -> dict[str, Any]:
+    """Return full rows when small, or snapshot path + bounded sample when large."""
+    encoded_bytes = len(json.dumps(rows, ensure_ascii=False, default=str).encode("utf-8"))
+    if len(rows) <= max_inline_rows and encoded_bytes <= max_inline_bytes:
+        return {
+            "truncated_for_context": False,
+            "total_rows": len(rows),
+            "encoded_bytes": encoded_bytes,
+            "rows": rows,
+        }
+    columns: list[str] = []
+    for row in rows[:5]:
+        if isinstance(row, dict):
+            for key in row:
+                if key not in columns:
+                    columns.append(str(key))
+    return {
+        "truncated_for_context": True,
+        "total_rows": len(rows),
+        "encoded_bytes": encoded_bytes,
+        "columns": columns,
+        "snapshot_path": snapshot_path,
+        "sample_rows": bounded_sample(rows),
+        "hint": (
+            "结果集超过上下文内联阈值，已落盘至 DataHub 不可变快照；"
+            "请通过 research_run_script 读取 snapshot_path 处理完整数据。"
+        ),
+    }
 
 
 def _trim_sample_strings(value: Any, limit: int = SAMPLE_STRING_LIMIT) -> Any:

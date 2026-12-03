@@ -215,8 +215,9 @@ async def verify_source_authorization(source_id: str, request: Request):
     from .providers import ProviderError
     from .providers_external import verify_quantapi_authorization
     from .providers_finance_mcp import verify_finance_mcp_authorization
+    from .providers_gjresearch import verify_gjresearch_authorization
 
-    if source_id not in {"ext_ths", "ext_finance_mcp"} or (
+    if source_id not in {"ext_ths", "ext_finance_mcp", "ext_gjresearch"} or (
         request.headers.get("X-Research-User-Action") != "?1"
     ):
         raise StoreError("只允许显式验证已支持数据源授权", "authorization_check_not_admitted", 403)
@@ -227,12 +228,20 @@ async def verify_source_authorization(source_id: str, request: Request):
             result = await verify_finance_mcp_authorization(
                 hub.connections, transport=hub.transport
             )
+        elif source_id == "ext_gjresearch":
+            result = await verify_gjresearch_authorization(hub.connections, transport=hub.transport)
         else:
             result = await verify_quantapi_authorization(hub.connections, transport=hub.transport)
     except (ProviderError, httpx.HTTPError, TimeoutError):
         if source_id == "ext_finance_mcp":
             raise StoreError(
                 "公开金融 MCP 授权未验证，请核对 API Key 或网络连接",
+                "source_authorization_unverified",
+                409,
+            ) from None
+        if source_id == "ext_gjresearch":
+            raise StoreError(
+                "国金金工 GJ-Research MCP 授权未验证，请核对 API Key 或网络连接",
                 "source_authorization_unverified",
                 409,
             ) from None

@@ -128,6 +128,7 @@ DOMAINS: tuple[BusinessDomain, ...] = (
             "search_announcements",
             "get_stock_news",
             "search_research_reports",
+            "read_research_report",
             "get_intel_feed",
         ),
         status="available",
@@ -144,6 +145,19 @@ DOMAINS: tuple[BusinessDomain, ...] = (
         name="通用结构化取数",
         description="受严格参数校验约束的只读单表查询与已配置外部结构化取数。",
         tools=("get_financial_data",),
+        status="credential_required",
+    ),
+    BusinessDomain(
+        id="derivatives_data",
+        name="衍生品与大宗商品",
+        description="期货合约搜索、期货日线行情与结算价、期货持仓/仓单/基差与国债 CTD、期权链与隐含波动率及大宗商品现货。",
+        tools=(
+            "search_derivatives",
+            "get_futures_kline",
+            "get_futures_positions",
+            "get_option_chain",
+            "get_commodity_spot",
+        ),
         status="credential_required",
     ),
 )

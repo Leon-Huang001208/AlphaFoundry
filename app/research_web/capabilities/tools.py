@@ -286,6 +286,21 @@ DATA_PROPERTIES = {
         },
         [],
     ),
+    "derivatives_data": (
+        {
+            "dataset": "string",
+            "asset": "string",
+            "code": "string",
+            "underlying": "string",
+            "asset_type": "string",
+            "exchange": "string",
+            "start_date": "string",
+            "end_date": "string",
+            "trade_date": "string",
+            "limit": "integer",
+        },
+        [],
+    ),
     "factor_macro": (
         {
             "series": "array",

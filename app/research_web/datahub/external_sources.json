@@ -1340,6 +1340,64 @@
         "windows_worker只表示转发已登记，权限和额度以实际查询为准。",
         "保留厂商原字段和MCP结果；单位、复权、完整历史及PIT未核验。"
       ]
+    },
+    {
+      "id": "gjresearch",
+      "name": "国金金工 GJ-Research MCP",
+      "category": "金融数据",
+      "purpose": "通过 Streamable HTTP MCP 访问港股、中债与可转债、期货与期权衍生品、财联社历史新闻、国内研报全文及外资研报摘要。",
+      "endpoints": [
+        {
+          "id": "capability_browse",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "capability_describe",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "capability_execute",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "data_catalog",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "data_query",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        }
+      ],
+      "notes": [
+        "专用 Streamable HTTP MCP 协议适配；Bearer Token 仅由本机 OS Keyring 保管。",
+        "空白域（港股、债券与可转债、衍生品、财联社历史新闻、研报全文/摘要）优先主源，A股重叠域仅作兜底或显式指定。",
+        "历史 PIT 与回测等价未逐表核验，回测用途保持 fail-closed。"
+      ]
     }
   ],
   "referenceOnly": [

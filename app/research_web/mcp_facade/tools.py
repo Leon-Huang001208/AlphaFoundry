@@ -11,7 +11,13 @@ from pydantic import Field
 
 from core.observability import get_logger
 
-from ..datahub.task_contracts import TASKS, business_directory, domain_metadata
+from ..datahub.task_contracts import (
+    TASKS,
+    browse_business_domains,
+    business_directory,
+    describe_business_tool,
+    domain_metadata,
+)
 from ..multiuser.accounts import AccountError
 from .backend import ReadError, canonical_id
 from .config import RESPONSE_BYTES
@@ -38,6 +44,9 @@ DATA_TOOL_ARGUMENTS = {
 TOOL_ARGUMENTS.update(DATA_TOOL_ARGUMENTS)
 CONFIGURED_TOOL_ARGUMENTS = {
     "rwb_datahub_catalog": frozenset(),
+    "rwb_datahub_browse_domains": frozenset({"domain_id"}),
+    "rwb_datahub_describe_tool": frozenset({"tool_name"}),
+    "rwb_datahub_execute_tool": frozenset({"tool_name", "arguments"}),
 }
 TOOL_ARGUMENTS.update(CONFIGURED_TOOL_ARGUMENTS)
 TASK_TOOL_ARGUMENTS = {name: frozenset(task.schema.model_fields) for name, task in TASKS.items()}
@@ -318,6 +327,37 @@ def register_tools(server, store, backend, datahub=None):
                     text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                 )
             ]
+        )
+
+    @server.tool(annotations=annotations)
+    async def rwb_datahub_browse_domains(domain_id: str | None = None) -> dict:
+        """Browse DataHub business domains and compact tool summaries for hybrid discovery."""
+        principal(query=True, configured=True)
+        try:
+            return bounded(browse_business_domains(domain_id))
+        except KeyError:
+            raise ToolError("unknown_business_domain") from None
+
+    @server.tool(annotations=annotations)
+    async def rwb_datahub_describe_tool(tool_name: str) -> dict:
+        """Inspect full JSON schema and domain metadata for one DataHub business tool."""
+        principal(query=True, configured=True)
+        try:
+            return bounded(describe_business_tool(tool_name))
+        except KeyError:
+            raise ToolError("unknown_business_tool") from None
+
+    @server.tool(annotations=execution)
+    async def rwb_datahub_execute_tool(tool_name: str, arguments: dict | None = None) -> dict:
+        """Execute any registered DataHub business tool by name under the same OAuth and snapshot gates."""
+        if tool_name not in TASKS:
+            raise ToolError("unknown_business_tool")
+        if arguments is not None and not isinstance(arguments, dict):
+            raise ToolError("invalid_data_query")
+        if not callable(getattr(datahub, "task_query", None)):
+            raise ToolError("data_query_unavailable")
+        return await data_operation(
+            datahub.task_query, tool_name, dict(arguments or {}), configured=True
         )
 
     if callable(getattr(datahub, "task_query", None)):

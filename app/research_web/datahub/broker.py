@@ -67,6 +67,18 @@ DIRECT_CAPABILITY_ROUTES: dict[str, frozenset[str]] = {
         }
     ),
     "ext_finance_mcp": frozenset({"market_bars", "risk_metrics", "bond_data"}),
+    "ext_gjresearch": frozenset(
+        {
+            "market_bars",
+            "index_data",
+            "financials",
+            "bond_data",
+            "derivatives_data",
+            "search_news",
+            "search_research",
+            "factor_macro",
+        }
+    ),
     "eastmoney_market": frozenset(
         {"search_assets", "trading_calendar", "market_snapshot", "index_data"}
     ),
