@@ -9,6 +9,7 @@ Project Constraints 用实际 Git 基线核对 08 的内部 CI 拓扑例外，�
 OpenAPI 契约快照在 `docs/manual/api-reference.json`，18 个分域页与单页兼容手册同源生成。
 `build_research_web_api_atlas.mjs` 继续拥有静态输出，调用标准库渲染器生成共用阅读骨架与
 内联搜索索引，不放宽 CSP 的 connect-src。新增 HTML 名称必须同步固定阅读器和白名单合同。
+`reference-mcp.html` 的 Wind 七域业务工具总览卡片网格（`<div class="mcp-domain-grid">`）由 `scripts/documentation_center.py` 在两段 Markdown 渲染结果之间直接拼装，避免被 Markdown 渲染器转义为纯文本。
 Skill 参考按能力 ID 将逐项参考可定位、可搜索地生成到原有分类页。条目源在
 `docs/manual/skill-reference.md`，输入、数据合同、工具和默认文件格式由合同测试对照内置能力定义。
 

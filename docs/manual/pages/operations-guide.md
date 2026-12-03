@@ -27,6 +27,11 @@
 
 凭据请通过本机设置或操作系统凭据库录入。配置完成后，可以[用一份资料完成第一次研究](../../../outputs/research-web-architecture/getting-started.html)验证日常工作路径。
 
+## Mac mini 常驻部署与本地行情仓
+
+- **常驻服务不可变发布槽部署**：Mac mini 线上服务支持通过 `rwb resident deploy` 将已通过主线 CI 的提交发布至独立不可变发布槽并完成健康切换与一键回滚，详见[网关与常驻升级说明](https://github.com/Leon-Huang001208/ResearchWorkbench/blob/master/docs/research-web-gateway-upgrade.md)。
+- **WorkDisk 本地行情仓运维（可选，默认关闭）**：通过 `rwb local-data init` / `sync` / `status` / `gaps` 在 `/Volumes/WorkDisk/Data/RWB/market-data` 维护本地增量分区仓；设置 `RWB_LOCAL_DATA_READ_ENABLED=1` 后由 `DataHub` 优先读取，口径与门禁见[WorkDisk 本地化行情仓](../../../outputs/research-web-architecture/reference-data.html#workdisk-本地化行情仓local_store与优先读链路)。
+
 <a id="相关内容"></a>
 
 ## 日常检查

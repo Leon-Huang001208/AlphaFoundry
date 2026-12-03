@@ -9189,6 +9189,7 @@ Classes:
   - methods: __init__, _store_ready, _read_raw_originals, _calendar_dates_from_store, _has_open_gaps, _resolve_targets, _filter_target_records, _ranked_source_candidates, _check_coverage_and_freshness, _build_provider_result, read_for_business_query, read_market_overview
 
 Functions:
+- `_parse_intraday_bound`
 - `_utc_now`
 - `_weekday_dates`
 - `_all_dates`
