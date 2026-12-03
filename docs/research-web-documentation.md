@@ -40,10 +40,9 @@ API Manual 通过固定白名单 `api-manual.html` 发布，架构阅读页和 H
 该静态手册包含 446 个操作、426 个业务参数说明与 7 个响应结构（其余 439 个操作的响应 schema 尚未登记），来源绑定最新已审源码。
 沿用登录鉴权、文档导航 Cookie 与隔离 CSP；搜索在本页运行，不读取业务数据。
 
-「参考手册 → 数据源清单」从 [数据源清单](DATA_SOURCES.md) 生成 `reference-data-sources.html`。
-该 Markdown 统一维护选源、行情数据、文本数据和维护规则。页内锚点保留，仓库相对链接转成
-GitHub 对应文件链接；使用指南和数据字段参考均直接链接到文档中心的清单页。
-修改 `docs/DATA_SOURCES.md` 后，运行 `node scripts/build_research_web_api_atlas.mjs .` 刷新静态页面，再运行
+「参考手册 → 数据源清单」由 [数据源业务目录](manual/data-sources-catalog.json) 与 [数据源清单](DATA_SOURCES.md) 联合生成 `reference-data-sources.html`：业务目录提供状态芯片（全部／直接可用／需配置凭据／需本机客户端／受限待核验／已停用纯参考）、11 类业务分类芯片、纯离线 DOM 关键词筛选与 5 字段卡片（默认折叠 `<details class="ds-legacy-group">` 遗留与纯参考来源），维护规则继续从 `docs/DATA_SOURCES.md` 单源同步，页内锚点保留，仓库相对链接转成 GitHub 对应文件链接；使用指南和数据字段参考均直接链接到文档中心的清单页。
+文档中心全局正文列宽放宽至 `1240px`（数据源目录页 `1360px`），移除全局 `td:first-child` 与 `td code` 的强制不换行，启用 `.nw` 窄列不换行规则，避免宽表列挤压换行。
+修改 `docs/manual/data-sources-catalog.json` 或 `docs/DATA_SOURCES.md` 后，运行 `node scripts/build_research_web_api_atlas.mjs .` 刷新静态页面，再运行
 `node scripts/build_research_web_api_atlas.mjs . --check` 核对。源文件和刷新后的页面应在同一提交中交付。
 
 API Atlas 为[策略验证](research-web-strategy-validation.md)单独归类上传、运行、历史和逐笔分页接口。
