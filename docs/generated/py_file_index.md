@@ -4467,6 +4467,8 @@ Classes:
   - methods: __init__, _storage, authenticate, _latest_probes, admission_catalog, catalog, _record_execution_health, _latest_execution_health, _fetch_with_execution_health, connection_center, directory_fingerprint, asset_directory, _asset_directory, source_configuration_digest, catalog_capability, catalog_source, start_probe, _probe, _mark_probe_terminal, _prune_probes, probe, run_probe, restore_probe_statuses, detail, summaries, copy_for_upgrade, copy_selected, list, rows, short, _authorize_query, _can_plan_wind_gaps, _warehouse_read, _local_store_read, _execute_business, execute_tool, query_system, _cached_system_index_snapshot, query, _wait_query, collect_report_weekly, _report_weekly_run_context, register_report_weekly_inputs, _query, cancel, close
 
 Functions:
+- `summarize_large_result`
+  - Return full rows when small, or snapshot path + bounded sample when large.
 - `_trim_sample_strings`
 - `bounded_sample`
   - Bound the model-facing sample; complete rows stay in rows.json.
@@ -5443,6 +5445,47 @@ Functions:
   - Execute BusinessQuery(capability='fund_data') cleanly via Eastmoney Fund or fail closed.
 
 
+## `app/research_web/datahub/providers_gjresearch.py`
+
+Module docstring:
+> GJ-Research MCP upstream provider using DataHub's OS-owned credential store.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `connections`
+- `core.observability`
+- `datetime`
+- `external_sources`
+- `httpx`
+- `json`
+- `mcp`
+- `mcp.client.streamable_http`
+- `providers`
+- `re`
+- `store`
+- `typing`
+
+Functions:
+- `normalize_hk_code`
+  - Translate standard HK symbols (e.g. 00700.HK) to GJ-Research's hk0700 format.
+- `normalize_cn_code`
+  - Normalize A-share/CN security code to 6-digit.EXCHANGE format.
+- `_compact_date`
+- `_iso_date`
+- `extract_mcp_payload`
+  - Extract and validate JSON payload from a GJ-Research MCP tool call.
+- `_extract_rows`
+  - Normalize heterogeneous GJ-Research capability responses into row lists.
+- `_build_capability_call`
+  - Map a DataHub BusinessQuery onto a GJ-Research MCP meta-tool call.
+- `_call_mcp`
+- `fetch`
+  - Execute a read-only GJ-Research MCP query with strict PIT and size gates.
+- `verify_gjresearch_authorization`
+  - Verify ext_gjresearch API key with bounded handshake and root catalog browse only.
+
+
 ## `app/research_web/datahub/providers_global_indices.py`
 
 Module docstring:
@@ -6357,6 +6400,12 @@ Classes:
   - methods: require_valid_analytics_target
 - `StockDocuments`
 - `StockNews`
+- `ResearchReportRead`
+- `SearchDerivatives`
+- `FuturesKline`
+- `FuturesPositions`
+- `OptionChain`
+- `CommoditySpot`
 - `EconomicCalendar`
   - methods: validate_calendar_scope
 - `SearchAssets`
@@ -6369,6 +6418,8 @@ Functions:
 - `_single_windcode`
 - `_normalize_date`
 - `_normalize_period`
+- `hk_stock_symbol`
+  - Recognize canonical Hong Kong equity symbols (e.g. 00700.HK).
 - `us_stock_symbol`
   - Return bare US ticker when asset uses explicit ``.US`` suffix, else None.
 - `stock_identity`
@@ -6393,6 +6444,10 @@ Functions:
   - Validate and normalize market_activity windows, filling 30-day default for events.
 - `_economic_series_query`
 - `business_query`
+- `browse_business_domains`
+  - Return compact domain and tool summaries for on-demand discovery.
+- `describe_business_tool`
+  - Return full schema and domain metadata for one registered business tool.
 
 
 ## `app/research_web/datahub/warehouse.py`
