@@ -1,9 +1,13 @@
 /** Host-global final veto; MCP tools require an exact activation allowlist. */
 import { spawn } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, writeFileSync, renameSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isAbsolute, join, resolve } from 'node:path';
 import { nativeAdmission } from './public-data.mjs';
+
+const DATAHUB_TOOLS = Object.keys(
+  JSON.parse(readFileSync(new URL('./datahub-tools-schema.json', import.meta.url), 'utf8')).tools,
+);
 
 export const inject = ['tools', 'llm', 'sessions'];
 
@@ -112,11 +116,8 @@ export const RESEARCH_TOOLS = new Set([
   'specialist_plan', 'specialist_run', 'specialist_status', 'specialist_cancel',
   'rwb_prepare_automation',
   'rwb_list_automations', 'rwb_prepare_automation_update', 'rwb_run_automation', 'ask_user_question',
-  'datahub_search_assets', 'datahub_get_trading_calendar', 'datahub_get_market_bars',
-  'datahub_get_market_snapshot', 'datahub_get_index_data', 'datahub_get_financials',
-  'datahub_get_market_activity', 'datahub_get_factor_macro', 'datahub_get_fund_data',
-  'rwb_query_latest_cls_news', 'datahub_search_news', 'datahub_search_announcements', 'datahub_search_research', 'datahub_search_web',
-  'datahub_get_database_schema', 'datahub_query_table', 'datahub_get_external_data',
+  ...DATAHUB_TOOLS,
+  'rwb_query_latest_cls_news',
   'skill', 'web_search', 'subagent', 'send_message', 'interrupt_agent', 'list_agents', 'rwb_plugin_instructions', 'rwb_plugin_agent',
 ]);
 
@@ -254,7 +255,7 @@ export function apply(ctx, config = {}) {
   if (acceptance !== undefined) {
     const validLegacy = acceptance && !dockerText && Object.keys(acceptance).sort().join(',') === 'modelCalls,tool' &&
       Number.isInteger(acceptance.modelCalls) && acceptance.modelCalls >= 1 && acceptance.modelCalls <= 6 &&
-      acceptance.tool === 'datahub_get_fund_data';
+      acceptance.tool === 'get_fund_detail';
     const budgetBridge = acceptance?.budgetBridge;
     const validBridge = budgetBridge && (Object.keys(budgetBridge).sort().join(',') === 'bridge,python' &&
       [budgetBridge.python, budgetBridge.bridge].every(value => typeof value === 'string' && value.startsWith('/') && value.length <= 4096 && !value.includes('\0')));
@@ -364,7 +365,7 @@ export function apply(ctx, config = {}) {
         args.source === 'eastmoney_fund' && args.dataset === 'nav' && args.code === '000001' && args.limit === 1 &&
         (args.allow_fallback === undefined || args.allow_fallback === false) &&
         (args.refresh === undefined || args.refresh === false);
-      if (execution.name !== 'datahub_get_fund_data' || !execution.agent || !publicNav || toolCalls >= 1) {
+      if (execution.name !== 'get_fund_detail' || !execution.agent || !publicNav || toolCalls >= 1) {
         ctx.logger.warn('research_acceptance_tool_denied');
         return 'acceptance_tool_limit';
       }

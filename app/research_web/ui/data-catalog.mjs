@@ -39,12 +39,16 @@ function summaryCards(summary = {}) {
 
 function capabilityCard(item, busy) {
   const ready = item.callable_source_count > 0;
+  const hasTool = Boolean(item.tool_id);
+  const draftButton = hasTool
+    ? `<button class="button small primary" data-use-data-tool="${e(item.tool_id)}" ${busy || !ready ? 'disabled' : ''}>放入研究草稿</button>`
+    : '<button class="button small primary" disabled>放入研究草稿</button>';
   return `<article class="data-card capability-data-card">
     <div class="card-top"><span class="skill-icon">${icon('database')}</span><div><p class="eyebrow">${e(item.category)}</p><h2>${e(item.name)}</h2></div></div>
     <p class="card-description">${e(item.description)}</p>
     <div class="data-card-meta"><span>${e(item.source_count)} 个候选来源</span><span>${e(item.callable_source_count)} 个可调用</span></div>
     <div class="data-card-fields">${list(item.fields).slice(0, 4).map(field => `<code>${e(field)}</code>`).join('')}</div>
-    <div class="card-state">${badge(ready ? '可通过 DataHub 调用' : '暂无已适配来源', ready ? 'live' : 'danger')}<div class="button-row"><button class="button small" data-data-capability-detail="${e(item.id)}" data-cap-preview-trigger="data:${e(item.id)}">查看来源矩阵</button><button class="button small primary" data-use-data-tool="${e(item.tool_id)}" ${busy || !ready ? 'disabled' : ''}>放入研究草稿</button></div></div>
+    <div class="card-state">${badge(ready ? '可通过 DataHub 调用' : '暂无已适配来源', ready ? 'live' : 'danger')}<div class="button-row"><button class="button small" data-data-capability-detail="${e(item.id)}" data-cap-preview-trigger="data:${e(item.id)}">查看来源矩阵</button>${draftButton}</div></div>
   </article>`;
 }
 
@@ -71,7 +75,13 @@ export function renderDataCatalog({ catalog = {}, view = 'capabilities', query =
 
 export function renderDataCapabilityDetail(item) {
   if (!item) return '';
-  return `<section class="capability-detail data-detail"><div class="section-heading"><div><span class="eyebrow">数据能力</span><h2>${e(item.name)}</h2><code>${e(item.tool_id)}</code></div><button class="button small" data-cap-close>关闭详情</button></div><p>${e(item.description)}</p><dl class="runtime-details"><div><dt>市场 / 资产</dt><dd>${e(list(item.markets).join('、'))} / ${e(list(item.assets).join('、'))}</dd></div><div><dt>参数</dt><dd>${e(list(item.parameters).map(value => value.name).join('、'))}</dd></div><div><dt>返回字段</dt><dd>${e(list(item.fields).join('、'))}</dd></div><div><dt>候选 / 可调用来源</dt><dd>${e(item.source_count)} / ${e(item.callable_source_count)}</dd></div></dl><h3>来源矩阵</h3><div class="source-matrix">${list(item.bindings).map(binding => `<div><strong>${e(binding.source.name)}</strong><span>优先级 ${e(binding.priority)} · ${e(binding.datasets.join('、'))}</span><span>${binding.implemented ? '能力已适配' : '能力仅登记'} · ${e(labels[binding.source.readiness.health] || binding.source.readiness.health)}</span></div>`).join('')}</div>${item.callable_source_count ? `<button class="button primary" data-use-data-tool="${e(item.tool_id)}">放入研究草稿</button>` : '<p class="notice warning">目前没有完成适配且满足配置的来源，不能运行。</p>'}</section>`;
+  const toolTag = item.tool_id ? `<code>${e(item.tool_id)}</code>` : '';
+  const action = item.callable_source_count && item.tool_id
+    ? `<button class="button primary" data-use-data-tool="${e(item.tool_id)}">放入研究草稿</button>`
+    : item.callable_source_count
+      ? '<p class="notice warning">该能力已并入统一取数工具，仅保留目录矩阵展示。</p>'
+      : '<p class="notice warning">目前没有完成适配且满足配置的来源，不能运行。</p>';
+  return `<section class="capability-detail data-detail"><div class="section-heading"><div><span class="eyebrow">数据能力</span><h2>${e(item.name)}</h2>${toolTag}</div><button class="button small" data-cap-close>关闭详情</button></div><p>${e(item.description)}</p><dl class="runtime-details"><div><dt>市场 / 资产</dt><dd>${e(list(item.markets).join('、'))} / ${e(list(item.assets).join('、'))}</dd></div><div><dt>参数</dt><dd>${e(list(item.parameters).map(value => value.name).join('、'))}</dd></div><div><dt>返回字段</dt><dd>${e(list(item.fields).join('、'))}</dd></div><div><dt>候选 / 可调用来源</dt><dd>${e(item.source_count)} / ${e(item.callable_source_count)}</dd></div></dl><h3>来源矩阵</h3><div class="source-matrix">${list(item.bindings).map(binding => `<div><strong>${e(binding.source.name)}</strong><span>优先级 ${e(binding.priority)} · ${e(binding.datasets.join('、'))}</span><span>${binding.implemented ? '能力已适配' : '能力仅登记'} · ${e(labels[binding.source.readiness.health] || binding.source.readiness.health)}</span></div>`).join('')}</div>${action}</section>`;
 }
 
 export function renderDataSourceDetail(item, busy = false) {

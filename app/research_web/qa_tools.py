@@ -14,6 +14,7 @@ from core.observability import get_logger
 from . import sandbox
 from .datahub.contracts import BUSINESS_TOOLS, CAPABILITY_PARAMETERS, BusinessQuery
 from .datahub.providers import ProviderError
+from .datahub.task_contracts import TASKS, business_query
 from .qa_acceptance import acceptance_enabled
 from .qa_attachments import read_attachment
 from .research_evidence import evidence_index
@@ -26,9 +27,17 @@ from .store import StoreError
 
 log = get_logger(__name__)
 READ_CAPABILITIES = {
-    name: tool
-    for name, tool in BUSINESS_TOOLS.items()
-    if name not in {"database_schema", "table_query"}
+    **{
+        name: task.capability
+        for name, task in TASKS.items()
+        if task.capability not in {"database_schema", "table_query"}
+    },
+    "web_search": "search_web",
+}
+LEGACY_QA_TOOL_CAPABILITIES = {
+    tool: cap
+    for cap, tool in BUSINESS_TOOLS.items()
+    if cap not in {"database_schema", "table_query"}
 }
 MAX_TOOL_CALLS = 48
 SOURCE_PAGE_CHARS = 12_000
@@ -265,20 +274,36 @@ class TurnTools:
         tools = receipt.get("qa_tool_scope", [])
         self.approved = set(tools) if automation or tools else None
         self.automation = bool(automation)
-        self.query_names = {
-            tool: cap
-            for cap, tool in READ_CAPABILITIES.items()
-            if not acceptance_enabled()
-            and ("web" if cap == "search_web" else "datahub") in self.scope
-            and (self.approved is None or tool in self.approved)
-        }
+        self.query_names: dict[str, str] = {}
+        if not acceptance_enabled():
+            for tool, cap in READ_CAPABILITIES.items():
+                required_scope = "web" if cap == "search_web" else "datahub"
+                if required_scope in self.scope and (
+                    self.approved is None or tool in self.approved
+                ):
+                    self.query_names[tool] = cap
+            if self.approved is not None:
+                for tool in self.approved:
+                    cap = LEGACY_QA_TOOL_CAPABILITIES.get(tool)
+                    if cap is None:
+                        continue
+                    required_scope = "web" if cap == "search_web" else "datahub"
+                    if required_scope in self.scope and tool not in self.query_names:
+                        self.query_names[tool] = cap
 
     def schemas(self):
         result = [
             _tool(
                 tool,
-                f"RWB DataHub {cap}。parameters 可用字段为 "
-                + "、".join(sorted(CAPABILITY_PARAMETERS[cap])),
+                (
+                    f"RWB DataHub {tool} ({cap})。parameters 可用字段为 "
+                    + "、".join(
+                        sorted(f for f in TASKS[tool].schema.model_fields if f != "request_id")
+                    )
+                    if tool in TASKS
+                    else f"RWB DataHub {cap}。parameters 可用字段为 "
+                    + "、".join(sorted(CAPABILITY_PARAMETERS[cap]))
+                ),
                 {"parameters": {"type": "object"}},
                 ("parameters",),
             )
@@ -479,6 +504,8 @@ class TurnTools:
         ]
 
     async def query(self, name, args, call_id):
+        if not isinstance(args, dict):
+            raise StoreError("参数不符合工具契约", "qa_tool_rejected", 422)
         capability = self.query_names[name]
         as_of = None
         if self.contract:
@@ -487,9 +514,16 @@ class TurnTools:
                 as_of = datetime.combine(cutoff, time.max, ZoneInfo("Asia/Shanghai")).astimezone(
                     UTC
                 )
-        manifest = await self.service.datahub.query(
-            self.sid, call_id, BusinessQuery(capability=capability, parameters=args, as_of=as_of)
-        )
+        if name in TASKS:
+            try:
+                call_id, query = business_query(name, {**args, "request_id": call_id})
+            except ValueError as exc:
+                raise StoreError("参数不符合工具契约", "qa_tool_rejected", 422) from exc
+            if as_of is not None:
+                query = query.model_copy(update={"as_of": as_of})
+        else:
+            query = BusinessQuery(capability=capability, parameters=args, as_of=as_of)
+        manifest = await self.service.datahub.query(self.sid, call_id, query)
         did = manifest["dataset_id"]
         rows = self.service.datahub.rows(self.sid, did, limit=20)
         sample = []
@@ -497,7 +531,16 @@ class TurnTools:
             if len(json.dumps([*sample, row], ensure_ascii=False).encode()) > 32000:
                 break
             sample.append(row)
-        if capability in {"search_web", "search_research"} and "web" in self.scope:
+        if (
+            capability in {"search_web", "search_research"}
+            or name
+            in {
+                "web_search",
+                "search_research_reports",
+                "datahub_search_web",
+                "datahub_search_research",
+            }
+        ) and "web" in self.scope:
             activity = {"title": name, "status": "completed", "detail": json.dumps(sample)}
             session = self.store.session(self.sid)
             existing = {row["id"]: row for row in session.get("web_search_sources", [])}

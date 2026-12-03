@@ -74,10 +74,39 @@ def test_unknown_semantics_and_legacy_data_dependencies_are_not_claimed_availabl
     unknown = catalog()
     unknown["bindings"][0].pop("semantics")
     assert data_preflight(metadata(frequency="minute"), unknown)["status"] == "unverified"
-    assert (
-        data_preflight({"required_tools": ["datahub_get_market_bars"]}, catalog())["admitted"]
-        is False
-    )
+    for tool in ("datahub_get_market_bars", "get_stock_kline", "rwb_query_latest_cls_news"):
+        preflight = data_preflight({"required_tools": [tool]}, catalog())
+        assert preflight["status"] == "unverified"
+        assert preflight["admitted"] is False
+        assert preflight["missing"] == [{"code": "data_contract_missing"}]
+
+
+def test_all_22_unverified_builtin_seeds_remain_data_contract_missing():
+    from app.research_web.capabilities.seeds import SKILL_SPECS
+    from app.research_web.datahub.catalog import build_catalog
+
+    live_catalog = build_catalog()
+    unverified_slugs = {
+        spec["slug"]
+        for spec in SKILL_SPECS
+        if data_preflight(
+            {
+                "required_tools": spec["required_tools"],
+                "data_requirements": spec.get("data_requirements", []),
+            },
+            live_catalog,
+        )["missing"]
+        == [{"code": "data_contract_missing"}]
+    }
+    assert len(unverified_slugs) == 22
+    assert {
+        "document-reading",
+        "company-research",
+        "market-commentary",
+        "factor-database-research",
+        "framework-research",
+    } < unverified_slugs
+    assert "chanlun" not in unverified_slugs
 
 
 def test_optional_dependency_has_a_declared_limited_scope_and_revocation_is_fresh():

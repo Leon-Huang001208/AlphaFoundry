@@ -464,9 +464,11 @@ def test_ordinary_task_receives_truthful_capability_and_data_readiness(api, monk
     assert skill["admitted"] is False
     assert "data_contract_missing" in skill["missing_codes"]
     calendar = next(
-        item for item in context["data_tools"] if item["tool_id"] == "datahub_get_trading_calendar"
+        item for item in context["data_tools"] if item["tool_id"] == "get_trading_calendar"
     )
     assert calendar["callable"] is True
+    web = next(item for item in context["data_tools"] if item["tool_id"] == "web_search")
+    assert web["callable"] is True
     assert "不要重复" in text
     assert "chinese_font_path" in text
 
@@ -2306,6 +2308,8 @@ def test_fingpt_locked_sources_deny_online_search_and_dataset_reuse(api, monkeyp
         lambda *_: pytest.fail("excluded datasets must not be inspected or admitted"),
     )
     assert service.native_admission(sid, tool_name="datahub_search_web")["admitted"] is False
+    assert service.native_admission(sid, tool_name="web_search")["admitted"] is False
+    assert service.native_admission(sid, tool_name="get_stock_kline")["admitted"] is False
     assert service.native_admission(sid, tool_name="research_run_script")["read_paths"] == []
     response = client.post(
         f"/api/research/sessions/{sid}/uploads",
@@ -2316,6 +2320,7 @@ def test_fingpt_locked_sources_deny_online_search_and_dataset_reuse(api, monkeyp
         "/api/research/sessions", json={"mode": "fingpt", "source_scope": ["datahub"]}
     ).json()["id"]
     assert service.native_admission(other, tool_name="datahub_search_web")["admitted"] is False
+    assert service.native_admission(other, tool_name="web_search")["admitted"] is False
     response = client.post(
         f"/api/research/sessions/{other}/uploads",
         files={"files": ("a.md", b"denied", "text/markdown")},

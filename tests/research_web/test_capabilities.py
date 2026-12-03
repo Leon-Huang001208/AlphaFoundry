@@ -1003,20 +1003,19 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
     workflows = client.get("/api/research/workflows").json()["items"]
     assert len(workflows) == 4
     assert "report-production-workflow" in {row["id"] for row in workflows}
+    from app.research_web.datahub.task_contracts import TASKS
+
     tools = client.get("/api/research/tools").json()["items"]
     assert {t["id"] for t in tools if t["selectable"]} == {
         "research_run_script",
         "research_document_operation",
-        "datahub_get_fund_data",
-        "datahub_search_news",
-        "datahub_search_assets",
-        "datahub_get_market_bars",
-        "datahub_get_market_snapshot",
-        "datahub_get_financials",
-        "datahub_get_market_activity",
         "web_search",
+        *(set(TASKS) - {"get_fund_price_indicators"}),
     }
-    baseline_tool_ids = {
+    planned = next(t for t in tools if t["id"] == "get_fund_price_indicators")
+    assert planned["selectable"] is False
+    assert planned["availability"] == "planned"
+    non_datahub_tool_ids = {
         "rwb_prepare_automation",
         "rwb_record_method_use",
         "research_document_operation",
@@ -1027,21 +1026,6 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
         "send_message",
         "interrupt_agent",
         "list_agents",
-        "datahub_search_assets",
-        "datahub_get_trading_calendar",
-        "datahub_get_market_bars",
-        "datahub_get_market_snapshot",
-        "datahub_get_index_data",
-        "datahub_get_financials",
-        "datahub_get_market_activity",
-        "datahub_get_factor_macro",
-        "datahub_get_fund_data",
-        "datahub_search_news",
-        "datahub_search_announcements",
-        "datahub_search_research",
-        "datahub_search_web",
-        "datahub_get_database_schema",
-        "datahub_query_table",
         "report_workbook_refresh",
         "report_workbook_extract",
         "report_template_inspect",
@@ -1049,9 +1033,6 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
         "report_docx_assemble",
         "report_pptx_assemble",
         "report_delivery_validate",
-    }
-    added_tool_ids = {
-        "datahub_get_external_data",
         "rwb_list_automations",
         "rwb_prepare_automation_update",
         "rwb_run_automation",
@@ -1066,7 +1047,8 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
         "specialist_status",
         "specialist_cancel",
     }
-    assert {tool["id"] for tool in tools} == baseline_tool_ids | added_tool_ids
+    expected_tool_ids = non_datahub_tool_ids | set(TASKS)
+    assert {tool["id"] for tool in tools} == expected_tool_ids
     assert all(
         not tool["selectable"]
         for tool in tools
@@ -1078,15 +1060,15 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
             "research_read_knowledge",
         }
     )
-    assert len(tools) == len(baseline_tool_ids | added_tool_ids)
+    assert len(tools) == len(expected_tool_ids)
     owned_news = next(tool for tool in tools if tool["id"] == "rwb_query_latest_cls_news")
-    assert owned_news["required_tools"] == ["datahub_search_news"]
+    assert owned_news["required_tools"] == ["get_financial_news"]
     assert owned_news["selectable"] is False
     assert owned_news["read_only"] is True
     assert owned_news["approval"] == "native-policy-unchanged"
     assert owned_news["conditions"] == [
         "需专属研究工具 preset，目录声明不代表实例在线或授权",
-        "仅底层datahub_search_news及CLS来源/任务scope获准时；limit先行再正文子串筛选，empty不等于全市场无新闻",
+        "仅底层get_financial_news及CLS来源/任务scope获准时；limit先行再正文子串筛选，empty不等于全市场无新闻",
     ]
     assert owned_news["parameters"] == {
         "type": "object",
@@ -1115,18 +1097,14 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
         "report_delivery_validate",
     }
     assert all(not t["selectable"] for t in tools if t["id"] in workflow_tools)
-    assert sum(t["id"] == "datahub_get_fund_data" for t in tools) == 1
+    assert sum(t["id"] == "get_fund_detail" for t in tools) == 1
     assert all(t["parameters"] and t["source"] and t["conditions"] for t in tools)
     datahub_tools = [
         t
         for t in tools
         if t["source"] == "runtime/public-data.mjs" and t["id"] != "rwb_query_latest_cls_news"
     ]
-    assert {tool["id"] for tool in datahub_tools} == {
-        identifier
-        for identifier in baseline_tool_ids | added_tool_ids
-        if identifier.startswith("datahub_")
-    }
+    assert {tool["id"] for tool in datahub_tools} == set(TASKS)
     assert all(t["approval"] == "automatic" for t in datahub_tools)
     assert all(
         t["conditions"]
@@ -1168,31 +1146,31 @@ def test_specialist_seed_metadata_boundaries_and_existing_contracts(api):
             "资料解读",
             "资料研究",
             [],
-            ["research_run_script", "datahub_search_news"],
+            ["research_run_script", "get_financial_news"],
         ),
         "company-research": (
             "公司研究",
             "公司",
             ["docx", "html", "xlsx"],
-            ["research_run_script", "datahub_search_news"],
+            ["research_run_script", "get_financial_news"],
         ),
         "industry-research": (
             "行业研究",
             "行业",
             ["docx", "html", "xlsx"],
-            ["research_run_script", "datahub_search_news"],
+            ["research_run_script", "get_financial_news"],
         ),
         "fund-evaluation": (
             "基金评价",
             "基金",
             ["docx", "html", "xlsx"],
-            ["research_run_script", "datahub_get_fund_data"],
+            ["research_run_script", "get_fund_detail"],
         ),
         "market-commentary": (
             "市场解读",
             "市场",
             ["docx", "html", "xlsx"],
-            ["research_run_script", "datahub_search_news"],
+            ["research_run_script", "get_financial_news"],
         ),
         "factor-database-research": (
             "因子库研究",
@@ -1200,8 +1178,7 @@ def test_specialist_seed_metadata_boundaries_and_existing_contracts(api):
             ["docx", "html", "xlsx"],
             [
                 "research_run_script",
-                "datahub_get_database_schema",
-                "datahub_query_table",
+                "get_financial_data",
             ],
         ),
     }
@@ -1373,13 +1350,62 @@ def test_catalog_migrates_persisted_legacy_tool_ids_as_new_versions(tmp_path):
         "af_run_script"
     ]
     assert migrated.row("fund-research-workflow")["versions"]["2"]["steps"][0]["tools"] == [
-        "datahub_get_fund_data"
+        "get_fund_detail"
     ]
 
     reloaded = CapabilityCatalog(tmp_path)
     assert reloaded.row("document-reading")["version"] == 2
     assert reloaded.row("market-commentary-workflow")["version"] == 2
     assert reloaded.row(custom["id"])["version"] == 2
+
+
+def test_catalog_migrates_datahub_canonical_tools_without_workflow_binding_conflicts(tmp_path):
+    catalog = CapabilityCatalog(tmp_path)
+    custom_draft = candidate()
+    custom_draft["metadata"]["required_tools"] = ["research_run_script", "datahub_get_fund_data"]
+    custom = catalog.create(custom_draft)
+
+    for cid, old_tools in (
+        ("company-research", ["research_run_script", "datahub_search_news"]),
+        ("document-reading", ["research_run_script", "datahub_search_news"]),
+        ("fund-evaluation", ["research_run_script", "datahub_get_fund_data"]),
+        ("chanlun", ["research_run_script", "datahub_get_market_bars"]),
+    ):
+        row = catalog.row(cid)
+        row["draft"]["metadata"]["required_tools"] = list(old_tools)
+        row["versions"]["1"]["metadata"]["required_tools"] = list(old_tools)
+
+    wf = catalog.row("fund-research-workflow")
+    wf["draft"]["steps"][0]["tools"] = ["datahub_get_fund_data"]
+    wf["versions"]["1"]["steps"][0]["tools"] = ["datahub_get_fund_data"]
+    catalog.save()
+
+    migrated = CapabilityCatalog(tmp_path)
+    assert migrated.row("company-research")["version"] == 2
+    assert migrated.row("document-reading")["version"] == 2
+    assert migrated.row("fund-evaluation")["version"] == 2
+    assert migrated.row("chanlun")["version"] == 2
+    assert migrated.row("chanlun")["status"] == "disabled"
+    for wf_id in (
+        "company-research-workflow",
+        "report-production-workflow",
+        "fund-research-workflow",
+    ):
+        wf_row = migrated.row(wf_id)
+        assert wf_row["version"] == 2
+        assert migrated.selection(wf_id)["version"] == 2
+    assert migrated.row("fund-research-workflow")["versions"]["2"]["steps"][0]["tools"] == [
+        "get_fund_detail"
+    ]
+    assert migrated.row(custom["id"])["draft"]["metadata"]["required_tools"] == [
+        "research_run_script",
+        "datahub_get_fund_data",
+    ]
+    assert migrated.row(custom["id"])["version"] is None
+
+    reloaded = CapabilityCatalog(tmp_path)
+    assert reloaded.row("company-research-workflow")["version"] == 2
+    assert reloaded.row("chanlun")["status"] == "disabled"
 
 
 def test_draft_check_publish_copy_versions_disable_rollback_export(api):

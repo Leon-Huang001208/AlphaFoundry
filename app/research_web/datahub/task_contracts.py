@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -1303,6 +1305,164 @@ def _schema_document(schema: type[TaskArguments]) -> dict:
     return document
 
 
+_DSH_ALLOWED_KEYWORDS = frozenset(
+    {
+        "type",
+        "oneOf",
+        "properties",
+        "required",
+        "additionalProperties",
+        "items",
+        "enum",
+        "const",
+        "description",
+        "title",
+        "default",
+        "examples",
+    }
+)
+_DSH_ANNOTATION_KEYWORDS = ("description", "title", "default", "examples")
+_DSH_ONE_OF_SIBLINGS = frozenset(
+    {"properties", "required", "additionalProperties", "items", "enum", "const"}
+)
+
+
+def _normalize_dsh_node(
+    node: Any,
+    defs: dict[str, Any],
+    *,
+    seen_refs: frozenset[str] = frozenset(),
+) -> Any:
+    if not isinstance(node, dict):
+        return copy.deepcopy(node)
+    resolved = node
+    if "$ref" in node:
+        ref = node["$ref"]
+        if not isinstance(ref, str) or not ref.startswith("#/$defs/") or ref in seen_refs:
+            raise ValueError(f"unsupported_dsh_schema_ref:{ref}")
+        def_name = ref.removeprefix("#/$defs/")
+        if def_name not in defs:
+            raise ValueError(f"missing_dsh_schema_def:{def_name}")
+        target = copy.deepcopy(defs[def_name])
+        siblings = {k: v for k, v in node.items() if k != "$ref"}
+        resolved = {**target, **siblings}
+        seen_refs = seen_refs | {ref}
+
+    union_branches = resolved.get("anyOf")
+    if union_branches is None:
+        union_branches = resolved.get("oneOf")
+    if isinstance(union_branches, list):
+        flattened: list[dict[str, Any]] = []
+        for branch in union_branches:
+            normalized_branch = _normalize_dsh_node(branch, defs, seen_refs=seen_refs)
+            if (
+                isinstance(normalized_branch, dict)
+                and "oneOf" in normalized_branch
+                and "type" not in normalized_branch
+                and not (_DSH_ONE_OF_SIBLINGS & normalized_branch.keys())
+            ):
+                flattened.extend(normalized_branch["oneOf"])
+            else:
+                flattened.append(normalized_branch)
+        out: dict[str, Any] = {"oneOf": flattened}
+        for key in _DSH_ANNOTATION_KEYWORDS:
+            if key in resolved:
+                out[key] = copy.deepcopy(resolved[key])
+        return out
+
+    out = {}
+    for key, value in resolved.items():
+        if key not in _DSH_ALLOWED_KEYWORDS:
+            continue
+        if key == "properties" and isinstance(value, dict):
+            out["properties"] = {
+                prop_key: _normalize_dsh_node(prop_schema, defs, seen_refs=seen_refs)
+                for prop_key, prop_schema in value.items()
+            }
+        elif key == "items":
+            out["items"] = _normalize_dsh_node(value, defs, seen_refs=seen_refs)
+        else:
+            out[key] = copy.deepcopy(value)
+    if (
+        out.get("type") == "object"
+        and "required" in out
+        and isinstance(out.get("properties"), dict)
+    ):
+        props = out["properties"]
+        out["required"] = [item for item in out["required"] if item in props]
+    return out
+
+
+def dsh_schema_document(schema: type[TaskArguments]) -> dict[str, Any]:
+    """Project a TaskArguments model into DSH's pinned JSON Schema subset."""
+    raw = _schema_document(schema)
+    defs = raw.pop("$defs", {})
+    if not isinstance(defs, dict):
+        defs = {}
+    document = _normalize_dsh_node(raw, defs)
+    properties = document.setdefault("properties", {})
+    document["additionalProperties"] = False
+    document["required"] = [key for key in document.get("required", []) if key != "request_id"]
+
+    business_fields = set(schema.model_fields) - {"request_id"}
+    policy_defaults: dict[str, dict[str, Any]] = {
+        "allow_fallback": {"type": "boolean"},
+        "purpose": {"type": "string", "enum": ["display", "research", "backtest"]},
+        "quality": {"type": "string", "enum": ["strict", "allow_stale"]},
+        "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替",
+        },
+    }
+    for key, spec in policy_defaults.items():
+        if key not in business_fields:
+            properties[key] = spec
+    if "refresh" not in business_fields:
+        properties["refresh"] = {"type": "boolean"}
+    if "source" in business_fields:
+        properties["datahub_source"] = {
+            "type": "string",
+            "description": "DataHub 目录来源 ID（默认 auto；仅用于路由覆盖，不替代业务 source 参数）",
+        }
+    else:
+        properties["source"] = {"type": "string", "description": "目录来源 ID；默认 auto"}
+    return document
+
+
+def dsh_tool_definitions() -> dict[str, Any]:
+    """Return the deterministic 52-tool DSH manifest derived from TASKS."""
+    return {
+        "schemaVersion": 1,
+        "tools": {
+            name: {
+                "domain": task.domain,
+                "capability": task.capability,
+                "description": task.description,
+                "business_fields": [
+                    field for field in task.schema.model_fields if field != "request_id"
+                ],
+                "policy_source_field": (
+                    "datahub_source" if "source" in task.schema.model_fields else "source"
+                ),
+                "parameters": dsh_schema_document(task.schema),
+            }
+            for name, task in TASKS.items()
+        },
+    }
+
+
+def export_runtime_tool_manifest(path: Path | None = None) -> dict[str, Any]:
+    """Write the checked-in DSH runtime tool manifest deterministically."""
+    target = (
+        path
+        if path is not None
+        else Path(__file__).resolve().parents[1] / "runtime" / "datahub-tools-schema.json"
+    )
+    manifest = dsh_tool_definitions()
+    target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
 def business_directory(
     tool_names: tuple[str, ...] | list[str] | None = None,
     registered_tools: dict | None = None,
@@ -2377,3 +2537,14 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
         source=source,
         parameters=values,
     )
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="DataHub 52-tool DSH runtime manifest exporter.")
+    parser.add_argument("--export-runtime", action="store_true", required=True)
+    parser.add_argument("--output", type=Path, default=None)
+    cli_args = parser.parse_args()
+    if cli_args.export_runtime:
+        export_runtime_tool_manifest(cli_args.output)

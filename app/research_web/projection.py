@@ -6,6 +6,8 @@ from itertools import pairwise
 
 from core.observability import get_logger
 
+from .datahub.task_contracts import TASKS
+
 log = get_logger(__name__)
 
 
@@ -399,7 +401,11 @@ def project(entries: list[dict]) -> dict:
                         row["status"] = "cancelled" if outcome == "cancelled" else "failed"
                 except (ValueError, TypeError):
                     row["status"] = "failed"
-            elif str(row.get("title", "")).startswith("datahub_") and row["status"] == "completed":
+            elif (
+                row.get("title") in TASKS
+                or row.get("title") == "rwb_query_latest_cls_news"
+                or str(row.get("title", "")).startswith("datahub_")
+            ) and row["status"] == "completed":
                 try:
                     payload = json.loads(row.get("detail") or "")
                     if isinstance(payload, dict) and payload.get("status") == "failed":

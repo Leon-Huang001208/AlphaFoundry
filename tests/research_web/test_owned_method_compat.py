@@ -226,7 +226,7 @@ def _exercise_native_news_wrapper_real_host_provider_and_bounded_snapshot(
         assert all(item["isError"] is True for item in final["results"][3:])
         assert [item["row_count"] for item in queries] == [0, 1, 2]
         assert [int(request.url.params["rn"]) for request in calls] == [1, 2, 2]
-        assert {"start_date", "end_date", "source"} <= set(final["original"]["properties"])
+        assert {"query", "top_k", "limit", "source"} <= set(final["original"]["properties"])
         for item in queries:
             manifest = service.datahub.detail(sid, item["dataset_id"])
             assert manifest["provider"] == "cls"

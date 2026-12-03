@@ -43,7 +43,7 @@ def _text(value, *, required=False):
 
 
 def adapt_query_news(arguments):
-    """Return only existing datahub_search_news inputs, never a source URL.
+    """Return only existing get_financial_news inputs, never a source URL.
 
     CLS limits its latest snapshot before substring filtering; these arguments
     provide neither historical search nor market-wide absence evidence.

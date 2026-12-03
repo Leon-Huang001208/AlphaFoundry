@@ -70,34 +70,35 @@ OLD_STAGE2_SCRIPT_DIGESTS = {
 REQUIRED_TOOLS = {
     "daily-market-brief": [
         "research_run_script",
-        "datahub_get_index_data",
-        "datahub_get_market_snapshot",
-        "datahub_get_market_activity",
-        "datahub_search_news",
+        "get_index_quote",
+        "get_stock_price_indicators",
+        "get_stock_fund_flow",
+        "get_stock_margin_trading",
+        "get_financial_news",
     ],
     "policy-sentinel": [
         "research_run_script",
-        "datahub_search_news",
-        "datahub_search_announcements",
+        "get_financial_news",
+        "search_announcements",
     ],
-    "event-review": ["research_run_script", "datahub_get_market_bars"],
+    "event-review": ["research_run_script", "get_stock_kline"],
     "etf-flow-monitor": [
         "research_run_script",
-        "datahub_get_fund_data",
-        "datahub_query_table",
+        "get_fund_detail",
+        "get_financial_data",
     ],
     "earnings-report-monitor": [
         "research_run_script",
-        "datahub_get_financials",
-        "datahub_query_table",
+        "get_stock_financials",
+        "get_financial_data",
     ],
     "earnings-preview-monitor": [
         "research_run_script",
-        "datahub_get_financials",
-        "datahub_get_market_snapshot",
-        "datahub_get_market_activity",
-        "datahub_search_research",
-        "datahub_query_table",
+        "get_stock_financials",
+        "get_stock_price_indicators",
+        "get_stock_fund_flow",
+        "search_research_reports",
+        "get_financial_data",
     ],
 }
 
@@ -225,7 +226,12 @@ def test_six_unique_builtin_packages_are_admitted_discoverable_and_disabled(tmp_
 
     catalog = CapabilityCatalog(tmp_path)
     rows = {row["id"]: row for row in catalog.list(kind="skill")["items"]}
-    assert len(rows) == 42  # Thirty original Skills, nine packs and three owned methods.
+    core_rows = {
+        cid: row
+        for cid, row in rows.items()
+        if not str(row.get("category", "")).startswith("投资大师 · ")
+    }
+    assert len(core_rows) == 42  # Thirty original Skills, nine packs and three owned methods.
     assert {"owned-company-evidence", "owned-news-evidence", "owned-research-prep"} <= rows.keys()
     assert sum(cid.startswith("research-pack-") for cid in rows) == 9
     for slug in SLUGS:

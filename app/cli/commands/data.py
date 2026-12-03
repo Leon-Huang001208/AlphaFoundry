@@ -1,19 +1,23 @@
-"""
-统一数据命令组 — rwb data ingest|backfill|validate|status|list|file|schedule|workers
+"""Unified 52-tool DataHub CLI (`rwb data domains|tools|describe|run|catalog`).
 
-替换分散的 ingest / crawl / knowledge 命令，提供统一入口。
-旧命令保留为别名（向后兼容）。
-
-设计原则：
-- CLI 直接调用 Connector Python API（不通过 subprocess）
-- 与 MCP server 共享同一套 connector 注册表
-- 保持旧命令别名可用
+Executes DataHub contracts in-process via ``Store`` + ``DataHub`` without
+requiring a running Web server or legacy connector registry handlers.
 """
 
 from __future__ import annotations
 
+import asyncio
+import inspect
+import json
+import logging
+import os
+import re
+import sys
+import types
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 import click
 
@@ -21,73 +25,252 @@ from core.observability import get_logger
 
 logger = get_logger(__name__)
 
-
-# =============================================================================
-# 辅助：connector 注册表（使用 ConnectorRegistry 自动发现 + 手工注册）
-# =============================================================================
-
-_registry_instance = None  # type: ignore[var-annotated]
+_VALID_AVAILABILITY_STATUSES = frozenset({"available", "credential_required", "qa_only", "planned"})
 
 
-def _ensure_registry() -> Any:
-    """延迟加载 connector 注册表，优先使用 ConnectorRegistry.discover_all().
+class _CliDataError(Exception):
+    """Fail-closed CLI validation or capability gating error."""
 
-    自动发现从 data_sources/ SourceSpec 注册的数据源，
-    并手工补充未通过 SourceSpec 注册的 market connectors。
-    """
-    global _registry_instance
-    if _registry_instance is not None:
-        return _registry_instance
-
-    from core.connectors.registry import get_connector_registry
-
-    reg = get_connector_registry()
-    reg.discover_all()
-
-    # 为 "zq" 创建别名（指向 zhiqiu_reports 的 ZQDocumentConnector 实例）
-    if "zq" not in reg.list_sources():
-        zq_sources = ["zhiqiu_reports", "zhiqiu_wechat", "zhiqiu_transcript"]
-        for zq_src in zq_sources:
-            conn = reg.get_connector(zq_src)
-            if conn is not None:
-                reg.register("zq", conn)
-                break
-        else:
-            # 没有 zhiqiu_* 注册，直接创建 ZQDocumentConnector
-            try:
-                from connectors.document.zq import ZQDocumentConnector
-
-                reg.register_class("zq", ZQDocumentConnector)
-            except ImportError:
-                pass
-
-    _registry_instance = reg
-    return reg
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
-def _get_connector(source: str) -> Any:
-    """获取 connector 实例."""
-    reg = _ensure_registry()
-    return reg.get_connector(source)
+def _emit_json(payload: Any) -> None:
+    click.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
 
 
-def _get_available_sources() -> dict:
-    """获取所有可用数据源及其元信息."""
-    reg = _ensure_registry()
-    sources = {}
-    for source_name, connector in sorted(reg.get_all_connectors().items()):
+@contextmanager
+def _json_output_guard(enabled: bool) -> Iterator[None]:
+    """Keep all stdlib/structlog logging and accidental stdout writes off stdout."""
+    if not enabled:
+        yield
+        return
+
+    from app.cli.main import _machine_output_logging
+
+    try:
+        import structlog
+    except ImportError:
+        structlog = None  # type: ignore[assignment]
+
+    prev_cfg: dict[str, Any] | None = None
+    prev_levels: list[tuple[logging.Handler, int]] = []
+    for handler in logging.getLogger().handlers:
+        if isinstance(handler, logging.StreamHandler) and not isinstance(
+            handler, logging.FileHandler
+        ):
+            prev_levels.append((handler, handler.level))
+            handler.setLevel(logging.CRITICAL)
+
+    if structlog is not None:
         try:
-            sources[source_name] = {
-                "type": connector.asset_type,
-                "datasets": connector.datasets,
-            }
-        except Exception as e:
-            sources[source_name] = {
-                "type": "unknown",
-                "datasets": [],
-                "error": str(e),
-            }
-    return sources
+            prev_cfg = structlog.get_config()
+            structlog.configure(
+                processors=[structlog.processors.JSONRenderer()],
+                logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
+                wrapper_class=structlog.make_filtering_bound_logger(logging.CRITICAL),
+                cache_logger_on_first_use=False,
+            )
+        except (TypeError, ValueError, RuntimeError):
+            prev_cfg = None
+
+    try:
+        with _machine_output_logging(True):
+            yield
+    finally:
+        for handler, lvl in prev_levels:
+            handler.setLevel(lvl)
+        if structlog is not None and prev_cfg is not None:
+            try:
+                structlog.reset_defaults()
+                if prev_cfg:
+                    structlog.configure(**prev_cfg)
+            except (TypeError, ValueError, RuntimeError) as exc:
+                sys.stderr.write(f"structlog restore skipped: {type(exc).__name__}\n")
+
+
+def _handle_error(exc: Exception, *, as_json: bool) -> None:
+    from app.research_web.store import StoreError
+
+    if isinstance(exc, _CliDataError):
+        code, message = exc.code, exc.message
+    elif isinstance(exc, StoreError):
+        code = exc.code or "datahub_store_error"
+        message = str(exc) or code
+    elif isinstance(exc, ValueError):
+        code = "invalid_data_query"
+        message = str(exc) or code
+    elif isinstance(exc, click.BadParameter):
+        code = "invalid_data_query"
+        message = exc.format_message()
+    elif isinstance(exc, click.ClickException):
+        if not as_json:
+            raise exc
+        code = "invalid_data_query"
+        message = exc.format_message()
+    else:
+        code = "datahub_cli_error"
+        message = f"DataHub CLI execution failed ({type(exc).__name__})"
+
+    with _json_output_guard(as_json):
+        logger.warning("rwb_data_command_failed", error_code=code, error_type=type(exc).__name__)
+    if as_json:
+        _emit_json({"ok": False, "error": {"code": code, "message": message}})
+        raise SystemExit(1) from exc
+    raise click.ClickException(f"[{code}] {message}") from exc
+
+
+def _resolve_data_root(data_home: Path | None = None) -> Path:
+    """Resolve Research Web data root: --data-home > RESEARCH_DATA_HOME > default."""
+    if data_home is not None:
+        return Path(data_home).expanduser()
+    env_home = os.environ.get("RESEARCH_DATA_HOME", "").strip()
+    if env_home:
+        return Path(env_home).expanduser()
+    return Path.home() / ".research-workbench" / "research-web"
+
+
+def _build_datahub(data_home: Path | None = None) -> Any:
+    """Construct Store + DataHub in-process (no running Web server required)."""
+    from app.research_web.datahub import DataHub
+    from app.research_web.store import Store
+
+    data_root = _resolve_data_root(data_home)
+    store = Store(data_root)
+    return DataHub(store)
+
+
+def _availability_detail(tool_name: str, *, static_catalog: dict[str, Any] | None = None) -> dict:
+    from app.research_web.datahub.task_contracts import tool_availability_detail
+
+    if (
+        static_catalog is not None
+        and "_catalog" in inspect.signature(tool_availability_detail).parameters
+    ):
+        return tool_availability_detail(tool_name, _catalog=static_catalog)
+    return tool_availability_detail(tool_name)
+
+
+def _annotation_types(annotation: Any) -> set[type[Any]]:
+    if annotation is None or annotation is type(None):
+        return {type(None)}
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        args = get_args(annotation)
+        return _annotation_types(args[0]) if args else set()
+    if origin in (Union, types.UnionType):
+        found: set[type[Any]] = set()
+        for arg in get_args(annotation):
+            found |= _annotation_types(arg)
+        return found
+    if origin is Literal:
+        return {type(val) for val in get_args(annotation)}
+    if origin in (list, tuple, set, frozenset):
+        return {list}
+    if origin is dict:
+        return {dict}
+    if isinstance(annotation, type):
+        return {annotation}
+    return set()
+
+
+def _coerce_param_value(schema: Any, key: str, raw_value: str) -> Any:
+    """Coerce CLI --param string using Pydantic field types while preserving zero-padded codes."""
+    field = schema.model_fields.get(key)
+    if field is None:
+        return raw_value
+
+    expected = _annotation_types(field.annotation)
+    stripped = raw_value.strip()
+
+    if type(None) in expected and stripped == "null":
+        return None
+
+    if str in expected:
+        if dict in expected and stripped.startswith("{"):
+            try:
+                parsed = json.loads(raw_value)
+            except ValueError as exc:
+                raise _CliDataError("invalid_data_query", f"参数 {key} 不是合法 JSON 对象") from exc
+            if isinstance(parsed, dict):
+                return parsed
+        if list in expected and stripped.startswith("["):
+            try:
+                parsed = json.loads(raw_value)
+            except ValueError as exc:
+                raise _CliDataError("invalid_data_query", f"参数 {key} 不是合法 JSON 数组") from exc
+            if isinstance(parsed, list):
+                return parsed
+        # Preserve string fields verbatim (e.g. code="000001", asset="000001.SH", aftime="0").
+        return raw_value
+
+    if bool in expected:
+        lowered = stripped.lower()
+        if lowered == "true":
+            return True
+        if lowered == "false":
+            return False
+
+    if list in expected and stripped.startswith("["):
+        try:
+            parsed = json.loads(raw_value)
+        except ValueError as exc:
+            raise _CliDataError("invalid_data_query", f"参数 {key} 不是合法 JSON 数组") from exc
+        if not isinstance(parsed, list):
+            raise _CliDataError("invalid_data_query", f"参数 {key} 必须是 JSON 数组")
+        return parsed
+
+    if dict in expected and stripped.startswith("{"):
+        try:
+            parsed = json.loads(raw_value)
+        except ValueError as exc:
+            raise _CliDataError("invalid_data_query", f"参数 {key} 不是合法 JSON 对象") from exc
+        if not isinstance(parsed, dict):
+            raise _CliDataError("invalid_data_query", f"参数 {key} 必须是 JSON 对象")
+        return parsed
+
+    if int in expected and re.fullmatch(r"[+-]?[0-9]+", stripped):
+        return int(stripped)
+
+    if float in expected:
+        try:
+            return float(stripped)
+        except ValueError:
+            pass
+
+    if list in expected:
+        return [item.strip() for item in raw_value.split(",") if item.strip()]
+
+    return raw_value
+
+
+def _parse_run_arguments(
+    schema: Any,
+    params_json: str | None,
+    param_items: tuple[str, ...],
+) -> dict[str, Any]:
+    arguments: dict[str, Any] = {}
+    if params_json is not None:
+        try:
+            parsed = json.loads(params_json)
+        except ValueError as exc:
+            raise _CliDataError("invalid_data_query", "--params 不是合法 JSON") from exc
+        if not isinstance(parsed, dict):
+            raise _CliDataError("invalid_data_query", "--params 必须是 JSON 对象")
+        arguments.update(parsed)
+
+    for item in param_items:
+        if "=" not in item:
+            raise _CliDataError("invalid_data_query", f"--param 格式非法，应为 key=value: {item}")
+        key, raw_value = item.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise _CliDataError("invalid_data_query", "--param 参数名不能为空")
+        arguments[key] = _coerce_param_value(schema, key, raw_value)
+
+    return arguments
 
 
 # =============================================================================
@@ -97,1347 +280,406 @@ def _get_available_sources() -> dict:
 
 @click.group(name="data")
 def data_group() -> None:
-    """统一数据命令组 — 数据摄入、回填、验证、状态管理
-
-    这是 ingest / crawl / knowledge 的统一替代入口。
+    """统一 52 工具 DataHub CLI — 域目录、工具发现、Schema 说明、取数与本地就绪检查。
 
     \b
     常用命令:
-      rwb data list                    列出所有可用数据源
-      rwb data ingest -s cls -d telegram   摄入数据
-      rwb data status                  查看数据状态
-      rwb data validate -s akshare -d stock_daily  校验数据
+      rwb data domains [--json]                   查看 7 大 Wind 业务域目录
+      rwb data tools [--domain ...] [--json]      按域或 4 态可用性筛选 52 个工具
+      rwb data describe <tool_name> [--json]      查看工具元信息与参数 Schema
+      rwb data run <tool_name> [options]          进程内直接调用 DataHub 取数
+      rwb data catalog [--data-home ...] [--json] 本地数据源与工具就绪摘要（只读）
     """
-    pass
 
 
-# ---------------------------------------------------------------------------
-# data list — 列出所有可用数据源
-# ---------------------------------------------------------------------------
+@data_group.command(name="domains")
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 格式输出")
+def data_domains_command(as_json: bool) -> None:
+    """列出 7 大 Wind 业务域及所辖工具清单。"""
+    try:
+        with _json_output_guard(as_json):
+            from app.research_web.datahub.task_contracts import business_directory
+
+            directory = business_directory()
+            domains_payload = [
+                {
+                    "id": dom["id"],
+                    "name": dom["name"],
+                    "description": dom["description"],
+                    "status": dom["status"],
+                    "tool_count": len(dom["tools"]),
+                    "tools": [tool["name"] for tool in dom["tools"]],
+                }
+                for dom in directory["domains"]
+            ]
+            payload = {
+                "ok": True,
+                "format": directory["format"],
+                "domain_count": len(domains_payload),
+                "tool_count": sum(item["tool_count"] for item in domains_payload),
+                "domains": domains_payload,
+            }
+        if as_json:
+            _emit_json(payload)
+            return
+        click.echo(
+            f"\nDataHub Domains ({payload['domain_count']} domains, {payload['tool_count']} tools)"
+        )
+        click.echo("=" * 72)
+        for item in domains_payload:
+            click.echo(
+                f"  [{item['status']:19s}] {item['id']:16s} {item['name']} ({item['tool_count']} tools)"
+            )
+            click.echo(f"    {item['description']}")
+        click.echo("=" * 72)
+    except Exception as exc:  # noqa: BLE001
+        _handle_error(exc, as_json=as_json)
 
 
-@data_group.command(name="list")
-def data_list_command() -> None:
-    """列出所有可用数据源及其支持的数据集
+@data_group.command(name="tools")
+@click.option("--domain", "domain_id", default=None, help="按业务域 ID 过滤")
+@click.option(
+    "--status",
+    default=None,
+    help="按可用性状态过滤 (available|credential_required|qa_only|planned)",
+)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 格式输出")
+def data_tools_command(domain_id: str | None, status: str | None, as_json: bool) -> None:
+    """列出并筛选 52 个规范 DataHub 业务工具（纯本地离线检查）。"""
+    try:
+        with _json_output_guard(as_json):
+            from app.research_web.datahub.catalog import build_catalog
+            from app.research_web.datahub.task_contracts import business_directory
 
-    示例:
-        rwb data list
-    """
-    sources = _get_available_sources()
+            directory = business_directory()
+            valid_domains = {dom["id"] for dom in directory["domains"]}
+            if domain_id is not None and domain_id not in valid_domains:
+                raise _CliDataError("invalid_domain", f"未知业务域: {domain_id}")
+            if status is not None and status not in _VALID_AVAILABILITY_STATUSES:
+                raise _CliDataError("invalid_status", f"未知可用性状态: {status}")
 
-    if not sources:
-        click.echo("No data sources registered.")
-        click.echo("Check that connector packages are installed:")
-        click.echo("  connectors/document/  — CLS, CNStock, ZQ")
-        click.echo("  connectors/market/    — AKShare, Wind, Yahoo")
-        return
+            static_catalog = build_catalog(environ={}, connection_statuses={})
+            tools_payload: list[dict[str, Any]] = []
+            for dom in directory["domains"]:
+                if domain_id is not None and dom["id"] != domain_id:
+                    continue
+                for tool in dom["tools"]:
+                    detail = _availability_detail(tool["name"], static_catalog=static_catalog)
+                    if status is not None and detail["status"] != status:
+                        continue
+                    tools_payload.append(
+                        {
+                            "name": tool["name"],
+                            "domain": dom["id"],
+                            "domain_name": dom["name"],
+                            "capability": tool["capability"],
+                            "availability": detail["status"],
+                            "badge_label": detail["badge_label"],
+                            "supports_qa": detail["supports_qa"],
+                            "implemented_sources": detail["implemented_sources"],
+                            "public_sources": detail["public_sources"],
+                            "credential_sources": detail["credential_sources"],
+                            "description": tool["description"],
+                        }
+                    )
+            payload = {
+                "ok": True,
+                "count": len(tools_payload),
+                "filters": {"domain": domain_id, "status": status},
+                "tools": tools_payload,
+            }
+        if as_json:
+            _emit_json(payload)
+            return
+        click.echo(f"\nDataHub Tools ({payload['count']} matched)")
+        click.echo("=" * 72)
+        for item in tools_payload:
+            click.echo(f"  [{item['availability']:19s}] {item['name']} ({item['domain']})")
+            click.echo(f"    {item['description']}")
+        click.echo("=" * 72)
+    except Exception as exc:  # noqa: BLE001
+        _handle_error(exc, as_json=as_json)
 
-    click.echo("\nAvailable Data Sources")
-    click.echo("=" * 70)
 
-    for source_name, info in sources.items():
-        type_label = info.get("type", "unknown")
-        datasets = info.get("datasets", [])
-        error = info.get("error")
+@data_group.command(name="describe")
+@click.argument("tool_name")
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 格式输出")
+def data_describe_command(tool_name: str, as_json: bool) -> None:
+    """查看指定 DataHub 工具的域归属、来源就绪态与完整输入 Schema。"""
+    try:
+        with _json_output_guard(as_json):
+            from app.research_web.datahub.domains import DOMAINS
+            from app.research_web.datahub.task_contracts import TASKS, _schema_document
 
-        click.echo(f"\n  [{type_label.upper()}] {source_name}")
-        if error:
-            click.echo(f"    ⚠ Error: {error}")
-        else:
-            for ds in datasets:
-                click.echo(f"    - {ds}")
+            if tool_name not in TASKS:
+                raise _CliDataError("unknown_business_tool", f"未知 DataHub 业务工具: {tool_name}")
 
-    click.echo("\n" + "=" * 70)
-    click.echo("Use: rwb data ingest --source <source> --dataset <dataset> [options]")
-    click.echo()
+            task = TASKS[tool_name]
+            dom = next(item for item in DOMAINS if item.id == task.domain)
+            detail = _availability_detail(tool_name)
+            schema_doc = _schema_document(task.schema)
+            payload = {
+                "ok": True,
+                "name": tool_name,
+                "domain": dom.id,
+                "domain_name": dom.name,
+                "domain_status": dom.status,
+                "capability": task.capability,
+                "availability": detail["status"],
+                "badge_label": detail["badge_label"],
+                "implemented_sources": detail["implemented_sources"],
+                "public_sources": detail["public_sources"],
+                "credential_sources": detail["credential_sources"],
+                "supports_qa": detail["supports_qa"],
+                "description": task.description,
+                "parameters": schema_doc,
+            }
+        if as_json:
+            _emit_json(payload)
+            return
+        click.echo(f"\nTool: {payload['name']}")
+        click.echo("=" * 72)
+        click.echo(f"  Domain:              {payload['domain']} ({payload['domain_name']})")
+        click.echo(f"  Capability:          {payload['capability']}")
+        click.echo(f"  Availability:        {payload['availability']} ({payload['badge_label']})")
+        click.echo(f"  Supports QA:         {payload['supports_qa']}")
+        click.echo(f"  Implemented sources: {', '.join(payload['implemented_sources']) or 'none'}")
+        click.echo(f"  Public sources:      {', '.join(payload['public_sources']) or 'none'}")
+        click.echo(f"  Credential sources:  {', '.join(payload['credential_sources']) or 'none'}")
+        click.echo(f"  Description:         {payload['description']}")
+        click.echo("  Parameters:")
+        required = set(schema_doc.get("required") or [])
+        for prop_name, prop_schema in (schema_doc.get("properties") or {}).items():
+            req_tag = "required" if prop_name in required else "optional"
+            desc = prop_schema.get("description", "")
+            click.echo(f"    - {prop_name} ({req_tag}){': ' + desc if desc else ''}")
+        click.echo("=" * 72)
+    except Exception as exc:  # noqa: BLE001
+        _handle_error(exc, as_json=as_json)
 
 
-# ---------------------------------------------------------------------------
-# data ingest — 执行数据摄入（替代 rwb crawl run）
-# ---------------------------------------------------------------------------
-
-
-@data_group.command(name="ingest")
+@data_group.command(name="run")
+@click.argument("tool_name")
+@click.option("--params", "params_json", default=None, help="JSON 对象格式的查询参数")
+@click.option(
+    "--param",
+    "param_items",
+    multiple=True,
+    help="单个参数 key=value（可重复，覆盖 --params）",
+)
 @click.option(
     "--source",
-    "-s",
-    type=str,
-    required=True,
-    help="数据源标识 (cls, akshare, wind, ... 或 'auto' 自动降级)",
+    default=None,
+    help="DataHub 路由来源覆盖 ID（不影响 get_economic_data/get_financial_data 的业务 source 参数）",
 )
-@click.option("--dataset", "-d", type=str, required=True, help="数据集标识 (news, stock_daily, ...)")
-@click.option("--start-date", help="开始日期 YYYY-MM-DD")
-@click.option("--end-date", help="结束日期 YYYY-MM-DD")
-@click.option("--codes", help="证券代码，逗号分隔 (如 '600519.SH,000001.SZ')")
-@click.option("--days", type=int, help="抓取最近 N 天 (与 start-date/end-date 互斥)")
-@click.option("--max-items", type=int, help="最大抓取数量")
-def data_ingest_command(
-    source: str,
-    dataset: str,
-    start_date: Optional[str],
-    end_date: Optional[str],
-    codes: Optional[str],
-    days: Optional[int],
-    max_items: Optional[int],
+@click.option("--refresh", is_flag=True, default=False, help="忽略缓存强制重新取数")
+@click.option(
+    "--limit",
+    type=click.IntRange(1, 500),
+    default=50,
+    show_default=True,
+    help="最多返回行数 (1-500)",
+)
+@click.option(
+    "--data-home",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Research Web 数据根目录",
+)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 格式输出")
+def data_run_command(
+    tool_name: str,
+    params_json: str | None,
+    param_items: tuple[str, ...],
+    source: str | None,
+    refresh: bool,
+    limit: int,
+    data_home: Path | None,
+    as_json: bool,
 ) -> None:
-    """执行数据摄入任务
-
-    调用对应 connector 的完整生命周期:
-    discover → fetch → save_raw → parse → normalize → validate → persist
-
-    \b
-    示例:
-        rwb data ingest -s cls -d telegram --days 2
-        rwb data ingest -s akshare -d stock_daily --codes "600519.SH" --start-date 2026-01-01 --end-date 2026-06-01
-        rwb data ingest -s auto -d daily_quotes --codes "600519.SH" --days 5   # 自动降级: Cjpy → Wind → BaoStock
-        rwb data ingest -s cnstock -d news --max-items 50
-    """
-    reg = _ensure_registry()
-
-    # 构建参数
-    run_params: dict = {}
-    if start_date:
-        run_params["start_date"] = start_date
-    if end_date:
-        run_params["end_date"] = end_date
-    if codes:
-        run_params["codes"] = [c.strip() for c in codes.split(",") if c.strip()]
-    if days:
-        run_params["days"] = days
-    if max_items:
-        run_params["max_items"] = max_items
-
-    # --- source="auto": 多源降级路由 ---
-    if source == "auto":
-        click.echo(f"\nData Ingest: auto/{dataset}")
-        click.echo("-" * 50)
-        click.echo("  Mode:       auto (fallback routing)")
-        click.echo(f"  Dataset:    {dataset}")
-        if run_params:
-            for k, v in run_params.items():
-                click.echo(f"  {k}:         {v}")
-
-        result = reg.run_with_fallback(dataset, **run_params)
-        result_source = result.routed_source or result.source
-
-        click.echo(f"\n  Routed to:  {result_source}")
-        if result.fallback_used:
-            click.echo("  ⚠ Fallback: YES (primary source was unavailable)")
-
-        if result.status.value == "completed":
-            click.echo(f"\n✓ Ingest complete → {result.stats.persisted} records persisted")
-            click.echo(f"  Source: {result_source}")
-        elif result.status.value == "failed":
-            click.echo(f"\n✗ All fallback sources failed: {result.error_message}", err=True)
-            raise click.Abort()
-        else:
-            click.echo(f"\n⚠ Partial: {result.status.value}")
-            click.echo(f"  {result.stats}")
-        return
-
-    # --- 普通单源模式 ---
-    sources = _get_available_sources()
-    if source not in sources:
-        click.echo(f"✗ Unknown source: {source}", err=True)
-        click.echo(f"  Available: {', '.join(sorted(sources.keys()))}")
-        click.echo("  Use 'rwb data list' to see all sources and datasets.")
-        raise click.Abort()
-
-    source_info = sources[source]
-    if dataset not in source_info.get("datasets", []):
-        click.echo(f"✗ Unknown dataset '{dataset}' for source '{source}'", err=True)
-        click.echo(f"  Available datasets: {', '.join(source_info['datasets'])}")
-        raise click.Abort()
-
-    connector = _get_connector(source)
-    if connector is None:
-        click.echo(f"✗ Failed to instantiate connector for: {source}", err=True)
-        raise click.Abort()
-
-    click.echo(f"\nData Ingest: {source}/{dataset}")
-    click.echo("-" * 50)
-
-    click.echo(f"  Source:     {source}")
-    click.echo(f"  Dataset:    {dataset}")
-    if run_params:
-        for k, v in run_params.items():
-            click.echo(f"  {k}:  {v}")
-
+    """进程内执行指定 DataHub 业务工具并返回有界结果行。"""
     try:
-        result = connector.run(dataset=dataset, **run_params)
+        with _json_output_guard(as_json):
+            from app.research_web.datahub.task_contracts import TASKS
+            from app.research_web.store import StoreError
 
-        click.echo(f"\n  Status:     {result.status.value}")
-        click.echo(f"  Run ID:     {result.run_id}")
-        click.echo(f"  Discovered: {result.stats.discovered}")
-        click.echo(f"  Fetched:    {result.stats.fetched}")
-        click.echo(f"  Persisted:  {result.stats.persisted}")
-        click.echo(f"  Failed:     {result.stats.failed}")
+            if tool_name not in TASKS:
+                raise _CliDataError("unknown_business_tool", f"未知 DataHub 业务工具: {tool_name}")
 
-        if result.stats.errors:
-            click.echo(f"\n  Errors ({len(result.stats.errors)}):")
-            for err in result.stats.errors[:5]:
-                click.echo(f"    - {err.get('item_id', '?')}: {err.get('error', '?')}")
-            if len(result.stats.errors) > 5:
-                click.echo(f"    ... and {len(result.stats.errors) - 5} more")
+            task = TASKS[tool_name]
+            arguments = _parse_run_arguments(task.schema, params_json, param_items)
 
-        if result.error_message:
-            click.echo(f"\n  ⚠ {result.error_message}")
+            availability = _availability_detail(tool_name)
+            if availability["status"] == "planned":
+                raise _CliDataError(
+                    "data_capability_not_integrated",
+                    f"工具 {tool_name} 尚处于规划待接入状态，暂不可调用",
+                )
 
-        click.echo(f"\n✓ Ingest completed ({result.status.value})")
+            overrides: dict[str, Any] = {}
+            if source is not None:
+                overrides["source"] = source
+            if refresh:
+                overrides["refresh"] = True
 
-    except Exception as e:
-        click.echo(f"\n✗ Ingest failed: {e}", err=True)
-        logger.error(
-            "data_ingest_failed",
-            extra={"source": source, "dataset": dataset, "error": str(e)},
-            exc_info=True,
-        )
-        raise click.Abort()
-
-
-# ---------------------------------------------------------------------------
-# data backfill — 历史数据回填（替代 rwb crawl backfill）
-# ---------------------------------------------------------------------------
-
-
-@data_group.command(name="backfill")
-@click.option("--source", "-s", type=str, default=None, help="数据源标识 (与 --all 互斥)")
-@click.option("--all", "all_sources", is_flag=True, default=False, help="回补所有文档数据源")
-@click.option("--days", type=int, default=7, help="回溯天数 (默认 7)")
-@click.option("--max-items", type=int, help="最大抓取数量")
-@click.option("--max-pages", type=int, help="最大翻页数 (默认: cnstock 系列 30, 其他不限)")
-@click.option("--status", "show_status", is_flag=True, default=False, help="显示各文档源数据覆盖状态")
-def data_backfill_command(
-    source: Optional[str],
-    all_sources: bool,
-    days: int,
-    max_items: Optional[int],
-    max_pages: Optional[int],
-    show_status: bool,
-) -> None:
-    """历史数据回填
-
-    对文档数据源执行回溯抓取，补全历史数据。
-
-    \b
-    示例:
-        rwb data backfill -s cls --days 30
-        rwb data backfill --all --days 90
-        rwb data backfill --all --days 30 --max-pages 50
-        rwb data backfill --status
-    """
-    # ── --status: 显示各文档源数据覆盖状态 ──
-    if show_status:
-        _show_backfill_status()
-        return
-
-    # ── 参数校验 ──
-    if all_sources and source:
-        click.echo("✗ --all 和 --source 互斥，请只指定其中一个", err=True)
-        raise click.Abort()
-    if not all_sources and not source:
-        click.echo("✗ 请指定 --source 或 --all", err=True)
-        raise click.Abort()
-
-    # ── --all: 回补所有文档源 ──
-    if all_sources:
-        _backfill_all_document_sources(days, max_items, max_pages)
-        return
-
-    # ── 单源回补 ──
-    _backfill_single_source(source, days, max_items, max_pages)
-
-
-# ---------------------------------------------------------------------------
-# 回补辅助函数
-# ---------------------------------------------------------------------------
-
-
-def _resolve_source_spec(source: str) -> Optional[Any]:
-    """将 source 字符串解析为 SourceSpec，支持 SourceType 枚举值和 connector 名称。"""
-    from core.contracts import SourceType
-    from core.source_registry import get as get_spec
-    from core.source_registry import get_enabled
-
-    # 先尝试 SourceType 枚举
-    try:
-        st = SourceType(source)
-        spec = get_spec(st)
-        if spec is not None:
-            return spec
-    except ValueError:
-        pass
-
-    # 再尝试按 source_type.value 匹配（如 zhiqiu_reports）
-    for spec in get_enabled():
-        if spec.source_type.value == source:
-            return spec
-
-    # 最后尝试按 source_name 模糊匹配
-    for spec in get_enabled():
-        if spec.source_name == source:
-            return spec
-
-    return None
-
-
-def _backfill_single_source(
-    source: str,
-    days: int,
-    max_items: Optional[int],
-    max_pages: Optional[int],
-) -> None:
-    """回补单个数据源。"""
-    from core.source_registry import get_enabled
-    from services.crawl_orchestrator import CrawlOrchestrator
-
-    spec = _resolve_source_spec(source)
-    if spec is None:
-        # 尝试 connector 注册表作为最后手段
-        sources = _get_available_sources()
-        if source in sources:
-            connector = _get_connector(source)
-            if connector and spec is None:
-                click.echo(f"⚠ Source '{source}' is connector-only; use rwb data ingest instead.")
-                click.echo(f"  Try: rwb data ingest -s {source} -d <dataset> --days {days}")
-                return
-        click.echo(f"✗ Unknown source: {source}", err=True)
-        enabled = [s.source_type.value for s in get_enabled()]
-        click.echo(f"  Available: {', '.join(sorted(enabled))}")
-        raise click.Abort()
-
-    click.echo(f"Backfill: {spec.source_name} ({spec.source_type.value}) — last {days} days")
-
-    try:
-        # connector 源走 connector.run() 路径
-        if spec.connector_class.startswith("connectors.") and spec.connector_dataset:
-            _backfill_via_connector(spec, days, max_items, max_pages)
-        else:
-            # 旧式适配器源走 CrawlOrchestrator
-            orchestrator = CrawlOrchestrator()
-            result = orchestrator.backfill_source(
-                source_type=spec.source_type,
-                lookback_days=days,
-                max_docs=max_items,
-                max_pages=max_pages,
+            hub = _build_datahub(data_home)
+            result = asyncio.run(
+                hub.query_system(
+                    "cli",
+                    tool_name,
+                    arguments,
+                    refresh=refresh,
+                    overrides=overrides or None,
+                )
             )
-            click.echo(f"\n  Success:  {result.success_count}")
-            click.echo(f"  Skipped:  {result.skipped_count}")
-            click.echo(f"  Failed:   {result.failure_count}")
-            click.echo("\n✓ Backfill completed")
-    except Exception as e:
-        click.echo(f"\n✗ Backfill failed: {e}", err=True)
-        logger.error(
-            "data_backfill_failed",
-            extra={"source": source, "error": str(e)},
-            exc_info=True,
-        )
-        raise click.Abort()
 
-
-def _backfill_via_connector(
-    spec: Any,
-    days: int,
-    max_items: Optional[int],
-    max_pages: Optional[int],
-) -> None:
-    """通过 connector.run() 回补文档源。"""
-    from datetime import datetime, timedelta
-
-    end_date = datetime.utcnow().strftime("%Y-%m-%d")
-    start_date = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
-
-    module_path, class_name = spec.connector_class.rsplit(".", 1)
-    module = __import__(module_path, fromlist=[class_name])
-    connector_cls = getattr(module, class_name)
-    connector = connector_cls(config=spec.adapter_kwargs)
-
-    params: dict = {
-        "start_date": start_date,
-        "end_date": end_date,
-        "days": days,
-        "skip_existing": True,
-    }
-    if max_pages is not None:
-        params["max_pages"] = max_pages
-    elif spec.backfill_family == "cnstock":
-        params["max_pages"] = 30  # cnstock 系列默认深翻 30 页
-    if max_items is not None:
-        params["max_items"] = max_items
-
-    click.echo(f"  Dataset:   {spec.connector_dataset}")
-    click.echo(f"  Range:     {start_date} → {end_date}")
-    if "max_pages" in params:
-        click.echo(f"  Max pages: {params['max_pages']}")
-
-    result = connector.run(spec.connector_dataset, **params)
-
-    click.echo(f"\n  Status:    {result.status.value}")
-    click.echo(f"  Persisted: {result.stats.persisted}")
-    click.echo(f"  Skipped:   {result.stats.skipped}")
-    click.echo(f"  Failed:    {result.stats.failed}")
-
-    if result.error_message:
-        click.echo(f"  ⚠ {result.error_message}")
-
-    if result.status.value == "completed":
-        click.echo("\n✓ Backfill completed")
-    else:
-        click.echo(f"\n⚠ Backfill finished with status: {result.status.value}")
-
-
-def _backfill_all_document_sources(
-    days: int,
-    max_items: Optional[int],
-    max_pages: Optional[int],
-) -> None:
-    """回补所有启用的文档数据源。"""
-    from core.source_registry import get_enabled
-
-    doc_specs = [s for s in get_enabled() if s.pipeline_kind == "document"]
-    if not doc_specs:
-        click.echo("No enabled document sources found.")
-        return
-
-    click.echo(f"\nBackfill ALL document sources ({len(doc_specs)} sources)")
-    click.echo(f"Lookback: {days} days")
-    click.echo("=" * 60)
-
-    total_success = 0
-    total_skipped = 0
-    total_failed = 0
-    source_results: list = []
-
-    for i, spec in enumerate(doc_specs, 1):
-        click.echo(f"\n[{i}/{len(doc_specs)}] {spec.source_name} ({spec.source_type.value})")
-        click.echo("-" * 40)
-
-        try:
-            if spec.connector_class.startswith("connectors.") and spec.connector_dataset:
-                _backfill_via_connector(spec, days, max_items, max_pages)
-                # 注意: _backfill_via_connector 内部已打印统计信息
-                source_results.append({"name": spec.source_name, "status": "completed"})
+            dataset_id = result.get("dataset_id")
+            rows: list[Any] = []
+            total_rows = int(result.get("row_count") or 0)
+            if isinstance(dataset_id, str) and dataset_id:
+                try:
+                    raw_rows = hub.snapshots.read("cli", dataset_id, "rows.json")
+                    parsed_rows = json.loads(raw_rows)
+                    if isinstance(parsed_rows, list):
+                        total_rows = len(parsed_rows)
+                        rows = parsed_rows[:limit]
+                    else:
+                        rows = list(result.get("sample") or [])[:limit]
+                except (StoreError, ValueError, TypeError):
+                    rows = list(result.get("sample") or [])[:limit]
             else:
-                from services.crawl_orchestrator import CrawlOrchestrator
+                rows = list(result.get("sample") or [])[:limit]
 
-                orchestrator = CrawlOrchestrator()
-                result = orchestrator.backfill_source(
-                    source_type=spec.source_type,
-                    lookback_days=days,
-                    max_docs=max_items,
-                    max_pages=max_pages,
-                )
-                total_success += result.success_count
-                total_skipped += result.skipped_count
-                total_failed += result.failure_count
-                click.echo(
-                    f"  Success: {result.success_count}, "
-                    f"Skipped: {result.skipped_count}, "
-                    f"Failed: {result.failure_count}"
-                )
-                source_results.append(
+            payload = {
+                "ok": True,
+                "tool": tool_name,
+                "domain": task.domain,
+                "capability": result.get("capability", task.capability),
+                "dataset_id": dataset_id,
+                "status": result.get("status"),
+                "source": result.get("provider") or result.get("source"),
+                "cache_hit": bool(result.get("cache_hit", False)),
+                "data_success": bool(result.get("data_success", True)),
+                "row_count": total_rows,
+                "returned_count": len(rows),
+                "limit": limit,
+                "as_of": result.get("as_of"),
+                "limitations": list(result.get("limitations") or []),
+                "missing": list(result.get("missing") or []),
+                "rows": rows,
+            }
+        if as_json:
+            _emit_json(payload)
+            return
+        click.echo(
+            f"\n{payload['tool']} -> status={payload['status']} source={payload['source']} "
+            f"rows={payload['returned_count']}/{payload['row_count']} "
+            f"cache_hit={payload['cache_hit']}"
+        )
+        for row in payload["rows"][:10]:
+            click.echo(f"  {json.dumps(row, ensure_ascii=False, default=str)}")
+    except Exception as exc:  # noqa: BLE001
+        _handle_error(exc, as_json=as_json)
+
+
+@data_group.command(name="catalog")
+@click.option(
+    "--data-home",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Research Web 数据根目录",
+)
+@click.option("--json", "as_json", is_flag=True, help="以 JSON 格式输出")
+def data_catalog_command(data_home: Path | None, as_json: bool) -> None:
+    """只读检查本地 DataHub 源配置、凭据就绪态与 52 工具可用性摘要（不触发上游探针）。"""
+    try:
+        with _json_output_guard(as_json):
+            from app.research_web.datahub.task_contracts import business_directory
+
+            hub = _build_datahub(data_home)
+            catalog = hub.catalog()
+            directory = business_directory()
+
+            tool_counts = {
+                "available": 0,
+                "credential_required": 0,
+                "qa_only": 0,
+                "planned": 0,
+            }
+            domains_summary = []
+            for dom in directory["domains"]:
+                tools = []
+                for tool in dom["tools"]:
+                    avail = tool["availability"]
+                    tool_counts[avail] = tool_counts.get(avail, 0) + 1
+                    tools.append(
+                        {
+                            "name": tool["name"],
+                            "capability": tool["capability"],
+                            "availability": avail,
+                        }
+                    )
+                domains_summary.append(
                     {
-                        "name": spec.source_name,
-                        "status": "completed",
-                        "success": result.success_count,
-                        "skipped": result.skipped_count,
-                        "failed": result.failure_count,
+                        "id": dom["id"],
+                        "name": dom["name"],
+                        "status": dom["status"],
+                        "tool_count": len(tools),
+                        "tools": tools,
                     }
                 )
-        except Exception as e:
-            click.echo(f"  ✗ Failed: {e}")
-            source_results.append({"name": spec.source_name, "status": "failed", "error": str(e)})
-            logger.error(
-                "backfill_all_source_failed",
-                extra={"source": spec.source_type.value, "error": str(e)},
-                exc_info=True,
-            )
 
-    # 汇总
-    click.echo("\n" + "=" * 60)
-    click.echo("Backfill Summary")
-    click.echo("=" * 60)
-    for r in source_results:
-        status_icon = "✓" if r["status"] == "completed" else "✗"
-        extra = ""
-        if r["status"] == "completed" and "success" in r:
-            extra = f" — {r['success']} saved, {r['skipped']} skipped"
-        elif r["status"] == "failed":
-            extra = f" — {r.get('error', 'unknown')}"
-        click.echo(f"  {status_icon} {r['name']}{extra}")
-    click.echo("=" * 60)
-    click.echo("✓ All document source backfill completed")
-
-
-def _show_backfill_status() -> None:
-    """显示所有文档源的数据覆盖状态。"""
-    from datetime import datetime
-
-    from core.source_registry import get_enabled
-    from services.crawl_orchestrator import CrawlOrchestrator
-
-    doc_specs = [s for s in get_enabled() if s.pipeline_kind == "document"]
-    if not doc_specs:
-        click.echo("No enabled document sources found.")
-        return
-
-    orchestrator = CrawlOrchestrator()
-
-    click.echo("\nDocument Source Coverage Status")
-    click.echo("=" * 75)
-
-    now = datetime.utcnow()
-
-    for spec in doc_specs:
-        name = spec.source_name
-        st = spec.source_type
-
-        # 游标状态
-        cursor_info = ""
-        gap_info = ""
-        try:
-            status = orchestrator.get_crawl_status(st)
-            cursor = (status or {}).get("cursor") if status else None
-            if cursor:
-                last_crawl = cursor.get("last_successful_crawl_time")
-                if last_crawl:
-                    try:
-                        lc = datetime.fromisoformat(str(last_crawl))
-                        gap_hours = (now - lc.replace(tzinfo=None)).total_seconds() / 3600
-                        cursor_info = f"last_crawl={lc.strftime('%Y-%m-%d %H:%M')}"
-                        gap_info = f"gap={gap_hours:.1f}h"
-                    except (ValueError, TypeError):
-                        cursor_info = "last_crawl=N/A"
-                else:
-                    cursor_info = "never crawled"
-            else:
-                cursor_info = "no cursor"
-        except Exception:
-            cursor_info = "query failed"
-
-        # 数据库最近文档
-        db_info = ""
-        try:
-            latest_doc = orchestrator.get_latest_document_time(st)
-            if latest_doc:
-                db_gap_hours = (now - latest_doc.replace(tzinfo=None)).total_seconds() / 3600
-                db_info = (
-                    f"latest_doc={latest_doc.strftime('%Y-%m-%d %H:%M')} (gap={db_gap_hours:.1f}h)"
-                )
-            else:
-                db_info = "no documents in DB"
-        except Exception:
-            db_info = "query failed"
-
-        # 回补配置
-        bf_info = f"backfill_enabled={spec.backfill_enabled}"
-        if spec.deep_backfill_enabled:
-            bf_info += f", deep_enabled=True (family={spec.backfill_family})"
-        else:
-            bf_info += ", deep_enabled=False"
-
-        click.echo(f"\n  [{spec.source_type.value}] {name}")
-        click.echo(f"    Cursor:     {cursor_info}")
-        click.echo(f"    DB:         {db_info}")
-        click.echo(f"    Config:     {bf_info}")
-        if gap_info:
-            click.echo(f"    Effective:  {gap_info}")
-
-    click.echo("\n" + "=" * 75)
-    click.echo("Use: rwb data backfill --all --days <N>  to backfill all document sources")
-    click.echo()
-
-
-# ---------------------------------------------------------------------------
-# data validate — 校验已有数据（NEW）
-# ---------------------------------------------------------------------------
-
-
-@data_group.command(name="validate")
-@click.option("--source", "-s", type=str, required=True, help="数据源标识")
-@click.option("--dataset", "-d", type=str, required=True, help="数据集标识")
-@click.option("--start-date", help="校验开始日期")
-@click.option("--end-date", help="校验结束日期")
-def data_validate_command(
-    source: str,
-    dataset: str,
-    start_date: Optional[str],
-    end_date: Optional[str],
-) -> None:
-    """校验已有数据
-
-    检查数据完整性、连续性和正确性。
-
-    \b
-    示例:
-        rwb data validate -s akshare -d stock_daily
-        rwb data validate -s wind -d daily_quotes --start-date 2026-05-01
-    """
-    sources = _get_available_sources()
-    if source not in sources:
-        click.echo(f"✗ Unknown source: {source}", err=True)
-        click.echo(f"  Available: {', '.join(sorted(sources.keys()))}")
-        raise click.Abort()
-
-    connector = _get_connector(source)
-    if connector is None:
-        click.echo(f"✗ Failed to instantiate connector for: {source}", err=True)
-        raise click.Abort()
-
-    click.echo(f"\nValidating: {source}/{dataset}")
-    click.echo("-" * 50)
-
-    try:
-        validate_params: dict = {}
-        if start_date:
-            validate_params["start_date"] = start_date
-        if end_date:
-            validate_params["end_date"] = end_date
-
-        report = connector.validate_existing(dataset=dataset, **validate_params)
-
-        click.echo(f"  Total checked: {report.total_checked}")
-        click.echo(f"  Passed:        {report.passed}")
-        click.echo(f"  Failed:        {report.failed}")
-
-        if report.issues:
-            click.echo(f"\n  Issues ({len(report.issues)}):")
-            for issue in report.issues[:10]:
-                click.echo(f"    - [{issue.get('index', '?')}] {issue.get('issue', '?')}")
-                if "values" in issue:
-                    for k, v in issue["values"].items():
-                        click.echo(f"        {k}: {v}")
-            if len(report.issues) > 10:
-                click.echo(f"    ... and {len(report.issues) - 10} more")
-
-        if report.failed == 0:
-            click.echo("\n✓ All checks passed")
-        else:
-            click.echo(f"\n⚠ {report.failed} checks failed")
-
-    except Exception as e:
-        click.echo(f"\n✗ Validation failed: {e}", err=True)
-        logger.error(
-            "data_validate_failed",
-            extra={"source": source, "dataset": dataset, "error": str(e)},
-            exc_info=True,
-        )
-        raise click.Abort()
-
-
-# ---------------------------------------------------------------------------
-# data status — 查看数据整体状态（替代 rwb crawl status + rwb knowledge status）
-# ---------------------------------------------------------------------------
-
-
-@data_group.command(name="status")
-@click.option("--source", "-s", type=str, help="特定数据源 (可选，不指定则显示全部)")
-def data_status_command(source: Optional[str]) -> None:
-    """查看数据采集和加工的整体状态
-
-    聚合 connector 健康状态 + 采集历史 + Worker 状态。
-
-    \b
-    示例:
-        rwb data status
-        rwb data status -s cls
-    """
-    # 1. Connector 健康状态
-    if source:
-        sources = _get_available_sources()
-        if source not in sources:
-            click.echo(f"✗ Unknown source: {source}", err=True)
-            click.echo(f"  Available: {', '.join(sorted(sources.keys()))}")
-            raise click.Abort()
-
-        try:
-            connector = _get_connector(source)
-        except Exception as e:
-            click.echo(f"✗ Failed to instantiate connector '{source}': {e}", err=True)
-            raise click.Abort()
-
-        if connector:
-            try:
-                health = connector.health_check()
-            except Exception as e:
-                click.echo(f"  ⚠ Health check crashed: {e}", err=True)
-                health = None
-
-            if health is None:
-                status_icon, status_label = "✗", "UNKNOWN"
-            else:
-                status_icon = {
-                    "healthy": "✓",
-                    "degraded": "⚠",
-                    "unavailable": "✗",
-                    "unknown": "?",
-                }.get(health.value, "?")
-                status_label = health.value.upper()
-
-            click.echo(f"\nData Status: {source}")
-            click.echo("=" * 50)
-            click.echo(f"  Health: {status_icon} {status_label}")
-            click.echo(f"  Type:   {connector.asset_type}")
-            click.echo(f"  Datasets: {', '.join(connector.datasets)}")
-            click.echo("=" * 50)
-        else:
-            click.echo(f"✗ Failed to instantiate connector: {source}", err=True)
-    else:
-        click.echo("\nData Source Overview")
-        click.echo("=" * 70)
-
-        sources = _get_available_sources()
-        healthy = degraded = unavailable = 0
-
-        for src_name in sorted(sources.keys()):
-            try:
-                connector = _get_connector(src_name)
-            except Exception as e:
-                click.echo(f"  ✗ {src_name:12s} [unavailable   ] init failed: {e}")
-                unavailable += 1
-                continue
-
-            if connector:
-                try:
-                    health = connector.health_check()
-                except Exception:
-                    health = None
-
-                if health is None:
-                    icon, label = "?", "unknown"
-                    unavailable += 1
-                elif health.value == "healthy":
-                    icon, label = "✓", "healthy"
-                    healthy += 1
-                elif health.value == "degraded":
-                    icon, label = "⚠", "degraded"
-                    degraded += 1
-                else:
-                    icon, label = "✗", "unavailable"
-                    unavailable += 1
-
-                datasets_str = ", ".join(connector.datasets)
-                click.echo(f"  {icon} {src_name:12s} [{label:12s}] datasets: {datasets_str}")
-            else:
-                click.echo(f"  ✗ {src_name:12s} [unavailable   ] failed to load")
-                unavailable += 1
-
-        click.echo("-" * 70)
-        click.echo(
-            f"  Total: {len(sources)} | Healthy: {healthy} | Degraded: {degraded} | Unavailable: {unavailable}"
-        )
-        click.echo("=" * 70)
-
-    # 2. Worker 状态
-    click.echo()
-    try:
-        from workers.knowledge_worker import get_all_worker_statuses
-
-        workers = get_all_worker_statuses()
-        if workers:
-            alive = [w for w in workers if w["alive"]]
-            click.echo(f"Knowledge Workers: {len(alive)}/{len(workers)} alive")
-        else:
-            click.echo("Knowledge Workers: not started")
-    except Exception:
-        pass
-
-    # 3. Scheduler 状态
-    try:
-        from services.crawl_scheduler import get_scheduler_process_status
-
-        sched = get_scheduler_process_status()
-        if sched.get("alive"):
-            click.echo(f"Crawl Scheduler: running (PID {sched.get('pid')})")
-        else:
-            click.echo("Crawl Scheduler: not running")
-    except Exception:
-        pass
-
-    click.echo()
-
-
-# ---------------------------------------------------------------------------
-# data file — 摄入单个文件（替代 rwb ingest file）
-# ---------------------------------------------------------------------------
-
-
-@data_group.command(name="file")
-@click.option("--file", "-f", required=True, help="输入文件路径")
-@click.option("--source-type", "-t", default="report", help="来源类型")
-@click.option("--source-name", "-s", help="来源名称")
-@click.option("--title", help="文档标题")
-def data_file_command(file: str, source_type: str, source_name: str, title: str) -> None:
-    """摄入单个文件并提取断言和事件
-
-    \b
-    示例:
-        rwb data file -f report.pdf -t report -s "券商研报"
-        rwb data file -f news.txt -t news
-    """
-    from services.ingest_service import IngestService
-
-    file_path = Path(file)
-    if not file_path.exists():
-        click.echo(f"✗ File not found: {file_path}", err=True)
-        raise click.Abort()
-
-    click.echo(f"Ingesting file: {file_path}")
-
-    try:
-        service = IngestService()
-        result = service.ingest_file(
-            file_path=file_path,
-            source_type=source_type,
-            source_name=source_name,
-            title=title,
-        )
-
-        click.echo("\n" + "=" * 60)
-        click.echo("Ingest completed successfully!")
-        click.echo("-" * 60)
-        click.echo(f"Document ID:          {result['doc_id']}")
-        click.echo(f"Title:                {result['title']}")
-        click.echo("-" * 60)
-        click.echo(f"Assertions extracted: {result['assertions_extracted']}")
-        click.echo(f"  - Approved:         {result['assertions_approved']}")
-        click.echo(f"  - Pending review:   {result['assertions_pending']}")
-        click.echo("-" * 60)
-        click.echo(f"Events extracted:     {result['events_extracted']}")
-        click.echo(f"  - Approved:         {result['events_approved']}")
-        click.echo(f"  - Pending review:   {result['events_pending']}")
-        click.echo("=" * 60)
-
-        if result["assertions_pending"] > 0 or result["events_pending"] > 0:
-            click.echo("\nTip: Use 'rwb review list' to review pending items.")
-
-    except Exception as e:
-        click.echo(f"\n✗ Failed to ingest file: {e}", err=True)
-        logger.error(
-            "data_file_failed",
-            extra={"error": str(e), "file_path": str(file_path)},
-            exc_info=True,
-        )
-        raise click.Abort()
-
-
-# ---------------------------------------------------------------------------
-# data schedule — 调度管理子命令组
-# ---------------------------------------------------------------------------
-
-
-@data_group.command(name="stream")
-@click.option("--source", "-s", default="cjpy", help="数据源（默认 cjpy）")
-@click.option("--codes", "-c", required=True, help="证券代码，逗号分隔（如 SH600519,SZ000001）")
-@click.option("--fields", "-f", help="订阅字段，逗号分隔（默认核心行情字段）")
-@click.option("--once", is_flag=True, default=False, help="单次拉取后退出（不持续订阅）")
-@click.option("--timeout", "-t", type=int, default=30, help="单次模式超时秒数（默认 30）")
-def data_stream_command(source: str, codes: str, fields: str, once: bool, timeout: int) -> None:
-    """启动 Cjpy 实时行情订阅
-
-    通过 Cjpy HTTP Streaming 订阅实时行情，事件发布到 SystemEventBus，
-    浏览器可通过 SSE 接收推送。
-
-    \b
-    示例:
-        rwb data stream --codes SH600519
-        rwb data stream --codes SH600519,SZ000001 --fields price,StockName
-        rwb data stream --codes SH600519 --once --timeout 10
-
-    \b
-    常用字段:
-        StockName price open high low pre_close volume amount
-        change changeRatio highLimit lowLimit
-    """
-    import signal as _signal
-    import sys as _sys
-    import time as _time
-
-    code_list = [c.strip() for c in codes.split(",") if c.strip()]
-    field_list = [f.strip() for f in fields.split(",") if f.strip()] if fields else None
-
-    from services.realtime_bridge import RealtimeBridge
-
-    click.echo("\nCjpy Real-Time Stream")
-    click.echo("=" * 60)
-    click.echo(f"  Source:  {source}")
-    click.echo(f"  Codes:   {', '.join(code_list)}")
-    click.echo(
-        f"  Fields:  {', '.join(field_list) if field_list else 'default (core quote fields)'}"
-    )
-    click.echo(
-        f"  Mode:    {'once (exit after first event)' if once else 'continuous (Ctrl+C to stop)'}"
-    )
-    click.echo("=" * 60)
-
-    bridge = RealtimeBridge(codes=code_list, fields=field_list)
-
-    if once:
-        # 单次模式：启动订阅，等待第一个事件，然后退出
-        click.echo("\nWaiting for first event...")
-        bridge.start()
-
-        deadline = _time.time() + timeout
-        prev_count = 0
-        while _time.time() < deadline:
-            _time.sleep(0.5)
-            current_count = bridge._event_count
-            if current_count > prev_count:
-                click.echo(f"✓ Received event (total: {current_count})")
-                break
-            prev_count = current_count
-        else:
-            click.echo(f"✗ No event received within {timeout}s")
-
-        status = bridge.get_status()
-        bridge.stop()
-        click.echo(f"\nEvents received: {status['event_count']}")
-        click.echo(f"Errors:          {status['error_count']}")
-        click.echo(f"Duration:        {status['uptime_seconds']}s")
-    else:
-        # 持续模式：一直运行直到 Ctrl+C
-        click.echo("\nStreaming... Press Ctrl+C to stop\n")
-
-        def _on_signal(signum: int, frame: Any) -> None:
-            click.echo("\n\nStopping stream...")
-            bridge.stop()
-            status = bridge.get_status()
-            click.echo(f"\nEvents received: {status['event_count']}")
-            click.echo(f"Errors:          {status['error_count']}")
-            click.echo(f"Duration:        {status['uptime_seconds']}s")
-            _sys.exit(0)
-
-        _signal.signal(_signal.SIGINT, _on_signal)
-        _signal.signal(_signal.SIGTERM, _on_signal)
-
-        bridge.start()
-
-        try:
-            while bridge.running:
-                _time.sleep(1)
-                if bridge._event_count > 0 and bridge._event_count % 10 == 0:
-                    click.echo(f"  Events: {bridge._event_count}", err=False)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            bridge.stop()
-
-
-@data_group.group(name="schedule")
-def schedule_group() -> None:
-    """采集调度器管理
-
-    \b
-    示例:
-        rwb data schedule start
-        rwb data schedule stop
-        rwb data schedule status
-    """
-    pass
-
-
-@schedule_group.command(name="start")
-def schedule_start_command() -> None:
-    """启动采集调度器（后台进程）
-
-    示例:
-        rwb data schedule start
-    """
-    import subprocess
-    import sys
-
-    from services.crawl_scheduler import get_scheduler_process_status
-
-    process_status = get_scheduler_process_status()
-    if process_status["alive"]:
-        click.echo(f"✓ Scheduler already running (PID {process_status['pid']})")
-        return
-
-    project_dir = Path(__file__).resolve().parent.parent.parent.parent
-    worker_module = "workers.crawl_scheduler_worker"
-
-    click.echo("Starting crawl scheduler...")
-    try:
-        subprocess.Popen(
-            [sys.executable, "-m", worker_module],
-            cwd=str(project_dir),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        click.echo("✓ Crawl scheduler started in background")
-    except Exception as e:
-        click.echo(f"✗ Failed to start scheduler: {e}", err=True)
-        logger.error("schedule_start_failed", extra={"error": str(e)}, exc_info=True)
-        raise click.Abort()
-
-
-@schedule_group.command(name="stop")
-def schedule_stop_command() -> None:
-    """停止采集调度器
-
-    示例:
-        rwb data schedule stop
-    """
-    import os as _os
-    import signal as _signal
-
-    pid_files = list(Path("logs").glob("crawl_scheduler*.pid"))
-    if not pid_files:
-        click.echo("✓ No scheduler PID file found (scheduler not running)")
-        return
-
-    stopped = 0
-    for pid_file in pid_files:
-        try:
-            pid = int(pid_file.read_text().strip())
-            _os.kill(pid, _signal.SIGTERM)
-            click.echo(f"  Stopped scheduler (PID {pid})")
-            pid_file.unlink(missing_ok=True)
-            stopped += 1
-        except ProcessLookupError:
-            click.echo(f"  PID {pid_file} not found (already stopped)")
-            pid_file.unlink(missing_ok=True)
-        except Exception as e:
-            click.echo(f"  Failed to stop: {e}", err=True)
-
-    if stopped > 0:
-        click.echo(f"✓ Stopped {stopped} scheduler process(es)")
-
-
-@schedule_group.command(name="status")
-def schedule_status_command() -> None:
-    """查看采集调度器状态
-
-    示例:
-        rwb data schedule status
-    """
-    from services.crawl_scheduler import build_scheduler_status, get_scheduler_process_status
-
-    process_status = get_scheduler_process_status()
-    db_status = build_scheduler_status()
-
-    click.echo("\nCrawl Scheduler Status")
-    click.echo("=" * 60)
-    click.echo(f"Process alive: {process_status.get('alive')}")
-    click.echo(f"PID:           {process_status.get('pid')}")
-
-    sources = db_status.get("sources", [])
-    if sources:
-        click.echo("\nSources:")
-        for src in sources:
-            enabled = "✓" if src.get("enabled") else "✗"
-            click.echo(f"  {enabled} {src.get('source_type')}")
-            click.echo(f"    Interval: {src.get('interval_minutes')} min")
-            click.echo(f"    Should run: {src.get('should_run')} ({src.get('run_reason')})")
-
-    jobs = db_status.get("jobs", [])
-    if jobs:
-        click.echo("\nScheduled jobs:")
-        for job in jobs:
-            click.echo(f"  - {job.get('id')}: next={job.get('next_run_time')}")
-
-    click.echo("=" * 60)
-
-
-# ---------------------------------------------------------------------------
-# data schedule market — 市场数据自动调度管理子命令组
-# ---------------------------------------------------------------------------
-
-
-@schedule_group.group(name="market")
-def schedule_market_group() -> None:
-    """市场数据自动调度管理
-
-    \b
-    示例:
-        rwb data schedule market start
-        rwb data schedule market stop
-        rwb data schedule market status
-    """
-    pass
-
-
-@schedule_market_group.command(name="start")
-def market_schedule_start_command() -> None:
-    """启动市场数据调度器（后台进程）
-
-    每日收盘后自动拉取行情，定期检测数据缺口并回补。
-
-    示例:
-        rwb data schedule market start
-    """
-    import os as _os
-    import subprocess
-    import sys
-
-    # 检查是否已在运行
-    pid_file = Path("logs") / "market_data_scheduler.pid"
-    if pid_file.exists():
-        try:
-            pid = int(pid_file.read_text().strip())
-            _os.kill(pid, 0)
-            click.echo(f"✓ Market data scheduler already running (PID {pid})")
+            sources_summary = [
+                {
+                    "id": src["id"],
+                    "name": src["name"],
+                    "family": src["family"],
+                    "source_type": src["source_type"],
+                    "auth_type": src["auth_type"],
+                    "config_keys": list(src.get("config_keys") or []),
+                    "dependencies": list(src.get("dependencies") or []),
+                    "readiness": dict(src["readiness"]),
+                }
+                for src in catalog.get("sources", [])
+            ]
+
+            payload = {
+                "ok": True,
+                "summary": {
+                    **dict(catalog.get("summary") or {}),
+                    "domains": len(domains_summary),
+                    "tools": sum(item["tool_count"] for item in domains_summary),
+                    "tool_availability": tool_counts,
+                },
+                "domains": domains_summary,
+                "sources": sources_summary,
+                "runtime_health": dict(catalog.get("runtime_health") or {}),
+            }
+        if as_json:
+            _emit_json(payload)
             return
-        except (OSError, ValueError):
-            pid_file.unlink(missing_ok=True)
-
-    project_dir = Path(__file__).resolve().parent.parent.parent.parent
-    worker_module = "workers.market_data_scheduler_worker"
-
-    click.echo("Starting market data scheduler...")
-    try:
-        subprocess.Popen(
-            [sys.executable, "-m", worker_module],
-            cwd=str(project_dir),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
+        summary = payload["summary"]
+        click.echo("\nDataHub Local Catalog Summary")
+        click.echo("=" * 72)
+        click.echo(
+            f"  Domains: {summary['domains']} | Tools: {summary['tools']} "
+            f"(available={tool_counts['available']}, "
+            f"credential_required={tool_counts['credential_required']}, "
+            f"qa_only={tool_counts['qa_only']}, planned={tool_counts['planned']})"
         )
-        click.echo("✓ Market data scheduler started in background")
-        click.echo("  Daily cron: 15:37 (after market close)")
-        click.echo("  Gap check:  every 4 hours")
-        click.echo("  Index structure: 18:10 daily")
-    except Exception as e:
-        click.echo(f"✗ Failed to start market data scheduler: {e}", err=True)
-        logger.error(
-            "market_schedule_start_failed",
-            extra={"error": str(e)},
-            exc_info=True,
+        click.echo(
+            f"  Sources: {summary.get('sources', len(sources_summary))} | "
+            f"Callable: {summary.get('callable_sources', 0)} | "
+            f"Needs config: {summary.get('needs_configuration', 0)}"
         )
-        raise click.Abort()
-
-
-@schedule_market_group.command(name="stop")
-def market_schedule_stop_command() -> None:
-    """停止市场数据调度器
-
-    示例:
-        rwb data schedule market stop
-    """
-    import os as _os
-    import signal as _signal
-
-    pid_files = list(Path("logs").glob("market_data_scheduler*.pid"))
-    if not pid_files:
-        click.echo("✓ No market data scheduler PID file found (not running)")
-        return
-
-    stopped = 0
-    for pid_file in pid_files:
-        try:
-            pid = int(pid_file.read_text().strip())
-            _os.kill(pid, _signal.SIGTERM)
-            click.echo(f"  Stopped market data scheduler (PID {pid})")
-            pid_file.unlink(missing_ok=True)
-            stopped += 1
-        except ProcessLookupError:
-            click.echo(f"  PID {pid_file} not found (already stopped)")
-            pid_file.unlink(missing_ok=True)
-        except Exception as e:
-            click.echo(f"  Failed to stop: {e}", err=True)
-
-    if stopped > 0:
-        click.echo(f"✓ Stopped {stopped} market data scheduler process(es)")
-
-
-@schedule_market_group.command(name="status")
-def market_schedule_status_command() -> None:
-    """查看市场数据调度器状态
-
-    示例:
-        rwb data schedule market status
-    """
-    import json as _json
-    import os as _os
-    from datetime import datetime as _datetime
-
-    pid_file = Path("logs") / "market_data_scheduler.pid"
-    heartbeat_file = Path("logs") / "market_data_scheduler.heartbeat.json"
-
-    click.echo("\nMarket Data Scheduler Status")
-    click.echo("=" * 60)
-
-    # 检查进程
-    alive = False
-    pid = None
-    if pid_file.exists():
-        try:
-            pid = int(pid_file.read_text().strip())
-            _os.kill(pid, 0)
-            alive = True
-        except (OSError, ValueError):
-            pass
-
-    status_icon = "✓" if alive else "✗"
-    click.echo(f"Process alive: {status_icon}")
-    click.echo(f"PID:           {pid or 'N/A'}")
-
-    # 检查心跳
-    if heartbeat_file.exists():
-        try:
-            hb = _json.loads(heartbeat_file.read_text())
-            ts = _datetime.fromtimestamp(hb.get("timestamp", 0))
-            activity = hb.get("activity", "unknown")
-            click.echo(f"Last heartbeat: {ts.isoformat()}")
-            click.echo(f"Last activity:  {activity}")
-        except Exception:
-            click.echo("Heartbeat:      unreadable")
-
-    # 尝试获取更多状态（仅在 worker 进程内部可用）
-    try:
-        from services.market_data_scheduler import get_market_data_scheduler
-
-        scheduler = get_market_data_scheduler()
-        if scheduler.running:
-            sched_status = scheduler.get_status()
-            stats = sched_status.get("stats", {})
-            click.echo(f"\nDataset:        {sched_status.get('dataset', 'daily_quotes')}")
-            click.echo(f"Daily cron:     {sched_status.get('daily_cron', 'N/A')}")
-            click.echo(f"Index cron:     {sched_status.get('index_structure_cron', 'N/A')}")
-            click.echo(f"Last daily run: {stats.get('last_daily_run', 'never')}")
-            click.echo(f"Last gap check: {stats.get('last_gap_check', 'never')}")
-            click.echo(f"Last gap count: {stats.get('last_gap_count', 0)}")
-            click.echo("Last index run: " f"{stats.get('last_index_structure_run', 'never')}")
-            click.echo("Index errors:   " f"{stats.get('last_index_structure_errors', 0)}")
-            click.echo(f"Total ingested: {stats.get('total_ingested', 0)}")
-            click.echo(f"Total failures: {stats.get('total_failures', 0)}")
-    except Exception:
-        pass
-
-    click.echo("=" * 60)
-
-
-# ---------------------------------------------------------------------------
-# data workers — 知识加工 Worker 管理子命令组
-# ---------------------------------------------------------------------------
-
-
-@data_group.group(name="workers")
-def workers_group() -> None:
-    """知识加工 Worker 管理
-
-    \b
-    示例:
-        rwb data workers start
-        rwb data workers stop
-        rwb data workers status
-    """
-    pass
-
-
-@workers_group.command(name="start")
-@click.option("--num", "-n", type=int, default=1, help="Worker 进程数量 (默认 1)")
-def workers_start_command(num: int) -> None:
-    """启动知识加工 Worker（后台进程）
-
-    示例:
-        rwb data workers start
-        rwb data workers start -n 4
-    """
-    import subprocess
-    import sys
-
-    from workers.knowledge_worker import get_all_worker_statuses
-
-    existing = get_all_worker_statuses()
-    alive_workers = [w for w in existing if w["alive"]]
-
-    project_dir = Path(__file__).resolve().parent.parent.parent.parent
-    worker_module = "workers.knowledge_worker"
-
-    if num < 1:
-        click.echo("✗ --num must be >= 1", err=True)
-        raise click.Abort()
-
-    started = 0
-    for worker_id in range(1, num + 1):
-        already_running = any(w.get("worker_id") == worker_id and w["alive"] for w in alive_workers)
-        if already_running:
-            click.echo(f"  Worker {worker_id}: already running, skipped")
-            continue
-
-        try:
-            subprocess.Popen(
-                [sys.executable, "-m", worker_module, "--worker-id", str(worker_id)],
-                cwd=str(project_dir),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
+        click.echo("-" * 72)
+        for src in sources_summary:
+            readiness = src["readiness"]
+            click.echo(
+                f"  [{readiness.get('integration_state', 'unknown'):18s}] "
+                f"{src['id']:22s} configured={readiness.get('configured')} "
+                f"callable={readiness.get('callable')}"
             )
-            click.echo(f"  Worker {worker_id}: started")
-            started += 1
-        except Exception as e:
-            click.echo(f"  Worker {worker_id}: failed - {e}", err=True)
-            logger.error(
-                "worker_start_failed",
-                extra={"worker_id": worker_id, "error": str(e)},
-                exc_info=True,
-            )
-
-    if started > 0:
-        click.echo(f"✓ {started} knowledge worker(s) started")
-    elif not any(w.get("worker_id") and w["alive"] for w in alive_workers):
-        click.echo("✓ All requested workers already running")
-
-
-@workers_group.command(name="stop")
-def workers_stop_command() -> None:
-    """停止所有知识加工 Worker 进程
-
-    示例:
-        rwb data workers stop
-    """
-    import os as _os
-    import signal as _signal
-
-    from workers.knowledge_worker import get_all_worker_statuses
-
-    all_statuses = get_all_worker_statuses()
-    alive_workers = [w for w in all_statuses if w["alive"]]
-
-    if not alive_workers:
-        for pid_path in Path("logs").glob("knowledge_worker*.pid"):
-            pid_path.unlink(missing_ok=True)
-        click.echo("✓ No knowledge workers running")
-        return
-
-    stopped = 0
-    for w in alive_workers:
-        label = f"worker {w['worker_id']}" if w.get("worker_id") else "main worker"
-        try:
-            _os.kill(w["pid"], _signal.SIGTERM)
-            click.echo(f"  {label}: stopped (PID {w['pid']})")
-            stopped += 1
-        except OSError as e:
-            click.echo(f"  {label}: failed to stop - {e}", err=True)
-
-    click.echo(f"✓ Stopped {stopped} knowledge worker(s)")
-
-
-@workers_group.command(name="status")
-def workers_status_command() -> None:
-    """查看所有知识加工 Worker 状态
-
-    示例:
-        rwb data workers status
-    """
-    from workers.knowledge_worker import get_all_worker_statuses
-
-    all_statuses = get_all_worker_statuses()
-
-    if not all_statuses:
-        click.echo("\nKnowledge Worker Status")
-        click.echo("=" * 40)
-        click.echo("No PID files found. Worker not started yet.")
-        click.echo("=" * 40)
-        return
-
-    click.echo("\nKnowledge Worker Status")
-    click.echo("=" * 50)
-    for w in all_statuses:
-        label = f"Worker {w['worker_id']}" if w.get("worker_id") else "Main worker"
-        status_icon = "✓" if w["alive"] else "✗"
-        pid = w["pid"] or "N/A"
-        click.echo(f"  {status_icon} {label}: PID {pid}")
-    click.echo("=" * 50)
+        click.echo("=" * 72)
+    except Exception as exc:  # noqa: BLE001
+        _handle_error(exc, as_json=as_json)

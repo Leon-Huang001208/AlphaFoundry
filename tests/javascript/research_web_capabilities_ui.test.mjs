@@ -301,19 +301,23 @@ test('capability details escape hostile content and separate builtin read-only s
 
 test('tools are read-only declarations with selection only for selectable research tools', async () => {
   const { renderToolDetail } = await load('capabilities.mjs');
-  const tool = { id: 'datahub_get_fund_data', name: '基金数据', selectable: true, parameters: { type: 'object' }, conditions: ['每次审批'], approval: 'native-per-call' };
-  assert.match(renderToolDetail(tool), /data-use-tool="datahub_get_fund_data"/);
+  const tool = { id: 'get_fund_detail', name: '基金数据 · get_fund_detail', selectable: true, parameters: { type: 'object' }, conditions: ['每次审批'], approval: 'native-per-call' };
+  assert.match(renderToolDetail(tool), /data-use-tool="get_fund_detail"/);
   assert.match(renderToolDetail(tool), /每次审批/);
   assert.doesNotMatch(renderToolDetail({ ...tool, selectable: false }), /data-use-tool/);
-  assert.doesNotMatch(renderToolDetail({ ...tool, id: 'datahub_get_fund_data', selectable: false }), /data-use-tool/);
+  assert.doesNotMatch(renderToolDetail({ ...tool, id: 'get_fund_detail', selectable: false }), /data-use-tool/);
 });
 
 test('data catalog separates capabilities from sources and never turns registered code into availability', async () => {
   const { filterDataCatalog, renderDataCatalog, renderDataCapabilityDetail, renderDataSourceDetail } = await load('data-catalog.mjs');
+  const { renderCapabilityWorkspace } = await load('capability-workspace.mjs');
   const readiness = { code_exists: true, integration_completed: false, configured: false, dependency_ready: false, allowed: false, callable: false, integration_state: 'disabled', health: 'untested' };
   const catalog = {
-    summary: { capabilities: 1, sources: 2, callable_sources: 1, needs_configuration: 1, unavailable: 0 },
-    capabilities: [{ id: 'market_bars', name: '历史行情', category: '行情', description: '历史行情', tool_id: 'datahub_get_market_bars', parameters: [], fields: ['date', 'close'], markets: ['A股'], source_count: 2, callable_source_count: 0 }],
+    summary: { capabilities: 2, sources: 2, callable_sources: 1, needs_configuration: 1, unavailable: 0 },
+    capabilities: [
+      { id: 'market_bars', name: '历史行情', category: '行情', description: '历史行情', tool_id: 'get_stock_kline', parameters: [], fields: ['date', 'close'], markets: ['A股'], source_count: 2, callable_source_count: 0 },
+      { id: 'database_schema', name: '数据库目录', category: '数据源', description: '逐级读取数据库结构', tool_id: '', parameters: [], fields: ['database'], markets: ['用户数据库'], source_count: 1, callable_source_count: 1 },
+    ],
     sources: [{ id: 'wind', name: 'Wind', family: 'formal', source_type: 'professional', description: '终端来源', auth_type: 'terminal', config_keys: [], dependencies: ['WindPy'], markets: ['A股'], fee: 'account', readiness }],
   };
   assert.deepEqual(filterDataCatalog(catalog, { view: 'capabilities', query: '行情' }).map(item => item.id), ['market_bars']);
@@ -322,9 +326,15 @@ test('data catalog separates capabilities from sources and never turns registere
   assert.match(html, /按数据能力/); assert.match(html, /按数据来源/); assert.match(html, /有代码.*不等于.*已适配/s);
   assert.doesNotMatch(renderDataCatalog({ catalog, showViewSwitch: false }), /data-view-switch/);
   assert.match(html, /data-cap-preview-trigger="data:market_bars"/);
-  assert.match(html, /data-use-data-tool="datahub_get_market_bars" disabled/);
+  assert.match(html, /data-use-data-tool="get_stock_kline" disabled/);
+  assert.doesNotMatch(html, /data-use-data-tool=""/);
   const detail = renderDataCapabilityDetail({ ...catalog.capabilities[0], bindings: [{ source: catalog.sources[0], priority: 1, datasets: ['daily'] }] });
   assert.match(detail, /目前没有.*不能运行/s);
+  const schemaDetail = renderDataCapabilityDetail({ ...catalog.capabilities[1], bindings: [{ source: catalog.sources[0], priority: 1, datasets: ['databases'] }] });
+  assert.doesNotMatch(schemaDetail, /<code><\/code>/);
+  assert.doesNotMatch(schemaDetail, /data-use-data-tool/);
+  const wsHtml = renderCapabilityWorkspace({ kind: 'data', dataCatalog: catalog });
+  assert.doesNotMatch(wsHtml, /data-use-data-tool=""/);
   assert.match(renderDataSourceDetail({ ...catalog.sources[0], bindings: [] }), /代码存在.*DataHub 已适配.*配置齐备/s);
 });
 
@@ -374,11 +384,11 @@ test('selected capability version and tool intent survive drafts, send retries a
   const bodies = []; const keys = [];
   const controller = createController({ api: { detail: async () => session(), message: async (_id, body, key) => { bodies.push(body); keys.push(key); throw new Error('活动回合冲突'); } }, makeID: () => 'stable' });
   await controller.open({ page: 'fingpt', sessionId: 's1' });
-  controller.setCapability(cap()); controller.setTools(['datahub_get_fund_data']); controller.setDraft('问题'); controller.setFormats([]);
+  controller.setCapability(cap()); controller.setTools(['get_fund_detail']); controller.setDraft('问题'); controller.setFormats([]);
   await controller.open({ page: 'history', sessionId: null }); await controller.open({ page: 'fingpt', sessionId: 's1' });
   await controller.send(); await controller.send();
   assert.equal(bodies[0].capability_id, 'my-skill'); assert.equal(bodies[0].capability_version, 2);
-  assert.deepEqual(bodies[0].tool_ids, ['datahub_get_fund_data']); assert.deepEqual(bodies[0].expected_formats, []);
+  assert.deepEqual(bodies[0].tool_ids, ['get_fund_detail']); assert.deepEqual(bodies[0].expected_formats, []);
   assert.deepEqual(keys, ['stable', 'stable']); assert.equal(controller.state.draft, '问题');
   controller.setFormats(null); await controller.send(); assert.equal('expected_formats' in bodies[2], false);
 });

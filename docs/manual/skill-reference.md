@@ -18,7 +18,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -53,7 +53,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [
       "docx",
@@ -92,7 +92,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [
       "docx",
@@ -156,7 +156,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data"
+      "get_fund_detail"
     ],
     "default_formats": [
       "docx",
@@ -208,7 +208,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news"
+      "get_financial_news"
     ],
     "default_formats": [
       "docx",
@@ -247,8 +247,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_database_schema",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [
       "docx",
@@ -438,9 +437,9 @@
     ],
     "required_tools": [
       "web_search",
-      "datahub_get_factor_macro",
-      "datahub_search_news",
-      "datahub_search_research"
+      "get_economic_series",
+      "get_financial_news",
+      "search_research_reports"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -481,10 +480,11 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_get_market_snapshot",
-      "datahub_get_market_activity",
-      "datahub_search_news"
+      "get_index_quote",
+      "get_stock_price_indicators",
+      "get_stock_fund_flow",
+      "get_stock_margin_trading",
+      "get_financial_news"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -540,8 +540,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_search_news",
-      "datahub_search_announcements"
+      "get_financial_news",
+      "search_announcements"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -594,7 +594,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_market_bars"
+      "get_stock_kline"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -642,8 +642,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data",
-      "datahub_query_table"
+      "get_fund_detail",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -688,8 +688,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_financials",
-      "datahub_query_table"
+      "get_stock_financials",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -734,11 +734,11 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_financials",
-      "datahub_get_market_snapshot",
-      "datahub_get_market_activity",
-      "datahub_search_research",
-      "datahub_query_table"
+      "get_stock_financials",
+      "get_stock_price_indicators",
+      "get_stock_fund_flow",
+      "search_research_reports",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -783,7 +783,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data"
+      "get_fund_detail"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -831,7 +831,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data"
+      "get_fund_holdings"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -877,8 +877,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_fund_data",
-      "datahub_query_table"
+      "get_fund_holdings",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -924,8 +924,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_query_table"
+      "get_index_basicinfo",
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -974,7 +974,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1020,7 +1020,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1067,7 +1067,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_query_table"
+      "get_financial_data"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1114,8 +1114,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_get_factor_macro"
+      "get_index_kline",
+      "get_economic_series"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1163,8 +1163,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data",
-      "datahub_get_factor_macro"
+      "get_index_fundamentals",
+      "get_economic_series"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1212,7 +1212,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_index_data"
+      "get_index_kline"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1262,7 +1262,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_market_bars"
+      "get_stock_kline"
     ],
     "default_formats": [],
     "data_requirements": [],
@@ -1309,7 +1309,7 @@
     ],
     "required_tools": [
       "research_run_script",
-      "datahub_get_market_bars"
+      "get_stock_kline"
     ],
     "default_formats": [],
     "data_requirements": [
@@ -2375,7 +2375,7 @@
       {
         "title": "资料准备",
         "tools": [
-          "datahub_search_news"
+          "get_financial_news"
         ]
       },
       {
@@ -2431,7 +2431,7 @@
       {
         "title": "资料准备",
         "tools": [
-          "datahub_get_fund_data"
+          "get_fund_detail"
         ]
       },
       {
