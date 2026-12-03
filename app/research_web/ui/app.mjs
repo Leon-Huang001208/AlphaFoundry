@@ -34,7 +34,8 @@ import { createReportOperations } from './report-operations.mjs';
 import { researchRecipes, renderResearchRecipes } from './research-report.mjs';
 import { renderComposer, renderQuickSkills, removeTabbitMentionQuery, slashKey, skillMatches, tabbitKey, tabbitMentionQuery } from './composer.mjs';
 import { catalogLabel, focusContextControl, focusSidebarControl, renderGlobalResults, renderResearchAttention, renderContextPanel, primaryRailModel, renderAppearancePicker, renderPrimaryRail, renderSidebar, renderTopbar, runtimeLabel } from './shell.mjs';
-import { contextPanelModel, sidebarModel, topbarModel } from './shell-bridge.mjs';
+import { assetWorkspaceModel, contextPanelModel, fingptWorkspaceModel, marketWorkspaceModel, sidebarModel, topbarModel, workspaceNoticesModel } from './shell-bridge.mjs';
+import { marketDashboardViewModel } from './market-dashboard-view.mjs';
 
 import { createCapabilityController } from './capability-controller.mjs';
 import { renderCreationArtifacts } from './capabilities.mjs';
@@ -191,12 +192,17 @@ let reportPageLoading = false; let reportPageError = ''; let reportReadGeneratio
 let automationFormOpen = false; let automationBusy = false;
 let selectedConnectionConfiguration = null; let connectionConfigRequestGeneration = 0; let migrationOpen = false; let connectionDetailOpen = true; let connectionProbeBusy = false; let localIntegrationProbeBusy = false; let localVerificationTarget = ''; let localCategory = 'all'; let officeConsentConfirmation = ''; let localStatusExpiryTimer = null;
 let lastContextTrigger = null;
-let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '' };
+let discoveryTrackingState = { status: 'loading', mode: 'loading', httpStatus: null, detail: '', paused: false, checkedAt: '', controlPending: false, controlError: '', controlMessage: '', targetUserId: '', users: [] };
 let discoveryTrackingRequestGeneration = 0;
+let runtimeRefreshState = { pending: false, refreshedAt: '', error: '', errorCode: '', errorStatus: null };
+let appearanceSyncState = { status: 'local', message: '当前仅保存在本机' };
+let appearanceRequestGeneration = 0;
+let sourceAuthCheckOverrides = {};
 let deliveryChannelsSettingsState = { items: [], loading: false, saving: false, error: '', errorStatus: null, errorCode: '' };
 let deliveryChannelsRequestGeneration = 0;
 let chartPreferencesState = { data: null, loading: false, saving: false, error: '' };
 let chartPreferencesRequestGeneration = 0;
+const isMobileViewport = () => Boolean(globalThis.window?.matchMedia?.('(max-width: 1050px)')?.matches);
 const executionEvidenceExpiry = createExecutionEvidenceExpiry({ getSources: () => catalog.connections.sources, isActive: () => Boolean(root.querySelector('[data-connection-workbench]')), onExpire: () => render() });
 let frameworkState = { status: 'idle', catalog: null, data: null, slug: '', error: '' };
 let frameworkBot = { open: false, mode: 'explain', sessionId: '', detail: null, draft: '', busy: false, error: '', errorCode: '' };
@@ -454,7 +460,7 @@ const assetForms = createAssetForms({
   owner: () => workbenchOwner(),
   generation: () => pageGeneration,
   pollObservation: (record, ticket) => assetBridge.pollObservation(record, ticket),
-  loadWorkspace: () => loadAssetWorkspace(),
+  loadWorkspace: () => loadAssetWorkspace(workbenchOwner(), { reload: true }),
   render: () => render(),
   setSuccess: value => { success = value; },
   setError: value => { state.error = value; },
@@ -543,57 +549,181 @@ async function loadDiscoveryTrackingStatus() {
       mode: 'standalone',
       httpStatus: null,
       detail: '当前处于单机运行模式（未挂载多用户发现追踪网关）。',
+      paused: false,
+      checkedAt: '',
+      controlPending: false,
+      controlError: '',
+      controlMessage: '',
+      targetUserId: '',
+      users: [],
     };
     if (state.route.page === 'settings') render();
     return;
   }
-  discoveryTrackingState = { ...discoveryTrackingState, mode: 'loading' };
+  discoveryTrackingState = { ...discoveryTrackingState, mode: 'loading', controlError: '', controlMessage: '' };
   if (state.route.page === 'settings') render();
   try {
-    const response = await fetch('/api/server/discovery-tracking-status', { credentials: 'same-origin', cache: 'no-store' });
+    const data = await api.discoveryTrackingStatus();
     if (generation !== discoveryTrackingRequestGeneration) return;
-    if (response.status === 404) {
+    discoveryTrackingState = {
+      ...discoveryTrackingState,
+      status: String(data?.status || (data?.running ? 'running' : data?.enabled === false ? 'disabled' : 'ready')),
+      mode: 'multiuser',
+      httpStatus: 200,
+      detail: String(data?.detail || data?.message || '多用户网关发现追踪状态已连接。'),
+      paused: Boolean(data?.paused),
+      checkedAt: String(data?.checked_at || ''),
+      controlPending: false,
+    };
+    if (globalThis.__RWB_ACCOUNT__?.role === 'admin' && typeof api.serverUsers === 'function') {
+      try {
+        const usersResp = await api.serverUsers();
+        if (generation === discoveryTrackingRequestGeneration && Array.isArray(usersResp?.items)) {
+          const primaryId = usersResp.primary_user_id || null;
+          discoveryTrackingState = {
+            ...discoveryTrackingState,
+            users: usersResp.items.filter((u) => u && u.id && u.id !== primaryId),
+          };
+        }
+      } catch (err) {
+        safeLog('discovery_users_read_skipped', { status: err?.status });
+      }
+    }
+  } catch (error) {
+    if (generation !== discoveryTrackingRequestGeneration) return;
+    if (error?.status === 404) {
       discoveryTrackingState = {
+        ...discoveryTrackingState,
         status: 'standalone',
         mode: 'standalone',
         httpStatus: 404,
         detail: '当前处于单机运行模式（未挂载多用户发现追踪网关）。',
+        paused: false,
       };
-    } else if (response.status === 401 || response.status === 403) {
+    } else if (error?.status === 401 || error?.status === 403) {
       discoveryTrackingState = {
+        ...discoveryTrackingState,
         status: 'restricted',
         mode: 'restricted',
-        httpStatus: response.status,
+        httpStatus: error.status,
         detail: '需要管理员权限或已认证网关会话以读取发现追踪状态。',
       };
-    } else if (response.ok) {
-      const data = await response.json().catch(() => ({}));
-      if (generation !== discoveryTrackingRequestGeneration) return;
+    } else if (error?.status) {
       discoveryTrackingState = {
-        status: String(data?.status || (data?.running ? 'running' : data?.enabled === false ? 'disabled' : 'ready')),
-        mode: 'multiuser',
-        httpStatus: response.status,
-        detail: String(data?.detail || data?.message || '多用户网关发现追踪状态已连接。'),
+        ...discoveryTrackingState,
+        status: `http_${error.status}`,
+        mode: 'error',
+        httpStatus: error.status,
+        detail: `发现追踪状态查询返回 HTTP ${error.status}。`,
       };
     } else {
       discoveryTrackingState = {
-        status: `http_${response.status}`,
+        ...discoveryTrackingState,
+        status: 'error',
         mode: 'error',
-        httpStatus: response.status,
-        detail: `发现追踪状态查询返回 HTTP ${response.status}。`,
+        httpStatus: null,
+        detail: error?.message || '发现追踪状态读取失败。',
       };
     }
-  } catch (error) {
-    if (generation !== discoveryTrackingRequestGeneration) return;
-    discoveryTrackingState = {
-      status: 'error',
-      mode: 'error',
-      httpStatus: null,
-      detail: error?.message || '发现追踪状态读取失败。',
-    };
   }
   if (generation !== discoveryTrackingRequestGeneration) return;
   if (state.route.page === 'settings') render();
+}
+
+async function controlDiscoveryTracking({ action, targetUserId = '' }) {
+  discoveryTrackingState = { ...discoveryTrackingState, controlPending: true, controlError: '', controlMessage: '' };
+  if (state.route.page === 'settings') render();
+  try {
+    const body = targetUserId ? { action, target_user_id: targetUserId } : { action };
+    const res = await api.controlDiscoveryTracking(body);
+    discoveryTrackingState = {
+      ...discoveryTrackingState,
+      ...(targetUserId ? {} : { status: String(res?.status || discoveryTrackingState.status), paused: Boolean(res?.paused) }),
+      checkedAt: String(res?.checked_at || new Date().toISOString()),
+      controlPending: false,
+      controlError: '',
+      controlMessage: action === 'pause' ? '已暂停目标账号发现追踪。' : action === 'resume' ? '已恢复目标账号发现追踪。' : `已刷新托管控制状态（${res?.status || 'ok'}）。`,
+    };
+  } catch (error) {
+    safeLog('discovery_tracking_control_failed', { status: error?.status });
+    discoveryTrackingState = {
+      ...discoveryTrackingState,
+      controlPending: false,
+      controlError: error?.message || '发现追踪控制操作失败。',
+      controlMessage: '',
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function refreshRuntimeDiagnostics() {
+  if (runtimeRefreshState.pending) return;
+  runtimeRefreshState = { ...runtimeRefreshState, pending: true, error: '', errorCode: '', errorStatus: null };
+  if (state.route.page === 'settings') render();
+  try {
+    const res = await api.refreshRuntime();
+    if (res?.runtime && typeof res.runtime === 'object') {
+      catalog.runtime = res.runtime;
+      delete catalog.errors.runtime;
+      delete catalog.errorDetails.runtime;
+    }
+    runtimeRefreshState = {
+      pending: false,
+      refreshedAt: String(res?.refreshed_at || new Date().toISOString()),
+      error: '',
+      errorCode: '',
+      errorStatus: null,
+    };
+  } catch (error) {
+    safeLog('runtime_refresh_failed', { status: error?.status });
+    runtimeRefreshState = {
+      ...runtimeRefreshState,
+      pending: false,
+      error: error?.message || '刷新运行时诊断失败。',
+      errorCode: error?.code || '',
+      errorStatus: error?.status ?? null,
+    };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function syncAppearanceFromServer() {
+  if (typeof api.getAppearance !== 'function') return;
+  const generation = ++appearanceRequestGeneration;
+  try {
+    const data = await api.getAppearance();
+    if (generation !== appearanceRequestGeneration) return;
+    if (data?.customized === true && data?.preferences && typeof data.preferences === 'object') {
+      globalThis.window?.ResearchWebTheme?.applyPreferences?.(data.preferences, { persist: true, silent: false });
+    }
+    appearanceSyncState = { status: 'synced', message: '已同步当前账号外观偏好' };
+  } catch (error) {
+    if (generation !== appearanceRequestGeneration) return;
+    safeLog('appearance_sync_failed', { status: error?.status });
+    appearanceSyncState = { status: 'local', message: '当前仅保存在本机' };
+  }
+  if (state.route.page === 'settings') render();
+}
+
+async function saveAppearancePreferences(payload) {
+  const generation = ++appearanceRequestGeneration;
+  appearanceSyncState = { status: 'saving', message: '正在同步外观偏好…' };
+  if (state.route.page === 'settings') render();
+  try {
+    await api.updateAppearance(payload);
+    if (generation === appearanceRequestGeneration) {
+      appearanceSyncState = { status: 'synced', message: '已同步当前账号外观偏好' };
+      if (state.route.page === 'settings') render();
+    }
+    return { ok: true };
+  } catch (error) {
+    safeLog('appearance_save_failed', { status: error?.status });
+    if (generation === appearanceRequestGeneration) {
+      appearanceSyncState = { status: 'local', message: '当前仅保存在本机' };
+      if (state.route.page === 'settings') render();
+    }
+    return { ok: false, error: error?.message || '' };
+  }
 }
 
 async function loadSettingsDeliveryChannels() {
@@ -639,6 +769,48 @@ async function saveSettingsDeliveryChannel(payload) {
       if (state.route.page === 'settings') render();
     }
     return { ok: false, error: error?.message || '保存交付渠道失败。' };
+  }
+}
+
+async function deleteSettingsDeliveryChannel(channelId) {
+  const generation = ++deliveryChannelsRequestGeneration;
+  deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: true };
+  if (state.route.page === 'settings') render();
+  try {
+    const data = await api.deleteDeliveryChannel(channelId, crypto.randomUUID());
+    if (generation !== deliveryChannelsRequestGeneration) return { ok: true, data };
+    await loadSettingsDeliveryChannels();
+    return { ok: true, data };
+  } catch (error) {
+    if (generation === deliveryChannelsRequestGeneration) {
+      deliveryChannelsSettingsState = { ...deliveryChannelsSettingsState, saving: false };
+      if (error?.status === 404 || error?.code === 'delivery_channel_not_found') {
+        await loadSettingsDeliveryChannels();
+      } else if (state.route.page === 'settings') {
+        render();
+      }
+    }
+    return {
+      ok: false,
+      error: error?.message || '删除外发渠道失败。',
+      status: error?.status ?? null,
+      code: error?.code || '',
+    };
+  }
+}
+
+async function testSettingsDeliveryChannel(channelId) {
+  try {
+    const data = await api.testDeliveryChannel(channelId, crypto.randomUUID());
+    return { ok: true, data };
+  } catch (error) {
+    safeLog('delivery_channel_test_failed', { status: error?.status });
+    return {
+      ok: false,
+      error: error?.message || '投递渠道测试发送失败。',
+      status: error?.status ?? null,
+      code: error?.code || '',
+    };
   }
 }
 
@@ -697,17 +869,28 @@ function buildSettingsModel() {
   const section = currentSettingsSection();
   const busy = state.busy || connectionProbeBusy || localIntegrationProbeBusy || Boolean(localVerificationTarget);
   const selectedId = currentSettingsConnectionId();
+  const effectiveConnectionConfiguration = selectedId && sourceAuthCheckOverrides[selectedId] && !selectedConnectionConfiguration?.authorization_check
+    ? { ...(selectedConnectionConfiguration || {}), authorization_check: sourceAuthCheckOverrides[selectedId] }
+    : selectedConnectionConfiguration;
   return {
     section,
     sections: settingsSections,
     account: globalThis.__RWB_ACCOUNT__ || null,
     busy,
     appearanceFields,
+    appearanceSync: appearanceSyncState,
+    onUpdateAppearance: saveAppearancePreferences,
     runtime: catalog.runtime,
     runtimeLabel: runtimeLabel(catalog),
     runtimeError: catalog.errors?.runtime || '',
     runtimeErrorCode: catalog.errorDetails?.runtime?.code || '',
     runtimeErrorStatus: catalog.errorDetails?.runtime?.status ?? null,
+    runtimeRefreshedAt: runtimeRefreshState.refreshedAt,
+    runtimeRefreshPending: runtimeRefreshState.pending,
+    runtimeRefreshError: runtimeRefreshState.error,
+    runtimeRefreshErrorCode: runtimeRefreshState.errorCode,
+    runtimeRefreshErrorStatus: runtimeRefreshState.errorStatus,
+    onRefreshRuntime: () => void refreshRuntimeDiagnostics(),
     tabbit: catalog.tabbit,
     tabbitError: catalog.errors?.tabbit || '',
     tabbitErrorCode: catalog.errorDetails?.tabbit?.code || '',
@@ -716,7 +899,7 @@ function buildSettingsModel() {
     connectionsHtml: section === 'data' ? renderConnectionCenter({
       connections: catalog.connections,
       selectedId,
-      configuration: selectedConnectionConfiguration,
+      configuration: effectiveConnectionConfiguration,
       migrationOpen,
       detailOpen: connectionDetailOpen,
       scope: 'data',
@@ -732,14 +915,22 @@ function buildSettingsModel() {
     hotHtml: section === 'hot' ? renderHotWorkspace(hotController.state, { settings: true }) : '',
     discoveryTracking: discoveryTrackingState,
     onRefreshDiscoveryTracking: () => void loadDiscoveryTrackingStatus(),
+    onControlDiscoveryTracking: controlDiscoveryTracking,
     deliveryChannels: deliveryChannelsSettingsState,
     onSaveDeliveryChannel: saveSettingsDeliveryChannel,
+    onDeleteDeliveryChannel: deleteSettingsDeliveryChannel,
+    onTestDeliveryChannel: testSettingsDeliveryChannel,
     chartPreferences: chartPreferencesState,
     onSaveChartPreferences: saveSettingsChartPreferences,
   };
 }
 
 function settingsPage() {
+  const section = currentSettingsSection();
+  const selectedId = currentSettingsConnectionId();
+  const effectiveConnectionConfiguration = selectedId && sourceAuthCheckOverrides[selectedId] && !selectedConnectionConfiguration?.authorization_check
+    ? { ...(selectedConnectionConfiguration || {}), authorization_check: sourceAuthCheckOverrides[selectedId] }
+    : selectedConnectionConfiguration;
   return renderSettingsPage({
     reactAppearance: Boolean(workbench),
     account: globalThis.__RWB_ACCOUNT__,
@@ -758,7 +949,7 @@ function settingsPage() {
     localVerificationTarget,
     localCategory,
     officeConsentConfirmation,
-    selectedConfiguration: selectedConnectionConfiguration,
+    selectedConfiguration: effectiveConnectionConfiguration,
     migrationOpen,
     connectionDetailOpen,
     hash: location.hash,
@@ -939,7 +1130,10 @@ function render() {
   const keepAssetForms = isAssetPage() && assetPage?.dataset.assetIdentity === assetIdentity;
   const persistentAssetTerminal = keepAssetForms ? assetPage.querySelector('[data-asset-chart-slot]') : null;
   const assetFormSelectors = ['[data-asset-select]', '[data-asset-observation]', '[data-asset-note]', '[data-asset-alert]', '[data-watchlist-item]', '[data-asset-watchlist-create]'];
-  const assetForms = keepAssetForms ? assetFormSelectors.map(selector => [selector, assetPage.querySelector(selector)]).filter(([, node]) => node) : [];
+  const assetForms =
+    keepAssetForms && assetPage?.dataset?.rwbReactAsset !== 'true'
+      ? assetFormSelectors.map(selector => [selector, assetPage.querySelector(selector)]).filter(([, node]) => node)
+      : [];
   const assetFocus = keepAssetForms && assetForms.some(([, form]) => form.contains(document.activeElement)) ? document.activeElement : null;
   const assetMetricsOpen = keepAssetForms && assetPage.querySelector('.asset-wind-metrics')?.classList.contains('is-open');
   const assetDetails = keepAssetForms ? ['.asset-list-drawer', '.asset-personal-details', '.asset-source-summary', '.asset-identity-switch', '.asset-research-menu', ...(assetPage.dataset.assetView === (state.route.assetView || 'overview') ? ['.asset-chart-details', ...(assetPage.dataset.observationId ? ['.asset-query-controls'] : [])] : [])].map(selector => [selector, assetPage.querySelector(selector)?.open]) : [];
@@ -982,10 +1176,35 @@ function render() {
     };
     const noticesHtml = notice(state.error) + visibleErrors.map(([name, error]) => notice(`${catalogLabel(name)}：${error}`)).join('')
       + notice(success, 'success');
-    const isSettingsPage = Boolean(workbench && state.route.page === 'settings');
-    const page = isSettingsPage ? '' : noticesHtml + mainPage();
-    const overlays = sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
     const preserveFinGPT = isNativeFinGPTEntry(state.route);
+    const isSettingsPage = Boolean(workbench && state.route.page === 'settings');
+    const isReactFinGPTPage = Boolean(
+      workbench &&
+        !preserveFinGPT &&
+        ((state.route.page === 'fingpt' && state.route.clawView !== 'projects') ||
+          state.route.page === 'qa' ||
+          state.route.page === 'specialist' ||
+          (state.route.page === 'claw' && (!state.route.clawView || state.route.clawView === 'sessions'))),
+    );
+    const isReactMarketPage = Boolean(workbench && state.route.page === 'market');
+    const isReactAssetPage = Boolean(
+      workbench &&
+        !isDossierRoute() &&
+        (state.route.page === 'assets' ||
+          (state.route.page === 'workbench' && ['assets', 'indexes', 'funds', 'bonds'].includes(state.route.section))),
+    );
+    const isReactManaged = isSettingsPage || isReactFinGPTPage || isReactMarketPage || isReactAssetPage;
+    const page = isReactManaged ? '' : noticesHtml + mainPage();
+    const overlays = sessionActions.overlaysHtml() + renderScenarioPanel(scenarioController.state);
+    const accountNamespace = String(globalThis.__RWB_USER_ID__ || state.account?.id || 'single-user');
+    const notices = isReactManaged
+      ? workspaceNoticesModel({
+          error: state.error,
+          visibleErrors,
+          success,
+          labelFor: catalogLabel,
+        })
+      : [];
     if (workbench) {
       workbench.paint({
         className,
@@ -999,6 +1218,120 @@ function render() {
         preserveFinGPT,
         appearance: null,
         settings: isSettingsPage ? buildSettingsModel() : null,
+        fingpt: isReactFinGPTPage
+          ? fingptWorkspaceModel({
+              page: state.route.page,
+              accountNamespace,
+              route: state.route,
+              state,
+              detail: state.detail,
+              catalog,
+              contextExpanded: window.matchMedia('(max-width: 1050px)').matches ? contextOpen : !contextCollapsed,
+              notices,
+              answerFeedback,
+              copiedTransient,
+              slashOpen,
+              tabbitOpen,
+              tabbitCandidates,
+              composerMenu,
+              clawCommandRows: composerMenu.entry ? currentComposerRows() : [],
+              questionDrafts,
+              quickSkills: state.quickSkills || [],
+              landingRecipes: Object.entries(researchRecipes || {}).map(([id, prompt]) => ({
+                id,
+                title: id,
+                description: prompt,
+                prompt,
+              })),
+              specialist:
+                state.route.page === 'specialist'
+                  ? { active: true, ...(state.specialist || {}) }
+                  : state.specialist || null,
+              onSelectSession: (id) => {
+                location.hash = sessionHash({
+                  id,
+                  mode: state.route.page === 'qa' ? 'fingpt' : state.route.page,
+                });
+              },
+              onModelChange: (modelVal) => {
+                if (modelVal) void configureComposerModel(modelVal);
+              },
+              onResearchDepthChange: (mode) => {
+                try { controller.setResearchMode(mode); }
+                catch (err) { state.error = err.message; }
+                render();
+              },
+              onResearchAsOfChange: (asOf) => {
+                try { controller.setResearchAsOf(asOf); }
+                catch (err) { state.error = err.message; }
+                render();
+              },
+              onResearchSourceChange: (scope, checked) => {
+                try {
+                  const next = checked === undefined
+                    ? (state.sourceScope.includes(scope)
+                        ? state.sourceScope.filter(s => s !== scope)
+                        : [...state.sourceScope, scope])
+                    : (checked
+                        ? [...state.sourceScope, scope]
+                        : state.sourceScope.filter(s => s !== scope));
+                  if (next.length) controller.setSourceScope(next);
+                } catch (err) {
+                  state.error = err.message;
+                }
+                render();
+              },
+              onSelectSkill: (skillId, promptText) => {
+                if (!skillId) {
+                  controller.setCapability(null);
+                  render();
+                } else if (catalog.capabilities.some(c => c.id === skillId)) {
+                  void capabilityActions.selectCapability(skillId);
+                } else if (promptText) {
+                  controller.setDraft(promptText);
+                  render();
+                }
+              },
+            })
+          : null,
+        market: isReactMarketPage
+          ? marketWorkspaceModel({
+              route: state.route,
+              state,
+              marketController,
+              dashboard: marketDashboardViewModel(marketController.dashboard.state),
+              notices,
+            })
+          : null,
+        assets: isReactAssetPage
+          ? assetWorkspaceModel({
+              section: state.route.section || 'assets',
+              accountNamespace,
+              draftInstanceId: `${accountNamespace}:${state.route.section || 'assets'}`,
+              route: state.route,
+              state,
+              assetState: assetBridge.state,
+              assetNewsState: assetBridge.assetNews.state,
+              workbenchQueries,
+              dataCatalog: catalog.dataCatalog,
+              notices,
+              onSelectTopic: (topic) => {
+                location.hash = assetHref(
+                  state.route.asset || assetBridge.state.observation?.asset || '',
+                  state.route.assetType || assetBridge.state.observation?.asset_type || 'stock',
+                  topic,
+                );
+              },
+              onSelectSymbol: (sym) => {
+                location.hash = assetHref(sym, 'stock', state.route.assetView || 'overview');
+              },
+              onRefresh: () => {
+                if (isDataWorkspaceRoute(state.route)) void loadWorkbench();
+                else void loadAssetWorkspace(workbenchOwner(), { reload: true }).then(() => render());
+              },
+            })
+          : null,
+        notices,
         noticesHtml: isSettingsPage ? noticesHtml : '',
       });
       return;
@@ -1017,7 +1350,7 @@ function render() {
   paintQA();
   if (isNativeFinGPTEntry(state.route)) void mountFinGPT(root);
   const promptNode = root.querySelector('#prompt');
-  if (workbench && promptNode) {
+  if (workbench && promptNode && !composingInput) {
     const nextDraft = state.draft || '';
     if (promptNode.value !== nextDraft) promptNode.value = nextDraft;
   }
@@ -1114,7 +1447,7 @@ function render() {
     replacement?.focus({ preventScroll: true });
   }
   if (sameScenarioView) freshScenarioBody.scrollTop = scenarioScroll.top;
-  if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { button.disabled = true; });
+  if (state.busy) root.querySelectorAll('[data-approval], [data-upload], .question-form button, #rename-form button').forEach((button) => { if (!button.closest?.('[data-rwb-react-fingpt]')) button.disabled = true; });
   const projectDialog = root.querySelector('.nav-project-dialog');
   const scenarioPanel = scenarioController.state.open ? root.querySelector('.scenario-panel') : null;
   if (projectDialog) {
@@ -1423,8 +1756,11 @@ async function loadWorkbench() {
   if (current()) render();
 }
 
-async function loadAssetWorkspace(current = workbenchOwner()) {
+async function loadAssetWorkspace(current = workbenchOwner(), { reload = false } = {}) {
   const ticket = pageGeneration;
+  if (reload && typeof assetBridge.assetWorkspace.load === 'function') {
+    await assetBridge.assetWorkspace.load(state.route);
+  }
   await assetBridge.assetWorkspace.activateView(state.route, { refresh: false });
   if (ticket !== pageGeneration || !current() || !isAssetPage()) return;
   assetBridge.state = assetBridge.assetWorkspace.state;
@@ -1475,11 +1811,13 @@ async function showRoute() {
   const sameAssetPage = isAssetPage() && requestedRoute.assetView !== 'dossiers' && ['assets', 'workbench'].includes(requestedRoute.page) && requestedRoute.section === 'assets' && assetPage?.dataset.assetIdentity === requestedAssetIdentity;
   if (sameAssetPage && requestedRoute.assetView !== state.route.assetView) {
     const ticket = ++pageGeneration;
+    const reactAsset = assetPage?.dataset?.rwbReactAsset === 'true';
     assetBridge.topicNavigation = ticket;
     state.route = requestedRoute;
     state.error = ''; workbenchBusy = false;
     delete assetBridge.state.errors.topic;
-    assetBridge.paintAssetTopic();
+    if (reactAsset) render();
+    else assetBridge.paintAssetTopic();
     try {
       await Promise.all([assetBridge.assetWorkspace.activateView?.(requestedRoute, { refresh: false }), assetBridge.assetNews.activate(requestedRoute)]);
     } catch (error) {
@@ -1489,7 +1827,11 @@ async function showRoute() {
       }
       safeLog('asset_topic_navigation_failed', { status: 'error' });
     } finally {
-      if (ticket === pageGeneration) { assetBridge.paintAssetWorkspace(); assetBridge.topicNavigation = 0; }
+      if (ticket === pageGeneration) {
+        assetBridge.topicNavigation = 0;
+        if (reactAsset) render();
+        else assetBridge.paintAssetWorkspace();
+      }
     }
     return;
   }
@@ -1642,6 +1984,7 @@ async function loadConnectionConfiguration(sourceId) {
     const configuration = await api.sourceConfiguration(sourceId);
     if (generation !== connectionConfigRequestGeneration || !isActiveDataConnection(sourceId)) return;
     selectedConnectionConfiguration = configuration;
+    if (configuration?.authorization_check) delete sourceAuthCheckOverrides[sourceId];
     delete catalog.errors.connectionConfiguration;
   } catch (error) {
     if (generation !== connectionConfigRequestGeneration || !isActiveDataConnection(sourceId)) return;
@@ -2026,13 +2369,17 @@ root.addEventListener('change', async (event) => {
   if (await clawActions.handleChange(target)) return;
   if (sessionActions.handleChange(target)) return;
   if ('connectionStatus' in (target.dataset || {})) applyConnectionWorkspaceFilters(target.closest('[data-connection-workbench]'));
-  if ('researchSource' in target.dataset) { const values = target.checked ? [...state.sourceScope, target.dataset.researchSource] : state.sourceScope.filter(s => s !== target.dataset.researchSource); if (values.length) controller.setSourceScope(values); render(); }
+  if ('researchSource' in target.dataset && !target.closest?.('[data-rwb-react-fingpt]')) {
+    if (target.tagName === 'SELECT') { if (target.value) controller.setSourceScope([target.value]); }
+    else { const values = target.checked ? [...state.sourceScope, target.dataset.researchSource] : state.sourceScope.filter(s => s !== target.dataset.researchSource); if (values.length) controller.setSourceScope(values); }
+    render();
+  }
   if (handleSpecialistBudgetChange(target, controller)) { render(); return; }
-  if (target.id === 'research-depth') { controller.setResearchMode(target.value); render(); }
-  if (target.id === 'research-as-of') { controller.setResearchAsOf(target.value); render(); }
+  if (target.id === 'research-depth' && !target.closest?.('[data-rwb-react-fingpt]')) { controller.setResearchMode(target.value); render(); }
+  if (target.id === 'research-as-of' && !target.closest?.('[data-rwb-react-fingpt]')) { controller.setResearchAsOf(target.value); render(); }
   if (target.id === 'workspace-select' && !workbench) { selectedWorkspace = target.value; render(); }
   if ('quickCategory' in target.dataset) { quickCategory = target.value; render(); }
-  if (target.id === 'skill-select') { if (target.value) await capabilityActions.selectCapability(target.value); else { controller.setCapability(null); render(); } }
+  if (target.id === 'skill-select' && !target.closest?.('[data-rwb-react-fingpt]')) { if (target.value) await capabilityActions.selectCapability(target.value); else { controller.setCapability(null); render(); } }
 
   if ('capSource' in target.dataset) { capabilityState.source = target.value; render(); }
   if ('capCategory' in target.dataset) { capabilityState.category = target.value; render(); }
@@ -2055,7 +2402,7 @@ root.addEventListener('change', async (event) => {
     try { const selected = JSON.parse(target.value); document.querySelector('#provider').value = selected.provider; document.querySelector('#model-id').value = selected.model; syncModelForm(target.closest('form'), { clearKey: true }); target.closest('form').dataset.dirty = 'true'; }
     catch { safeLog('invalid_model_selection'); }
   }
-  if (target.id === 'model-select' && target.value) {
+  if (target.id === 'model-select' && target.value && !target.closest?.('[data-rwb-react-fingpt]')) {
     await configureComposerModel(target.value);
   }
   if (target.id === 'file-input' && target.files?.length) await uploadFiles([...target.files]);
@@ -2145,7 +2492,7 @@ root.addEventListener('submit', async (event) => {
   if (event.target.matches?.('[data-asset-list-filter]')) { event.preventDefault(); return; }
   if (event.target.matches?.('[data-asset-watchlist-create]')) {
     event.preventDefault(); const name = String(new FormData(event.target).get('name') || '').trim(); if (!name) return;
-    try { await api.createWatchlist({ name }); await loadAssetWorkspace(); }
+    try { await api.createWatchlist({ name }); await loadAssetWorkspace(workbenchOwner(), { reload: true }); }
     catch (error) { state.error = error.message; safeLog('asset_watchlist_create_failed'); } render(); return;
   }
 
@@ -2308,6 +2655,7 @@ root.addEventListener('submit', async (event) => {
     };
     const result = await controller.action(submit, { refreshAfter: false });
     if (result) {
+      delete sourceAuthCheckOverrides[sourceId];
       success = `${catalog.connections.sources.find((item) => item.id === sourceId)?.name || sourceId} 配置已保存；秘密不会回填。`;
       await loadCatalog(['connections', 'dataCatalog', 'tools']);
       await loadConnectionConfiguration(sourceId);
@@ -2351,7 +2699,7 @@ root.addEventListener('click', async (event) => {
   }
   if (event.target.closest?.('[data-dossier-workspace]') && await dossierController.handle(event)) return;
   if (state.route.page === 'market' && await marketController.handleClick(event)) return;
-  if (await assetBridge.handleClick(event, () => loadAssetWorkspace())) return;
+  if (await assetBridge.handleClick(event, () => loadAssetWorkspace(workbenchOwner(), { reload: true }))) return;
 
   const commandTrigger = event.target.closest?.('[data-cm-open]');
   if (state.route.page === 'claw' && commandTrigger && Object.hasOwn(commandTrigger.dataset, 'cmOpen')) {
@@ -2683,8 +3031,9 @@ root.addEventListener('click', async (event) => {
     }
     return;
   }
-  if ('connectionCancel' in data) { await loadConnectionConfiguration(data.connectionCancel); return; }
+  if ('connectionCancel' in data) { delete sourceAuthCheckOverrides[data.connectionCancel]; await loadConnectionConfiguration(data.connectionCancel); return; }
   if ('connectionRemove' in data) {
+    delete sourceAuthCheckOverrides[data.connectionRemove];
     await sourceConnections.remove(data.connectionRemove);
     return;
   }
@@ -2700,7 +3049,17 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if ('verifySourceAuth' in data) {
-    await sourceConnections.verifyAuth(data.verifySourceAuth);
+    const sourceId = data.verifySourceAuth;
+    delete sourceAuthCheckOverrides[sourceId];
+    const outcome = await sourceConnections.verifyAuth(sourceId);
+    if (outcome === 'failed') {
+      sourceAuthCheckOverrides[sourceId] = {
+        status: 'failed',
+        message: state.error || '授权验证失败，请核对凭据或网络连接。',
+        checked_at: new Date().toISOString(),
+      };
+      render();
+    }
     return;
   }
   if ('localIntegrationsProbe' in data) {
@@ -2879,7 +3238,7 @@ root.addEventListener('click', async (event) => {
   if ('reloadSession' in data) await showRoute();
   if ('toggleSidebar' in data) {
     if (isNativeFinGPTEntry(state.route)) return;
-    const narrow = window.matchMedia('(max-width: 1050px)').matches;
+    const narrow = isMobileViewport();
     if (narrow) sidebarOpen = !sidebarOpen;
     else sidebarCollapsed = !sidebarCollapsed;
     if (!narrow && ['claw','fingpt'].includes(state.route.page)) conversationNavigation.view(state.route.page, { collapsed: sidebarCollapsed });
@@ -3096,6 +3455,7 @@ window.addEventListener('scroll', event => {
 }, true);
 document.querySelector('.skip-link').addEventListener('click', (event) => { event.preventDefault(); document.querySelector('#main')?.focus(); });
 window.addEventListener('unhandledrejection', (event) => { event.preventDefault(); safeLog('unhandled_async_error'); state.error = '操作出现异常，请刷新状态后重试。'; render(); });
+void syncAppearanceFromServer();
 const researchEntry = ['fingpt', 'qa', 'specialist'].includes(parseRoute(location.hash).page);
 if (researchEntry) await loadCatalog(['runtime']);
 await showRoute();

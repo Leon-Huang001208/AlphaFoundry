@@ -31,16 +31,16 @@ def test_asset_page_reads_the_canonical_observation_without_automatic_agent_run(
     assert "'/api/assets/agent-committee'" not in script
 
 
-def test_theme_page_uses_theme_domain_views_instead_of_the_legacy_graph_api():
-    """Regression caught: theme value-chain/event reads must stay behind Pack APIs."""
+def test_legacy_industry_graph_module_and_section_are_retired():
+    """Phase 2 retirement: legacy industry graph page and its /api/graph callers are removed."""
+    template = (ROOT / "app/web/templates/index.html").read_text(encoding="utf-8")
+    app_js = _script("app.js")
 
-    script = _script("industry.js")
-
-    assert "/api/themes/" in script
-    assert "/value-chain" in script
-    assert "/events" in script
-    assert "/api/graph/industry-chain" not in script
-    assert "/api/graph/propagation" not in script
+    assert not (JS / ("industry" + ".js")).exists()
+    assert 'id="section-industry-chain"' not in template
+    assert "/api/graph/industry-chain" not in app_js
+    assert "/api/graph/propagation" not in app_js
+    assert "loadIndustryChain" not in app_js
 
 
 def test_research_entry_creates_workspace_session_and_never_writes_fact_domains():

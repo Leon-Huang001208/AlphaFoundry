@@ -38,11 +38,43 @@ export interface AppearanceChoice {
   choices: ReadonlyArray<readonly [string, string]>;
 }
 
+export interface DiscoveryTrackingUser {
+  id: string;
+  username: string;
+  role?: string;
+}
+
 export interface DiscoveryTrackingDiagnostic {
   status: string;
   mode: 'loading' | 'standalone' | 'multiuser' | 'restricted' | 'error';
   httpStatus?: number | null;
   detail?: string;
+  paused?: boolean;
+  checkedAt?: string;
+  controlPending?: boolean;
+  controlError?: string;
+  controlMessage?: string;
+  users?: DiscoveryTrackingUser[];
+}
+
+export interface AppearanceSyncState {
+  status: 'local' | 'saving' | 'synced';
+  message?: string;
+}
+
+export interface DeliveryChannelActionResult {
+  ok: boolean;
+  error?: string;
+  status?: number | null;
+  code?: string;
+  data?: {
+    ok?: boolean;
+    channel_id?: string;
+    kind?: string;
+    status?: string;
+    delivered_at?: string;
+    latency_ms?: number;
+  };
 }
 
 export interface DeliveryChannelItem {
@@ -135,11 +167,19 @@ export interface SettingsWorkbenchProps {
   account: { username?: string; role?: string; primary?: boolean } | null;
   busy: boolean;
   appearanceFields: AppearanceChoice[];
+  appearanceSync?: AppearanceSyncState;
+  onUpdateAppearance?: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }> | void;
   runtime: RuntimeDiagnosticData | null;
   runtimeLabel: string;
   runtimeError?: string;
   runtimeErrorCode?: string;
   runtimeErrorStatus?: number | null;
+  runtimeRefreshedAt?: string;
+  runtimeRefreshPending?: boolean;
+  runtimeRefreshError?: string;
+  runtimeRefreshErrorCode?: string;
+  runtimeRefreshErrorStatus?: number | null;
+  onRefreshRuntime?: () => void;
   tabbit: TabbitStatusData | null;
   tabbitError?: string;
   tabbitErrorCode?: string;
@@ -150,6 +190,10 @@ export interface SettingsWorkbenchProps {
   hotHtml: string;
   discoveryTracking: DiscoveryTrackingDiagnostic;
   onRefreshDiscoveryTracking?: () => void;
+  onControlDiscoveryTracking?: (payload: {
+    action: 'refresh_status' | 'pause' | 'resume';
+    targetUserId?: string;
+  }) => Promise<void> | void;
   deliveryChannels: {
     items: DeliveryChannelItem[];
     loading: boolean;
@@ -159,6 +203,8 @@ export interface SettingsWorkbenchProps {
     errorCode?: string;
   };
   onSaveDeliveryChannel?: (payload: DeliveryChannelSavePayload) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteDeliveryChannel?: (channelId: string) => Promise<DeliveryChannelActionResult>;
+  onTestDeliveryChannel?: (channelId: string) => Promise<DeliveryChannelActionResult>;
   chartPreferences: {
     data: ChartPreferencesData | null;
     loading: boolean;
@@ -339,16 +385,39 @@ function HtmlIslandHost({ html, className = 'rwb-html-island' }: { html: string;
 }
 
 function GeneralSettingsTab({
+  account,
   appearanceFields,
+  appearanceSync,
+  onUpdateAppearance,
   discoveryTracking,
   onRefreshDiscoveryTracking,
+  onControlDiscoveryTracking,
+  runtime,
+  runtimeRefreshedAt,
+  runtimeRefreshPending,
+  runtimeRefreshError,
+  runtimeRefreshErrorCode,
+  runtimeRefreshErrorStatus,
+  onRefreshRuntime,
 }: {
+  account: SettingsWorkbenchProps['account'];
   appearanceFields: AppearanceChoice[];
+  appearanceSync?: AppearanceSyncState;
+  onUpdateAppearance?: SettingsWorkbenchProps['onUpdateAppearance'];
   discoveryTracking: DiscoveryTrackingDiagnostic;
   onRefreshDiscoveryTracking?: () => void;
+  onControlDiscoveryTracking?: SettingsWorkbenchProps['onControlDiscoveryTracking'];
+  runtime: RuntimeDiagnosticData | null;
+  runtimeRefreshedAt?: string;
+  runtimeRefreshPending?: boolean;
+  runtimeRefreshError?: string;
+  runtimeRefreshErrorCode?: string;
+  runtimeRefreshErrorStatus?: number | null;
+  onRefreshRuntime?: () => void;
 }) {
   const [appearance, setAppearance] = useState(readAppearanceState);
   const [resetMessage, setResetMessage] = useState('');
+  const [selectedTargetUserId, setSelectedTargetUserId] = useState('');
 
   useEffect(() => {
     const sync = () => setAppearance(readAppearanceState());
@@ -363,12 +432,14 @@ function GeneralSettingsTab({
     setResetMessage('');
     api?.controller?.setPreference?.(value);
     setAppearance(readAppearanceState());
+    void onUpdateAppearance?.({ themePreference: value });
   };
 
   const updateDimension = (name: string, value: string) => {
     setResetMessage('');
     api?.appearance?.set?.(name, value);
     setAppearance(readAppearanceState());
+    void onUpdateAppearance?.({ [name]: value });
   };
 
   const handleReset = () => {
@@ -380,7 +451,22 @@ function GeneralSettingsTab({
     }
     setAppearance(readAppearanceState());
     setResetMessage('已恢复默认外观设置（跟随系统主题与标准磨砂参数）。');
+    void onUpdateAppearance?.({ reset: true });
   };
+
+  const syncTone =
+    appearanceSync?.status === 'synced'
+      ? 'success'
+      : appearanceSync?.status === 'saving'
+        ? 'info'
+        : 'neutral';
+  const syncLabel =
+    appearanceSync?.message ||
+    (appearanceSync?.status === 'synced'
+      ? '已同步当前账号外观偏好'
+      : appearanceSync?.status === 'saving'
+        ? '正在同步外观偏好…'
+        : '当前仅保存在本机');
 
   const discoveryTone =
     discoveryTracking.mode === 'multiuser'
@@ -411,14 +497,31 @@ function GeneralSettingsTab({
             ? '检测中'
             : '单机运行模式';
 
+  const isAdminMultiuser = account?.role === 'admin' && discoveryTracking.mode === 'multiuser';
+  const managedUsers = Array.isArray(discoveryTracking.users) ? discoveryTracking.users : [];
+  const isResidentScope =
+    !selectedTargetUserId &&
+    (discoveryTracking.status === 'resident_owned' || account?.primary === true);
+  const runtimeRefreshBlocked =
+    runtimeRefreshErrorStatus === 403 || runtimeRefreshErrorCode === 'server_capability_disabled';
+
   return (
     <div className="rwb-settings-stack">
       <div className="workbench-appearance">
         <GlassCard
           title="外观"
-          subtitle="偏好仅保存在此浏览器。"
+          subtitle="支持当前账号服务端同步，离线或未登录时自动回退保存在本机。"
           className="settings-card appearance-settings"
           elevated
+          actions={
+            <Badge
+              tone={syncTone}
+              className="rwb-appearance-sync"
+              data-appearance-sync-status={appearanceSync?.status || 'local'}
+            >
+              {syncLabel}
+            </Badge>
+          }
           footer={
             <Button variant="ghost" size="sm" data-appearance-reset="" onClick={handleReset}>
               恢复默认外观
@@ -520,7 +623,7 @@ function GeneralSettingsTab({
 
       <GlassCard
         title="运行环境与发现追踪诊断"
-        subtitle="读取 /api/server/discovery-tracking-status 确认当前托管模式与发现追踪同步状态。"
+        subtitle="读取 /api/server/discovery-tracking-status 确认当前托管模式与发现追踪同步状态，并支持安全刷新进程内运行时诊断。"
         className="settings-card rwb-discovery-diagnostics"
         actions={
           <div className="rwb-card-actions">
@@ -536,9 +639,38 @@ function GeneralSettingsTab({
             >
               刷新诊断
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-runtime-refresh=""
+              pending={Boolean(runtimeRefreshPending)}
+              onClick={() => onRefreshRuntime?.()}
+            >
+              刷新运行时诊断
+            </Button>
           </div>
         }
       >
+        {runtimeRefreshError ? (
+          <StatusBanner
+            tone={runtimeRefreshBlocked ? 'warning' : 'danger'}
+            className="rwb-settings-banner"
+          >
+            {runtimeRefreshBlocked
+              ? '多用户租户模式下不允许手动触发运行时诊断刷新（403）。'
+              : runtimeRefreshError}
+          </StatusBanner>
+        ) : null}
+        {discoveryTracking.controlError ? (
+          <StatusBanner tone="danger" className="rwb-settings-banner">
+            {discoveryTracking.controlError}
+          </StatusBanner>
+        ) : null}
+        {discoveryTracking.controlMessage ? (
+          <StatusBanner tone="success" className="rwb-settings-banner">
+            {discoveryTracking.controlMessage}
+          </StatusBanner>
+        ) : null}
         <dl className="rwb-diagnostics-grid">
           <div>
             <dt>运行模式</dt>
@@ -552,7 +684,100 @@ function GeneralSettingsTab({
             <dt>说明</dt>
             <dd>{discoveryTracking.detail || '当前处于单机本地运行模式，未挂载多用户发现追踪接口。'}</dd>
           </div>
+          <div>
+            <dt>运行时诊断</dt>
+            <dd data-runtime-diagnostic-summary="">
+              {runtime ? (runtime.connected ? `已连接 (${runtime.version || 'local'})` : '未连接') : '待读取'}
+              {runtimeRefreshedAt ? ` · ${runtimeRefreshedAt}` : ''}
+            </dd>
+          </div>
         </dl>
+        {isAdminMultiuser ? (
+          <div className="rwb-discovery-controls" data-discovery-control-panel="">
+            {managedUsers.length ? (
+              <Field id="discovery-target-user" label="受控账号范围">
+                {(attrs) => (
+                  <Select
+                    {...attrs}
+                    value={selectedTargetUserId}
+                    onChange={(event) => setSelectedTargetUserId(event.target.value)}
+                  >
+                    <option value="">当前账号（{account?.username || 'admin'}）</option>
+                    {managedUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.username}（托管账号）
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            ) : null}
+            {isResidentScope ? (
+              <div className="rwb-discovery-protected-row">
+                <Badge tone="warning" data-discovery-resident-protected="">
+                  宿主机常驻服务受保护
+                </Badge>
+                <span className="small muted">
+                  主实例（3081/8088）发现追踪由宿主常驻服务托管，不可在 Web 端暂停或恢复。
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-discovery-control="refresh_status"
+                  pending={Boolean(discoveryTracking.controlPending)}
+                  onClick={() => void onControlDiscoveryTracking?.({ action: 'refresh_status' })}
+                >
+                  刷新托管状态
+                </Button>
+              </div>
+            ) : (
+              <div className="button-row">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-discovery-control="refresh_status"
+                  pending={Boolean(discoveryTracking.controlPending)}
+                  onClick={() =>
+                    void onControlDiscoveryTracking?.({
+                      action: 'refresh_status',
+                      targetUserId: selectedTargetUserId || undefined,
+                    })
+                  }
+                >
+                  刷新控制状态
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-discovery-control="pause"
+                  pending={Boolean(discoveryTracking.controlPending)}
+                  onClick={() =>
+                    void onControlDiscoveryTracking?.({
+                      action: 'pause',
+                      targetUserId: selectedTargetUserId || undefined,
+                    })
+                  }
+                >
+                  暂停追踪
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  data-discovery-control="resume"
+                  pending={Boolean(discoveryTracking.controlPending)}
+                  onClick={() =>
+                    void onControlDiscoveryTracking?.({
+                      action: 'resume',
+                      targetUserId: selectedTargetUserId || undefined,
+                    })
+                  }
+                >
+                  恢复追踪
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : null}
       </GlassCard>
     </div>
   );
@@ -564,6 +789,12 @@ function ModelSettingsTab({
   runtimeError,
   runtimeErrorCode,
   runtimeErrorStatus,
+  runtimeRefreshedAt,
+  runtimeRefreshPending,
+  runtimeRefreshError,
+  runtimeRefreshErrorCode,
+  runtimeRefreshErrorStatus,
+  onRefreshRuntime,
   busy,
 }: {
   runtime: RuntimeDiagnosticData | null;
@@ -571,6 +802,12 @@ function ModelSettingsTab({
   runtimeError?: string;
   runtimeErrorCode?: string;
   runtimeErrorStatus?: number | null;
+  runtimeRefreshedAt?: string;
+  runtimeRefreshPending?: boolean;
+  runtimeRefreshError?: string;
+  runtimeRefreshErrorCode?: string;
+  runtimeRefreshErrorStatus?: number | null;
+  onRefreshRuntime?: () => void;
   busy: boolean;
 }) {
   const credentialStorageMap: Record<string, string> = {
@@ -603,6 +840,8 @@ function ModelSettingsTab({
     : runtimeErrorCode
       ? `Runtime 诊断读取失败（${runtimeErrorCode}）`
       : 'Runtime 诊断读取失败';
+  const runtimeRefreshBlocked =
+    runtimeRefreshErrorStatus === 403 || runtimeRefreshErrorCode === 'server_capability_disabled';
 
   return (
     <div className="rwb-settings-stack">
@@ -624,9 +863,33 @@ function ModelSettingsTab({
             <Button size="sm" variant="secondary" data-refresh="" pending={busy}>
               {!runtime && runtimeError ? '刷新诊断' : '刷新状态'}
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-runtime-refresh=""
+              pending={Boolean(runtimeRefreshPending)}
+              onClick={() => onRefreshRuntime?.()}
+            >
+              刷新运行时诊断
+            </Button>
           </div>
         }
       >
+        {runtimeRefreshError ? (
+          <StatusBanner
+            tone={runtimeRefreshBlocked ? 'warning' : 'danger'}
+            className="rwb-settings-banner"
+          >
+            {runtimeRefreshBlocked
+              ? '多用户租户模式下不允许手动触发运行时诊断刷新（403）。'
+              : runtimeRefreshError}
+          </StatusBanner>
+        ) : null}
+        {runtimeRefreshedAt ? (
+          <p className="small muted rwb-runtime-meta" data-runtime-refreshed-at={runtimeRefreshedAt}>
+            最近诊断刷新：<time dateTime={runtimeRefreshedAt}>{runtimeRefreshedAt}</time>
+          </p>
+        ) : null}
         {!runtime ? (
           runtimeError ? (
             <StatusBanner
@@ -966,11 +1229,15 @@ function validatePlainMailbox(value: string): boolean {
 function ChannelsAndPreferencesTab({
   deliveryChannels,
   onSaveDeliveryChannel,
+  onDeleteDeliveryChannel,
+  onTestDeliveryChannel,
   chartPreferences,
   onSaveChartPreferences,
 }: {
   deliveryChannels: SettingsWorkbenchProps['deliveryChannels'];
   onSaveDeliveryChannel?: SettingsWorkbenchProps['onSaveDeliveryChannel'];
+  onDeleteDeliveryChannel?: SettingsWorkbenchProps['onDeleteDeliveryChannel'];
+  onTestDeliveryChannel?: SettingsWorkbenchProps['onTestDeliveryChannel'];
   chartPreferences: SettingsWorkbenchProps['chartPreferences'];
   onSaveChartPreferences?: SettingsWorkbenchProps['onSaveChartPreferences'];
 }) {
@@ -988,6 +1255,12 @@ function ChannelsAndPreferencesTab({
   const [secret, setSecret] = useState('');
   const [channelFeedback, setChannelFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [channelFieldErrors, setChannelFieldErrors] = useState<Record<string, string>>({});
+  const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
+  const [channelTestResults, setChannelTestResults] = useState<
+    Record<string, { tone: 'success' | 'danger'; text: string }>
+  >({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingChannelId, setDeletingChannelId] = useState<string | null>(null);
 
   const resetChannelEditor = () => {
     setEditingId('');
@@ -1229,6 +1502,63 @@ function ChannelsAndPreferencesTab({
     }
   };
 
+  const handleTestChannel = async (item: DeliveryChannelItem) => {
+    if (testingChannelId || deletingChannelId) return;
+    setTestingChannelId(item.id);
+    setChannelFeedback(null);
+    const res = await onTestDeliveryChannel?.(item.id);
+    setTestingChannelId(null);
+    if (res?.ok) {
+      const status = res.data?.status || 'sent';
+      const latency = res.data?.latency_ms;
+      const latencyText = typeof latency === 'number' ? ` · ${latency} ms` : '';
+      setChannelTestResults((prev) => ({
+        ...prev,
+        [item.id]: {
+          tone: 'success',
+          text: `测试发送成功（${status}${latencyText}）`,
+        },
+      }));
+      return;
+    }
+    const errMsg =
+      res?.status === 422 || res?.code === 'delivery_channel_unsafe_target'
+        ? res?.error || '目标地址未通过安全校验（422），已拦截。'
+        : res?.status === 429 || res?.code === 'delivery_channel_test_rate_limited'
+          ? res?.error || '测试发送过于频繁（429），请稍后再试。'
+          : res?.error || '投递渠道测试发送失败。';
+    setChannelTestResults((prev) => ({
+      ...prev,
+      [item.id]: { tone: 'danger', text: errMsg },
+    }));
+  };
+
+  const handleConfirmDeleteChannel = async (item: DeliveryChannelItem) => {
+    if (deletingChannelId || testingChannelId) return;
+    setDeletingChannelId(item.id);
+    setChannelFeedback(null);
+    const res = await onDeleteDeliveryChannel?.(item.id);
+    setDeletingChannelId(null);
+    setConfirmDeleteId(null);
+    if (res?.ok) {
+      if (editingId === item.id) resetChannelEditor();
+      setChannelTestResults((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      setChannelFeedback({ tone: 'success', text: `已删除外发交付渠道「${item.name}」。` });
+      return;
+    }
+    const errMsg =
+      res?.status === 409 || res?.code === 'delivery_channel_in_use'
+        ? res?.error || '该投递渠道正被自动化任务引用，请先解除关联后再删除。'
+        : res?.status === 404 || res?.code === 'delivery_channel_not_found'
+          ? res?.error || '该投递渠道不存在或已被删除，已刷新列表。'
+          : res?.error || '删除外发交付渠道失败。';
+    setChannelFeedback({ tone: 'danger', text: errMsg });
+  };
+
   const isAutomationDisabled = deliveryChannels.errorStatus === 404 || deliveryChannels.errorCode === 'automation_disabled';
   const isTenantBlocked = deliveryChannels.errorStatus === 403 || deliveryChannels.errorCode === 'server_capability_disabled';
 
@@ -1236,7 +1566,7 @@ function ChannelsAndPreferencesTab({
     <div className="rwb-settings-stack">
       <GlassCard
         title="外发交付渠道"
-        subtitle="支持列出、新建、编辑与启停 Webhook / SMTP / 飞书 / 企微 / 钉钉渠道；凭据仅存入系统凭据库。"
+        subtitle="支持列出、新建、编辑、启停、在线测试发送与安全删除 Webhook / SMTP / 飞书 / 企微 / 钉钉渠道；凭据仅存入系统凭据库。"
         className="settings-card rwb-delivery-channels-card"
         elevated
         actions={
@@ -1248,9 +1578,6 @@ function ChannelsAndPreferencesTab({
           </div>
         }
       >
-        <StatusBanner tone="info" className="rwb-settings-banner">
-          能力边界说明：当前后端提供列表查询与新增/修改/启停（GET/PUT /api/research/delivery-channels）；HTTP 删除渠道（DELETE）与测试发送接口待用户确认后接入。
-        </StatusBanner>
 
         {isAutomationDisabled ? (
           <StateView variant="empty" title="自动化外发渠道已禁用">
@@ -1279,35 +1606,103 @@ function ChannelsAndPreferencesTab({
 
             {deliveryChannels.items.length ? (
               <div className="rwb-channel-list" role="list" aria-label="已配置交付渠道">
-                {deliveryChannels.items.map((item) => (
-                  <GlassSurface
-                    key={item.id}
-                    elevation="base"
-                    interactive
-                    className="rwb-channel-item"
-                    role="listitem"
-                  >
-                    <div className="rwb-channel-meta">
-                      <strong>{item.name}</strong>
-                      <span className="small muted">
-                        {item.kind} · {item.id} · 系统凭据库
-                      </span>
-                    </div>
-                    <div className="rwb-card-actions">
-                      <Badge tone={item.enabled ? 'success' : 'neutral'}>
-                        {item.enabled ? '已启用' : '已停用'}
-                      </Badge>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        data-channel-edit={item.id}
-                        onClick={() => startEditChannel(item)}
-                      >
-                        编辑
-                      </Button>
-                    </div>
-                  </GlassSurface>
-                ))}
+                {deliveryChannels.items.map((item) => {
+                  const testResult = channelTestResults[item.id];
+                  const isConfirmingDelete = confirmDeleteId === item.id;
+                  const isTesting = testingChannelId === item.id;
+                  const isDeleting = deletingChannelId === item.id;
+                  return (
+                    <GlassSurface
+                      key={item.id}
+                      elevation="base"
+                      interactive
+                      className="rwb-channel-item"
+                      role="listitem"
+                    >
+                      <div className="rwb-channel-row">
+                        <div className="rwb-channel-meta">
+                          <strong>{item.name}</strong>
+                          <span className="small muted">
+                            {item.kind} · {item.id} · 系统凭据库
+                          </span>
+                        </div>
+                        <div className="rwb-card-actions">
+                          <Badge tone={item.enabled ? 'success' : 'neutral'}>
+                            {item.enabled ? '已启用' : '已停用'}
+                          </Badge>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            data-channel-test={item.id}
+                            pending={isTesting}
+                            disabled={Boolean(testingChannelId) || isDeleting}
+                            onClick={() => void handleTestChannel(item)}
+                          >
+                            {isTesting ? '测试中…' : '测试发送'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            data-channel-edit={item.id}
+                            disabled={isTesting || isDeleting}
+                            onClick={() => startEditChannel(item)}
+                          >
+                            编辑
+                          </Button>
+                          {isConfirmingDelete ? (
+                            <div className="rwb-channel-confirm">
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                data-channel-delete-confirm={item.id}
+                                pending={isDeleting}
+                                disabled={isTesting}
+                                onClick={() => void handleConfirmDeleteChannel(item)}
+                              >
+                                确认删除
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                data-channel-delete-cancel={item.id}
+                                disabled={isDeleting}
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                取消
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              data-channel-delete={item.id}
+                              disabled={Boolean(deletingChannelId) || isTesting}
+                              onClick={() => {
+                                setChannelFeedback(null);
+                                setConfirmDeleteId(item.id);
+                              }}
+                            >
+                              删除
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      {testResult ? (
+                        <div
+                          className="rwb-channel-feedback"
+                          data-channel-test-result={item.id}
+                          data-tone={testResult.tone}
+                          role={testResult.tone === 'danger' ? 'alert' : 'status'}
+                        >
+                          <Badge tone={testResult.tone} size="sm">
+                            {testResult.tone === 'success' ? 'sent' : 'failed'}
+                          </Badge>
+                          <span>{testResult.text}</span>
+                        </div>
+                      ) : null}
+                    </GlassSurface>
+                  );
+                })}
               </div>
             ) : (
               <StateView variant="empty" title="尚未配置外发交付渠道">
@@ -1789,11 +2184,19 @@ export function SettingsWorkbench({
   account,
   busy,
   appearanceFields,
+  appearanceSync,
+  onUpdateAppearance,
   runtime,
   runtimeLabel,
   runtimeError,
   runtimeErrorCode,
   runtimeErrorStatus,
+  runtimeRefreshedAt,
+  runtimeRefreshPending,
+  runtimeRefreshError,
+  runtimeRefreshErrorCode,
+  runtimeRefreshErrorStatus,
+  onRefreshRuntime,
   tabbit,
   tabbitError,
   tabbitErrorCode,
@@ -1804,8 +2207,11 @@ export function SettingsWorkbench({
   hotHtml,
   discoveryTracking,
   onRefreshDiscoveryTracking,
+  onControlDiscoveryTracking,
   deliveryChannels,
   onSaveDeliveryChannel,
+  onDeleteDeliveryChannel,
+  onTestDeliveryChannel,
   chartPreferences,
   onSaveChartPreferences,
 }: SettingsWorkbenchProps) {
@@ -1851,9 +2257,20 @@ export function SettingsWorkbench({
 
         {activeId === 'general' ? (
           <GeneralSettingsTab
+            account={account}
             appearanceFields={appearanceFields}
+            appearanceSync={appearanceSync}
+            onUpdateAppearance={onUpdateAppearance}
             discoveryTracking={discoveryTracking}
             onRefreshDiscoveryTracking={onRefreshDiscoveryTracking}
+            onControlDiscoveryTracking={onControlDiscoveryTracking}
+            runtime={runtime}
+            runtimeRefreshedAt={runtimeRefreshedAt}
+            runtimeRefreshPending={runtimeRefreshPending}
+            runtimeRefreshError={runtimeRefreshError}
+            runtimeRefreshErrorCode={runtimeRefreshErrorCode}
+            runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
+            onRefreshRuntime={onRefreshRuntime}
           />
         ) : null}
 
@@ -1868,6 +2285,12 @@ export function SettingsWorkbench({
             runtimeError={runtimeError}
             runtimeErrorCode={runtimeErrorCode}
             runtimeErrorStatus={runtimeErrorStatus}
+            runtimeRefreshedAt={runtimeRefreshedAt}
+            runtimeRefreshPending={runtimeRefreshPending}
+            runtimeRefreshError={runtimeRefreshError}
+            runtimeRefreshErrorCode={runtimeRefreshErrorCode}
+            runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
+            onRefreshRuntime={onRefreshRuntime}
             busy={busy}
           />
         ) : null}
@@ -1899,6 +2322,8 @@ export function SettingsWorkbench({
           <ChannelsAndPreferencesTab
             deliveryChannels={deliveryChannels}
             onSaveDeliveryChannel={onSaveDeliveryChannel}
+            onDeleteDeliveryChannel={onDeleteDeliveryChannel}
+            onTestDeliveryChannel={onTestDeliveryChannel}
             chartPreferences={chartPreferences}
             onSaveChartPreferences={onSaveChartPreferences}
           />

@@ -137,3 +137,140 @@ export function dashboardPage(state) {
   const errors = [state.error, ...Object.entries(state.errors || {}).map(([key, message]) => `${key}：${message}`)].filter(Boolean);
   return `<div class="market-page md-page" aria-busy="${Boolean(state.loading)}">${header('dashboard', `${btn('refresh', state.refreshing ? '更新中…' : '刷新全球行情', state.loading || state.refreshing || state.replay ? 'disabled' : '')}<span class="md-readonly">缓存只读 · 不自动采集</span>`)}${state.replay ? `<div class="md-replay-banner" role="status"><strong>历史价格回放 · 截至 ${e(state.replay)}</strong><span>只截断已有已收盘日线；事件资料为当前记录，不声称历史 PIT；评分不回放。</span>${btn('exit-replay', '退出回放')}</div>` : ''}${errors.length ? `<div class="notice warning" role="alert">${errors.map(error => `<p>${e(error)}</p>`).join('')}</div>` : ''}${state.loading ? '<p role="status">正在读取已保存行情、评分资格与事件…</p>' : ''}<div class="md-overview-toolbar"><span>三地市场独立口径 · 不做跨市场分数排名</span><button type="button" data-md-action="jump-date" class="button secondary small">选择时间线日期 ↓</button></div>${state.detail ? detail(state) : `<div class="md-market-grid">${GLOBAL_MARKETS.map(market => indexCard(state, market)).join('')}</div>`}${timeline(state)}<footer class="md-page-footer"><span>仅展示实际缓存与已保存研究 · 缺口保留 · 正式评分须独立启用</span><span>market-six-axis-v1 · 观察日期 ${e(state.today)}</span></footer>${drawer(state)}</div>`;
 }
+
+
+export function marketDashboardViewModel(state = {}) {
+  const md = state.marketDashboard || state || {};
+  const snapshot = md.snapshot || {};
+  const rawIndices = Array.isArray(snapshot?.sections?.['indices:global-v1']?.rows)
+    ? snapshot.sections['indices:global-v1'].rows
+    : Array.isArray(snapshot.indices)
+      ? snapshot.indices
+      : [];
+  const modeMap = md.indexMode && typeof md.indexMode === 'object' ? md.indexMode : {};
+  const marketModeMap = md.modes && typeof md.modes === 'object' ? md.modes : {};
+  const indices = rawIndices.map((item) => {
+    const code = String(item?.index_id || item?.code || item?.symbol || '');
+    const market = String(item?.market || '');
+    const changePctNum = Number(item?.change_pct ?? item?.changePct ?? 0);
+    const tone = Number.isFinite(changePctNum)
+      ? changePctNum > 0
+        ? 'up'
+        : changePctNum < 0
+          ? 'down'
+          : 'flat'
+      : 'flat';
+    const bars = Array.isArray(item?.daily_bars) ? item.daily_bars : [];
+    const points = bars.length
+      ? bars.map((b) => Number(b?.close ?? b?.price)).filter(Number.isFinite)
+      : Array.isArray(item?.intraday)
+        ? item.intraday.map((p) => Number(p?.price ?? p?.close ?? p)).filter(Number.isFinite)
+        : Array.isArray(item?.points)
+          ? item.points.map(Number).filter(Number.isFinite)
+          : [];
+    const candles = bars.length
+      ? bars.map((c) => ({
+          date: String(c.date || c.time || ''),
+          open: Number(c.open ?? 0),
+          close: Number(c.close ?? 0),
+          low: Number(c.low ?? 0),
+          high: Number(c.high ?? 0),
+          volume: Number(c.volume ?? 0),
+        }))
+      : Array.isArray(item?.candles)
+        ? item.candles.map((c) => ({
+            date: String(c.date || c.time || ''),
+            open: Number(c.open ?? 0),
+            close: Number(c.close ?? 0),
+            low: Number(c.low ?? 0),
+            high: Number(c.high ?? 0),
+            volume: Number(c.volume ?? 0),
+          }))
+        : [];
+    return {
+      code,
+      name: String(item?.name || code),
+      market,
+      value: item?.price != null ? String(item.price) : String(item?.value ?? '--'),
+      changePct:
+        item?.change_pct != null
+          ? `${Number(item.change_pct) >= 0 ? '+' : ''}${Number(item.change_pct).toFixed(2)}%`
+          : String(item?.changePct ?? '--'),
+      changeVal: item?.change != null ? String(item.change) : '',
+      tone,
+      mode: modeMap[code] === 'candle' || marketModeMap[market] === 'candle' ? 'candle' : 'intraday',
+      scoreMode: marketModeMap[market] === 'formal' ? 'formal' : 'research',
+      points,
+      candles,
+    };
+  });
+  const selectedCode = md.detail ? String(md.detail) : md.selectedIndex ? String(md.selectedIndex) : null;
+  const detailIndex = selectedCode ? indices.find((i) => i.code === selectedCode) || null : null;
+  const rawEvents = Array.isArray(md.events) ? md.events : [];
+  const selectedDate = String(md.selectedDate || md.today || '');
+  const mapEvent = (ev, idx) => {
+    const p = ev?.payload && typeof ev.payload === 'object' ? ev.payload : ev;
+    return {
+      id: String(ev?.id || ev?.event_id || `ev-${idx}`),
+      date: String(p?.occurrence_start || ev?.date || selectedDate || ''),
+      title: String(p?.title || p?.name || ev?.title || '市场事件'),
+      category: p?.category ? String(p.category) : '',
+      market: Array.isArray(p?.markets) ? p.markets.join(', ') : p?.market ? String(p.market) : '',
+      impact: p?.impact ? String(p.impact) : '',
+      summary: p?.description ? String(p.description) : p?.summary ? String(p.summary) : '',
+    };
+  };
+  let timelineDays = [];
+  if (Array.isArray(md.timeline?.days) || Array.isArray(md.timeline)) {
+    const timeline = Array.isArray(md.timeline?.days) ? md.timeline.days : md.timeline;
+    timelineDays = timeline.map((d) => ({
+      date: String(d?.date || ''),
+      label: String(d?.label || d?.date || ''),
+      count: Number(d?.count ?? (Array.isArray(d?.events) ? d.events.length : 0)),
+      active: Boolean(selectedDate && d?.date === selectedDate),
+      highlight: Number(d?.count ?? 0) > 0,
+    }));
+  } else {
+    const counts = new Map();
+    if (selectedDate) counts.set(selectedDate, 0);
+    for (const ev of rawEvents) {
+      const d = String((ev?.payload?.occurrence_start || ev?.date || '')).slice(0, 10);
+      if (d) counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    timelineDays = [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, count]) => ({
+      date,
+      label: date.slice(5),
+      count,
+      active: date === selectedDate,
+      highlight: count > 0,
+    }));
+  }
+  const rawDayEvents = Array.isArray(md.dayData?.events)
+    ? md.dayData.events
+    : Array.isArray(md.dayEvents) && md.dayEvents.length
+      ? md.dayEvents
+      : rawEvents;
+  const dayEvents = rawDayEvents.map(mapEvent);
+  const rawSelectedEvent = md.drawer || md.selectedEvent || null;
+  const selectedEvent = rawSelectedEvent && typeof rawSelectedEvent === 'object'
+    ? mapEvent(rawSelectedEvent, 0)
+    : dayEvents.find((ev) => ev.id === md.selectedEventId) || null;
+  const replayDate = md.replay || md.replayDate || null;
+  return {
+    loading: Boolean(md.loading && !rawIndices.length),
+    error: md.error ? String(md.error) : null,
+    updatedAt: snapshot.updated_at || snapshot?.sections?.['indices:global-v1']?.as_of ? String(snapshot.updated_at || snapshot.sections['indices:global-v1'].as_of) : '',
+    replayDate,
+    replayMode: Boolean(replayDate || md.replayMode),
+    selectedIndexCode: selectedCode,
+    selectedEventId: selectedEvent?.id || md.selectedEventId || null,
+    selectedEvent,
+    indices,
+    detailIndex,
+    timelineDays,
+    dayEvents,
+    calendarMonthLabel: md.calendarMonth || (selectedDate ? selectedDate.slice(0, 7) : ''),
+    eventsExpanded: Boolean(md.eventsExpanded),
+    dayExpanded: Boolean(md.dayExpanded),
+  };
+}

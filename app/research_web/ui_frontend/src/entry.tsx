@@ -44,6 +44,47 @@ export type {
   TabbitStatusData,
 } from './SettingsWorkbench';
 export { ShellIcon, hasShellIcon } from './icons';
+export { FinGPTWorkspace } from './FinGPTWorkspace';
+export { MarketWorkspace } from './MarketWorkspace';
+export { AssetWorkspace } from './AssetWorkspace';
+export type {
+  AssetSectionKind,
+  AssetTopicBlock,
+  AssetTopicKind,
+  AssetTopicTab,
+  AssetWatchlistItem,
+  AssetWorkspaceProps,
+  FinGPTApprovalItem,
+  FinGPTArtifactItem,
+  FinGPTAttachmentItem,
+  FinGPTChartSpec,
+  FinGPTCitationItem,
+  FinGPTMenuItem,
+  FinGPTMessageItem,
+  FinGPTPackItem,
+  FinGPTQuestionnaire,
+  FinGPTRecipeCard,
+  FinGPTSessionSummary,
+  FinGPTSkillShortcut,
+  FinGPTSpecialistConfig,
+  FinGPTToolStep,
+  FinGPTWorkspaceProps,
+  MarketChartPanel,
+  MarketEventItem,
+  MarketHeatmapTile,
+  MarketIndexCard,
+  MarketTableColumn,
+  MarketTableRow,
+  MarketTimelineDay,
+  MarketViewKind,
+  MarketWorkspaceProps,
+  WorkspaceBadge,
+  WorkspaceLink,
+  WorkspaceMetric,
+  WorkspaceNotice,
+  WorkspaceNoticeTone,
+  WorkspaceOption,
+} from './workspace-types';
 
 export {
   Badge, Button, Field, GlassCard, GlassModal, GlassSurface, SecretInput, SegmentedControl,

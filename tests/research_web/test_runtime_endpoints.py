@@ -214,3 +214,123 @@ def test_endpoint_restore_can_remove_only_its_first_mode_publication(store):
     assert callable(restore), "endpoint rollback API missing"
     assert restore("docker", None, expected=pending) is None
     assert store.read("docker") is None
+
+
+def test_appearance_preferences_get_put_reset_and_validation(tmp_path):
+    from fastapi.testclient import TestClient
+    from test_api import NativeFixture
+
+    from app.research_web.main import create_app
+    from app.research_web.service import ResearchService
+    from app.research_web.store import Store
+
+    service = ResearchService(NativeFixture(), Store(tmp_path))
+    with TestClient(create_app(service)) as client:
+        initial = client.get("/api/research/appearance")
+        assert initial.status_code == 200
+        assert initial.json() == {
+            "preferences": {
+                "themePreference": "system",
+                "glass": "frosted",
+                "motion": "system",
+                "density": "comfortable",
+                "contrast": "standard",
+                "fontScale": "default",
+                "railMode": "standard",
+            },
+            "customized": False,
+            "updated_at": None,
+        }
+
+        # Partial update persists atomically and merges with defaults
+        updated = client.put(
+            "/api/research/appearance",
+            json={"themePreference": "dark", "glass": "clear", "railMode": "compact"},
+        )
+        assert updated.status_code == 200
+        body = updated.json()
+        assert body["customized"] is True
+        assert body["updated_at"] is not None
+        assert body["preferences"] == {
+            "themePreference": "dark",
+            "glass": "clear",
+            "motion": "system",
+            "density": "comfortable",
+            "contrast": "standard",
+            "fontScale": "default",
+            "railMode": "compact",
+        }
+
+        # Invalid enum / unknown key / null / wrong type -> 422
+        assert (
+            client.put("/api/research/appearance", json={"themePreference": "neon"}).status_code
+            == 422
+        )
+        assert client.put("/api/research/appearance", json={"unknownKey": "x"}).status_code == 422
+        assert client.put("/api/research/appearance", json={"glass": None}).status_code == 422
+        assert client.put("/api/research/appearance", json={"reset": "true"}).status_code == 422
+
+        # Reset restores all 7 defaults and sets customized=False
+        reset_resp = client.put("/api/research/appearance", json={"reset": True})
+        assert reset_resp.status_code == 200
+        assert reset_resp.json()["customized"] is False
+        assert reset_resp.json()["preferences"] == initial.json()["preferences"]
+
+    # Reload from disk preserves persisted record
+    reloaded = Store(tmp_path).appearance_preferences()
+    assert reloaded["customized"] is False
+    assert reloaded["preferences"] == initial.json()["preferences"]
+
+
+def test_runtime_refresh_diagnostics_and_tenant_blocking(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from test_api import NativeFixture
+
+    from app.research_web.main import create_app
+    from app.research_web.service import ResearchService
+    from app.research_web.store import Store
+
+    service = ResearchService(NativeFixture(), Store(tmp_path))
+    snapshot_calls = []
+    original_snapshot = service.local_integrations.snapshot
+
+    def tracked_snapshot(*, persist=True):
+        snapshot_calls.append(persist)
+        return original_snapshot(persist=persist)
+
+    monkeypatch.setattr(service.local_integrations, "snapshot", tracked_snapshot)
+
+    with TestClient(create_app(service)) as client:
+        denied = client.post("/api/research/runtime/refresh")
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "runtime_refresh_not_admitted"
+
+        refreshed = client.post(
+            "/api/research/runtime/refresh",
+            headers={"X-Research-User-Action": "?1"},
+        )
+        assert refreshed.status_code == 200
+        payload = refreshed.json()
+        assert payload["ok"] is True
+        assert payload["refreshed_at"]
+        assert payload["runtime"]["connected"] is True
+        assert payload["runtime"]["health_check_passed"] is True
+        assert snapshot_calls
+
+    # Tenant mode blocks /api/research/runtime/refresh fail-closed
+    key_file = tmp_path / "gw.key"
+    key_file.write_text("k" * 32, encoding="ascii")
+    key_file.chmod(0o600)
+    monkeypatch.setenv("RWB_TENANT_MODE", "1")
+    monkeypatch.setenv("RWB_TENANT_GATEWAY_KEY_FILE", str(key_file))
+    tenant_service = ResearchService(NativeFixture(), Store(tmp_path / "tenant"))
+    with TestClient(create_app(tenant_service)) as tenant_client:
+        blocked = tenant_client.post(
+            "/api/research/runtime/refresh",
+            headers={
+                "X-RWB-Tenant-Gateway-Key": "k" * 32,
+                "X-Research-User-Action": "?1",
+            },
+        )
+        assert blocked.status_code == 403
+        assert blocked.json()["error"]["code"] == "server_capability_disabled"

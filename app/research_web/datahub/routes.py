@@ -214,16 +214,28 @@ async def verify_source_authorization(source_id: str, request: Request):
 
     from .providers import ProviderError
     from .providers_external import verify_quantapi_authorization
+    from .providers_finance_mcp import verify_finance_mcp_authorization
 
-    if source_id != "ext_ths" or request.headers.get("X-Research-User-Action") != "?1":
-        raise StoreError(
-            "只允许显式验证官方iFinD HTTP授权", "authorization_check_not_admitted", 403
-        )
+    if source_id not in {"ext_ths", "ext_finance_mcp"} or (
+        request.headers.get("X-Research-User-Action") != "?1"
+    ):
+        raise StoreError("只允许显式验证已支持数据源授权", "authorization_check_not_admitted", 403)
     hub = request.app.state.research.datahub
     before = hub.source_configuration_digest(source_id)
     try:
-        result = await verify_quantapi_authorization(hub.connections, transport=hub.transport)
+        if source_id == "ext_finance_mcp":
+            result = await verify_finance_mcp_authorization(
+                hub.connections, transport=hub.transport
+            )
+        else:
+            result = await verify_quantapi_authorization(hub.connections, transport=hub.transport)
     except (ProviderError, httpx.HTTPError, TimeoutError):
+        if source_id == "ext_finance_mcp":
+            raise StoreError(
+                "公开金融 MCP 授权未验证，请核对 API Key 或网络连接",
+                "source_authorization_unverified",
+                409,
+            ) from None
         raise StoreError(
             "HTTP授权未验证，请核对现有refresh_token和账号权限；未更新或轮换token",
             "source_authorization_unverified",

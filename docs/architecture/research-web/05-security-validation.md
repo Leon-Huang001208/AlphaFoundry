@@ -1016,3 +1016,6 @@ FinGPT 完整前端只接收固定 client 的短期一次性身份交换，真�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- 2026-12-03 UI Phase 2 安全边界复核 -->
+2026-12-03 UI Phase 2 新增后端与前端交互维持以下安全不变量：（1）投递渠道测试（`POST /api/research/delivery-channels/{channel_id}/test`）要求 `X-Research-User-Action: ?1` 与租户拦截，外发 HTTPS/SMTP 经 `validate_outbound_url`/`validate_smtp_target` 与 `PinnedHTTPSTransport`/`_PinnedSMTP` 锁定已验证公网 IP（消除 DNS rebinding TOCTOU，`follow_redirects=False`、`trust_env=False`、拒绝环回/内网/链路本地/元数据地址返回 `422`），单渠道每 60 秒最多 5 次（`429`），异常一律返回脱敏 `502` 且不在响应或日志中记录 Webhook URL、Token、签名密钥或 SMTP 密码；（2）`POST /api/research/runtime/refresh` 列入 `tenant_policy._BLOCKED` 且不操作进程或 `3081/8088` 常驻服务；`POST /api/server/discovery-tracking/control` 严格位于网关通配代理尾块之前并受同源、`admin(request)` 与 `X-Research-User-Action: ?1` 门控，主实例 `primary_user_id` 拒绝暂停/恢复（`409 resident_discovery_protected`）；（3）`ext_finance_mcp` 校验仅执行有界握手探活，不轮换或回显 `api_key`；（4）前端所有变更请求统一经 `core.mjs` `api.request` 携带 `X-RWB-Page-User`，`FinGPTWorkspace` 等 React 组件均通过虚拟 DOM 渲染文本并过滤危险链接协议，详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。

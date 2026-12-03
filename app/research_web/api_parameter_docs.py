@@ -33,6 +33,7 @@ DEFAULTS: dict[str, str] = {
     "path:bot_id": "研究机器人 ID",
     "path:brief_id": "热点简报 ID",
     "path:capability_id": "数据能力 ID",
+    "path:channel_id": "投递渠道 ID",
     "path:cid": "能力 ID",
     "path:did": "数据集 ID",
     "path:digest": "插件内容摘要（安装标识）",
@@ -204,6 +205,12 @@ PREFIX_OVERRIDES: tuple[tuple[str, str, str, str], ...] = (
     ("path", "probe_id", "/api/research/local-integrations/", "本机集成探测 ID"),
     ("path", "slug", "/api/research/frameworks/", "研究框架目录中的 slug"),
     ("path", "slug", "/api/research/aihot/topics/", "AI 资讯主题 slug"),
+    (
+        "header",
+        "Idempotency-Key",
+        "/api/research/delivery-channels/",
+        "可选客户端幂等键（8-128位字母数字或 _.:-）；同渠道重放返回既有回执，键冲突返回 409，格式非法返回 400",
+    ),
 )
 
 

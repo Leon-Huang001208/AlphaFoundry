@@ -1006,3 +1006,18 @@ service.send新增显式specialist分支，模型调度仍由DSH执行；Automat
 
 <!-- 2026-12-02 统一 DataHub API 与旧路由下线 -->
 2026-12-02 新增 `GET /api/research/data/tools`、`GET /api/research/data/tools/{tool_name}`、`POST /api/research/data/tools/{tool_name}/execute`、`GET /api/research/data/system/{scope_key}/datasets/{did}/files/{name}` 与 `GET /api/research/data/system/{scope_key}/{did}/export`，同步扩展 `POST /api/research/data/queries` 与 `POST /api/research/internal/data/business-query`；移除 `app/research_web/intel_routes.py`（`/api/research/intel/*`）及旧 `/api/research/market/{refresh,quotes,quotes/export,indices/catalog,analysis,financial-calendar}`，仅保留 `GET /api/research/market`（只读 `{inflight, market_state}` 证人）与 `/api/research/market/portfolios*`；移除 MCP `rwb_datahub_query` / `rwb_datahub_business_query`。OpenAPI 总计 446 个操作，详见 `.ai/reports/2026-12-02-datahub-docs-unification.md`。
+
+<!-- 2026-12-03 UI Phase 2 设置工作台后端 API 闭环 -->
+2026-12-03 新增及扩展 7 项设置与状态管理 HTTP 契约（均已同步登记至 `architecture-map.json`、`api_parameter_docs.py` 与 API Atlas）：
+
+| 方法 | 路径 | 合同与门控 |
+| --- | --- | --- |
+| `DELETE` | `/api/research/delivery-channels/{channel_id}` | `automation/routes.py`：沿用租户隔离；被自动化引用返回 `409 delivery_channel_in_use`，缺/坏 keyring 密钥容错不阻断删除；支持可选 `Idempotency-Key`（格式错误 `400`、键冲突 `409`、重放 `200`、不存在 `404`） |
+| `POST` | `/api/research/delivery-channels/{channel_id}/test` | `automation/routes.py`：要求 `X-Research-User-Action: ?1`（`403 delivery_channel_test_not_admitted`）、可选 `Idempotency-Key`、5 次/60s 滑窗限流（`429`）、DNS-rebinding-safe SSRF IP 固定（`422`）及脱敏外发错误（`502`，零 URL/密钥回显） |
+| `GET` | `/api/research/appearance` | `main.py`：返回当前账号 `AppearanceStateDoc`（`preferences` 7 项枚举、`customized`、`updated_at`）；多用户模式经 `/api/research/{path:path}` 代理按账号自动隔离 |
+| `PUT` | `/api/research/appearance` | `main.py`：严格 `AppearanceUpdate`（`extra="forbid", strict=True`，拒绝显式 `null`），支持 `reset: true` 重置默认值并更新 `updated_at` |
+| `POST` | `/api/research/data/sources/{source_id}/configuration/verify` | `datahub/routes.py`：扩展支持 `ext_ths` 与 `ext_finance_mcp`（需 `X-Research-User-Action: ?1`）；`ext_finance_mcp` 仅执行有界 MCP 握手与工具列表探活，不下载业务数据、不轮换密钥 |
+| `POST` | `/api/research/runtime/refresh` | `main.py`：加入 `tenant_policy._BLOCKED`（租户 `403`），要求 `X-Research-User-Action: ?1`（`403 runtime_refresh_not_admitted`）；仅执行进程内连接/目录/本机集成与模型摘要刷新，不启停进程或触碰 `3081/8088` |
+| `POST` | `/api/server/discovery-tracking/control` | `multiuser/gateway.py`（位于通配代理尾块之前）：仅 `admin(request)` + `X-Research-User-Action: ?1`，严格校验 `action=refresh_status\|pause\|resume`；对 `primary_user_id` 执行 `pause`/`resume` 返回 `409 resident_discovery_protected`，对托管非主账号安全更新受控状态 |
+
+详见 `.ai/reports/2026-12-03-research-web-ui-phase2.md`。
