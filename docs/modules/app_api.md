@@ -25,9 +25,10 @@ API routes should be thin and delegate business logic to `services`.
 Purpose:
 
 - Creates and configures the FastAPI application lifecycle.
-- Performs startup health initialization and registers API routes.
+- Performs startup health initialization and registers `/api/*` backend routes, `/_version`, and `/health`.
+- Phase 4（2026-12-03）随历史 `app/web/` 与桌面端整体退场移除了 `_web_dir` / `_static_dir` / `_templates_dir`、`NoCacheStaticFiles`、`/static` 静态挂载及 `GET /` HTML 模板路由（访问 `/` 与 `/static/*` 返回 `404`），仅保留后端 API 与健康/版本检查端点。
 - Returns only the stable `ready` or `unavailable` persistence state from `/health`; underlying database exceptions remain in server-side structured logs rather than HTTP responses.
-- In an explicit `RESEARCH_PREVIEW=1` desktop process, preserves the readiness contract but skips schema initialization and automatic Wind/market/crawl background services, so branch acceptance does not mutate the shared runtime.
+- When `RESEARCH_PREVIEW=1` is explicitly set, preserves the readiness contract but skips schema initialization and automatic Wind/market/crawl background services, so isolated acceptance does not mutate shared runtime state.
 
 Update this section when:
 
@@ -529,6 +530,7 @@ The DSH callback accepts a strict, sanitized metadata envelope. Raw assistant/us
 
 ## Recent Changes
 
+- **2026-12-03 (Phase 4)**: 移除 `app/api/main.py` 中指向已退役 `app/web/` 的 `NoCacheStaticFiles`、`/static` 静态挂载与 `GET /` 模板路由（及相关未使用导入），保留 `/_version`、`/health` 与全量 `/api/*` 后端业务路由；同步新增 `tests/unit/test_api.py::test_legacy_web_routes_retired`。
 - 2026-06-04: 收敛 API 路由层 mypy 历史债务，补齐上传流、监控响应、模板 section 拼装的显式类型，保持现有请求/响应行为不变。
 
 受管 FinGPT 切换完成后，旧版 Web 的 `/api/v2/fingpt/health` 返回退役状态和已配置的私网 `research_web_url`。旧预设任务创建、执行和旧启动票据消费返回 410。切换期间或记录无法核验时返回 503。历史查询和已发生的 DSH 回执同步沿原接口。

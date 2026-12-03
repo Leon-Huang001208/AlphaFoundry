@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "unchanged",
-  "summary": "根 README 未受 DataHub Channels Phase 2（DSH 52 工具收敛、能力/QA/UI 对齐与 ./rwb data CLI 迁移及文档中心 SSOT 同步）影响，产品定位、安装命令与常规 Web 启动入口保持准确。",
-  "reason": "Phase 2 将内部 DSH 运行时（public-data.mjs、guard.mjs、launch_runtime.py）、能力中心/QA/目录 UI 与 ./rwb data CLI 统一至既有 7 域 52 个规范 Wind 工具契约，并同步更新参考手册与模块文档；根 README 已涵盖 52 业务工具与安装/Web 启动入口且未包含已退役连接器命令或旧 datahub_* 列表，无需修改根 README。"
+  "disposition": "updated",
+  "summary": "根 README 已同步更新第四阶段（Phase 4）桌面端打包（src-tauri/、desktop/、scripts/desktop/、desktop-{verify,release}.yml）与历史 app/web/ 整体退役说明，明确当前产品为纯 Web-only Research Web，旧 app.api.main:app 仅保留 /health、/_version 与 /api/* 后端接口。",
+  "reason": "Phase 4 同步移除桌面端打包资产、app/web/ 剩余 22 个文件与 app/api/main.py 中的 GET / 和 /static 路由，并更新 package.json；按 .agents/project-constraints.mjs 的 readmeReview 契约复核并更新 README.md 中的当前交付面、历史功能与 Web-only 边界表述，安装命令与 Research Web 启动入口保持不变。"
 }

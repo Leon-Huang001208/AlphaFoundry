@@ -33,7 +33,7 @@ AI资讯自主化本轮在隔离实例接入原版API/worker与独立库，保�
 
 私网邀请制服务器从[安装说明](research-web-installation.md#私网邀请制多用户macos-native)进入，账号/代理 API、逐用户存储和同 UID 信任边界均复用现有架构章节。该显式 macOS Native 入口拥有独立网关，架构门禁会验证实际 CLI 装配后收录其声明；不能仅将任意未挂载路由加入清单绕过检查。
 
-本页是仓库文档的唯一人工导航入口。项目当前交付面是 Research Web；旧 FastAPI／PostgreSQL、桌面壳和历史实施方案仍可检索，但不会与现役产品并列。
+本页是仓库文档的唯一人工导航入口。项目当前交付面是 Web-only Research Web；旧 FastAPI 后端接口（`app/api/`）和历史实施方案仍可检索，历史桌面壳与 `app/web/` 已于 2026-12-03 整体退役，不会与现役产品并列。
 
 Research Web 当前安装说明区分 Native 与 Docker：两者复用产品数据与研究接口，安装身份、
 运行状态和凭据分别管理。Docker 的构建、健康及 Windows 支持状态应以
@@ -82,7 +82,7 @@ Research Web 当前安装说明区分 Native 与 Docker：两者复用产品数�
 - [参考入口](REFERENCE.md)：当前 CLI、API Atlas、生成索引与兼容平台参考。
 - [文件指南兼容入口](FILE_GUIDE.md)：旧文件级手册的退役说明与替代入口。
 - [Research Web 文档门禁](research-web-documentation.md)：架构清单、图文检查和安全 Web 入口。
-- [前端工作流](frontend/FRONTEND_WORKFLOW.md)：旧兼容 UI 的前端约定；Research Web 以 `app/research_web/ui/` 和其专项文档为准。
+- [前端工作流](frontend/FRONTEND_WORKFLOW.md)：历史前端约定兼容参考；现役 Research Web 以 `app/research_web/ui/`、`app/research_web/ui_frontend/` 和其专项文档为准（`app/web/` 已于 2026-12-03 整体退役）。
 
 ## 运维
 
@@ -90,7 +90,7 @@ Research Web 当前安装说明区分 Native 与 Docker：两者复用产品数�
 - [GitHub Actions 额度治理](actions-budget.md)：免费分钟、冻结状态、macOS 自动门、Windows 真机 dispatch 的 GitHub CI 及独立实机证据边界。
 - [备份、恢复与迁移](backup_restore.md)：当前 Research Web 数据目录、迁移和凭据边界。
 - [Research Web 文件交付](research-web-delivery.md)：产物格式、校验和交付状态。
-- [桌面打包历史](desktop_packaging.md)：只有明确重启桌面工作时才适用的跨平台门禁。
+- [桌面打包历史（已退役）](desktop_packaging.md)：2026-12-03 Phase 4 已正式退役桌面壳、sidecar 与桌面 CI 的历史说明。
 
 ## 参考与生成物
 

@@ -423,15 +423,6 @@
           "generic"
         ],
         "value": "python scripts/generate_py_file_index.py --check"
-      },
-      "desktop-packaging": {
-        "level": "L4",
-        "lane": "local",
-        "gate": "merge",
-        "platforms": [
-          "generic"
-        ],
-        "value": "docs/desktop_packaging.md"
       }
     },
     "ci": {
@@ -471,15 +462,6 @@
         ],
         "value": ".github/workflows/research-web-docker.yml#docker-runtime"
       },
-      "native-windows-desktop": {
-        "level": "L4",
-        "lane": "ci",
-        "gate": "merge",
-        "platforms": [
-          "windows"
-        ],
-        "value": ".github/workflows/desktop-verify.yml#windows-2022"
-      },
       "research-web-windows-verify": {
         "level": "L4",
         "lane": "ci",
@@ -488,28 +470,9 @@
           "windows"
         ],
         "value": ".github/workflows/research-web-windows-verify.yml#windows-2022"
-      },
-      "native-macos-desktop": {
-        "level": "L4",
-        "lane": "ci",
-        "gate": "merge",
-        "platforms": [
-          "macos"
-        ],
-        "value": ".github/workflows/desktop-verify.yml#macos-14"
       }
     },
     "realMachine": {
-      "windows-desktop-installation": {
-        "level": "L4",
-        "lane": "real-machine",
-        "gate": "release",
-        "platforms": [
-          "windows",
-          "real-machine-required"
-        ],
-        "value": "docs/desktop_packaging.md#windows-real-machine-smoke"
-      },
       "macos-native-research-web": {
         "level": "L4",
         "lane": "real-machine",
@@ -1018,21 +981,18 @@
       "realMachine": []
     },
     {
-      "id": "desktop",
+      "id": "platform-settings-and-wind",
       "risk": "full-delivery",
       "minimumLevel": "L4",
-      "reason": "desktop_change",
+      "reason": "platform_settings_and_wind_change",
       "impact": [
-        "desktop-platform"
+        "platform-settings",
+        "wind-adapter"
       ],
       "coupling": "high",
       "match": {
         "files": [],
         "prefixes": [
-          "src-tauri/",
-          "desktop/",
-          "scripts/desktop/",
-          "services/desktop_platform/",
           "data_layer/adapters/wind/",
           "core/settings/"
         ],
@@ -1042,21 +1002,21 @@
       "platforms": [
         "macos",
         "windows",
-        "cross-platform",
-        "real-machine-required"
+        "cross-platform"
       ],
-      "tests": [],
+      "tests": [
+        "research-web-verification-full"
+      ],
       "documentation": [
-        "desktop-packaging"
+        "documentation-governance",
+        "python-file-index"
       ],
       "ci": [
         "project-constraints",
-        "native-macos-desktop",
-        "native-windows-desktop"
+        "research-web-checks",
+        "research-web-windows-verify"
       ],
-      "realMachine": [
-        "windows-desktop-installation"
-      ]
+      "realMachine": []
     },
     {
       "id": "contract",
@@ -1184,10 +1144,8 @@
       "match": {
         "files": [
           "package-lock.json",
-          "pnpm-lock.yaml",
           "yarn.lock",
-          "uv.lock",
-          "src-tauri/Cargo.lock"
+          "uv.lock"
         ],
         "prefixes": [],
         "segments": [],
@@ -1274,8 +1232,6 @@
           "tests/javascript/verification_delivery_summary.test.mjs",
           "tests/javascript/verification_platform_task_entry.test.mjs",
           ".agents/research-web-stage.json",
-          ".github/workflows/desktop-release.yml",
-          ".github/workflows/desktop-verify.yml",
           ".github/workflows/research-web-bootstrap.yml",
           ".github/workflows/research-web-docker.yml",
           ".github/workflows/research-web-tabbit.yml",
@@ -1823,8 +1779,7 @@
       "match": {
         "files": [],
         "prefixes": [
-          "app/research_web/",
-          "app/web/"
+          "app/research_web/"
         ],
         "excludePrefixes": [
           "app/research_web/datahub/"

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
+import {planVerification} from "../../scripts/plan_verification.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const plannerPath = path.join(repositoryRoot, "scripts/plan_verification.mjs");
@@ -156,17 +157,49 @@ test("case G keeps required generic CI NOT_RUN and blocks merge readiness", t =>
   assert.equal(verdict.releaseReady, false);
 });
 
-test("case H separates passed Windows CI from manual real-machine release evidence", t => {
-  const plan = planFor(["src-tauri/tauri.conf.json"]);
+function realMachineFixture(t, mutateReceipt) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rwb-verification-receipt-"));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  fs.mkdirSync(path.join(root, "logs"), {recursive: true});
+  fs.mkdirSync(path.join(root, ".agents"), {recursive: true});
+  const policy = JSON.parse(
+    fs.readFileSync(path.join(repositoryRoot, ".agents/verification-policy.json"), "utf8"),
+  );
+  const windowsRule = policy.rules.find(rule => rule.id === "research-web-installation-windows");
+  assert.ok(windowsRule);
+  windowsRule.realMachine = ["macos-native-research-web"];
+  fs.writeFileSync(path.join(root, ".agents/verification-policy.json"), `${JSON.stringify(policy, null, 2)}\n`);
+
+  const plan = planVerification({projectRoot: root, changedFiles: ["setup-web.cmd"]});
   const receipt = validReceipt(plan);
-  assert.equal(receipt.external.find(item => item.id === "native-windows-desktop")?.status, "PASS");
+  if (mutateReceipt) mutateReceipt(receipt);
+  for (const item of [
+    ...receipt.executed,
+    ...receipt.external,
+    ...(receipt.realMachine ?? []),
+  ]) {
+    const evidencePath = path.join(root, item.evidence);
+    fs.mkdirSync(path.dirname(evidencePath), {recursive: true});
+    if (!fs.existsSync(evidencePath)) fs.writeFileSync(evidencePath, `${item.id}\n`);
+  }
+  fs.writeFileSync(path.join(root, "plan.json"), `${JSON.stringify(plan, null, 2)}\n`);
+  fs.writeFileSync(path.join(root, "receipt.json"), `${JSON.stringify(receipt, null, 2)}\n`);
+  return {root, plan, receipt};
+}
+
+test("case H separates passed Windows CI from manual real-machine release evidence", t => {
+  const livePlan = planFor(["setup-web.cmd"]);
+  assert.equal(livePlan.ci.some(item => item.id === "research-web-windows-verify"), true);
+  assert.deepEqual(livePlan.realMachine, []);
+
+  const {root, receipt} = realMachineFixture(t);
+  assert.equal(receipt.external.find(item => item.id === "research-web-windows-verify")?.status, "PASS");
   assert.deepEqual(receipt.realMachine, [{
-    id: "windows-desktop-installation",
+    id: "macos-native-research-web",
     status: "MANUAL_REQUIRED",
-    evidence: "logs/windows-desktop-installation-manual-required.log",
+    evidence: "logs/macos-native-research-web-manual-required.log",
   }]);
 
-  const {root} = fixture(t, {plan, receipt});
   const verdict = success(run(root));
   assert.equal(verdict.result, "PASS");
   assert.equal(verdict.mergeReady, true);
@@ -197,15 +230,14 @@ test("receipt v2 rejects noncanonical and false-positive status projections", t 
 });
 
 test("real-machine PASS requires regular evidence", t => {
-  const plan = planFor(["src-tauri/tauri.conf.json"]);
-  const receipt = validReceipt(plan);
-  receipt.realMachine[0].status = "PASS";
-  receipt.realMachine[0].evidence = "logs/windows-real-machine-pass.log";
-  receipt.uncoveredRisks = receipt.uncoveredRisks.filter(
-    risk => risk !== "real_machine_manual_required:windows-desktop-installation",
-  );
-  receipt.releaseReady = true;
-  const {root} = fixture(t, {plan, receipt});
+  const {root, receipt} = realMachineFixture(t, (item) => {
+    item.realMachine[0].status = "PASS";
+    item.realMachine[0].evidence = "logs/macos-real-machine-pass.log";
+    item.uncoveredRisks = item.uncoveredRisks.filter(
+      risk => risk !== "real_machine_manual_required:macos-native-research-web",
+    );
+    item.releaseReady = true;
+  });
   fs.rmSync(path.join(root, receipt.realMachine[0].evidence));
   failure(run(root), "RECEIPT_ERROR");
 });

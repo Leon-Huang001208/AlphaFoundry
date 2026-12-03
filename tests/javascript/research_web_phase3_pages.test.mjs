@@ -897,6 +897,35 @@ test('createWorkbench mounts and switches all Phase 3 workspaces, preserves ifra
     assert.equal(intelLinks[0].getAttribute('href'), 'https://example.com/ok');
     assert.equal(intelLinks[0].getAttribute('rel'), 'noopener noreferrer');
 
+    wb.paint({
+      ...makeBaseShell('intel', '#/intel/research-reports'),
+      page: '',
+      intel: intelWorkspaceModel({
+        route: parseRoute('#/intel/research-reports'),
+        intelController: {
+          state: {
+            tab: 'reports',
+            detailId: 'rep-md-1',
+            detailKind: 'report',
+            detail: {
+              id: 'rep-md-1',
+              title: '算力深度研报',
+              content: '| 指标 | 数值 |\n| --- | --- |\n| 算力增速 | 45% |',
+              processing: { status: 'complete', sections: [] },
+            },
+            entries: { reports: { data: { items: [{ id: 'rep-md-1', title: '算力深度研报' }] } } },
+          },
+        },
+      }),
+    });
+    await flush();
+    const mdTableScroll = mainEl.querySelector('.intel-document .market-table-scroll');
+    assert.ok(mdTableScroll, 'SafeMarkdown table must render .market-table-scroll');
+    assert.equal(mdTableScroll.getAttribute('tabindex'), '0');
+    assert.equal(mdTableScroll.getAttribute('role'), 'region');
+    assert.equal(mdTableScroll.getAttribute('aria-label'), 'Markdown 数据表格');
+    assert.ok(mdTableScroll.querySelectorAll('thead th[scope="col"]').length >= 2);
+
     // Discovery drawer + .inert + Escape + focus restoration
     const discoveryTrigger = env.doc.createElement('button');
     discoveryTrigger.id = 'disc-open-btn';
@@ -1114,6 +1143,40 @@ test('createWorkbench mounts and switches all Phase 3 workspaces, preserves ifra
       assert.ok(container.querySelector(expectedChild), `${section} must render ${expectedChild}`);
       assert.equal(container.querySelector('[data-rwb-react-fingpt="true"]'), null, 'OperationsWorkspace must never emit data-rwb-react-fingpt');
     }
+
+    // 4b. Claw schedules (#/claw?view=plans) table keyboard accessibility
+    wb.paint({
+      ...makeBaseShell('claw', '#/claw?view=plans'),
+      page: '',
+      operations: operationsWorkspaceModel({
+        section: 'claw-views',
+        route: parseRoute('#/claw?view=plans'),
+        catalog: {
+          capabilities: [],
+          tools: [],
+          automations: [
+            {
+              id: 'auto-1',
+              name: '每日收盘跟踪',
+              target_id: 'company-research',
+              target_version: 2,
+              schedule: { kind: 'daily', hour: 16, minute: 0 },
+              enabled: true,
+            },
+          ],
+          automationRuns: [],
+        },
+        researchBotsState: { items: [], runs: [], models: [], tools: [], skills: [] },
+        clawWorkspace: { projects: [{ id: 'p-1', name: '项目A' }] },
+      }),
+    });
+    await flush();
+    const clawScheduleScroll = container.querySelector('[data-claw-schedules] .market-table-scroll');
+    assert.ok(clawScheduleScroll, 'Claw schedules must render .market-table-scroll');
+    assert.equal(clawScheduleScroll.getAttribute('tabindex'), '0');
+    assert.equal(clawScheduleScroll.getAttribute('role'), 'region');
+    assert.equal(clawScheduleScroll.getAttribute('aria-label'), '已确认日程');
+    assert.equal(clawScheduleScroll.querySelectorAll('thead th[scope="col"]').length, 6);
 
     // 5. ProgressWorkspace & AccountHistoryWorkspace
     wb.paint({
