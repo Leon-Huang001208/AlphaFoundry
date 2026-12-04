@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受 Batch 2 研究所能力分组元数据、大师视角第三人称口径统一及 industry-research 工具声明补齐影响，产品定位、安装命令与启动入口保持准确。",
-  "reason": "本次改动仅在 app/research_web/capabilities/ 新增 institute.py 分组与可见性投影、在 33 位投资大师 SKILL.md 统一第三人称口径与只读 DataHub 指引，并补齐 industry-research 漏报的 get_stock_financials，未改变根 README 中的产品定位、安装脚本（./setup-web.sh / setup-web.cmd）或启动方式。"
+  "summary": "根 README 未受 Batch 3 前端框架深浅色同步、Operations 原生 Markdown 预览与右下角外部 Harness 悬浮桥接组件影响，产品定位、安装命令与启动入口保持准确。",
+  "reason": "本次改动仅在 app/research_web/frameworks/embeds 与 ui_frontend 内部补齐 7 个框架主题同步、替换 Operations 报告 iframe 为 SafeMarkdown 并新增纯前端右下角外部 Harness 桥接悬浮组件，未改变根 README 中的产品定位、安装脚本或启动方式。"
 }
