@@ -1006,6 +1006,8 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
         "预期差与事件定价",
         "政治与政策分析",
         "跨市场比较",
+        "个股多维共振分析",
+        "风格·行业·多因子轮动配置框架",
     }
     assert all(r["source"] == "builtin" and r["version"] == 1 for r in rows)
     workflows = client.get("/api/research/workflows").json()["items"]
