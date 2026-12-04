@@ -231,7 +231,7 @@ def test_six_unique_builtin_packages_are_admitted_discoverable_and_disabled(tmp_
         for cid, row in rows.items()
         if not str(row.get("category", "")).startswith("投资大师 · ")
     }
-    assert len(core_rows) == 42  # Thirty original Skills, nine packs and three owned methods.
+    assert len(core_rows) == 50  # Includes the eight market analysis Skills.
     assert {"owned-company-evidence", "owned-news-evidence", "owned-research-prep"} <= rows.keys()
     assert sum(cid.startswith("research-pack-") for cid in rows) == 9
     for slug in SLUGS:
