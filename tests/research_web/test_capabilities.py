@@ -1166,7 +1166,7 @@ def test_specialist_seed_metadata_boundaries_and_existing_contracts(api):
             "行业研究",
             "行业",
             ["docx", "html", "xlsx"],
-            ["research_run_script", "get_financial_news"],
+            ["research_run_script", "get_financial_news", "get_stock_financials"],
         ),
         "fund-evaluation": (
             "基金评价",
