@@ -14,3 +14,9 @@
 - **Phase 2**：接入 7 个免密钥海外/科技公开源与 3 个原外部数据源到 DataHub，建立第 9 域 `industry_alt_data`（共 9 域 63 业务工具 / 73 MCP 工具）。
 - **Phase 3**：构建专题看板引擎 `finboard`、Obsidian 增量知识库 `llm_wiki`、Excel 财务模型更新器 `model_updater`（对接 `ExcelRelayClient`）及 `gjquant` 因子库校验。
 - **Phase 4**：重构 4 个垂直投研技能（`kb_classify`、`wyckoff`、`announcements_lhb`、`investment_masters`）至 DataHub，新增 13 套清洗版投资框架及动态路由演化引擎 `framework_evolution`，以及独立上下文 R1–R10 量化合规审计与单次释放样本外门禁 `quant_audit`。
+
+## 2026-12-04 实盘协议校准
+
+- `providers_gjresearch.py` 补齐 `capability_version` 动态获取/缓存与失配重刷、`data.table_detail` 公开字段自动解析缓存、`payload.result` 解包，以及期货/期权/宏观真实表名映射。
+
+Product-Progress: not-required — 仅校准 ext_gjresearch 适配器上游协议与表名映射，无新增产品能力或页面变化。

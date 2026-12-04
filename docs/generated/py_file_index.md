@@ -5454,6 +5454,9 @@ Functions:
   - Normalize heterogeneous GJ-Research capability responses into row lists.
 - `_build_capability_call`
   - Map a DataHub BusinessQuery onto a GJ-Research MCP meta-tool call.
+- `_is_version_mismatch`
+- `_execute_with_version_refresh`
+- `_resolve_table_fields`
 - `_call_mcp`
 - `fetch`
   - Execute a read-only GJ-Research MCP query with strict PIT and size gates.

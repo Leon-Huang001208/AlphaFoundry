@@ -276,3 +276,5 @@ FinGPT 隔离验收拒绝未核价的新查询，已冻结的市场资料仍可�
 
 <!-- sync-note -->
 > **2026-12-03（GJ-Research Phase 1–4）：核对 DataHub 新增适配器均走统一冻结快照通道，不改动 Market Store 存储表结构与读写隔离。**
+
+> **2026-12-04（ext_gjresearch 实盘校准）：providers_gjresearch.py 新增 capability_describe 动态 capability_version 缓存与重刷、data.table_detail 公开字段自动解析缓存、payload.result 解包及 321 表真实期货/宏观表名对齐，已于 macOS 本机实测验证。**
