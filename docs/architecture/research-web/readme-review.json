@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受 ext_gjresearch 适配器实盘协议校准（动态 capability_version、table_detail 字段缓存与表名对齐）影响，产品定位与入口保持准确。",
-  "reason": "仅校准 app/research_web/datahub/providers_gjresearch.py 内部上游 MCP 调用协议与表名映射，未改变根 README 中的产品定位、安装命令或启动入口。"
+  "summary": "根 README 未受 Batch 2 研究所能力分组元数据、大师视角第三人称口径统一及 industry-research 工具声明补齐影响，产品定位、安装命令与启动入口保持准确。",
+  "reason": "本次改动仅在 app/research_web/capabilities/ 新增 institute.py 分组与可见性投影、在 33 位投资大师 SKILL.md 统一第三人称口径与只读 DataHub 指引，并补齐 industry-research 漏报的 get_stock_financials，未改变根 README 中的产品定位、安装脚本（./setup-web.sh / setup-web.cmd）或启动方式。"
 }

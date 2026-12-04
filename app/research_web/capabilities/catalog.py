@@ -28,6 +28,7 @@ from pydantic import ValidationError
 
 from core.observability import get_logger
 
+from .institute import INSTITUTE_GROUPS, resolve_institute_metadata
 from .methods import ReasoningMethodSpec
 from .models import CapabilityError, Metadata, Step, data_preflight, issue
 from .pack_resources import verify_pack_manifest
@@ -1409,6 +1410,11 @@ class CapabilityCatalog:
             "has_draft": row["has_draft"],
             "updated_at": row["updated_at"],
             "builtin": row["source"] == "builtin",
+            **resolve_institute_metadata(
+                row["id"],
+                kind=row["kind"],
+                category=str(metadata.get("category", "")),
+            ),
         }
         if row["kind"] == "method":
             result["method_spec"] = copy.deepcopy((active or draft).get("method_spec"))
@@ -1423,6 +1429,7 @@ class CapabilityCatalog:
                 for row in self.data["items"].values()
                 if kind is None or row["kind"] == kind
             ],
+            "institute_groups": [dict(group) for group in INSTITUTE_GROUPS],
             "publication_uncertain": bool(self.data.get("pending")),
         }
 
