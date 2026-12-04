@@ -29,10 +29,10 @@ function event(type, { matches = '', action = '', id = '', value = '', key = '',
 
 test('canonical discovery route is first intelligence tab and existing defaults stay valid', () => {
   assert.equal(parseRoute('#/intel/discovery').intelTab, 'discovery');
-  assert.equal(parseRoute('#/intel/overview').intelTab, 'overview');
-  assert.equal(parseRoute('#/intel/unknown').intelTab, 'overview');
+  assert.equal(parseRoute('#/intel/timeline').intelTab, 'timeline');
+  assert.equal(parseRoute('#/intel/unknown').intelTab, 'discovery');
   const html = renderIntelligenceNavigation('discovery');
-  assert.ok(html.indexOf('#/intel/discovery') < html.indexOf('#/intel/hot'));
+  assert.ok(html.indexOf('#/intel/discovery') >= 0);
   assert.match(html, /href="#\/intel\/discovery" class="active" aria-current="page"/);
 });
 test('opening discovery only reads feed and tracking state; no research or model admission', async () => {

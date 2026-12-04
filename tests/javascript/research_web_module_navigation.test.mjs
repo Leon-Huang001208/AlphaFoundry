@@ -19,7 +19,7 @@ test('every canonical business module has secondary navigation and a current des
   }
 });
 test('legacy routes map to canonical module and active section', () => {
-  for (const [href, key] of [['#/automations','automations'],['#/skills?view=plans','automations'],['#/workbench/funds','assets'],['#/workbench/industry','intel'],['#/simulation/scores','simulation']]) {
+  for (const [href, key] of [['#/automations','skills'],['#/skills?view=plans','skills'],['#/workbench/funds','assets'],['#/workbench/industry','intel'],['#/simulation/scores','simulation'],['#/aihot/daily','intel'],['#/operations','settings'],['#/progress','settings']]) {
     const r = parseRoute(href); assert.equal(moduleKey(r), key); assert.equal(secondaryEntries(r).filter(x => x.active).length, 1, href);
   }
 });
@@ -43,7 +43,7 @@ test('market sidebar preserves discoverable destinations when duplicate inner ta
 });
 test('progress navigation preserves compatible filters and clears incompatible detail/month', () => {
   const items = secondaryEntries(parseRoute('#/progress?status=developing&module=产品体验&item=feature-id&month=2026-11'));
-  const target = parseRoute(items[1].href);
+  const target = parseRoute(items.find(x => x.id === 'changelog').href);
   assert.equal(target.progressTab, 'changelog'); assert.equal(target.progressModule, '产品体验');
   assert.equal(target.progressItem, ''); assert.equal(target.progressMonth, '');
 });
@@ -82,13 +82,15 @@ test('secondary focus wraps without making the persistent primary part of the tr
   pane.ownerDocument.activeElement=first;trapSecondaryFocus({key:'Tab',shiftKey:true,preventDefault(){}},{querySelector:()=>pane});assert.equal(focused,'last');
 });
 
-test('Research Bot navigation honors known disablement and retains local legacy compatibility', async () => {
+test('Research Bot is removed from primary rail while secondary intel hides unconfigured external services', async () => {
   const { renderPrimaryRail } = await import('../../app/research_web/ui/shell.mjs');
   const route = parseRoute('#/research-bots');
-  assert.match(renderPrimaryRail({ route }), /href="#\/research-bots" class="rail-link active"/);
-  assert.match(renderPrimaryRail({ route, runtime: { research_bot: { configuration: 'available' } } }), /href="#\/research-bots"/);
-  for (const configuration of ['disabled_service_only', 'disabled_tenant', 'disabled_automation']) {
-    assert.doesNotMatch(renderPrimaryRail({ route, runtime: { research_bot: { configuration } } }), /href="#\/research-bots"/);
-  }
-  assert.doesNotMatch(renderPrimaryRail({ route, account: { role: 'admin', primary: true } }), /href="#\/research-bots"/);
+  assert.doesNotMatch(renderPrimaryRail({ route }), /href="#\/research-bots"/);
+  const intelDefault = secondaryEntries(parseRoute('#/intel/discovery'));
+  assert.equal(intelDefault.some(x => x.id === 'hot'), false);
+  assert.equal(intelDefault.some(x => x.id === 'aihot'), false);
+  assert.equal(intelDefault.some(x => x.id === 'events'), false);
+  const intelEnabled = secondaryEntries(parseRoute('#/intel/discovery'), { hotReady: true, aihotReady: true });
+  assert.equal(intelEnabled.some(x => x.id === 'hot'), true);
+  assert.equal(intelEnabled.some(x => x.id === 'aihot'), true);
 });

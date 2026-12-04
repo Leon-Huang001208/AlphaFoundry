@@ -423,8 +423,8 @@ test('slash keyboard selection consumes arrows, Enter and Escape without acciden
 });
 
 test('shell has visible navigation, rail search and mobile close with no empty landing panel', () => {
-  const rail = shell.renderPrimaryRail({ page: 'fingpt' });
-  assert.match(rail, /class="rail-label">FinGPT/);
+  const rail = shell.renderPrimaryRail({ page: 'market' });
+  assert.match(rail, /class="rail-label">市场看板/);
   assert.match(rail, /rail-mobile-close.*aria-label="关闭导航"/);
   assert.doesNotMatch(shell.renderTopbar({}), /data-toggle-search/);
   assert.match(rail, /data-toggle-search/);

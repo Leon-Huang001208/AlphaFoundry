@@ -5,7 +5,7 @@ import { assetNewsCode, cleanAsset } from './asset-navigation.mjs';
 
 const text = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const shSzAsset = code => /^6\d{5}$/.test(code) ? `${code}.SH` : /^(00|30)\d{4}$/.test(code) ? `${code}.SZ` : null;
-const sourceURL = value => { const url = safeURL(typeof value === 'string' && value.startsWith('/vibe-research/') ? `http://47.92.168.126${value}` : value); return url && /^https?:\/\//.test(url) ? url : null; };
+const sourceURL = value => { const url = safeURL(typeof value === 'string' ? value : ''); return url && /^https?:\/\//.test(url) ? url : null; };
 export function createAssetNewsController({ fetcher = (...args) => fetch(...args), onChange = () => {}, account = () => globalThis.__RWB_USER_ID__ || 'local', timeoutMs = 20000, now = () => Date.now() } = {}) {
   const state = { asset: '', assetType: 'stock', view: '', status: 'idle', items: [], error: '', limit: 20, selected: 0, retrievedAt: null };
   const cache = new Map(); let generation = 0; let abort; let owner = account();

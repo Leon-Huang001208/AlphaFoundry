@@ -1,5 +1,7 @@
 # Research Web 前端
 
+> **2026-12-04 Batch 1 前端信息架构瘦身与假入口清理**：主导航 `PRIMARY_NAVIGATION` 收口为 6 个高频核心入口（市场看板、资产终端、情报中心、逻辑与指标看板、量化与策略、研究所与能力），将「运行与用量」「研发进展」收进设置二级导航；移除纯空壳 `#/intel/events` 与前端硬编码 `http://47.92.168.126` 外部情报 Tab，默认落入 `#/intel/discovery`，未就绪的独立外部服务（Hot / AI 资讯）默认不在导航占坑；单用户模式下访问 `#/account` 自动回退 `#/settings/general`；`shell-dist` 缺失时在降级页顶部展示显式警告横幅，停止静默降级。原外部情报站底层 34 个公开源与 9 个社媒账号清单已归档于 [vibe-research-extracted-sources.md](manual/vibe-research-extracted-sources.md)。
+
 文档中心的「技能参考 → 投资大师 · 国外」收录威廉·欧奈尔 CAN SLIM 研究视角。页面搜索支持中英文姓名和 CAN SLIM。能力中心从内置种子发布同一 Skill，选择后按会话冻结版本读取方法和案例。
 
 > **2026-12-03 Phase 2 能力与数据目录空 `tool_id` 守卫**：`data-catalog.mjs`、`capability-workspace.mjs` 与 `capability-actions.mjs` 统一校验 `Boolean(item.tool_id)`；对无对应 DSH 业务工具的能力（如 `database_schema`，`CAPABILITY_PRIMARY_TOOL["database_schema"] == ""`）隐藏空 `<code></code>` 标签并禁用「放入研究草稿」操作，防止空工具名注入草稿。

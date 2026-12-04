@@ -21,8 +21,8 @@ test('business routes retain backend sections and fall back within their module'
   }
   assert.equal(parseRoute('#/intel/search?kind=research').intelTab, 'search');
   assert.equal(parseRoute('#/intel/search?kind=research').searchKind, 'research');
-  assert.equal(parseRoute('#/intel/search/unknown?kind=research').intelTab, 'overview');
-  assert.equal(isDataWorkspaceRoute(parseRoute('#/intel/overview')), false);
+  assert.equal(parseRoute('#/intel/search/unknown?kind=research').intelTab, 'discovery');
+  assert.equal(isDataWorkspaceRoute(parseRoute('#/intel/discovery')), false);
   assert.equal(isDataWorkspaceRoute(parseRoute('#/frameworks/gold?tab=drivers')), false);
   assert.equal(parseRoute('#/frameworks/gold?tab=drivers').frameworkTab, 'drivers');
   assert.equal(parseRoute('#/workbench').section, 'assets');
@@ -60,16 +60,15 @@ test('primary navigation exposes one active entry per business module in the agr
   const { parseRoute } = await import(new URL('core.mjs', root));
   const shell = await import(new URL('shell.mjs', root));
   assert.equal(parseRoute('#/operations').page, 'operations');
-  const labels = ['FinGPT', 'Claw', '报告生产', 'Research Bot', '全市场概览', '资产观察', '研究情报', 'AI 资讯', '研究框架', '策略模拟', '能力中心', '定时任务', '运行与用量'];
+  const labels = ['市场看板', '资产终端', '情报中心', '逻辑与指标看板', '量化与策略', '研究所与能力'];
   const rail = shell.renderPrimaryRail(parseRoute('#/assets'));
   assert.deepEqual([...rail.matchAll(/class="rail-label">([^<]+)<\/span>/g)].map(item => item[1]).slice(0, labels.length), labels);
   for (const [hash, activeHref] of [
-    ['#/research-bots', '#/research-bots'],
-    ['#/automations', '#/automations'], ['#/skills?kind=workflow&view=plans', '#/automations'],
-    ['#/skills?kind=plugin', '#/skills'], ['#/claw?view=plans', '#/claw'],
-    ['#/assets', '#/assets'], ['#/assets/indexes', '#/assets'], ['#/assets/funds', '#/assets'], ['#/assets/bonds', '#/assets'], ['#/intel/search?kind=research', '#/intel/overview'],
-    ['#/intel/hot', '#/intel/overview'], ['#/frameworks/gold', '#/frameworks'], ['#/simulation/etf', '#/simulation/etf'],
-    ['#/workbench/assets', '#/assets'], ['#/workbench/industry', '#/intel/overview'], ['#/workbench/etf-paper', '#/simulation/etf'],
+    ['#/automations', '#/skills'], ['#/skills?kind=workflow&view=plans', '#/skills'],
+    ['#/skills?kind=plugin', '#/skills'],
+    ['#/assets', '#/assets'], ['#/assets/indexes', '#/assets'], ['#/assets/funds', '#/assets'], ['#/assets/bonds', '#/assets'], ['#/intel/search?kind=research', '#/intel/discovery'],
+    ['#/intel/hot', '#/intel/discovery'], ['#/frameworks/gold', '#/frameworks'], ['#/simulation/etf', '#/simulation/etf'],
+    ['#/workbench/assets', '#/assets'], ['#/workbench/industry', '#/intel/discovery'], ['#/workbench/etf-paper', '#/simulation/etf'],
   ]) {
     const html = shell.renderPrimaryRail(parseRoute(hash));
     const active = [...html.matchAll(/href="([^"]+)" class="rail-link active"/g)].map(item => item[1]);

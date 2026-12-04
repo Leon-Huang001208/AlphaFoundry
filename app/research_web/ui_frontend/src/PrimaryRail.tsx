@@ -84,13 +84,6 @@ export function PrimaryRail({ page, links, account = null }: PrimaryRailProps) {
         ))}
       </div>
       <div className="navigation-footer">
-        <RailLink
-          href="#/progress"
-          extra="rail-progress"
-          title="研发进展"
-          glyphName="milestones"
-          active={page === 'progress'}
-        />
         {account ? (
           <button
             type="button"

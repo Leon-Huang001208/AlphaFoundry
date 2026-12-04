@@ -56,9 +56,9 @@ export function parseRoute(hash = '') {
     route.aihotDate = datePattern.test(params.get('date') || '') ? params.get('date') : null;
   }
   if (page === 'intel') {
-    const tabs = new Set(['discovery', 'hot', 'overview', 'search', 'research-reports', 'investment-news', 'wsc', 'social', 'events', 'signals', 'timeline']);
+    const tabs = new Set(['discovery', 'hot', 'search', 'signals', 'timeline']);
 
-    route.intelTab = !extraSegments.length && tabs.has(sectionSegment) ? sectionSegment : 'overview';
+    route.intelTab = !extraSegments.length && tabs.has(sectionSegment) ? sectionSegment : 'discovery';
     if (route.intelTab === 'search') {
       route.searchKind = Object.hasOwn(searchSections, params.get('kind')) ? params.get('kind') : 'news';
       route.section = searchSections[route.searchKind];

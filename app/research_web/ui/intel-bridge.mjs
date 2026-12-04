@@ -152,22 +152,16 @@ export function intelNavTabs(view, route = {}) {
             ? 'search'
             : view === 'timeline'
               ? 'timeline'
-              : route?.intelTab || 'overview';
+              : route?.intelTab || 'discovery';
   const tabs = [
     ['discovery', '今日发现', '#/intel/discovery'],
-    ['hot', '本地热点与事件', '#/intel/hot'],
     ['signals', '机会与风险', '#/intel/signals'],
     ['search', '主题检索', '#/intel/search'],
-    ...intelTabs.map(([id, label]) => [
-      id,
-      id === 'overview'
-        ? '外部事件总览'
-        : id === 'research-reports'
-          ? '外部研报'
-          : label,
-      `#/intel/${id}`,
-    ]),
+    ...intelTabs.map(([id, label]) => [id, label, `#/intel/${id}`]),
   ];
+  if (view === 'hot' || route?.intelTab === 'hot' || route?.section === 'hot') {
+    tabs.splice(1, 0, ['hot', '本地热点与事件', '#/intel/hot']);
+  }
   return tabs.map(([id, label, href]) => ({
     id,
     label,
@@ -281,6 +275,12 @@ export function projectIntelFeed(intelState = {}, route = {}) {
   const s = intelState || {};
   const knownTabs = new Set([
     ...intelTabs.map(([id]) => id),
+    'overview',
+    'research-reports',
+    'investment-news',
+    'wsc',
+    'social',
+    'events',
     'news',
     'filings',
   ]);

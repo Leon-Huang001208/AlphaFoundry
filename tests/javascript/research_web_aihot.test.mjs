@@ -16,7 +16,7 @@ test('independent daily, weekly, monthly, archive and hot routes', () => {
   assert.equal(parseRoute('#/aihot/weekly?date=2026-W41').aihotDate, '2026-W41');
   assert.equal(parseRoute('#/aihot/monthly?date=2026-09').aihotDate, '2026-09');
   assert.equal(parseRoute('#/aihot/unknown').aihotTab, 'daily');
-  assert.match(renderPrimaryRail({ page: 'aihot' }), /href="#\/aihot\/daily"/);
+  assert.match(renderPrimaryRail({ page: 'aihot' }), /href="#\/intel\/discovery"[^>]*aria-current="page"/);
 });
 
 test('latest page uses upstream edition identity and empty page stays empty', async () => {
