@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "从既有种子注册八个独立股市分析 Skill，复用能力目录、会话快照和文档参考索引。 保留主线的 Phase 4 Web-only 说明。",
-  "reason": "变更只增加分析指令、参考资料和技能元数据，沿用既有准入和来源授权。"
+  "summary": "根 README 未受 GJ-Research MCP 接入、10 个免密钥公开数据源、9 域 63 工具 DataHub 扩展及生产力闭环/框架/量化审计子模块（Phase 1–4）影响，八个股市分析 Skill 也沿用现有能力目录，产品定位、安装命令与启动入口保持准确。",
+  "reason": "本次合并在既有 app/research_web/ 与 DataHub/MCP 边界内新增 ext_gjresearch 及 10 个免密钥公开数据源、扩展至 9 域 63 业务工具与 3 个混合发现元工具，并新增 finboard、llm_wiki、model_updater、research_skills、framework_evolution 与 quant_audit 独立子模块，八个分析 Skill 沿用既有准入和来源授权。以上改动未改变根 README 中的产品定位、安装命令（./setup-web.sh / setup-web.cmd）、启动方式或常规用户入口。"
 }

@@ -530,6 +530,8 @@ MCP_DOMAIN_SPECS = (
     ("financial_docs", "docs", "financial_docs · 公告、资讯与研报"),
     ("economic_data", "economic", "economic_data · 宏观与行业数据"),
     ("analytics_data", "analytics", "analytics_data · 通用结构化取数"),
+    ("derivatives_data", "derivatives", "derivatives_data · 衍生品与大宗商品"),
+    ("industry_alt_data", "industry-alt", "industry_alt_data · 产业链与另类数据"),
 )
 
 MCP_STATUS_BADGE_CLASS = {

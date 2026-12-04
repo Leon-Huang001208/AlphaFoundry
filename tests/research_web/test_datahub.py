@@ -729,7 +729,7 @@ def test_dsh_tool_manifest_has_no_drift_and_preserves_business_fields():
     generated = dsh_tool_definitions()
     assert checked_in == generated
     assert list(checked_in["tools"]) == list(TASKS)
-    assert len(checked_in["tools"]) == 52
+    assert len(checked_in["tools"]) == 63
 
     forbidden = {
         "$defs",
@@ -775,6 +775,7 @@ def test_dsh_tool_manifest_has_no_drift_and_preserves_business_fields():
     assert fin["parameters"]["properties"]["source"]["oneOf"][0]["enum"] == [
         "ext_finance_mcp",
         "ext_daole",
+        "ext_gjresearch",
     ]
     assert fin["parameters"]["properties"]["filters"]["oneOf"][0]["items"]["type"] == "object"
 

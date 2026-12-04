@@ -118,6 +118,20 @@ provider 转发，**OpenBB 不是原始来源**，币种未声明、PIT 与历�
 `https://www.huaanifd.com/finance-data/mcp` 连接八家金融厂商。
 本轮鉴权、五工具发现、八家目录通过；岗底斯 A 股 `600519.SH`、2026-11-16 至 19
 日 K 线实际取得 4 行。行情与投研文本按原工具分别查询，复用本账号客户端令牌。
+
+### 国金金工 GJ-Research MCP（2026-12-03 Phase 1）
+
+`ext_gjresearch` 通过固定 HTTPS Streamable HTTP 入口 `https://gjquant.com.cn/gjresearch/mcp` 接入 DataHub（Bearer Token 由本机 OS Keyring 保管，不写入源码、普通配置或日志）。
+2026-12-03 只读探测核实返回 `gjresearch` v1.30.0（3 元工具、83 项授权能力、321 张表 + 2 研报数据集）：
+- **空白域优先主源**：港股个股与指数（23+3 表，代码规范化为 `hk0700`）、中债估值与可转债（30 表，激活 `bond_data`）、期货与期权衍生品/黄金现货（34+4 表，接入第 8 域 `derivatives_data`）、财联社历史新闻 `cls_news`、国内研报检索与全文 Markdown 读取（`read_research_report`）及外资研报摘要检索（样本 `report_read` 正文为空时显式降级为 `partial` 标注）。
+- **边界与约束**：2026-12-03 晚间复验 `gjquant` 量化因子库已开通（`data.catalog(kind="factor")` 返回 `queryable: true`，如 `Amount_Mean_20D` 等量价因子，更新至 `2026-12-01`）；历史 PIT 与回测等价未逐表核验，`purpose="backtest"` 或带 `as_of` 请求保持 fail-closed 拒绝。
+
+### 免密钥海外、科技链与看板公开源收编（2026-12-03 Phase 2）
+
+通过 `providers_public_phase2.py` 统一收编 10 个免密钥公开 HTTPS 数据源（严格主机白名单防 SSRF、禁止重定向、回测 PIT 保持 fail-closed），确立第 9 域 `industry_alt_data`（共 9 域 63 业务工具）：
+- **海外基本面与纪要**：`ext_sec_edgar`（SEC 官方 10-K/10-Q/XBRL/13F）、`ext_earnings_transcripts`（`get_earnings_transcript` 美/港股业绩电话会纪要）、`ext_fed_text`（美联储与欧央行官方声明/演讲 RSS）。
+- **大宗商品与第 9 域另类/产业链**：`ext_global_commodity`（`get_commodity_fundamentals` 世界银行/CFTC 供需与库存）、`ext_tech_industry`（`get_industry_chain_metrics` AI/半导体供应链指标）、`ext_polymarket`（`get_prediction_market_odds` 预测市场事件概率）、`ext_ici_fund_flows`（`get_global_fund_flows` 美国 ICI 基金资金流）。
+- **原看板外部源收口**：`ext_trading_economics`（财经日历 `scope=trading_economics`）、`ext_sw_crowding`（申万行业拥挤度）、`ext_rss_feeds`（白名单 HTTPS 公开 RSS）。
 目录配置状态不代表各厂商权限和额度均通过；单位、复权、完整历史及 PIT 未认证。
 源码已接入 DataHub，生产启用与正式 WeKnora 调用另验。
 见[金融 MCP 合同](research-web-finance-mcp.md)。

@@ -34,10 +34,10 @@ async function fixture(options = {}) {
     approvalReads(){return approvalReads;},approvalRequests(){return approvalRequests;}};
 }
 
-test('all 52 canonical business tools and only the fixed owned CLS wrapper are registered',async()=>{
+test('all 63 canonical business tools and only the fixed owned CLS wrapper are registered',async()=>{
   const f=await fixture();
-  assert.equal(BUSINESS_TOOL_IDS.length,52);
-  assert.equal(f.tools.size,53);
+  assert.equal(BUSINESS_TOOL_IDS.length,63);
+  assert.equal(f.tools.size,64);
   assert.deepEqual([...f.tools.keys()].sort(),[...BUSINESS_TOOL_IDS,'rwb_query_latest_cls_news'].sort());
   assert.ok(f.tools.has('get_stock_kline'));
   assert.ok(!f.tools.has('research_public_data'));

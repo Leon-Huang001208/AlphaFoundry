@@ -1340,6 +1340,260 @@
         "windows_worker只表示转发已登记，权限和额度以实际查询为准。",
         "保留厂商原字段和MCP结果；单位、复权、完整历史及PIT未核验。"
       ]
+    },
+    {
+      "id": "gjresearch",
+      "name": "国金金工 GJ-Research MCP",
+      "category": "金融数据",
+      "purpose": "通过 Streamable HTTP MCP 访问港股、中债与可转债、期货与期权衍生品、财联社历史新闻、国内研报全文及外资研报摘要。",
+      "endpoints": [
+        {
+          "id": "capability_browse",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "capability_describe",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "capability_execute",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "data_catalog",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        },
+        {
+          "id": "data_query",
+          "url": "https://gjquant.com.cn/gjresearch/mcp",
+          "method": "POST",
+          "auth": {
+            "header": "Authorization",
+            "env": "GJRESEARCH_MCP_TOKEN"
+          }
+        }
+      ],
+      "notes": [
+        "专用 Streamable HTTP MCP 协议适配；Bearer Token 仅由本机 OS Keyring 保管。",
+        "空白域（港股、债券与可转债、衍生品、财联社历史新闻、研报全文/摘要）优先主源，A股重叠域仅作兜底或显式指定。",
+        "历史 PIT 与回测等价未逐表核验，回测用途保持 fail-closed。"
+      ]
+    },
+    {
+      "id": "sec-edgar",
+      "name": "美国 SEC EDGAR 官方披露",
+      "category": "海外基本面与披露",
+      "purpose": "免密钥读取美国上市公司 10-K/10-Q/8-K 申报列表、XBRL 公司财务事实及 13F 机构持仓。",
+      "endpoints": [
+        {
+          "id": "submissions",
+          "url": "https://data.sec.gov/submissions/CIK{cik}.json",
+          "method": "GET"
+        },
+        {
+          "id": "companyfacts",
+          "url": "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json",
+          "method": "GET"
+        },
+        {
+          "id": "fulltext_search",
+          "url": "https://efts.sec.gov/LATEST/search-index",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "SEC 官方免费接口，免 API Key，需携带合规 User-Agent。",
+        "非 PIT 事务快照，回测用途保持 fail-closed。"
+      ]
+    },
+    {
+      "id": "earnings-transcripts",
+      "name": "海外与港股业绩电话会纪要",
+      "category": "文本与纪要",
+      "purpose": "免密钥检索美股与港股上市公司季度业绩电话会纪要列表与公开正文。",
+      "endpoints": [
+        {
+          "id": "transcript_lookup",
+          "url": "https://stockanalysis.com/stocks/{symbol}/transcripts/",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "公开网页只读抓取，受上游页面结构变化影响，仅保留公开可核验原文片段。"
+      ]
+    },
+    {
+      "id": "fed-text",
+      "name": "美联储与欧央行官方政策文本",
+      "category": "宏观与央行文本",
+      "purpose": "免密钥读取美联储 FOMC 声明、会议纪要、官员演讲及欧央行新闻稿 RSS/HTML。",
+      "endpoints": [
+        {
+          "id": "fed_speeches",
+          "url": "https://www.federalreserve.gov/feeds/speeches.xml",
+          "method": "GET"
+        },
+        {
+          "id": "fed_press_monetary",
+          "url": "https://www.federalreserve.gov/feeds/press_monetary.xml",
+          "method": "GET"
+        },
+        {
+          "id": "ecb_press",
+          "url": "https://www.ecb.europa.eu/rss/press.html",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "央行官方公开源，免密钥，保留原始发布时间与链接。"
+      ]
+    },
+    {
+      "id": "global-commodity",
+      "name": "全球大宗商品官方供需与库存",
+      "category": "衍生品与商品",
+      "purpose": "免密钥读取世界银行大宗商品价格、EIA/OPEC/USDA/CFTC 公开库存与供需指标。",
+      "endpoints": [
+        {
+          "id": "worldbank_pink_sheet",
+          "url": "https://api.worldbank.org/v2/country/WLD/indicator/{indicator}?format=json",
+          "method": "GET"
+        },
+        {
+          "id": "cftc_disaggregated",
+          "url": "https://publicreporting.cftc.gov/resource/72hh-3qpy.json",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "官方免密钥公开源；单位与周期随各官方数据集保留原值。"
+      ]
+    },
+    {
+      "id": "tech-industry",
+      "name": "AI 与半导体七层供应链公开指标",
+      "category": "产业链与另类数据",
+      "purpose": "免密钥汇总半导体设备、晶圆代工、存储、服务器算力与云厂资本开支等公开中观指标。",
+      "endpoints": [
+        {
+          "id": "fred_semi_ip",
+          "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}",
+          "method": "GET"
+        },
+        {
+          "id": "sec_capex_facts",
+          "url": "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "聚合官方免密钥统计序列与上市公司 SEC 披露 CapEx 事实。"
+      ]
+    },
+    {
+      "id": "polymarket",
+      "name": "Polymarket 预测市场事件概率",
+      "category": "产业链与另类数据",
+      "purpose": "免密钥读取 Polymarket Gamma API 公开事件与市场隐含概率（降息、宏观、地缘与财报预期）。",
+      "endpoints": [
+        {
+          "id": "markets",
+          "url": "https://gamma-api.polymarket.com/markets",
+          "method": "GET"
+        },
+        {
+          "id": "events",
+          "url": "https://gamma-api.polymarket.com/events",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "公开只读市场预期概率，不代表官方预测或交易建议。"
+      ]
+    },
+    {
+      "id": "ici-fund-flows",
+      "name": "美国 ICI 共同基金与 ETF 资金流",
+      "category": "产业链与另类数据",
+      "purpose": "免密钥读取美国投资公司协会（ICI）公开周度/月度长期共同基金与 ETF 净申赎数据。",
+      "endpoints": [
+        {
+          "id": "weekly_flows",
+          "url": "https://www.ici.org/research/stats/flows",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "官方免密钥公开统计页面，保留发布期与原始口径。"
+      ]
+    },
+    {
+      "id": "trading-economics",
+      "name": "Trading Economics 财经日历",
+      "category": "宏观与行业数据",
+      "purpose": "收编原看板工具外部财经日历来源至 DataHub 统一管理。",
+      "endpoints": [
+        {
+          "id": "calendar",
+          "url": "https://tradingeconomics.com/calendar",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "原 financial-dashboard 外部源收口；公开只读抓取，受上游页面结构约束。"
+      ]
+    },
+    {
+      "id": "sw-crowding",
+      "name": "申万研究行业拥挤度",
+      "category": "指数与板块数据",
+      "purpose": "收编申万研究官网行业交易拥挤度与成交占比监控指标至 DataHub。",
+      "endpoints": [
+        {
+          "id": "industry_crowding",
+          "url": "https://www.swsresearch.com/institute-sw/api/index_publish/current/",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "原 financial-dashboard 外部源收口；保留申万一级行业原始指数与成交字段。"
+      ]
+    },
+    {
+      "id": "rss-feeds",
+      "name": "受控公开 RSS 资讯订阅流",
+      "category": "公告、新闻与研究文档",
+      "purpose": "收编受白名单 HTTPS 主机约束的公开财经/央行 RSS 订阅流至 DataHub。",
+      "endpoints": [
+        {
+          "id": "feed",
+          "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+          "method": "GET"
+        }
+      ],
+      "notes": [
+        "仅允许 HTTPS 白名单公开 RSS 源，禁止内网地址与重定向。"
+      ]
     }
   ],
   "referenceOnly": [

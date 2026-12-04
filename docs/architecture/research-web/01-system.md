@@ -791,3 +791,6 @@ AI 问答候选在现有 Host 内管理账号、证据和回执，通过私有�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对系统拓扑未变，新增 6 个业务子包归属 `datahub` 与 `capabilities` 架构分组，沿用单进程 FastAPI 与只读入站 MCP 架构。**

@@ -189,3 +189,6 @@ issuer/resource、旧授权、批准选材或四项冻结工具。Doctor 只显�
 
 <!-- 2026-12-03 Phase 1 契约所有权与 OAuth 主分级收敛 -->
 2026-12-03 `mcp_facade/tools.py` 保留 7 个 `rwb_*` 只读/控制协议配套工具；主 OAuth 发现范围收敛为 `rwb.read` 与 `rwb.data.configured`（`rwb.data.query` 仅保留作为历史授予兼容别名用于 `status`/`cancel`，暴露 6 个工具，不能静默升权）；`rwb.data.configured` 暴露 7 个 `rwb_*` 协议配套工具及 7 域 52 个业务工具（共 59 个工具），并与 `docs/manual/pages/reference-mcp.md` 保持 1:1 标识符与契约同步。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：入站 MCP 新增 3 个混合发现元工具（`rwb_datahub_browse_domains`、`rwb_datahub_describe_tool`、`rwb_datahub_execute_tool`）与大结果自动落盘摘要；`rwb_datahub_catalog` 在 9 域 63 业务工具超 128 KiB 预算时自动折叠 Schema，沿用既有两级 OAuth scope 与只读冻结快照门禁。**

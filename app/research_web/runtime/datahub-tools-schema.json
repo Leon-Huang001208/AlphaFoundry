@@ -6565,6 +6565,137 @@
         "type": "object"
       }
     },
+    "read_research_report": {
+      "domain": "financial_docs",
+      "capability": "search_research",
+      "description": "按研报编号读取国内研报全文 Markdown 或外资研报长摘要（通过 GJ-Research MCP）。",
+      "business_fields": [
+        "report_id",
+        "report_source"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "report_id": {
+            "description": "研报唯一编号",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "report_source": {
+            "default": "domestic",
+            "description": "国内研报 domestic（支持全文）或外资研报 foreign（摘要）",
+            "enum": [
+              "domestic",
+              "foreign"
+            ],
+            "title": "Report Source",
+            "type": "string"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [
+          "report_id"
+        ],
+        "title": "ResearchReportRead",
+        "type": "object"
+      }
+    },
+    "get_earnings_transcript": {
+      "domain": "financial_docs",
+      "capability": "search_research",
+      "description": "免密钥检索美股或港股上市公司业绩电话会纪要公开内容。",
+      "business_fields": [
+        "asset",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "asset": {
+            "description": "美股或港股代码（如 AAPL.US / 00700.HK）",
+            "title": "Asset",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "title": "EarningsTranscript",
+        "type": "object"
+      }
+    },
     "get_intel_feed": {
       "domain": "financial_docs",
       "capability": "external_data",
@@ -7046,7 +7177,8 @@
             "default": "forexfactory",
             "enum": [
               "forexfactory",
-              "official_schedule"
+              "official_schedule",
+              "trading_economics"
             ],
             "title": "Scope",
             "type": "string"
@@ -7288,7 +7420,8 @@
               {
                 "enum": [
                   "ext_finance_mcp",
-                  "ext_daole"
+                  "ext_daole",
+                  "ext_gjresearch"
                 ],
                 "type": "string"
               },
@@ -7359,6 +7492,799 @@
         },
         "required": [],
         "title": "FinancialData",
+        "type": "object"
+      }
+    },
+    "search_derivatives": {
+      "domain": "derivatives_data",
+      "capability": "derivatives_data",
+      "description": "搜索期货与期权合约、主力映射、到期日及行权价信息。",
+      "business_fields": [
+        "asset_type",
+        "underlying",
+        "exchange",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "asset_type": {
+            "default": "all",
+            "enum": [
+              "futures",
+              "options",
+              "all"
+            ],
+            "title": "Asset Type",
+            "type": "string"
+          },
+          "underlying": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underlying",
+            "default": null
+          },
+          "exchange": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange",
+            "default": null
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "SearchDerivatives",
+        "type": "object"
+      }
+    },
+    "get_futures_kline": {
+      "domain": "derivatives_data",
+      "capability": "derivatives_data",
+      "description": "获取股指、国债或商品期货日线行情与结算价。",
+      "business_fields": [
+        "asset",
+        "start_date",
+        "end_date",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "asset": {
+            "description": "期货合约代码或主力代码",
+            "title": "Asset",
+            "type": "string"
+          },
+          "start_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date",
+            "default": null
+          },
+          "end_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date",
+            "default": null
+          },
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "title": "FuturesKline",
+        "type": "object"
+      }
+    },
+    "get_futures_positions": {
+      "domain": "derivatives_data",
+      "capability": "derivatives_data",
+      "description": "获取期货持仓、会员龙虎榜、仓单及基差数据。",
+      "business_fields": [
+        "asset",
+        "start_date",
+        "end_date",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "asset": {
+            "description": "期货合约代码",
+            "title": "Asset",
+            "type": "string"
+          },
+          "start_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date",
+            "default": null
+          },
+          "end_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date",
+            "default": null
+          },
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "title": "FuturesPositions",
+        "type": "object"
+      }
+    },
+    "get_option_chain": {
+      "domain": "derivatives_data",
+      "capability": "derivatives_data",
+      "description": "获取期权日行情、隐含波动率（IV）、希腊字母与 PCR 数据。",
+      "business_fields": [
+        "underlying",
+        "trade_date",
+        "dataset",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "underlying": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "期权标的或合约代码",
+            "title": "Underlying",
+            "default": null
+          },
+          "trade_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "交易日 YYYY-MM-DD",
+            "title": "Trade Date",
+            "default": null
+          },
+          "dataset": {
+            "default": "option_chain",
+            "enum": [
+              "option_chain",
+              "option_iv"
+            ],
+            "title": "Dataset",
+            "type": "string"
+          },
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "OptionChain",
+        "type": "object"
+      }
+    },
+    "get_commodity_spot": {
+      "domain": "derivatives_data",
+      "capability": "derivatives_data",
+      "description": "获取大宗商品与黄金现货价格行情数据。",
+      "business_fields": [
+        "asset",
+        "start_date",
+        "end_date",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "asset": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "大宗商品或黄金现货代码",
+            "title": "Asset",
+            "default": null
+          },
+          "start_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date",
+            "default": null
+          },
+          "end_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date",
+            "default": null
+          },
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "CommoditySpot",
+        "type": "object"
+      }
+    },
+    "get_commodity_fundamentals": {
+      "domain": "derivatives_data",
+      "capability": "derivatives_data",
+      "description": "免密钥获取全球大宗商品官方价格指标、CFTC 持仓与供需库存数据。",
+      "business_fields": [
+        "dataset",
+        "commodity",
+        "indicator",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "dataset": {
+            "default": "worldbank_pink_sheet",
+            "enum": [
+              "worldbank_pink_sheet",
+              "cftc_disaggregated"
+            ],
+            "title": "Dataset",
+            "type": "string"
+          },
+          "commodity": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "商品名称或代码",
+            "title": "Commodity",
+            "default": null
+          },
+          "indicator": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "官方指标编号",
+            "title": "Indicator",
+            "default": null
+          },
+          "limit": {
+            "default": 100,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "CommodityFundamentals",
+        "type": "object"
+      }
+    },
+    "get_industry_chain_metrics": {
+      "domain": "industry_alt_data",
+      "capability": "industry_alt_data",
+      "description": "免密钥获取 AI 与半导体七层供应链及行业景气度中观指标。",
+      "business_fields": [
+        "metric",
+        "start_date",
+        "end_date",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "metric": {
+            "default": "semi_ip",
+            "description": "供应链指标键（如 semi_ip/computer_ip/elec_orders/semi_ppi/data_center_const 或 FRED 序列号）",
+            "title": "Metric",
+            "type": "string"
+          },
+          "start_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date",
+            "default": null
+          },
+          "end_date": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date",
+            "default": null
+          },
+          "limit": {
+            "default": 200,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "IndustryChainMetrics",
+        "type": "object"
+      }
+    },
+    "get_prediction_market_odds": {
+      "domain": "industry_alt_data",
+      "capability": "industry_alt_data",
+      "description": "免密钥获取 Polymarket 预测市场事件概率与隐含预期。",
+      "business_fields": [
+        "dataset",
+        "category",
+        "query",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "dataset": {
+            "default": "markets",
+            "enum": [
+              "markets",
+              "events"
+            ],
+            "title": "Dataset",
+            "type": "string"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "主题或标签（如 macro/fed/earnings）",
+            "title": "Category",
+            "default": null
+          },
+          "query": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query",
+            "default": null
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "PredictionMarketOdds",
+        "type": "object"
+      }
+    },
+    "get_global_fund_flows": {
+      "domain": "industry_alt_data",
+      "capability": "industry_alt_data",
+      "description": "免密钥获取美国 ICI 共同基金与 ETF 资金流公开统计。",
+      "business_fields": [
+        "dataset",
+        "limit"
+      ],
+      "policy_source_field": "source",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "dataset": {
+            "const": "weekly_flows",
+            "default": "weekly_flows",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "allow_fallback": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "display",
+              "research",
+              "backtest"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "allow_stale"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "description": "正式回测所需的历史可得时点，必须包含时区；不能用实时响应代替"
+          },
+          "refresh": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "目录来源 ID；默认 auto"
+          }
+        },
+        "required": [],
+        "title": "GlobalFundFlows",
         "type": "object"
       }
     }

@@ -789,3 +789,6 @@ A 股 MCP 工具拆分新增的八个参考页登记在 `documentation_paths()`�
 ## WorkDisk 本地数据存储测试分片登记（2026-12-03）
 
 `scripts/select_ci_pytest_shard.py` 登记新增的 5 份离线/本地 `tests/research_web/test_local_store_*.py` 模块（`FULL_CI_SELECTORS` 总数 280 -> 285），`scripts/ci_scope.py` 补充 `app/research_web/local_store/` 与 `app/research_web/market_` 的域映射。复用既有 `research-web-checks.yml` 分层分片与并发配置，不新增 job、runner、依赖、权限或超时。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对当前公开仓库下 PR #409 单合入策略，避免堆叠 PR 重复消耗 Actions 额度，额度规则不变。**

@@ -570,6 +570,19 @@ async def fetch(query: BusinessQuery, *, transport=None, connections=None):
         from .providers_openbb import fetch as openbb_fetch
 
         return await openbb_fetch(query, connections=connections)
+    if query.source == "ext_gjresearch":
+        from .providers_gjresearch import fetch as gjresearch_fetch
+
+        return await gjresearch_fetch(query, transport=transport, connections=connections)
+    from .providers_public_phase2 import PHASE2_PUBLIC_SOURCES
+    from .providers_public_phase2 import fetch as phase2_public_fetch
+
+    if query.source in PHASE2_PUBLIC_SOURCES or query.capability == "industry_alt_data":
+        return await phase2_public_fetch(query, transport=transport)
+    if query.capability == "derivatives_data":
+        from .providers_gjresearch import fetch as gjresearch_fetch
+
+        return await gjresearch_fetch(query, transport=transport, connections=connections)
     if query.capability == "market_bars" and query.source == "ext_finance_mcp":
         from .providers_finance_market import fetch_market
 
