@@ -15,25 +15,21 @@ test('one research intelligence entry preserves external tabs and frozen Hot dee
   assert.equal(route.hotView, 'briefs');
   assert.equal(route.hotEventId, id);
   const rail = renderPrimaryRail({ page: 'intel' });
-  assert.equal((rail.match(/title="研究情报"/g) || []).length, 1);
+  assert.equal((rail.match(/title="情报中心"/g) || []).length, 1);
   assert.doesNotMatch(rail, /title="热点与事件"|title="资讯雷达"/);
   const hot = renderHotWorkspace(createHotController({ api: {} }).state);
   assert.match(hot, /研究情报/);
   assert.match(hot, /本地热点与事件/);
-  assert.match(hot, /href="#\/intel\/overview"/);
-  const external = renderIntel({ tab: 'events', entries: {} });
-  assert.match(external, /研究情报/);
-  assert.match(external, /href="#\/intel\/hot"/);
-  assert.match(external, /Golddata/);
-  assert.equal(intelTabs.length, 7);
+  assert.match(hot, /href="#\/intel\/discovery"/);
+  assert.equal(intelTabs.length, 1);
   assert.ok(intelTabs.some(([tab]) => tab === 'timeline'));
-  assert.ok(!intelTabs.some(([tab]) => ['news', 'filings'].includes(tab)));
+  assert.ok(!intelTabs.some(([tab]) => ['events', 'overview', 'research-reports', 'investment-news', 'wsc', 'social', 'news', 'filings'].includes(tab)));
 });
 
 test('remaining native routes and active navigation', () => {
   for (const [tab] of intelTabs) assert.equal(parseRoute(`#/intel/${tab}`).intelTab, tab);
-  for (const hash of ['#/intel', '#/intel/unknown', '#/intel/news/extra']) assert.equal(parseRoute(hash).intelTab, 'overview');
-  assert.match(renderPrimaryRail({ page: 'intel' }), /href="#\/intel\/overview" class="rail-link active"/);
+  for (const hash of ['#/intel', '#/intel/unknown', '#/intel/events', '#/intel/news/extra']) assert.equal(parseRoute(hash).intelTab, 'discovery');
+  assert.match(renderPrimaryRail({ page: 'intel' }), /href="#\/intel\/discovery" class="rail-link active"/);
   assert.equal(parseRoute('#/fingpt').page, 'fingpt');
 });
 

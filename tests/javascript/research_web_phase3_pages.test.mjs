@@ -589,7 +589,8 @@ function makeBaseShell(page = 'intel', raw = `#/${page}`) {
 }
 
 test('Phase 3 routing covers all Domain 1-4 routes and legacy redirects', () => {
-  assert.equal(parseRoute('#/intel/overview').intelTab, 'overview');
+  assert.equal(parseRoute('#/intel/overview').intelTab, 'discovery');
+  assert.equal(parseRoute('#/intel/events').intelTab, 'discovery');
   assert.equal(parseRoute('#/intel/discovery').intelTab, 'discovery');
   assert.equal(parseRoute('#/intel/hot').intelTab, 'hot');
   assert.equal(parseRoute('#/intel/signals').intelTab, 'signals');
@@ -786,7 +787,7 @@ test('createPhase3ModelBuilders builds JSON-serializable Phase 3 models and wire
     }
 
     // Regression guard: createPhase3ModelBuilders.buildIntelModel() must forward controller states to intelWorkspaceModel
-    state.route = parseRoute('#/intel/overview');
+    state.route = { page: 'intel', intelTab: 'overview' };
     const builtIntel = builders.buildIntelModel();
     assert.equal(builtIntel.intel?.events?.[0]?.id, 'ev-bridge-1', 'buildIntelModel must forward intelController.state');
     state.route = parseRoute('#/intel/discovery');

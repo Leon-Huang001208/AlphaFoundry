@@ -6,37 +6,60 @@ import { progressHref } from './progress.mjs';
 
 export { PRIMARY_NAVIGATION, QA_NAVIGATION } from './navigation-catalog.mjs';
 // Reject bad primary glyphs rather than silently falling back to a document.
-const primaryGlyphs = [...PRIMARY_NAVIGATION.map(item => item.glyph), 'milestones', 'settings'];
+const primaryGlyphs = [...PRIMARY_NAVIGATION.map(item => item.glyph), 'settings'];
 if (new Set(primaryGlyphs).size !== primaryGlyphs.length || primaryGlyphs.some(name => !hasIcon(name))) {
   safeLog('primary_navigation_icons_invalid');
   throw new Error('primary_navigation_icons_invalid');
 }
 
 export function moduleKey(route = {}) {
-  if (route.page === 'skills' && route.capabilityView === 'plans') return 'automations';
+  if (route.page === 'skills' && route.capabilityView === 'plans') return 'skills';
+  if (route.page === 'aihot') return 'intel';
+  if (route.page === 'operations' || route.page === 'progress') return 'settings';
   if (route.page === 'workbench') return ['market', 'industry', 'documents', 'hot'].includes(route.section) ? 'intel' : route.section === 'etf-paper' ? 'simulation' : 'assets';
-  return route.page || 'fingpt';
+  return route.page || 'market';
 }
 export function moduleTitle(route) {
   const key = moduleKey(route);
-  return [...PRIMARY_NAVIGATION, ...QA_NAVIGATION].find(item => item.page === key)?.title || ({progress:'研发进展',settings:'设置',account:'账号',history:'研究历史'})[key] || '导航';
+  return [...PRIMARY_NAVIGATION, ...QA_NAVIGATION].find(item => item.page === key)?.title || ({progress:'研发进展',settings:'设置',operations:'运行与用量',account:'账号',history:'研究历史'})[key] || '导航';
 }
 
-export function secondaryEntries(route = {}, { account = null, canManageNews = true, settingsSection = '' } = {}) {
+export function secondaryEntries(route = {}, { account = null, canManageNews = true, settingsSection = '', hotReady = false, aihotReady = false } = {}) {
   const key = moduleKey(route);
   let rows = [], selected = '';
-  if (key === 'progress') {
+  if (route.page === 'progress') {
     selected = route.progressTab || 'overview';
-    rows = [['overview','进展概览',progressHref(route,{tab:'overview',item:'',month:''})],['changelog','更新日志',progressHref(route,{tab:'changelog',item:'',month:''})]];
+    rows = [
+      ...settingsSections.filter(s => !s.adminOnly || account?.role === 'admin').map(s => [s.id, s.label, `#/settings/${s.id}`]),
+      ['operations', '运行与用量', '#/operations'],
+      ['overview', '研发进展 · 概览', progressHref(route, { tab: 'overview', item: '', month: '' })],
+      ['changelog', '研发进展 · 更新日志', progressHref(route, { tab: 'changelog', item: '', month: '' })],
+    ];
   } else if (key === 'settings') {
-    rows = settingsSections.filter(s => !s.adminOnly || account?.role === 'admin').map(s => [s.id,s.label,`#/settings/${s.id}`]);
-    selected = settingsSection || route.settingsSection || 'general';
+    rows = [
+      ...settingsSections.filter(s => !s.adminOnly || account?.role === 'admin').map(s => [s.id, s.label, `#/settings/${s.id}`]),
+      ['operations', '运行与用量', '#/operations'],
+      ['progress', '研发进展', '#/progress'],
+    ];
+    selected = route.page === 'operations' ? 'operations' : (settingsSection || route.settingsSection || 'general');
   } else if (key === 'assets') {
     rows = assetTabs.map(row => [...row]);
     selected = activeAssetTab(route);
   } else if (key === 'intel') {
-    rows = [['discovery','今日发现'],['hot','本地热点与事件'],['signals','机会与风险'],['search','主题检索'],...intelTabs.map(([id,label])=>[id,id==='overview'?'外部事件总览':id==='research-reports'?'外部研报':label])].map(([id,label])=>[id,label,`#/intel/${id}`]);
-    selected = route.intelTab || (route.section === 'hot' ? 'hot' : 'search');
+    const base = [
+      ['discovery', '今日发现', '#/intel/discovery'],
+      ['signals', '机会与风险', '#/intel/signals'],
+      ['search', '主题检索', '#/intel/search'],
+      ...intelTabs.map(([id, label]) => [id, label, `#/intel/${id}`]),
+    ];
+    if (hotReady || route.intelTab === 'hot' || route.section === 'hot') {
+      base.splice(1, 0, ['hot', '本地热点与事件', '#/intel/hot']);
+    }
+    if (aihotReady || route.page === 'aihot') {
+      base.push(['aihot', 'AI 资讯', '#/aihot/daily']);
+    }
+    rows = base;
+    selected = route.page === 'aihot' ? 'aihot' : (route.intelTab || (route.section === 'hot' ? 'hot' : 'discovery'));
   } else if (key === 'market') {
     rows = marketTabs; selected = route.marketView || 'dashboard';
   } else if (key === 'simulation') {

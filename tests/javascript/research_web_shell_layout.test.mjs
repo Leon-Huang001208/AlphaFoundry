@@ -61,24 +61,26 @@ test('M3 React shell components avoid raw HTML injection and expose semantic con
   assert.match(entry, /export \{ CONTEXT_TABS, ContextPanel \} from '\.\/ContextPanel';/);
 });
 
-test('primaryRailModel includes glyphName, engine gating, and account summary', async () => {
+test('primaryRailModel includes glyphName, core navigation links, and account summary', async () => {
   const { primaryRailModel } = await import('../../app/research_web/ui/shell.mjs');
-  const fingptRail = primaryRailModel({
-    route: { page: 'reports' },
+  const marketRail = primaryRailModel({
+    route: { page: 'market' },
     runtime: { execution_engine: 'dsh', report_workflows_allowed: true },
     account: { id: 'u1', username: 'alice', role: 'admin', primary: true },
   });
-  assert.ok(fingptRail.links.some((link) => link.href === '#/reports' && link.active));
-  assert.ok(fingptRail.links.every((link) => typeof link.glyphName === 'string' && link.glyphName.length > 0));
-  assert.equal(fingptRail.account?.username, 'alice');
-  assert.equal(fingptRail.account?.role, 'admin');
+  assert.ok(marketRail.links.some((link) => link.href === '#/market' && link.active));
+  assert.ok(marketRail.links.every((link) => typeof link.glyphName === 'string' && link.glyphName.length > 0));
+  assert.equal(marketRail.account?.username, 'alice');
+  assert.equal(marketRail.account?.role, 'admin');
+  assert.equal(marketRail.links.some((link) => link.href === '#/reports'), false);
 
   const gatedRail = primaryRailModel({
-    route: { page: 'fingpt' },
+    route: { page: 'skills' },
     runtime: { execution_engine: 'dsh' },
     account: { id: 'u2', username: 'bob', role: 'user', primary: false },
   });
   assert.equal(gatedRail.links.some((link) => link.href === '#/reports'), false);
+  assert.ok(gatedRail.links.some((link) => link.href === '#/skills' && link.active));
 });
 
 test('shell-bridge topbarModel, sidebarModel, contextPanelModel, and renderLegacyShell build structured models', async () => {
