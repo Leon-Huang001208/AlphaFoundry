@@ -404,3 +404,5 @@ FinGPT 隔离验收使用冻结快照或已完成回执。ETF 周报的取数与
 
 <!-- sync-note -->
 > **2026-12-03（GJ-Research Phase 1–4）：核对新增 `ext_gjresearch` 与免密钥公开源不改变既有周报数据口径与源优先级。**
+
+> **2026-12-04（ext_gjresearch 实盘校准）：providers_gjresearch.py 新增 capability_describe 动态 capability_version 缓存与重刷、data.table_detail 公开字段自动解析缓存、payload.result 解包及 321 表真实期货/宏观表名对齐，已于 macOS 本机实测验证。**

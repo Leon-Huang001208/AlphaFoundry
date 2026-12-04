@@ -811,3 +811,5 @@ DataHub 业务目录已扩展至全 7 个 Wind 业务域共 52 个工具（20 �
 
 <!-- sync-note -->
 > **2026-12-03（GJ-Research Phase 1–4）：新增 `ext_gjresearch`（含实测可用的 `gjquant` 因子查询）与 10 个免密钥公开源适配器（`ext_sec_edgar`、`ext_earnings_transcripts`、`ext_fed_text`、`ext_global_commodity`、`ext_tech_industry`、`ext_polymarket`、`ext_ici_fund_flows`、`ext_trading_economics`、`ext_sw_crowding`、`ext_rss_feeds`），并接入 `finboard` 专题看板引擎的 `RwbDataHubProvider`。**
+
+> **2026-12-04（ext_gjresearch 实盘校准）：providers_gjresearch.py 新增 capability_describe 动态 capability_version 缓存与重刷、data.table_detail 公开字段自动解析缓存、payload.result 解包及 321 表真实期货/宏观表名对齐，已于 macOS 本机实测验证。**
