@@ -1009,18 +1009,33 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
   - `workbench.tsx` 与 `entry.tsx` 接入全量 React 工作台与 `OverlaysHost`；`shell-bridge.mjs` 统一重导出各 Phase 3 桥接投影构造器；`app.mjs` 保持 `222,782` 字节（`<= 256 KiB` 预算内），向 `workbench.paint(...)` 传递 `page: ''` 与 `overlays: ''`，并在 `app.mjs` 与 `progress.mjs` 根事件监听中添加 `!target.closest('[data-rwb-react-*]')` 守卫及跳过 React 托管根下的命令式 `replaceWith` / `button.disabled` / `.inert` / `restore` 操作；所有既有 `.mjs` 纯函数与控制器导出全部保留。
   - 四个 `phase3-*.css` 模块与 `styles/shell.css` 保持 `0` 处 `>3px` 裸 `px` 与 `0` 处裸 hex 颜色，编译生成 `app/research_web/ui/shell-dist/` 并通过 `test_static_delivery.py` 的 `test_css_custom_properties_resolve` 检验；配套单元与孤立 Playwright Chrome 端到端回归见 `tests/javascript/research_web_phase3_{intel,simulation,skills_reports,ops,pages}.test.mjs` 与 `tests/e2e/research_web_phase3_pages.mjs`。
 
+### 第四阶段收官：高密度表格键盘可达性与桌面端/`app/web/` 整体退场（2026-12-03，R1–R3）
+
+第四阶段在第三阶段全量 React 19 工作台基础上完成了高密度表格窄屏键盘可达性打磨，并经用户明确授权完成桌面端资产与历史旧入口 `app/web/` 的整体退役：
+
+- **R1 高密度表格窄屏键盘可达性与样式修整**：
+  - 补齐 4 处手写 `.market-table-scroll` 滚动容器与表头语义，与 `workspace-utils.tsx` 中 `DataTable` 对齐：
+    - `workspace-utils.tsx`（`SafeMarkdown` 表格）：添加 `tabIndex={0}`、`role="region"`、`aria-label="Markdown 数据表格"` 与 `<th scope="col">`；
+    - `MarketWorkspace.tsx`（本地 `DataTable`）：新增可选 `ariaLabel?: string`，设置 `tabIndex={0}`、`role="region"`、`aria-label={ariaLabel || '市场数据表格'}` 与 `<th scope="col">`，并为 6 处调用（`涨幅前列`、`跌幅前列`、`实时行情表`、`板块资金流向`、`30 日市场资金流历史`、`财经日历列表`）传入明确语义标签；
+    - `AssetWorkspace.tsx`（`AssetTable`）：新增可选 `ariaLabel?: string`，设置 `tabIndex={0}`、`role="region"`、`aria-label={ariaLabel || '资产明细表格'}` 与 `<th scope="col">`，并为 2 处调用（工作台与专题表）传入语义标签；
+    - `OperationsWorkspace.tsx`（Claw `已确认日程` 表）：为 `.market-table-scroll` 添加 `tabIndex={0}`、`role="region"`、`aria-label="已确认日程"`（表头已有 `<th scope="col">`）。
+  - `styles/shell.css`：新增 `.market-table-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }` 与 `.market-table-scroll { max-width: 100%; ... }`，并为 `.rwb-card, .glass-card` 及 `.asset-observation-page .asset-topic-blocks > *` 补齐 `min-width: 0; max-width: 100%`，防止 390px 窄视口下宽表格撑破网格容器导致页面级横向溢出。
+  - 在 `tests/javascript/research_web_{shell_frontend,phase2_pages,phase3_pages,phase3_ops}.test.mjs` 与 `tests/e2e/research_web_phase{2,3}_pages.mjs` 中补充 `390x844` 窄视口真实键盘 `Tab` 聚焦 → `:focus-visible` 外框与 `ArrowRight` 横向滚动（`scrollLeft > 0`）断言，并重建校验 `app/research_web/ui/shell-dist/`。
+- **R2 桌面端与历史 `app/web/` 整体退役**：
+  - 移除 `app/web/` 剩余全部 22 个文件（`22 -> 0`）、`app/api/main.py` 中的 `NoCacheStaticFiles` / `/static` / `GET /` 模板路由（保留 `/health`、`/_version` 与 `/api/*`）、以及 `src-tauri/`、`desktop/`、`scripts/desktop/`、`scripts/run_asset_search_e2e.sh`、`.github/workflows/desktop-{verify,release}.yml`、`pnpm-lock.yaml` 与 23 个历史静态/桌面测试文件。
+
 #### 各阶段后续项
 
-已完成的第二、三阶段项与仍待桌面端重启后处理的后续项统一维护于 [阶段待确认事项清单](research-web-ui-phase1-pending.md)。
+全部原第一阶段待确认项已于第二、三、四阶段完成闭环，详见 [阶段演进与收官闭环清单](research-web-ui-phase1-pending.md)。
 
-| 项目 | 当前状态与后续范围 |
+| 项目 | 当前状态与收口结论 |
 | --- | --- |
 | 报告交付渠道 | 第二阶段已完成 `DELETE /api/research/delivery-channels/{channel_id}` 与 `POST /api/research/delivery-channels/{channel_id}/test`（含引用保护、SSRF IP 固定、5 次/60s 限流、幂等键与脱敏错误）及前端删除确认与测试闭环。 |
 | 图表与外观偏好 | 第二阶段已完成 `GET/PUT /api/research/appearance` 账号级同步、本地 `localStorage` 降级与移动端 `railMode` 隔离（`<=1050px`）。 |
 | 运行与发现 | 第二阶段已完成 `POST /api/research/runtime/refresh` 进程内诊断刷新与 `POST /api/server/discovery-tracking/control` 受控操作；主实例（`3081/8088`）发现追踪暂停/恢复保持受保护拒绝（`409`）。 |
 | `ext_finance_mcp` 校验 | 第二阶段已开放 `POST /api/research/data/sources/ext_finance_mcp/configuration/verify`（仅握手与工具列表探活，不下载业务数据、不轮换密钥）及前端验证按钮。 |
-| 历史工作台 | 第二阶段已完成 `app/web/` 10 个已归档/过渡 JS 文件退场（**32 -> 22 个文件**：17 JS + 5 模板/静态资源）；第三阶段（Web-only）保持剩余 22 个文件不变，留待桌面端工作显式重启后随桌面 sidecar 切往 Research Web 整体退役，详见 [app_web 模块文档](modules/app_web.md)。 |
-| 业务页面组件化 | **第三阶段已完成 Web-only 全量组件化里程碑**：继第二阶段三大核心页之后，全部剩余辅助业务工作台（`IntelWorkspace`、`SimulationWorkspace`、`SkillsWorkspace`、`ReportsWorkspace`、`OperationsWorkspace`、`ProgressWorkspace`、`AccountHistoryWorkspace`、`EventLabSection`、`workspace-utils`）及全局浮层（`OverlaysHost`）均已迁入 React 19 组件，主工作台消除业务 `LegacyMarkup` 运行时依赖，仅保留单测兼容回退与受控原生/iframe 挂点。 |
+| 历史工作台与桌面端 | **第四阶段（2026-12-03）已完成整体退役**：`app/web/` 完成 `22 -> 0` 文件移除，`app/api/main.py` 移除 `GET /` 与 `/static` 挂载（保留 `/health`/`/_version`/`/api/*`），同步移除 `src-tauri/`、`desktop/`、`scripts/desktop/` 等桌面资产，详见 [app_web 模块文档](modules/app_web.md) 与 [desktop_packaging 退役说明](desktop_packaging.md)。 |
+| 业务页面组件化与可访问性 | **第三、四阶段已完成闭环**：第三阶段完成全部工作台与 `OverlaysHost` 组件化；第四阶段 R1 补齐全部 `.market-table-scroll` 窄屏键盘可达性（`tabIndex={0}`、`role="region"`、`aria-label`、`<th scope="col">`、`:focus-visible` 与 `min-width: 0`）。 |
 
 ### DataHub 契约归位与文档中心 SSOT 同步（2026-12-03，Phase 1）
 

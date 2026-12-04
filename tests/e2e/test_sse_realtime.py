@@ -56,21 +56,19 @@ async def test_sse_realtime():
             print("=" * 60)
 
             try:
-                await page.goto("http://127.0.0.1:8765/", timeout=10000)
+                await page.goto("http://127.0.0.1:8765/health", timeout=10000)
             except Exception as e:
                 print(f"==> SKIP: Cannot reach test server at :8765: {e}")
                 await browser.close()
                 return
-            await page.evaluate(
-                """
+            await page.evaluate("""
                 window.sseReceived = [];
                 const es = new EventSource('/api/realtime/stream');
                 es.addEventListener('test_sse_e2e', (e) => {
                     window.sseReceived.push(JSON.parse(e.data));
                 });
                 window._es = es;
-            """
-            )
+            """)
             await asyncio.sleep(1)
 
             print("✓ EventSource connected")
@@ -79,24 +77,20 @@ async def test_sse_realtime():
             print("Step 2: Publish events via HTTP API")
             print("=" * 60)
 
-            await page.evaluate(
-                """
+            await page.evaluate("""
                 fetch('/api/system/event', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({event_type: 'test_sse_e2e', payload: {message: 'hello from e2e'}})
                 });
-            """
-            )
-            await page.evaluate(
-                """
+            """)
+            await page.evaluate("""
                 fetch('/api/system/event', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({event_type: 'test_sse_e2e', payload: {message: 'second event'}})
                 });
-            """
-            )
+            """)
 
             await asyncio.sleep(2)  # 等待 SSE 推送
 

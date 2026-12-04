@@ -211,6 +211,7 @@ function DataTable({
   sortDir,
   onSort,
   emptyText = '暂无数据',
+  ariaLabel,
 }: {
   columns: MarketTableColumn[];
   rows: MarketTableRow[];
@@ -218,6 +219,7 @@ function DataTable({
   sortDir?: 'asc' | 'desc';
   onSort?: (key: string) => void;
   emptyText?: string;
+  ariaLabel?: string;
 }) {
   const visibleColumns = columns.filter((col) => !col.hidden);
   if (!rows.length) {
@@ -228,13 +230,19 @@ function DataTable({
     );
   }
   return (
-    <div className="market-table-scroll">
+    <div
+      className="market-table-scroll"
+      tabIndex={0}
+      role="region"
+      aria-label={ariaLabel || '市场数据表格'}
+    >
       <table className="market-table">
         <thead>
           <tr>
             {visibleColumns.map((col) => (
               <th
                 key={col.key}
+                scope="col"
                 className={col.align === 'right' ? 'is-num' : undefined}
                 aria-sort={sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
               >
@@ -783,10 +791,10 @@ export function MarketWorkspace(props: MarketWorkspaceProps) {
           {(gainers.length > 0 || losers.length > 0) && quotesColumns.length > 0 ? (
             <div className="market-movers-grid">
               <GlassCard title="涨幅前列">
-                <DataTable columns={quotesColumns} rows={gainers} />
+                <DataTable columns={quotesColumns} rows={gainers} ariaLabel="涨幅前列" />
               </GlassCard>
               <GlassCard title="跌幅前列">
-                <DataTable columns={quotesColumns} rows={losers} />
+                <DataTable columns={quotesColumns} rows={losers} ariaLabel="跌幅前列" />
               </GlassCard>
             </div>
           ) : null}
@@ -868,6 +876,7 @@ export function MarketWorkspace(props: MarketWorkspaceProps) {
               sortDir={quotesSortDir}
               onSort={onQuoteSort}
               emptyText="未匹配到符合筛选条件的行情记录"
+              ariaLabel="实时行情表"
             />
             {quotesTotalPages > 1 ? (
               <div className="market-pagination">
@@ -950,13 +959,13 @@ export function MarketWorkspace(props: MarketWorkspaceProps) {
 
           {sectorFlowColumns.length > 0 ? (
             <GlassCard title="板块资金流向">
-              <DataTable columns={sectorFlowColumns} rows={sectorFlowRows} />
+              <DataTable columns={sectorFlowColumns} rows={sectorFlowRows} ariaLabel="板块资金流向" />
             </GlassCard>
           ) : null}
 
           {marketFlowColumns.length > 0 ? (
             <GlassCard title="30 日市场资金流历史">
-              <DataTable columns={marketFlowColumns} rows={marketFlowHistory} />
+              <DataTable columns={marketFlowColumns} rows={marketFlowHistory} ariaLabel="30 日市场资金流历史" />
             </GlassCard>
           ) : null}
         </div>
@@ -1054,6 +1063,7 @@ export function MarketWorkspace(props: MarketWorkspaceProps) {
                 columns={calendarColumns}
                 rows={calendarRows}
                 emptyText="当前筛选条件下暂无财经日历事件"
+                ariaLabel="财经日历列表"
               />
             </GlassCard>
           )}

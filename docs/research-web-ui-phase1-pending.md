@@ -1,8 +1,8 @@
-# Research Web UI 阶段演进与待确认事项清单
+# Research Web UI 阶段演进与收官闭环清单
 
-本文档记录 Research Web 磨砂玻璃工作台第一阶段（M1–M5）、第二阶段（R1–R4）与第三阶段（M1–M6，Web-only 全量组件化里程碑收官）的交付状态，区分「已完成闭环的能力」与「留待桌面端重启或产品确认的后续项」。
+本文档记录 Research Web 磨砂玻璃工作台第一阶段（M1–M5）、第二阶段（R1–R4）、第三阶段（M1–M6）与第四阶段收官（2026-12-03，R1–R3）的全部交付状态。**截至第四阶段，所有待确认项与后续退场项已全部闭环收口。**
 
-## 一、已完成交付的能力（Phase 1 + Phase 2 + Phase 3）
+## 一、已完成交付的能力（Phase 1 + Phase 2 + Phase 3 + Phase 4）
 
 | 模块 / 能力域 | 已交付实现 | 对应后端契约 / 本地持久化 |
 | --- | --- | --- |
@@ -16,18 +16,19 @@
 | 账户管理 (`#/settings/users`) | 管理员专属门控（`adminOnly`）及 `[data-account-management-slot]` | `/api/server/accounts*`（多用户网关模式） |
 | 架构文档 (`#/settings/docs`) | 只读查看当前架构中心与实现文档入口 | `/api/research/documentation/{name}`（只读静态产物） |
 | 核心业务页面 React 化（Phase 2，`ui_frontend/src/`） | 第二阶段完成 `FinGPTWorkspace.tsx`、`MarketWorkspace.tsx`（含全部 6 个 `marketView` 视图与 ECharts）、`AssetWorkspace.tsx`（含 Chart.js 资金流与 `rwb-watchlist-import`）迁移，保留原生 WeKnora `preserveFinGPT` iframe、IME 组合输入安全、SSE 流与全部 `data-*` 测试钩子 | `workbench.tsx` + `shell-bridge.mjs` / `market-dashboard-view.mjs` / `asset-page-bridge.mjs` |
-| 全量辅助业务工作台与全局浮层 React 化（Phase 3，`ui_frontend/src/`） | 第三阶段完成剩余全部业务页面与全局浮层迁移：共享 `workspace-types.ts`、`workspace-utils.tsx`（`sanitizeHref`/`SafeMarkdown`/`DataTable`）与 `EventLabSection.tsx`；工作台 `IntelWorkspace.tsx`（`intel`/`discovery`/`.d-drawer`/`hot`/`dossiers`/`timeline`/`search`/`aihot`）、`SimulationWorkspace.tsx`（`frameworks`/`etf-paper`/`strategies`/`events`/`scores`）、`SkillsWorkspace.tsx`（`library`/`mine`/`plans`/`connections`/MCP/`market`/`data`/空叶 `[data-plugin-workspace]`）、`ReportsWorkspace.tsx`、`OperationsWorkspace.tsx`（`research-bots`/`claw-views`/`operations`）、`ProgressWorkspace.tsx`、`AccountHistoryWorkspace.tsx`（`history`/`account`）及 `OverlaysHost.tsx`（重命名/删除/清理/文档新建与编辑/项目对话框/会话菜单/场景抽屉）；配套 `phase3-*.css` 严格令牌样式与四个纯投影桥接模块（`intel-bridge.mjs`、`simulation-bridge.mjs`、`skills-reports-bridge.mjs`、`ops-bridge.mjs`），`app.mjs`（`222,782` B `<= 256 KiB`）与 `progress.mjs` 对 `[data-rwb-react-*]` 加根监听守卫并跳过命令式 DOM 变更，`workbench.tsx` 中的 `LegacyMarkup` 仅作为无 Phase 3 props 的单测兼容回退保留，并完好保留受控原生/iframe 挂点（`preserveFinGPT`、空叶 `[data-plugin-workspace]`、身份与 revision 门控的 `iframe[data-native-framework]`、`[data-account-management-slot]`、`[data-qa-app]`、`<rwb-watchlist-import>`、`[data-model-profiles-root]`、`[data-research-warehouse-root]`、`[data-research-knowledge-root]`） | `workbench.tsx`（全路由 React 分发 + `OverlaysHost`）+ `shell-bridge.mjs` / `intel-bridge.mjs` / `simulation-bridge.mjs` / `skills-reports-bridge.mjs` / `ops-bridge.mjs` + 全部原 `.mjs` 导出与后端 API 不变 |
-| 历史 `app/web/` 分阶段退场 | 第一阶段删除 2 个 Class A 死文件（34 -> 32）；第二阶段删除 10 个归档/过渡模块（**32 -> 22 个文件**：17 JS + 5 模板/静态资源），同步清理 `index.html`/`app.js` 并更新静态契约回归；第三阶段（Web-only）保持该 22 文件原样未动 | 详见 [app_web 模块文档](modules/app_web.md#legacy-appweb-inventory-34-original-files-12-deleted-22-retained-17-js-5-templatesstatic) |
+| 全量辅助业务工作台与全局浮层 React 化（Phase 3，`ui_frontend/src/`） | 第三阶段完成剩余全部业务页面与全局浮层迁移：共享 `workspace-types.ts`、`workspace-utils.tsx`（`sanitizeHref`/`SafeMarkdown`/`DataTable`）与 `EventLabSection.tsx`；工作台 `IntelWorkspace.tsx`、`SimulationWorkspace.tsx`、`SkillsWorkspace.tsx`、`ReportsWorkspace.tsx`、`OperationsWorkspace.tsx`、`ProgressWorkspace.tsx`、`AccountHistoryWorkspace.tsx` 及 `OverlaysHost.tsx`；配套 `phase3-*.css` 严格令牌样式与四个纯投影桥接模块（`intel-bridge.mjs`、`simulation-bridge.mjs`、`skills-reports-bridge.mjs`、`ops-bridge.mjs`） | `workbench.tsx`（全路由 React 分发 + `OverlaysHost`）+ 桥接模块 + 全部原 `.mjs` 导出与后端 API 不变 |
+| 高密度表格窄屏键盘可达性（Phase 4 R1，`ui_frontend/src/`） | 对照 Modern Web Guidance 补齐全量 `.market-table-scroll` 滚动容器与表头语义：`workspace-utils.tsx`（`SafeMarkdown` 表格 + `scope="col"`）、`MarketWorkspace.tsx`（本地 `DataTable` + 6 处调用语义化 `ariaLabel` + `scope="col"`）、`AssetWorkspace.tsx`（`AssetTable` + 2 处调用语义化 `ariaLabel` + `scope="col"`）、`OperationsWorkspace.tsx`（`已确认日程` `tabIndex={0}`/`role="region"`/`aria-label`）；`styles/shell.css` 新增 `.market-table-scroll:focus-visible`（`outline: 2px solid var(--focus); outline-offset: -2px;`）及 390px 窄屏网格 `min-width: 0; max-width: 100%` 约束，并通过 JS 单测与 `390x844` 真实键盘 `Tab` → `:focus-visible` → `ArrowRight` E2E 验证 | `shell-dist/` 构建产物校验 + `tests/javascript/research_web_*.test.mjs` + `tests/e2e/research_web_phase{2,3}_pages.mjs` |
+| 历史 `app/web/` 与桌面端整体退役（Phase 4 R2） | 第一阶段（34 -> 32）、第二阶段（32 -> 22）后，**第四阶段（2026-12-03）已完成 `app/web/` 剩余 22 文件（`22 -> 0`）及桌面端资产（`src-tauri/`、`desktop/`、`scripts/desktop/`、`.github/workflows/desktop-{verify,release}.yml`、`pnpm-lock.yaml`）整体退役**；`app/api/main.py` 移除 `NoCacheStaticFiles`、`/static` 与 `GET /` 模板路由（保留 `/health`、`/_version` 与 `/api/*`），并同步清理 23 个历史测试与治理规则 | 详见 [app_web 模块文档](modules/app_web.md) 与 [desktop_packaging 退役说明](desktop_packaging.md) |
 
-## 二、待确认事项清单（Pending Confirmation）
+## 二、待确认事项清单（全部已闭环收口）
 
-> 注：序号 1、2、3、5 已于 Phase 2 完成交付，**序号 6 已于 Phase 3 完成交付（Web-only 全量组件化里程碑闭环）**；下表保留原始编号以核对各阶段收口状态，**序号 4** 仍按边界保留至桌面端工作显式重启。
+> 注：截至 Phase 4（2026-12-03），原清单第 1–6 项均已完成交付并闭环。本机 macOS 隔离单元、治理门禁与 Chromium E2E 已执行验证；同候选 GitHub Actions CI（`check` / `checks` / `macos-15` 等）待提 PR 后执行，Windows/Linux 原生验收按平台分工保持 `NOT_RUN`。
 
-| 序号 | 项目 | 当前状态与边界 | 后续确认内容 |
+| 序号 | 项目 | 最终状态与闭环证据 | 后续说明 |
 | --- | --- | --- | --- |
-| 1 | 交付渠道删除与测试发送 (`#/settings/channels`) | **Phase 2 已完成**：已交付 `DELETE /api/research/delivery-channels/{channel_id}`、`POST .../test`（SSRF IP 固定 + 5 次/60s 限流 + 幂等键 + 脱敏错误）及 UI 闭环 | 闭环完成；上线前仅需在真实常驻环境按目标渠道复验外部连通性 |
-| 2 | 浏览器外观偏好跨设备同步 (`#/settings/general`) | **Phase 2 已完成**：已交付 `GET/PUT /api/research/appearance`、`localStorage` 降级与 `<=1050px` 移动端 `railMode` 隔离 | 闭环完成；保持单机与多用户各账号隔离存储边界 |
-| 3 | 运行环境与发现追踪控制 (`#/settings/general`, `#/settings/model`) | **Phase 2 已完成**：已交付 `POST /api/research/runtime/refresh` 进程内诊断刷新与 `POST /api/server/discovery-tracking/control`（受控非主账号暂停/恢复，主常驻 `3081/8088` 保持受保护 `409`） | 若未来需要在 Web 端直接触发主常驻服务重启，须经单独运维安全方案审批（当前按边界明确禁止） |
-| 4 | 历史 `app/web/` 第三阶段整体退场 | **Phase 2 已完成**（34 -> 32 -> 22 个文件）；Phase 3（Web-only）严格保持现存 22 个 Class B/C 文件原样，继续服务 `app/api/main.py`、桌面 sidecar（`scripts/desktop/build_sidecar.py`）与回归测试 | **继续保留开放**：待桌面端工作显式重启后，再将桌面 sidecar 与 `app/api/main.py` 切往 Research Web 并移除剩余 22 个文件 |
-| 5 | 外部 MCP 数据源在线校验（`ext_finance_mcp`） | **Phase 2 已完成**：已开放 `POST /api/research/data/sources/ext_finance_mcp/configuration/verify` 握手校验与前端按钮 | 闭环完成；实际厂商 `api_key` 连通性在真实账号环境按需验证 |
-| 6 | 其余辅助业务模块 React 迁移 (`app/research_web/ui/*.mjs`) | **Phase 3 已完成（Web-only 全量组件化里程碑闭环）**：已将全部剩余业务工作台（`IntelWorkspace`、`SimulationWorkspace`、`SkillsWorkspace`、`ReportsWorkspace`、`OperationsWorkspace`、`ProgressWorkspace`、`AccountHistoryWorkspace`、`EventLabSection`、`workspace-utils`）与全局浮层（`OverlaysHost`）迁入 React 19，新增 4 个纯投影桥接 `.mjs` 模块并将 `app.mjs` 保持在 `222,782` B（`<= 256 KiB`）；`workbench.tsx` 仅保留 `LegacyMarkup` 作为单测兼容回退与 `preserveFinGPT`/`[data-plugin-workspace]`/`iframe[data-native-framework]` 等受控挂点，全部现有 `.mjs` 导出继续保留 | Web-only 全量组件化已收官；合入前完成同候选 CI、`macos-15` 干净安装与浏览器端到端复核 |
+| 1 | 交付渠道删除与测试发送 (`#/settings/channels`) | **已闭环（Phase 2）**：已交付 `DELETE /api/research/delivery-channels/{channel_id}`、`POST .../test`（SSRF IP 固定 + 5 次/60s 限流 + 幂等键 + 脱敏错误）及 UI 闭环 | 闭环完成；线上生产连通性在真实常驻环境按目标渠道核验 |
+| 2 | 浏览器外观偏好跨设备同步 (`#/settings/general`) | **已闭环（Phase 2）**：已交付 `GET/PUT /api/research/appearance`、`localStorage` 降级与 `<=1050px` 移动端 `railMode` 隔离 | 闭环完成；保持单机与多用户各账号隔离存储边界 |
+| 3 | 运行环境与发现追踪控制 (`#/settings/general`, `#/settings/model`) | **已闭环（Phase 2）**：已交付 `POST /api/research/runtime/refresh` 进程内诊断刷新与 `POST /api/server/discovery-tracking/control`（受控非主账号暂停/恢复，主常驻 `3081/8088` 保持受保护 `409`） | 主常驻重启仍按既有运维安全边界禁止在 Web 端直接触发 |
+| 4 | 历史 `app/web/` 与桌面端整体退场 | **已闭环（Phase 4，2026-12-03）**：`app/web/` 完成 `22 -> 0` 整体退役；`src-tauri/`、`desktop/`、`scripts/desktop/`、`desktop-{verify,release}.yml`、`pnpm-lock.yaml` 与 `app/api/main.py` 旧路由（`GET /`、`/static`）全部移除，保留 `core/settings/` 兼容配置及 `/health`/`/_version`/`/api/*` 后端接口 | 已完成本地测试与 Tier 1/2/4 退场断言；待同候选 GitHub Actions CI 复核 |
+| 5 | 外部 MCP 数据源在线校验（`ext_finance_mcp`） | **已闭环（Phase 2）**：已开放 `POST /api/research/data/sources/ext_finance_mcp/configuration/verify` 握手校验与前端按钮 | 闭环完成；实际厂商 `api_key` 连通性在真实账号环境按需验证 |
+| 6 | 全量业务模块 React 迁移与高密度表格键盘可达性 | **已闭环（Phase 3 + Phase 4 R1）**：Phase 3 完成全部工作台与浮层组件化；**Phase 4 R1** 补齐 4 处手写 `.market-table-scroll`（`SafeMarkdown`、`MarketWorkspace`、`AssetWorkspace`、`OperationsWorkspace`）的 `tabIndex={0}`、`role="region"`、语义化 `aria-label`、`<th scope="col">`、`:focus-visible` 焦点环及 390px `min-width: 0` 约束，并通过 `390x844` `Tab` + `ArrowRight` E2E 断言与 `shell-dist/` 重建验证 | 本地验证已完成；合入前等待同候选 GitHub Actions CI 全绿（不触碰线上 `3081`/`8088` 常驻服务，Windows/Linux 原生保持 `NOT_RUN`） |

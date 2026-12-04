@@ -20,7 +20,6 @@ const workflows = {
   bootstrap: readWorkflow('research-web-bootstrap.yml'),
   checks: readWorkflow('research-web-checks.yml'),
   constraints: readWorkflow('project-constraints.yml'),
-  desktop: readWorkflow('desktop-verify.yml'),
   tabbit: readWorkflow('research-web-tabbit.yml'),
   windows: readWorkflow('research-web-windows-verify.yml'),
 };
@@ -272,10 +271,9 @@ test('documentation-only changes skip PR bootstrap while master pushes run full 
   assert.equal(triggersForPath(workflows.bootstrap, 'push', file), true);
   assert.equal(triggersForPath(workflows.checks, 'push', file), true);
   assert.equal(triggersForPath(workflows.windows, 'push', file), false);
-  assert.equal(triggersForPath(workflows.desktop, 'push', file), false);
 });
 
-test('tiered CI scope routes docs, desktop-only, js_only, scoped, and high-risk full changes accurately', t => {
+test('tiered CI scope routes docs, js_only, scoped, and high-risk full changes accurately', t => {
   const step = workflows.checks.split('      - name: Choose contract test scope\n')[1]?.split('\n      - name:')[0];
   assert.match(step, /python -m scripts\.ci_scope --write-github-output/);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rwb-tiered-ci-scope-'));
@@ -316,13 +314,9 @@ test('tiered CI scope routes docs, desktop-only, js_only, scoped, and high-risk 
     return Object.fromEntries(fs.readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')));
   };
 
-  const docs = runScope('pull_request', ['docs/README.md', '.ai/reports/fix.md']);
+  const docs = runScope('pull_request', ['docs/README.md', 'docs/desktop_packaging.md', '.ai/reports/fix.md']);
   assert.equal(docs.mode, 'docs_only');
   assert.equal(docs.lanes, '[]');
-
-  const desktopOnly = runScope('pull_request', ['src-tauri/src/main.rs', 'desktop/package.json']);
-  assert.equal(desktopOnly.mode, 'skip');
-  assert.equal(desktopOnly.lanes, '[]');
 
   const jsOnly = runScope('pull_request', ['app/research_web/ui/workbench.mjs', 'tests/javascript/research_web_workbench.test.mjs']);
   assert.equal(jsOnly.mode, 'js_only');
@@ -459,7 +453,7 @@ test('installation changes trigger the GitHub macOS bootstrap gate', () => {
   }
   assert.match(workflows.bootstrap, /macos-15/);
   assert.doesNotMatch(workflows.bootstrap, /windows-2022/);
-  for (const file of ['setup-web.cmd', 'rwb.cmd', 'src-tauri/Cargo.lock']) {
+  for (const file of ['setup-web.cmd', 'rwb.cmd']) {
     assert.equal(triggersForPath(workflows.bootstrap, 'pull_request', file), false, file);
     assert.equal(triggersForPath(workflows.bootstrap, 'push', file), true, file);
   }
@@ -608,7 +602,6 @@ test('platform workflows retain explicit routing boundaries', () => {
   assert.deepEqual(workflowJobs(workflows.windows), [
     {id: 'windows-local-integrations', runsOn: 'windows-2022'},
   ]);
-  assert.equal(triggersForPath(workflows.desktop, 'push', 'src-tauri/src/main.rs'), true);
 });
 
 test('Windows verification executes the public installer and launcher contract', () => {
@@ -652,7 +645,7 @@ test('Research Web Checks selects empty, one focused runner, or four full runner
   }
   const gate = checks.split('        run: |\n')[1].split('\n').map(line => line.slice(10)).join('\n');
   for (const [event, mode, lanes, valid] of [
-    ['pull_request', 'skip', '[]', true],
+    ['pull_request', 'skip', '[]', false],
     ['pull_request', 'docs_only', '[]', true],
     ['pull_request', 'js_only', '["primary"]', true],
     ['pull_request', 'scoped', '["primary"]', true],
@@ -668,7 +661,7 @@ test('Research Web Checks selects empty, one focused runner, or four full runner
     ['pull_request', 'full', '["primary","secondary","tertiary","tertiary"]', false],
     ['pull_request', '', '', false],
   ]) {
-    const allowedSkipped = event === 'pull_request' && (mode === 'skip' || mode === 'docs_only');
+    const allowedSkipped = event === 'pull_request' && mode === 'docs_only';
     for (const [scope, contracts] of [['success', 'success'], ['failure', 'success'],
       ['skipped', 'success'], ['success', 'failure'], ['success', 'cancelled'],
       ['success', 'skipped'], ['success', '']]) {

@@ -663,7 +663,7 @@ node scripts/summarize_verification_delivery.mjs --project . \
 
 ## 现行 CI 门禁分层与分片调度（2026-12-01 更新）
 
-- `Research Web Checks`（`.github/workflows/research-web-checks.yml`）在 PR 上由 `scripts/ci_scope.py` 输出 `mode`、`lanes`、`targeted_tests`、`unit_tests`、`run_js`、`run_editorial` 与 `fetch_fixtures`，自动分类为 `skip`（纯桌面路径）、`docs_only`（纯文档/报告/索引）、`js_only`（纯前端 JS/编辑引擎 JS/前端测试；`app/research_web/ui/**/*.css` 变更走 `scoped` 运行 `test_static_delivery.py` 与 JS）、`scoped`（按改动精确映射到 `primary` 单个作业，最多 45 个 Web 模块 + 对应 unit/JS）或 `full`（共享核心/能力目录/DataHub/服务管理/CI 自身/安装链/高风险变更或无法读取差异，触发四路 LPT 加权分片全量回归）。`checks` 汇总作业在所有 PR 总是上报，并对 `skip`/`docs_only` 以外的任何跳过或失败门严格 fail-closed；`master` `push` 与 `workflow_dispatch` 始终执行 `full`。
+- `Research Web Checks`（`.github/workflows/research-web-checks.yml`）在 PR 上由 `scripts/ci_scope.py` 输出 `mode`、`lanes`、`targeted_tests`、`unit_tests`、`run_js`、`run_editorial` 与 `fetch_fixtures`，自动分类为 `docs_only`（纯文档/报告/索引，含退役说明 `docs/desktop_packaging.md`）、`js_only`（纯前端 JS/编辑引擎 JS/前端测试；`app/research_web/ui/**/*.css` 变更走 `scoped` 运行 `test_static_delivery.py` 与 JS）、`scoped`（按改动精确映射到 `primary` 单个作业，最多 45 个 Web 模块 + 对应 unit/JS）或 `full`（共享核心/能力目录/DataHub/服务管理/CI 自身/安装链/高风险变更或无法读取差异，触发四路 LPT 加权分片全量回归）。`checks` 汇总作业在所有 PR 总是上报，并对 `docs_only` 以外的任何跳过或失败门严格 fail-closed；`master` `push` 与 `workflow_dispatch` 始终执行 `full`。（原桌面专属 `skip` 模式与 `desktop-{verify,release}.yml` 已于 2026-12-03 Phase 4 退役移除。）
 - 完整与定界 Python 回归由 `scripts/select_ci_pytest_shard.py`（LPT 权重分片 + AST 类/函数拆分重模块，内含 277 个 Linux-safe `FULL_CI_SELECTORS`，并在 `EXCLUDED_CI_MODULES` 显式登记 macOS 原生、Docker live 与基线排除模块）与 `scripts/run_ci_pytest_partitions.py`（按 CPU 动态扩展多 worker，上限 16）执行，单 `contracts` 作业超时收紧至 25 分钟；各 workflow 对非 `master` 分支启用 `cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}`。
 - `Research Web Bootstrap`（`.github/workflows/research-web-bootstrap.yml`）在 PR 阶段收窄 `paths:` 到安装、CLI、共享运行时、DSH、Native 集成、内置投资大师打包资产（因构建轮校验 `skills/investor-perspectives` 32 份指令与参考材料）与自身工作流路径，并经 `steps.cache-policy.outputs`（`use_cache` / `dsh_commit`）为普通 PR 启用 pip/pnpm/DSH 键控缓存；`master` `push`（不设 `paths:` 过滤）、`workflow_dispatch` 默认以及修改 `setup-web.sh`/`scripts/setup_web.py`/`runtimes/research_web.json`/`requirements/web.lock`/`vendor/cjpy/**` 的 PR 保持 `use_cache=false` 无缓存干净安装。
 
@@ -734,7 +734,7 @@ node scripts/validate_verification_receipt.mjs --project . \
 
 计划必须覆盖完整 changed set，并按最高风险合并。未知路径不能降级；非法策略、符号链接或越界路径必须先失败，不能退回猜测计划。
 
-普通 `app/research_web/` 与 `app/web/` Web-only 改动只选择相关 Web、文档与轻量 CI 门，desktop、Windows、Tauri、sidecar 和 installer 门数量必须为 0。共享安装/runtime、Windows launcher、本机集成和路径/编码/进程边界会让 Router 选择 Windows Web CI gate；该 gate 仅由 Windows 真机对 exact SHA 手动 dispatch，Mac PR/push 不自动执行。只有桌面专属路径才附加原生 macOS/Windows Desktop gate 与 [`desktop_packaging.md`](desktop_packaging.md) 的发布前实机门。
+普通 `app/research_web/` Web-only 改动只选择相关 Web、文档与轻量 CI 门，desktop、Windows、Tauri、sidecar 和 installer 门数量必须为 0。共享安装/runtime、Windows launcher、本机集成和路径/编码/进程边界会让 Router 选择 Windows Web CI gate；该 gate 仅由 Windows 真机对 exact SHA 手动 dispatch，Mac PR/push 不自动执行。（历史 `app/web/`、Tauri、`desktop/` 与 `scripts/desktop/` 资产及 `desktop-verify.yml`/`desktop-release.yml` 已于 2026-12-03 Phase 4 整体退役移除。）
 
 Research Web 框架的 backend、renderer 与已登记测试按组件影响合并；单个 renderer 可停在局部闭包，backend+renderer 等高耦合跨模块集合自动扩大到依赖和 smoke 闭包。其他未登记测试继续 fail closed，不能用通用测试目录规则批量降级。
 
@@ -742,19 +742,15 @@ Research Web 框架的 backend、renderer 与已登记测试按组件影响合�
 
 Asset Workbench UI 与 backend 使用彼此独立的专项规则。公共 Provider 与 UI 同时变化会形成两个 high-coupling impacts，自动提升到 L3，并执行覆盖 API、快照与呈现的资产观察 smoke；这不会扩大到桌面平台门。
 
-## 桌面端例外（Desktop exception）
+## 桌面端历史退役边界（Retired 2026-12-03）
 
-worktree 只隔离文件冲突，绝不取代桌面端原生 Windows CI，也不能取代真实 Windows 安装级烟测。凡影响 `src-tauri/`、`desktop/`、`scripts/desktop/`、sidecar、桌面配置或路径、安装包、自动更新、Excel/Wind 集成的改动，都必须以 [`desktop_packaging.md`](desktop_packaging.md) 的跨平台开发与发布验证流程为准。
+`src-tauri/`、`desktop/`、`scripts/desktop/`、`pnpm-lock.yaml` 与 `.github/workflows/desktop-{verify,release}.yml` 已于 2026-12-03 在 Phase 4 正式退场并移除；产品全面收敛为 **Web-only Research Web**（见 [`desktop_packaging.md`](desktop_packaging.md) 退役说明）。
 
-当前产品迭代阶段为 **Web-only**。仅修改 `app/web/`、`app/research_web/`、通用 Web API/Runtime、共享 Python/Node 依赖或 Web 文档时，不进入桌面端例外，也不运行 sidecar、Tauri、安装包或原生桌面 CI。只有用户明确重新开启桌面工作，或任务直接修改 `src-tauri/`、`desktop/`、`scripts/desktop/`、`services/desktop_platform/` 等桌面专属路径时，才恢复下列桌面验收。
+跨平台（Windows/Linux）原生 Research Web 适配与验证仍由对应真机设备接手，Mac 任务不阻塞且不代行：
 
-交付时按平台任务分配以下不可省略的验收范围；Mac 任务不等待 Windows 任务：
-
-1. Windows 真机任务负责的原生 Windows CI 至少覆盖依赖安装、Python sidecar（`.exe`）构建、Tauri Windows 安装包构建、真实 PostgreSQL + pgvector 的 `ready` `/health` 检查，以及数据库不可达时的 `setup_required` `/health` 检查。
-2. MacBook Pro 任务负责的原生 macOS CI 必须完成对应平台的 sidecar 与桌面包构建，并验证 `ready` 和 `setup_required` 的 `/health` 契约。
-3. Windows 平台发版前，由 Windows 真机任务在真实 Windows 设备上验证 CI 产物的安装、卸载、升级、主窗口、sidecar、`/health`、用户数据目录和日志；涉及 Excel/Wind、系统权限或自动更新时，还须验证相应功能。
-
-macOS 本地运行或隔离 worktree 都不能证明 Windows 可用。
+1. Windows 真机任务负责的 Research Web Windows CI（`research-web-windows-verify.yml`）覆盖安装器、共享 runtime、路径/编码/进程边界及安装级验证。
+2. Mac mini 任务负责本机 macOS Native / Docker Desktop 验收与 `macos-15` 干净安装及通用 `Research Web Checks`。
+3. macOS 本地运行或隔离 worktree 都不能证明 Windows 可用；未执行的平台验收保持 `NOT_RUN` 或 `MANUAL_REQUIRED`。
 
 ## 证据与交接（Evidence and handoff）
 
@@ -783,8 +779,8 @@ Docker 构建与验收任务的完成检查必须包含资源收尾：临时资�
 - 修正文档中的单个链接并立即确认渲染：使用本地快环，交付检查命令与简洁 diff。
 - 为独立功能修改多份配置和测试：使用独立 worktree，交付 worktree 路径、分支、针对性测试和合并计划。
 - 分析失败的 Windows CI 日志并提出有界修复：可用后台/远程执行，交付日志范围、分析报告、修复 diff、运行命令及未在真实 Windows 复测的限制。
-- 修改 Tauri sidecar 或 Wind/Excel 集成：Mac 任务完成 macOS 验收后交接 Windows 真机任务；Windows 任务负责原生 Windows CI 和 Windows 发版前的安装级烟测，不阻塞 Mac 任务完成。
-- 只修改 Research Web 页面、Web API 或 Runtime：按 Web 测试与项目约束交付，不运行 Desktop Verify。
+- 涉及 `setup-web.cmd` / 共享 runtime / Windows launcher 或 Excel/Wind 集成：Mac 任务完成 macOS 验收后交接 Windows 真机任务；Windows 任务负责 Windows Web CI 与实机烟测，不阻塞 Mac 任务完成。
+- 只修改 Research Web 页面、Web API 或 Runtime：按 Web 测试与项目约束交付（桌面打包与 `desktop-verify.yml` 已于 2026-12-03 退役）。
 
 模型服务多连接先复现固定ref不能隔离账号，再离线覆盖legacy绑定、独立Key、未知提交、闲时门、日程锁内竞争及历史子研究；正式UI使用隔离示意数据验证，不读取生产Key或调用模型。完整Router、独立评审与同候选Mac Bootstrap后方可合并，常驻部署另行授权。
 

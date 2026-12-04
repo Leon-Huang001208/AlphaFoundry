@@ -27,22 +27,7 @@
       "package.json"
     ]
   },
-  "changeRules": [
-    {
-      "name": "桌面改动需要跨平台交付文档",
-      "sourcePrefixes": [
-        "src-tauri/",
-        "desktop/",
-        "scripts/desktop/",
-        "core/settings/",
-        "services/desktop_platform/",
-        "data_layer/adapters/wind/"
-      ],
-      "requiredDocuments": [
-        "docs/desktop_packaging.md"
-      ]
-    }
-  ],
+  "changeRules": [],
   "contentRules": [
     {
       "name": "服务层改动必须包含项目日志与显式错误处理",
@@ -104,15 +89,6 @@
     }
   ],
   "ciRules": [
-    {
-      "name": "桌面验证必须包含原生 Windows 与健康检查",
-      "workflow": ".github/workflows/desktop-verify.yml",
-      "requireAll": [
-        "windows-2022",
-        "check_sidecar_health.py",
-        "setup_required"
-      ]
-    },
     {
       "name": "项目约束必须由轻量 CI 执行",
       "workflow": ".github/workflows/project-constraints.yml",

@@ -696,13 +696,13 @@ Docker 控制测试使用临时端口，真实端口冲突断言继续执行，�
 
 | 源码区域 | 权威参考 | 更新触发 |
 | --- | --- | --- |
-| `app/api/`、`app/cli/commands/`、`app/web/` | `docs/modules/app_*.md`、`REFERENCE.md` | 兼容路由、命令或旧 UI 合同变化 |
+| `app/api/`、`app/cli/commands/` | `docs/modules/app_*.md`、`REFERENCE.md` | 兼容后端路由或命令合同变化（`app/web/` 已于 2026-12-03 整体退役） |
 | `core/`、`services/` | `docs/modules/core_*.md`、`docs/modules/services.md` | 领域契约、服务边界或模型网关变化 |
 | `connectors/`、`data_layer/`、`ingestion/`、`cron_jobs/` | `DATA_SOURCES.md`、对应 `docs/modules/` | Connector 生命周期、来源或持久化变化 |
 | `storage/`、`data_layer/repositories/` | `DATA_STORAGE.md`、仓储模块文档 | schema、迁移、Repository 或事务变化 |
 | `knowledge_layer/`、`reasoning/`、`cognitive_agents/` | 对应 `docs/modules/` | 提取、证据、推理或旧 Agent 合同变化 |
 | `signal_lab/`、`timing_engine/`、`memory_learning/`、`reporting/` | 对应 `docs/modules/` | 计算、回测、记忆或报告投影变化 |
-| `src-tauri/`、`desktop/`、`scripts/desktop/` | `desktop_packaging.md` | 任何桌面运行、安装、更新或平台行为变化 |
+| （已退役）`app/web/`、`src-tauri/`、`desktop/`、`scripts/desktop/` | `docs/modules/app_web.md`、`docs/desktop_packaging.md` | 已于 2026-12-03 Phase 4 整体退役移除，仅保留退役说明文档 |
 
 兼容模块文档不应把自身描述成 Research Web 现役入口。文件增删或公开符号变化时更新生成索引；纯内部行为变化不需要制造索引 diff。
 
@@ -988,6 +988,13 @@ Schema、工厂和消费者边界见 `docs/research-web-maintenance-job-identity
 - **M4b（Domain 4 运行/Bot/Claw 视图/进展/历史账号与全局浮层）**：`ui/ops-bridge.mjs`（`operationsWorkspaceModel`、`progressWorkspaceModel`、`accountHistoryWorkspaceModel`、`overlaysHostModel`）+ `ui_frontend/src/{OperationsWorkspace,ProgressWorkspace,AccountHistoryWorkspace,OverlaysHost}.tsx` + `styles/phase3-ops-overlays.css` 承接 `#/research-bots`、`#/fingpt?view=projects` & `#/claw?view=*`（`data-rwb-react-claw-views="true"`）、`#/operations`、`#/progress`、`#/history`、`#/account` 与全部全局浮层（重命名/删除/清理、文档新建/编辑、项目对话框、会话行菜单、场景抽屉）。回归：`tests/javascript/research_web_phase3_ops.test.mjs`。
 - **M5（壳层集成、`app.mjs` 瘦身接线与 `shell-dist/` 构建）**：`workbench.tsx`、`entry.tsx`、`styles/shell.css`、`ui/shell-bridge.mjs`、`ui/app.mjs`（`222,782` B `<= 256 KiB`）与 `ui/progress.mjs` 完成全量路由分发、`[data-rwb-react-*]` 根监听守卫、命令式 DOM 变更跳过、`frameworkEmbedBridge` 身份/revision 门控、`LegacyMarkup` 单测兼容回退与 `ui/shell-dist/` 编译校验（`tests/research_web/test_shell_assets.py`、`tests/research_web/test_static_delivery.py`）。
 - **M6（孤立 E2E、文档同步与治理门禁）**：`tests/e2e/research_web_phase3_pages.mjs` 与 `tests/javascript/research_web_phase3_pages.test.mjs` 覆盖 4 视口 × 浅深主题 × 3 玻璃质感与无障碍/焦点回归；同步 `progress-data.json`、`docs/CHANGELOG.md`、UI/外观/阶段清单/架构/开发映射文档、`architecture-map.json`、`readme-review.json`、API Atlas 与 `.ai/reports/2026-12-03-research-web-ui-phase3.md`；保持 `app/web/` 剩余 22 文件及桌面路径原样不变。
+
+## Research Web UI 第四阶段收官：表格键盘可达性与桌面端/`app/web/` 整体退场（2026-12-03，M1–M4）
+
+- **M1（R1 高密度表格窄屏键盘可达性）**：为 `workspace-utils.tsx`（`SafeMarkdown`）、`MarketWorkspace.tsx`（`DataTable` 及 6 处调用）、`AssetWorkspace.tsx`（`AssetTable` 及 2 处调用）与 `OperationsWorkspace.tsx`（`已确认日程`）补齐 `tabIndex={0}`、`role="region"`、语义化 `aria-label` 与 `<th scope="col">`；`styles/shell.css` 新增 `.market-table-scroll:focus-visible`（`var(--focus)`）及 390px 网格 `min-width: 0; max-width: 100%` 约束；`tests/javascript/research_web_{shell_frontend,phase2_pages,phase3_pages,phase3_ops}.test.mjs` 与 `tests/e2e/research_web_phase{2,3}_pages.mjs` 增加 `390x844` 键盘 `Tab` → `:focus-visible` → `ArrowRight` 横向滚动断言，重建并校验 `app/research_web/ui/shell-dist/`。
+- **M2（R2a 桌面端与 `app/web/` 退场）**：移除 `src-tauri/`、`desktop/`、`scripts/desktop/`、`scripts/run_asset_search_e2e.sh`、`app/web/`（22 -> 0 文件）、`.github/workflows/desktop-{verify,release}.yml`、`pnpm-lock.yaml`；`app/api/main.py` 移除 `NoCacheStaticFiles`、`/static` 与 `GET /`（保留 `/health`、`/_version` 与 `/api/*`）；同步更新 `package.json`、`package-lock.json`、`.gitignore`、`.github/workflows/research-web-checks.yml`、`scripts/ci_scope.py`（移除 `skip` 模式）、`scripts/check_doc_sync.py`（移除 `app/web/` 规则）、`.agents/project-constraints.json` 与 `.agents/verification-policy.json`。
+- **M3（R2b 测试与治理门禁同步）**：移除 23 个已失效的静态/桌面测试文件；更新 `tests/unit/test_api.py`、`tests/unit/test_ci_scope.py`、`tests/e2e/test_node_esm_scripts.py`、`tests/e2e/test_sse_realtime.py`、`tests/e2e/research_web_phase1_tier{1,2,4}.mjs` 与 `tests/javascript/{verification_policy,actions_quota_governance,verification_receipt}.test.mjs`。
+- **M4（R3 文档、索引与门禁收官）**：同步 `docs/desktop_packaging.md`、`docs/modules/app_web.md`、`docs/research-web-ui-phase1-pending.md`、`docs/research-web-ui.md`、`docs/ARCHITECTURE.md`、`docs/DEVELOPMENT_MAP.md`、`docs/REFERENCE.md`、`docs/AGENT_WORKFLOW.md`、`docs/README.md`、`README.md`、`docs/architecture/research-web/{01-system.md,readme-review.json}`、`docs/modules/{app_api,scripts,services,signal_lab}.md`、`.agents/skills/ui-iterate/`、`progress-data.json`、`docs/CHANGELOG.md`、`docs/generated/py_file_index.md` 与 `.ai/reports/2026-12-03-research-web-phase4-retirement.md`。
 
 OpenBB 首类 SDK 来源复用既有 DataHub 子进程边界：`providers_openbb.py` 只发起固定 `equity_daily` 查询，`public_worker.py` 以 `RWB_OPENBB_PYTHON` 独立解释器执行，子进程 Future 纳入 `worker_activity`。CI 仍走原 `mcp_datahub_only` 路径。
 

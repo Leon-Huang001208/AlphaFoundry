@@ -140,7 +140,6 @@ function policy() {
       documentation: {
         "documentation-governance": catalog("L0", "node scripts/check_documentation_governance.mjs --project ."),
         "python-file-index": catalog("L0", "python scripts/generate_py_file_index.py --check"),
-        "desktop-packaging": catalog("L4", "docs/desktop_packaging.md"),
       },
       ci: {
         "project-constraints": catalog(
@@ -171,50 +170,43 @@ function policy() {
           "merge",
           ["windows"],
         ),
-        "native-macos-desktop": catalog(
-          "L4",
-          ".github/workflows/desktop-verify.yml#macos-14",
-          "ci",
-          "merge",
-          ["macos"],
-        ),
-        "native-windows-desktop": catalog(
-          "L4",
-          ".github/workflows/desktop-verify.yml#windows-2022",
-          "ci",
-          "merge",
-          ["windows"],
-        ),
       },
       realMachine: {
-        "windows-desktop-installation": catalog(
+        "macos-native-research-web": catalog(
           "L4",
-          "docs/desktop_packaging.md#windows-real-machine-smoke",
+          "docs/research-web-platform-support.md#macos-native-task-smoke",
           "real-machine",
           "release",
-          ["windows", "real-machine-required"],
+          ["macos", "real-machine-required"],
+        ),
+        "macos-docker-desktop": catalog(
+          "L4",
+          "docs/research-web-platform-support.md#macos-docker-desktop-task-smoke",
+          "real-machine",
+          "release",
+          ["macos", "real-machine-required"],
         ),
       },
     },
     rules: [
       rule({
-        id: "desktop",
+        id: "platform-settings-and-wind",
         risk: "full-delivery",
         minimumLevel: "L4",
-        reason: "desktop_change",
-        impact: ["desktop-platform"],
+        reason: "platform_settings_and_wind_change",
+        impact: ["platform-settings", "wind-adapter"],
         coupling: "high",
-        platforms: ["macos", "windows", "cross-platform", "real-machine-required"],
+        platforms: ["macos", "windows", "cross-platform"],
         match: {
           files: [],
-          prefixes: ["src-tauri/", "desktop/", "scripts/desktop/", "services/desktop_platform/"],
+          prefixes: ["data_layer/adapters/wind/", "core/settings/"],
           segments: [],
           suffixes: [],
         },
-        tests: [],
-        documentation: ["desktop-packaging"],
-        ci: ["project-constraints", "native-macos-desktop", "native-windows-desktop"],
-        realMachine: ["windows-desktop-installation"],
+        tests: ["research-web-verification-full"],
+        documentation: ["documentation-governance", "python-file-index"],
+        ci: ["project-constraints", "research-web-checks", "research-web-windows-verify"],
+        realMachine: [],
       }),
       rule({
         id: "contract",
@@ -432,7 +424,7 @@ function policy() {
         coupling: "low",
         match: {
           files: [],
-          prefixes: ["app/research_web/", "app/web/"],
+          prefixes: ["app/research_web/"],
           excludePrefixes: ["app/research_web/datahub/"],
           segments: [],
           suffixes: [],
@@ -1013,7 +1005,7 @@ const representativeCases = {
   webUi: ["app/research_web/ui/app.mjs"],
   sharedSetup: ["scripts/setup_web.py"],
   windowsLauncher: ["setup-web.cmd"],
-  desktop: ["src-tauri/tauri.conf.json"],
+  platformSettings: ["core/settings/paths.py"],
   unknown: ["future/platform/new_adapter.py"],
 };
 
@@ -1080,14 +1072,13 @@ test("representative A-F routes expose component risk and platform dimensions", 
   ]);
   assert.equal(windowsLauncher.ci.some(item => item.id === "research-web-bootstrap"), false);
 
-  const desktop = success(run(repositoryRoot, representativeCases.desktop));
-  assert.equal(desktop.requiredLevel, "L4");
-  assertDimensions(desktop, {
-    components: ["desktop-platform"],
-    platforms: ["generic", "linux", "macos", "windows", "cross-platform", "real-machine-required"],
-    local: ["desktop-packaging"],
-    ci: ["project-constraints", "native-macos-desktop", "native-windows-desktop"],
-    realMachine: ["windows-desktop-installation"],
+  const platformSettings = success(run(repositoryRoot, representativeCases.platformSettings));
+  assert.equal(platformSettings.requiredLevel, "L4");
+  assertDimensions(platformSettings, {
+    components: ["platform-settings", "wind-adapter", "core-abstraction"],
+    platforms: ["generic", "linux", "macos", "windows", "cross-platform"],
+    local: ["research-web-verification-full", "documentation-governance", "python-file-index"],
+    ci: ["project-constraints", "research-web-checks", "research-web-windows-verify"],
   });
 
   const unknown = success(run(repositoryRoot, representativeCases.unknown));
@@ -1325,7 +1316,7 @@ test("contract schema dependency CI security and release changes require full de
     ["contracts/public-api.json", "public_contract_change"],
     ["schemas/result.schema.json", "schema_change"],
     ["requirements/web.lock", "dependency_change"],
-    [".github/workflows/desktop-verify.yml", "ci_change"],
+    [".github/workflows/research-web-docker.yml", "ci_change"],
     ["security/policy.md", "security_change"],
     ["release/manifest.json", "release_change"],
   ]);
@@ -1989,18 +1980,39 @@ test("unknown runtime escalation signals fail explicitly", t => {
   failure(run(root, ["docs/example.md"], ["not_a_signal"]), "ARGUMENT_ERROR");
 });
 
-test("desktop changes require native macOS Windows and real-machine release gates", () => {
-  const plan = success(run(repositoryRoot, ["src-tauri/tauri.conf.json"]));
-  assert.equal(plan.risk, "full-delivery");
-  assert.equal(plan.requiredLevel, "L4");
-  assert.equal(plan.documentation.some(item => item.id === "desktop-packaging"), true);
-  assert.equal(plan.ci.some(item => item.id === "native-macos-desktop"), true);
-  assert.equal(plan.ci.some(item => item.id === "native-windows-desktop"), true);
-  assert.equal(plan.realMachine.some(item => item.id === "windows-desktop-installation"), true);
-  assert.equal(plan.documentation.find(item => item.id === "desktop-packaging").lane, "local");
-  assert.equal(plan.ci.every(item => item.lane === "ci"), true);
-  assert.equal(plan.realMachine.every(item => item.lane === "real-machine"), true);
-  assert.deepEqual(plan.receiptTemplate.releaseGateIds, ["windows-desktop-installation"]);
+test("platform settings and Wind adapter changes require generic and Windows CI gates without desktop gates", () => {
+  for (const [file, expectedRules] of [
+    ["core/settings/paths.py", ["platform-settings-and-wind", "core"]],
+    ["data_layer/adapters/wind/client.py", ["platform-settings-and-wind"]],
+  ]) {
+    const plan = success(run(repositoryRoot, [file]));
+    assert.equal(plan.risk, "full-delivery", file);
+    assert.equal(plan.requiredLevel, "L4", file);
+    assert.deepEqual(plan.changeSummary.ruleIds, expectedRules, file);
+    assert.deepEqual(plan.uncoveredRisks, [], file);
+    assert.equal(plan.ci.some(item => item.id === "project-constraints"), true, file);
+    assert.equal(plan.ci.some(item => item.id === "research-web-checks"), true, file);
+    assert.equal(plan.ci.some(item => item.id === "research-web-windows-verify"), true, file);
+    assert.deepEqual(plan.realMachine, [], file);
+    assert.deepEqual(plan.receiptTemplate.releaseGateIds, [], file);
+  }
+  const actualRaw = fs.readFileSync(
+    path.join(repositoryRoot, ".agents/verification-policy.json"),
+    "utf8",
+  );
+  for (const retiredToken of [
+    "desktop-" + "verify.yml",
+    "desktop-" + "release.yml",
+    "pnpm-" + "lock.yaml",
+    "src-" + "tauri/",
+    "app/" + "web/",
+    "native-macos-" + "desktop",
+    "native-windows-" + "desktop",
+    "windows-desktop-" + "installation",
+    "desktop-" + "packaging",
+  ]) {
+    assert.equal(actualRaw.includes(retiredToken), false, `verification-policy.json retains retired token: ${retiredToken}`);
+  }
 });
 
 test("unknown paths fail closed without pretending to be desktop changes", () => {
@@ -2188,7 +2200,7 @@ test("delegated namespace selects the longest matching prefix", t => {
 });
 
 test("excludePrefixes remains optional but rejects unsafe or unknown match fields", t => {
-  success(run(fixture(t), ["src-tauri/tauri.conf.json"]));
+  success(run(fixture(t), ["core/settings/paths.py"]));
 
   for (const excludePrefixes of [
     null,
@@ -2200,12 +2212,12 @@ test("excludePrefixes remains optional but rejects unsafe or unknown match field
   ]) {
     const value = policy();
     value.rules[0].match.excludePrefixes = excludePrefixes;
-    failure(run(fixture(t, value), ["src-tauri/tauri.conf.json"]), "POLICY_ERROR");
+    failure(run(fixture(t, value), ["core/settings/paths.py"]), "POLICY_ERROR");
   }
 
   const unknownMatchField = policy();
   unknownMatchField.rules[0].match.unexpectedExclusion = [];
-  failure(run(fixture(t, unknownMatchField), ["src-tauri/tauri.conf.json"]), "POLICY_ERROR");
+  failure(run(fixture(t, unknownMatchField), ["core/settings/paths.py"]), "POLICY_ERROR");
 });
 
 test("invalid JSON and weakened schemas fail with stable policy errors", t => {

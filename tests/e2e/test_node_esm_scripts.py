@@ -9,10 +9,9 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ESM_NODE_SCRIPTS = (
-    PROJECT_ROOT / "scripts/desktop/run_backend.js",
-    PROJECT_ROOT / "scripts/desktop/run_preview.js",
-    PROJECT_ROOT / "tests/e2e/asset_search_playwright_core.js",
-    PROJECT_ROOT / "tests/e2e/verify-placeholder-test.js",
+    PROJECT_ROOT / "tests/e2e/research_web_phase1_tier1.mjs",
+    PROJECT_ROOT / "tests/e2e/research_web_phase2_pages.mjs",
+    PROJECT_ROOT / "tests/e2e/research_web_phase3_pages.mjs",
 )
 REQUIRE_CALL_PATTERN = re.compile(r"\brequire\s*\(")
 

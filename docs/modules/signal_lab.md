@@ -8,9 +8,7 @@ It now also contains the first dynamic multi-factor MVP: point-in-time factor
 matrix construction, IC / RankIC evaluation, rolling IC dynamic weights, and
 event-factor-timing fusion.
 
-The WebUI visualizes this MVP inside the existing Signal Lab section by runtime
-DOM injection from `app/web/static/js/signal-lab.js`. Do not modify dashboard or
-template modules for this view.
+Research Web visualizes strategy and event validation in `app/research_web/ui_frontend/src/SimulationWorkspace.tsx` (`#/simulation/strategies`, `#/simulation/events`); the legacy `app/web/` Signal Lab frontend was retired on 2026-12-03 in Phase 4.
 
 ---
 

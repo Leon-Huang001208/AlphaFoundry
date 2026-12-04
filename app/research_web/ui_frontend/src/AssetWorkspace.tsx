@@ -86,15 +86,28 @@ function CapitalFlowChart({ block }: { block: AssetTopicBlock }) {
   );
 }
 
-function AssetTable({ columns, rows }: { columns: MarketTableColumn[]; rows: MarketTableRow[] }) {
+function AssetTable({
+  columns,
+  rows,
+  ariaLabel,
+}: {
+  columns: MarketTableColumn[];
+  rows: MarketTableRow[];
+  ariaLabel?: string;
+}) {
   if (!rows.length) return <div className="rwb-muted">暂无明细行</div>;
   return (
-    <div className="market-table-scroll">
+    <div
+      className="market-table-scroll"
+      tabIndex={0}
+      role="region"
+      aria-label={ariaLabel || '资产明细表格'}
+    >
       <table className="market-table">
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key} className={col.align === 'right' ? 'is-num' : undefined}>
+              <th key={col.key} scope="col" className={col.align === 'right' ? 'is-num' : undefined}>
                 {col.label}
               </th>
             ))}
@@ -473,7 +486,11 @@ export function AssetWorkspace(props: AssetWorkspaceProps) {
           </StateView>
         ) : workbenchColumns.length > 0 && workbenchRows.length > 0 ? (
           <GlassCard title={title}>
-            <AssetTable columns={workbenchColumns} rows={workbenchRows} />
+            <AssetTable
+              columns={workbenchColumns}
+              rows={workbenchRows}
+              ariaLabel={title || '资产研究工作台表格'}
+            />
           </GlassCard>
         ) : (
           <StateView variant="empty" title="暂无匹配资产">
@@ -806,7 +823,11 @@ export function AssetWorkspace(props: AssetWorkspaceProps) {
                     ) : null}
                     {block.chart ? <CapitalFlowChart block={block} /> : null}
                     {block.columns?.length && block.rows?.length ? (
-                      <AssetTable columns={block.columns} rows={block.rows} />
+                      <AssetTable
+                        columns={block.columns}
+                        rows={block.rows}
+                        ariaLabel={block.title || '资产专题数据表格'}
+                      />
                     ) : null}
                     {block.items?.length ? (
                       <div className="asset-topic-list">

@@ -142,11 +142,11 @@ Claw 在同一研究引擎上组织本地项目、成员会话、带来源的文
 
 Claw 搜索可读取原生 DSH 的会话正文匹配片段，仅展示本产品持有的未删除会话；搜索不会启动研究或将其他会话内容自动加入当前问题。原生匹配较多时需缩小关键词，不提供虚构分页。
 
-当前 Web 入口为 `app.research_web.main:app`。Research Web 通过 FastAPI 轻量适配层连接专属 DSH；**DSH 是唯一的研究引擎**，负责研究执行循环、会话历史、Skill 与子 Agent。基础 Research Web 不启动旧 API 生命周期，也不要求 PostgreSQL、pgvector 或桌面预览。
+当前 Web 入口为 `app.research_web.main:app`。Research Web 通过 FastAPI 轻量适配层连接专属 DSH；**DSH 是唯一的研究引擎**，负责研究执行循环、会话历史、Skill 与子 Agent。基础 Research Web 不启动旧 API 生命周期，也不要求 PostgreSQL、pgvector 或桌面客户端（Tauri 桌面壳与历史 `app/web/` 已于 2026-12-03 整体退役）。
 
 统一「研究情报」入口包含本地热点与事件及六个外部只读栏目；按证券阅读的新闻/公告由资产观察承接。本地部分连接独立 Hot Node 服务及指定 PostgreSQL，提供事件、来源覆盖、频道和人工纠错；Hot 设置仍在设置页。未配置时显示真实状态，页面读取不启动服务或模型。Native 模型工厂支持已有预算下的受控装配与原回执复用；模型默认关闭，配置不能创建付费授权。预算授权、尝试查询及未知尝试终止通过独立 CLI 明确操作，终止不退款。当前实现与配置命令见 [Hot 组件说明](services/hot/README.md)；冻结简报支持固定版本 Markdown/DOCX，继续研究的会话及快照准备已有本地证据。已有真实报告、安装及恢复证据见权威记录；关注、周期简报和最终整镜像仍在验收中，完整 Hot 产品尚未交付。
 
-> 当前产品阶段为 **Web-only**。桌面打包历史仍被保留，但桌面 sidecar、Tauri、安装包和原生桌面 CI 不属于普通 Research Web 的安装或验收前提。
+> 当前产品为纯 **Web-only Research Web**：桌面端打包（`src-tauri/`、`desktop/`、`scripts/desktop/`）、Tauri sidecar 与历史 `app/web/` 已于 2026-12-03 Phase 4 正式退役。
 
 当前主开发与常驻节点为 24GB Mac mini，开发、构建和测试放在 Docker；MacBook Pro 是远程入口。Windows/Linux 原生验收由对应设备负责。固定 DSH 为 0.2.1-alpha.1 的 Fork 提交 `48504f07f217f9fd45a4f6d8fca4b1ed35c2d4b0`，安装版本由 `runtimes/research_web.json` 决定。空实例默认 `deepseek-flash`，已有模型 ID 和会话保留，不自动更新已运行的生产实例。
 
@@ -345,7 +345,7 @@ MacBook Pro 负责项目功能开发、macOS 本地验收与 GitHub macOS CI。W
 
 ## 历史功能
 
-旧 `app.api.main:app` FastAPI 工作台、量化业务、数据库迁移与 PostgreSQL/pgvector 架构仍保留在仓库中，供历史兼容和维护参考；它们不是当前 Research Web 的启动、使用或开发前提。请以本 README 和 [Research Web 当前架构](docs/architecture/research-web/README.md) 为准。
+旧 `app.api.main:app` FastAPI 后端接口（`/health`、`/_version`、`/api/*`；旧 Web UI `GET /` 与 `/static` 已随 `app/web/` 退役）、量化业务、数据库迁移与 PostgreSQL/pgvector 架构仍保留在仓库中，供历史兼容和维护参考；桌面端打包与 `app/web/` 已于 2026-12-03 整体退役，它们不是当前 Research Web 的启动、使用或开发前提。请以本 README 和 [Research Web 当前架构](docs/architecture/research-web/README.md) 为准。
 
 ## 许可证
 

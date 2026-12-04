@@ -44,15 +44,6 @@ FIXTURE_COMMIT_MODULES: frozenset[str] = frozenset(
     }
 )
 
-DESKTOP_ONLY_PREFIXES = (
-    "src-tauri/",
-    "desktop/",
-    "scripts/desktop/",
-    "services/desktop_platform/",
-    ".github/workflows/desktop-",
-)
-DESKTOP_ONLY_FILES = frozenset({"docs/desktop_packaging.md"})
-
 GOVERNANCE_JS_TESTS = frozenset(
     {
         "tests/javascript/actions_quota_governance.test.mjs",
@@ -84,7 +75,6 @@ CONSTRAINTS_JS_TESTS = frozenset(
 # Non-research_web* JS test files explicitly executed by research-web-checks.yml.
 CHECKS_EXPLICIT_JS_TESTS = frozenset(
     {
-        "tests/javascript/legacy_fingpt_cutover.test.mjs",
         "tests/javascript/docker_runtime_contract.test.mjs",
         "tests/javascript/incremental_validation_skill.test.mjs",
         "tests/javascript/merged_platform_blueprint.test.mjs",
@@ -557,10 +547,6 @@ def changed_pr_files(base: str, head: str) -> list[str]:
         return []
 
 
-def is_desktop_only(name: str) -> bool:
-    return name.startswith(DESKTOP_ONLY_PREFIXES) or name in DESKTOP_ONLY_FILES
-
-
 def is_supporting_doc(name: str) -> bool:
     if name.startswith("docs/manual/"):
         return False
@@ -634,17 +620,6 @@ def classify_scope(
 ) -> ScopeDecision:
     if event != "pull_request" or not paths or any(not name for name in paths):
         return _full_decision()
-
-    if all(is_desktop_only(name) for name in paths):
-        return ScopeDecision(
-            mode="skip",
-            lanes=(),
-            targeted_tests=[],
-            unit_tests=[],
-            run_js=False,
-            run_editorial=False,
-            fetch_fixtures=False,
-        )
 
     if all(is_supporting_doc(name) for name in paths):
         return ScopeDecision(
