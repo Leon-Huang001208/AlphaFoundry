@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受 GJ-Research MCP 接入、10 个免密钥公开数据源、9 域 63 工具 DataHub 扩展及生产力闭环/框架/量化审计子模块（Phase 1–4）影响，产品定位、安装命令与启动入口保持准确。",
-  "reason": "本次合并在既有 app/research_web/ 与 DataHub/MCP 边界内新增 ext_gjresearch 及 10 个免密钥公开数据源、扩展至 9 域 63 业务工具与 3 个混合发现元工具，并新增 finboard、llm_wiki、model_updater、research_skills、framework_evolution 与 quant_audit 独立子模块，未改变根 README 中的产品定位、安装命令（./setup-web.sh / setup-web.cmd）、启动方式或常规用户入口。"
+  "summary": "根 README 未受 ext_gjresearch 适配器实盘协议校准（动态 capability_version、table_detail 字段缓存与表名对齐）影响，产品定位与入口保持准确。",
+  "reason": "仅校准 app/research_web/datahub/providers_gjresearch.py 内部上游 MCP 调用协议与表名映射，未改变根 README 中的产品定位、安装命令或启动入口。"
 }

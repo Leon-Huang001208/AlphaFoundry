@@ -28,7 +28,10 @@ MAX_GJ_BATCH_SIZE = 500
 REQUEST_TIMEOUT_SECONDS = 16
 VERIFY_TIMEOUT_SECONDS = 10
 DEFAULT_CATALOG_VERSION = "1-4535e14c963fb7277be3"
-DEFAULT_QUERY_VERSION = "1"
+DEFAULT_TABLE_DETAIL_VERSION = "1-25fea735483eb94123f6"
+DEFAULT_QUERY_VERSION = "1-485ec3564f67d4a87af8"
+_CAPABILITY_VERSION_CACHE: dict[str, str] = {}
+_TABLE_FIELDS_CACHE: dict[str, list[str]] = {}
 
 _HK_CODE_PATTERN = re.compile(r"^(?:hk)?0*([0-9]{1,5})(?:\.HK)?$", re.IGNORECASE)
 _CN_CODE_PATTERN = re.compile(r"^(?:(sh|sz|bj))?([0-9]{6})(?:\.(SH|SZ|BJ))?$", re.IGNORECASE)
@@ -121,7 +124,8 @@ def extract_mcp_payload(response: dict[str, Any]) -> dict[str, Any]:
 
 def _extract_rows(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], int | None, bool]:
     """Normalize heterogeneous GJ-Research capability responses into row lists."""
-    data = payload.get("data", payload)
+    envelope = payload.get("result") if isinstance(payload.get("result"), dict) else payload
+    data = envelope.get("data", envelope)
     if isinstance(data, list):
         rows = [item if isinstance(item, dict) else {"value": item} for item in data]
         return rows, len(rows), True
@@ -389,20 +393,25 @@ def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, A
             )
         series = params.get("series") or params.get("metric_ids")
         table = (
-            "global_macro_data"
+            "global_macro_indicator_data"
             if str(series or "").lower().startswith(("us_", "global_"))
-            else "cn_macro_data"
+            else "cn_macro_indicator_data"
         )
-        cap_args = {"action": "query", "table": table, "batch_size": bounded_batch}
-        if series:
-            cap_args["code"] = series if isinstance(series, str) else str(series[0])
-        if params.get("start_date"):
-            cap_args["start_date"] = _compact_date(params["start_date"])
-        if params.get("end_date"):
-            cap_args["end_date"] = _compact_date(params["end_date"])
+        cap_args: dict[str, Any] = {
+            "query_type": "table",
+            "table": table,
+            "fields": ["*"],
+            "limit": bounded_batch,
+        }
         return (
             "capability_execute",
-            {"capability": "data.query", "arguments": cap_args},
+            {
+                "capability_id": "data.query",
+                "capability_version": _CAPABILITY_VERSION_CACHE.get(
+                    "data.query", DEFAULT_QUERY_VERSION
+                ),
+                "arguments": cap_args,
+            },
             {
                 "upstream_tool": "capability_execute",
                 "upstream_capability": "data.query",
@@ -412,31 +421,50 @@ def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, A
 
     if cap == "derivatives_data":
         dataset = str(params.get("dataset") or "futures_kline")
-        table_map = {
-            "search_derivatives": "cn_fut_contract_info",
-            "futures_kline": "cn_fut_daily_price",
-            "futures_positions": "cn_fut_member_position",
-            "option_chain": "cn_option_daily_price",
-            "option_iv": "cn_option_implied_volatility",
-            "commodity_spot": "cn_gold_spot_daily_price",
-        }
-        table = table_map.get(dataset)
+        code = params.get("asset") or params.get("code") or params.get("underlying")
+        code_upper = code.strip().upper() if isinstance(code, str) else ""
+        asset_type = str(params.get("asset_type") or "all").lower()
+        if dataset == "search_derivatives":
+            table = "cn_option_description" if asset_type == "options" else "cn_futures_description"
+        elif dataset == "futures_kline":
+            if code_upper.startswith(("IF", "IC", "IH", "IM")):
+                table = "cn_futures_index_daily_price"
+            elif code_upper.startswith(("TS", "TF", "TL")) or (
+                code_upper.startswith("T") and len(code_upper) >= 5 and code_upper[1].isdigit()
+            ):
+                table = "cn_futures_daily_price_bond"
+            else:
+                table = "cn_futures_daily_price_commodity"
+        elif dataset == "futures_positions":
+            table = (
+                "cn_futures_position_index"
+                if code_upper.startswith(("IF", "IC", "IH", "IM"))
+                else "cn_futures_position_commodity"
+            )
+        else:
+            table_map = {
+                "option_chain": "cn_option_daily_price",
+                "option_iv": "cn_option_implied_volatility",
+                "commodity_spot": "cn_gold_spot_daily_price",
+            }
+            table = table_map.get(dataset)
         if table is None:
             raise ProviderError("gjresearch_derivatives_dataset_unknown")
-        cap_args = {"action": "query", "table": table, "batch_size": bounded_batch}
-        code = params.get("asset") or params.get("code") or params.get("underlying")
-        if isinstance(code, str) and code.strip():
-            cap_args["code"] = code.strip()
-        if params.get("start_date"):
-            cap_args["start_date"] = _compact_date(params["start_date"])
-        if params.get("end_date"):
-            cap_args["end_date"] = _compact_date(params["end_date"])
-        if params.get("trade_date"):
-            cap_args["start_date"] = _compact_date(params["trade_date"])
-            cap_args["end_date"] = _compact_date(params["trade_date"])
+        cap_args = {
+            "query_type": "table",
+            "table": table,
+            "fields": ["*"],
+            "limit": bounded_batch,
+        }
         return (
             "capability_execute",
-            {"capability": "data.query", "arguments": cap_args},
+            {
+                "capability_id": "data.query",
+                "capability_version": _CAPABILITY_VERSION_CACHE.get(
+                    "data.query", DEFAULT_QUERY_VERSION
+                ),
+                "arguments": cap_args,
+            },
             {
                 "upstream_tool": "capability_execute",
                 "upstream_capability": "data.query",
@@ -447,6 +475,67 @@ def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, A
     raise ProviderError("gjresearch_capability_unsupported")
 
 
+def _is_version_mismatch(response: dict[str, Any]) -> bool:
+    if not response.get("isError"):
+        return False
+    for item in response.get("content", []):
+        if isinstance(item, dict) and "CAPABILITY_VERSION_MISMATCH" in str(item.get("text", "")):
+            return True
+    return False
+
+
+async def _execute_with_version_refresh(
+    session: ClientSession,
+    cap_id: str,
+    arguments: dict[str, Any],
+    default_version: str,
+) -> dict[str, Any]:
+    call_args = {
+        "capability_id": cap_id,
+        "capability_version": _CAPABILITY_VERSION_CACHE.get(cap_id, default_version),
+        "arguments": arguments,
+    }
+    called = await session.call_tool("capability_execute", call_args)
+    response = called.model_dump(mode="json", by_alias=True)
+    if _is_version_mismatch(response):
+        desc_call = await session.call_tool("capability_describe", {"capability_id": cap_id})
+        desc_payload = extract_mcp_payload(desc_call.model_dump(mode="json", by_alias=True))
+        live_ver = desc_payload.get("capability_version") or desc_payload.get("version")
+        if isinstance(live_ver, str) and live_ver.strip():
+            _CAPABILITY_VERSION_CACHE[cap_id] = live_ver.strip()
+            call_args["capability_version"] = live_ver.strip()
+            called = await session.call_tool("capability_execute", call_args)
+            response = called.model_dump(mode="json", by_alias=True)
+    return response
+
+
+async def _resolve_table_fields(session: ClientSession, table: str) -> list[str]:
+    cached = _TABLE_FIELDS_CACHE.get(table)
+    if cached:
+        return list(cached)
+    detail_resp = await _execute_with_version_refresh(
+        session,
+        "data.table_detail",
+        {"table": table},
+        DEFAULT_TABLE_DETAIL_VERSION,
+    )
+    payload = extract_mcp_payload(detail_resp)
+    inner = payload.get("result") if isinstance(payload.get("result"), dict) else payload
+    raw_fields = inner.get("fields") if isinstance(inner, dict) else None
+    resolved: list[str] = []
+    if isinstance(raw_fields, list):
+        for item in raw_fields:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                if item.get("selectable", True):
+                    resolved.append(item["name"])
+            elif isinstance(item, str):
+                resolved.append(item)
+    selected = resolved[:15]
+    if selected:
+        _TABLE_FIELDS_CACHE[table] = selected
+    return list(selected)
+
+
 async def _call_mcp(
     token: str,
     tool_name: str,
@@ -455,6 +544,8 @@ async def _call_mcp(
     transport: httpx.AsyncBaseTransport | None = None,
     timeout: int = REQUEST_TIMEOUT_SECONDS,
 ) -> tuple[dict[str, Any], bytes]:
+    call_args = dict(arguments)
+    cap_id = call_args.get("capability_id") or call_args.get("capability")
     async with (
         asyncio.timeout(timeout),
         httpx.AsyncClient(
@@ -468,8 +559,30 @@ async def _call_mcp(
         ClientSession(read, write) as session,
     ):
         await session.initialize()
-        called = await session.call_tool(tool_name, arguments)
-        response = called.model_dump(mode="json", by_alias=True)
+        if tool_name == "capability_execute" and isinstance(cap_id, str) and cap_id:
+            inner_args = dict(call_args.get("arguments") or {})
+            if (
+                cap_id == "data.query"
+                and inner_args.get("query_type") == "table"
+                and inner_args.get("fields") == ["*"]
+                and isinstance(inner_args.get("table"), str)
+            ):
+                resolved_fields = await _resolve_table_fields(session, inner_args["table"])
+                if resolved_fields:
+                    inner_args["fields"] = resolved_fields
+            default_ver = (
+                DEFAULT_CATALOG_VERSION
+                if cap_id == "data.catalog"
+                else (
+                    DEFAULT_TABLE_DETAIL_VERSION
+                    if cap_id == "data.table_detail"
+                    else DEFAULT_QUERY_VERSION
+                )
+            )
+            response = await _execute_with_version_refresh(session, cap_id, inner_args, default_ver)
+        else:
+            called = await session.call_tool(tool_name, call_args)
+            response = called.model_dump(mode="json", by_alias=True)
     raw = json.dumps(response, ensure_ascii=False).encode("utf-8")
     if len(raw) > MAX_RESPONSE_BYTES:
         raise ProviderError("gjresearch_response_too_large")
