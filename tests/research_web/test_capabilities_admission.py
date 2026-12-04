@@ -191,7 +191,11 @@ def test_market_analysis_skills_publish_independently_and_freeze_game_models(api
     discovery(native, service)
     response = client.post(
         f"/api/research/sessions/{sid}/messages",
-        json={"text": "基金抢先减仓是否构成囚徒困境？", "capability_id": cid, "capability_version": 1},
+        json={
+            "text": "基金抢先减仓是否构成囚徒困境？",
+            "capability_id": cid,
+            "capability_version": 1,
+        },
         headers={"Idempotency-Key": "market-game-theory"},
     )
     assert response.status_code == 202, response.text
@@ -542,6 +546,8 @@ def test_native_auto_skill_resources_are_snapshotted_before_plain_send(api):
         "expectation-gap-analysis",
         "political-policy-analysis",
         "cross-market-comparison",
+        "stock-resonance-analysis",
+        "multifactor-rotation-framework",
     }
     assert len(investors) == 33
     assert actual_nonpack == original_nonpack | owned | investors | market_analysis

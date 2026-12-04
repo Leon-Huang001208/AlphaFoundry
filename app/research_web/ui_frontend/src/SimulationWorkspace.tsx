@@ -11,6 +11,7 @@ import {
 } from './components';
 import { EventLabSection } from './EventLabSection';
 import { ShellIcon } from './icons';
+import { ThesisSandboxPanel } from './ThesisSandboxPanel';
 import './styles/phase3-simulation.css';
 import { DataTable, sanitizeHref, type DataTableColumn, type DataTableRow } from './workspace-utils';
 import type {
@@ -96,6 +97,7 @@ function FrameworkHubView({
           <span>已注册框架</span>
         </div>
       </header>
+      <ThesisSandboxPanel />
       <div className="framework-card-grid">
         {items.map((item) => {
           const href = sanitizeHref(`#/frameworks/${encodeURIComponent(item.slug)}`) || '#/frameworks';

@@ -44,6 +44,12 @@ def test_institute_taxonomy_covers_five_macro_six_industry_common_and_investors(
     assert sum(1 for cid in internal_ids if cid.startswith("research-pack-")) == 9
     assert sum(1 for cid in internal_ids if cid.startswith("owned-")) == 3
 
+    by_id = {item["id"]: item for item in items}
+    assert by_id["stock-resonance-analysis"]["institute_group"] == "common"
+    assert by_id["stock-resonance-analysis"]["catalog_visibility"] == "public"
+    assert by_id["multifactor-rotation-framework"]["institute_group"] == "quant"
+    assert by_id["multifactor-rotation-framework"]["catalog_visibility"] == "public"
+
 
 def test_investor_perspectives_unified_third_person_and_industry_skill_cleaned():
     investor_files = sorted(

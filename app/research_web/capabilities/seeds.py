@@ -769,6 +769,18 @@ MARKET_ANALYSIS_SPECS = (
         "description": "对照 A 股、港股、美股在制度、参与者和信息环境上的差异。",
         "category": "市场",
     },
+    {
+        "slug": "stock-resonance-analysis",
+        "name": "个股多维共振分析",
+        "description": "按基本面、景气度、资金筹码、政策催化、情绪题材、量化技术与系统性风险七维拆解个股投资逻辑与共振结构。",
+        "category": "研究框架",
+    },
+    {
+        "slug": "multifactor-rotation-framework",
+        "name": "风格·行业·多因子轮动配置框架",
+        "description": "整合风格轮动、行业景气拥挤度四象限、多因子轮动与 ETF 配置罗盘维度输出透明研究信号。",
+        "category": "研究框架",
+    },
 )
 
 

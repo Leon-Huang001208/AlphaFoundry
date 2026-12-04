@@ -3498,6 +3498,62 @@
       "missing": [],
       "omitted_sections": []
     }
+  },
+  "stock-resonance-analysis": {
+    "kind": "skill",
+    "name": "个股多维共振分析",
+    "category": "研究框架",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "将个股投资逻辑按基本面、行业景气度、资金筹码、政策催化、情绪题材、量化技术与系统性风险七个维度分立核验并研判共振结构。",
+    "materials": "目标股票代码或名称、关注周期、已有财报/公告/盘口/新闻线索或当前会话授权的 DataHub 只读数据。",
+    "example": "对 600519.SH 做七维共振拆解，区分当前是基本面驱动还是情绪/资金博弈，并给出证伪条件。",
+    "output": "逐维方向判别（正向/中性/负向/待核验）、主导驱动归类、核心分歧清单与下一阶段可观测失效信号。",
+    "limits": "严格区分事实、假设与未知，不凭记忆补造未查询的财务或资金数据，不构成下单指令。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
+  },
+  "multifactor-rotation-framework": {
+    "kind": "skill",
+    "name": "风格·行业·多因子轮动配置框架",
+    "category": "研究框架",
+    "inputs": [
+      {
+        "name": "question",
+        "label": "研究问题与资料",
+        "type": "text",
+        "required": true
+      }
+    ],
+    "required_tools": [],
+    "default_formats": [],
+    "data_requirements": [],
+    "purpose": "整合风格轮动、行业景气拥挤度四象限、多因子轮动与 ETF 配置罗盘维度，输出透明的资产与行业轮动研究结论。",
+    "materials": "分析截止日、比较基准及当前会话授权的宏观、风格指数、行业景气/拥挤度或 ETF 资金流数据。",
+    "example": "结合当前利率趋势、ERP、行业拥挤度与 ETF 资金流，梳理未来一季度的风格倾向与行业优先/回避象限。",
+    "output": "宏观状态 → 风格倾向 → 行业四象限 → 多因子与 ETF 映射链路，附截止日、冲突反例与失效条件。",
+    "limits": "仅基于可核验数据与透明规则输出研究配置信号，不伪造未接入的外部模型得分或自动调仓指令。",
+    "initial_status": "enabled",
+    "data_readiness": {
+      "status": "available",
+      "admitted": true,
+      "missing": [],
+      "omitted_sections": []
+    }
   }
 }
 ```

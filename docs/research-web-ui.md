@@ -1,5 +1,7 @@
 # Research Web 前端
 
+> **2026-12-04 Batch 4 资产终端 7 维共振与逻辑情景推演沙盒**：在 `AssetWorkspace.tsx` 挂接 `StockResonancePanel.tsx`，为 K 线区增加形态与择时图层开关（`rwb:chart-overlays`）并在标的页新增基本面/景气度/资金/政策/情绪/量化技术/系统性风险 7 维独立核验面板与 Markdown 简报复制；在 `SimulationWorkspace.tsx` 框架总览页新增 `ThesisSandboxPanel.tsx`（Living Thesis 逻辑推演与情景沙盒），支持 3 档情景概率校验、关键指标状态追踪与失效底线管理。
+
 > **2026-12-04 Batch 2 研究所能力目录投影同步**：`/api/research/capabilities` 现返回 `institute_groups`（5 总量 + 6 产业 + 公共底座 + 买方大师视角库共 13 组）及逐项 `catalog_visibility`（`public`/`internal`），供前端「研究所与能力」视图与外部编排器按部门消费；所有 33 位投资大师视角统一第三人称口径。
 
 > **2026-12-04 Batch 1 前端信息架构瘦身与假入口清理**：主导航 `PRIMARY_NAVIGATION` 收口为 6 个高频核心入口（市场看板、资产终端、情报中心、逻辑与指标看板、量化与策略、研究所与能力），将「运行与用量」「研发进展」收进设置二级导航；移除纯空壳 `#/intel/events` 与前端硬编码 `http://47.92.168.126` 外部情报 Tab，默认落入 `#/intel/discovery`，未就绪的独立外部服务（Hot / AI 资讯）默认不在导航占坑；单用户模式下访问 `#/account` 自动回退 `#/settings/general`；`shell-dist` 缺失时在降级页顶部展示显式警告横幅，停止静默降级。原外部情报站底层 34 个公开源与 9 个社媒账号清单已归档于 [vibe-research-extracted-sources.md](manual/vibe-research-extracted-sources.md)。

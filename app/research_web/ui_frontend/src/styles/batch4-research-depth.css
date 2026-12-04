@@ -1,0 +1,251 @@
+/* Batch 4: Asset K-line overlays, 7-dimension stock resonance panel, and Living Thesis / Scenario Sandbox */
+
+.rwb-kline-overlay-bar {
+  display: grid;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.rwb-kline-overlay-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rwb-kline-overlay-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+
+.rwb-kline-overlay-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.rwb-overlay-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle, transparent);
+  color: var(--text-muted);
+  border-radius: var(--radius-full, 999rem);
+  padding: var(--space-1) var(--space-2-5);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.rwb-overlay-chip.is-active {
+  background: var(--accent-soft, var(--surface-elevated));
+  border-color: var(--accent, var(--border-strong));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rwb-kline-overlay-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.rwb-kline-hint-item strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rwb-resonance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rwb-resonance-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-bottom: var(--space-3);
+}
+
+.rwb-resonance-stats strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.rwb-resonance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--space-3);
+}
+
+.rwb-resonance-item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle, transparent);
+}
+
+.rwb-resonance-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rwb-resonance-item-head strong {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.rwb-resonance-tag {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.rwb-stance-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.rwb-stance-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-1-5);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.rwb-stance-btn.is-selected {
+  background: var(--accent-soft, var(--surface-elevated));
+  border-color: var(--accent, var(--border-strong));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rwb-resonance-note {
+  width: 100%;
+  font-size: var(--text-xs);
+}
+
+/* Living Thesis & Scenario Sandbox */
+.rwb-thesis-sandbox {
+  margin-bottom: var(--space-5);
+}
+
+.rwb-thesis-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.rwb-thesis-preset-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle, transparent);
+  color: var(--text-muted);
+  border-radius: var(--radius-md);
+  padding: var(--space-1-5) var(--space-3);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.rwb-thesis-preset-btn.is-active {
+  border-color: var(--accent, var(--border-strong));
+  background: var(--accent-soft, var(--surface-elevated));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rwb-thesis-layout {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.rwb-thesis-core {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rwb-thesis-label {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+
+.rwb-thesis-textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  resize: vertical;
+  font-size: var(--text-sm);
+}
+
+.rwb-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-3);
+}
+
+.rwb-scenario-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle, transparent);
+}
+
+.rwb-scenario-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rwb-scenario-prob {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.rwb-scenario-prob input {
+  width: 4.2rem;
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+.rwb-indicator-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rwb-indicator-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.4fr) minmax(7rem, 1fr) minmax(8rem, 1.1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .rwb-indicator-row {
+    grid-template-columns: 1fr;
+  }
+}

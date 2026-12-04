@@ -23,7 +23,7 @@
 | 术语 | 精确含义（注意代码中的双义区分） |
 | --- | --- |
 | **Capability** | 代码库中有两处不同语境：（1）**能力中心能力包**：`GET /api/research/capabilities` 管理的 97 项内置包（`skill` / `workflow` / `method`）及用户草稿；（2）**DataHub 抽象数据能力**：`datahub/catalog.py::CAPABILITY_SPECS` 定义的 20 项底层能力（如 `market_bars`、`financials`、`search_news`）。 |
-| **Skill / 技能** | 产品内置 **83 项**研究方法包（含 **33 位**投资大师视角），规定任务输入、工具依赖与输出约定；**不同于**仓库 `.agents/skills/` 下的开发/Agent 工程技能。 |
+| **Skill / 技能** | 产品内置 **85 项**研究方法包（含 **33 位**投资大师视角），规定任务输入、工具依赖与输出约定；**不同于**仓库 `.agents/skills/` 下的开发/Agent 工程技能。 |
 | **Workflow / 工作流** | 能力中心内置 **4 项**有序研究步骤模板（`kind="workflow"`），定义推荐阶段与关联 Skill，模板本身不代表步骤已执行。 |
 | **Method / 推理方法** | 能力中心内置 **10 项**结构化推理程序规范（`kind="method"`），由研究过程或策略政策显式绑定，可复制为普通 Skill 草稿。 |
 | **Tool / 数据工具** | 对外统一暴露的 **52 项** DataHub 七域业务工具契约（HTTP `/api/research/data/tools/*`、入站 MCP `/mcp`、内部 DSH Agent `runtime/public-data.mjs` 与 `./rwb data` CLI 四通道共用同一契约），以及仅面向入站 MCP 协议的 **7 项** `rwb_*` 配套工具（含 4 项 `rwb.read` 冻结读取与 3 项 `rwb_datahub_*` 控制工具）。 |
