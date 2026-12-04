@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "source_revision": "46f85b9e8de2fc82f6b1e0ab8e6de77fcc7ae218",
+  "source_revision": "6cd40883e0271d498f7cc8234e2a7a61ca7af507",
   "summary": {
-    "domains": 7,
-    "tools": 52
+    "domains": 9,
+    "tools": 63
   },
   "domains": [
     {
@@ -56,6 +56,7 @@
             "akshare",
             "baostock",
             "ext_finance_mcp",
+            "ext_gjresearch",
             "ext_sina",
             "ext_tencent",
             "openbb",
@@ -70,6 +71,7 @@
           ],
           "credential_sources": [
             "ext_finance_mcp",
+            "ext_gjresearch",
             "openbb",
             "tinysoft",
             "wind"
@@ -121,14 +123,18 @@
           "implemented_sources": [
             "akshare",
             "baostock",
+            "ext_gjresearch",
+            "ext_sec_edgar",
             "tinysoft",
             "wind"
           ],
           "public_sources": [
             "akshare",
-            "baostock"
+            "baostock",
+            "ext_sec_edgar"
           ],
           "credential_sources": [
+            "ext_gjresearch",
             "tinysoft",
             "wind"
           ],
@@ -207,6 +213,8 @@
             "akshare",
             "baostock",
             "ext_eastmoney",
+            "ext_gjresearch",
+            "ext_sec_edgar",
             "openbb",
             "tinysoft",
             "wind"
@@ -214,9 +222,11 @@
           "public_sources": [
             "akshare",
             "baostock",
-            "ext_eastmoney"
+            "ext_eastmoney",
+            "ext_sec_edgar"
           ],
           "credential_sources": [
+            "ext_gjresearch",
             "openbb",
             "tinysoft",
             "wind"
@@ -529,6 +539,7 @@
             "akshare",
             "baostock",
             "ext_finance_mcp",
+            "ext_gjresearch",
             "global_indices",
             "tinysoft",
             "wind"
@@ -540,6 +551,7 @@
           ],
           "credential_sources": [
             "ext_finance_mcp",
+            "ext_gjresearch",
             "tinysoft",
             "wind"
           ],
@@ -630,11 +642,13 @@
           "availability": "credential_required",
           "badge_label": "需配置凭据",
           "implemented_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "public_sources": [],
           "credential_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "supports_qa": true
         },
@@ -644,11 +658,13 @@
           "availability": "credential_required",
           "badge_label": "需配置凭据",
           "implemented_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "public_sources": [],
           "credential_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "supports_qa": true
         },
@@ -658,11 +674,13 @@
           "availability": "credential_required",
           "badge_label": "需配置凭据",
           "implemented_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "public_sources": [],
           "credential_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "supports_qa": true
         },
@@ -672,11 +690,13 @@
           "availability": "credential_required",
           "badge_label": "需配置凭据",
           "implemented_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "public_sources": [],
           "credential_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "supports_qa": true
         }
@@ -686,7 +706,7 @@
       "id": "financial_docs",
       "name": "公告、新闻与研究文档",
       "status": "available",
-      "tool_count": 7,
+      "tool_count": 9,
       "tools": [
         {
           "name": "get_company_announcements",
@@ -708,12 +728,19 @@
           "availability": "available",
           "badge_label": "公开可用",
           "implemented_sources": [
-            "cls"
+            "cls",
+            "ext_fed_text",
+            "ext_gjresearch",
+            "ext_rss_feeds"
           ],
           "public_sources": [
-            "cls"
+            "cls",
+            "ext_fed_text",
+            "ext_rss_feeds"
           ],
-          "credential_sources": [],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
           "supports_qa": false
         },
         {
@@ -764,12 +791,42 @@
           "availability": "credential_required",
           "badge_label": "需配置凭据",
           "implemented_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
           "public_sources": [],
           "credential_sources": [
-            "ext_finance_mcp"
+            "ext_finance_mcp",
+            "ext_gjresearch"
           ],
+          "supports_qa": false
+        },
+        {
+          "name": "read_research_report",
+          "capability": "search_research",
+          "availability": "credential_required",
+          "badge_label": "需配置凭据",
+          "implemented_sources": [
+            "ext_gjresearch"
+          ],
+          "public_sources": [],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
+          "supports_qa": false
+        },
+        {
+          "name": "get_earnings_transcript",
+          "capability": "search_research",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_earnings_transcripts"
+          ],
+          "public_sources": [
+            "ext_earnings_transcripts"
+          ],
+          "credential_sources": [],
           "supports_qa": false
         },
         {
@@ -803,6 +860,7 @@
             "akshare",
             "bea_archive",
             "ext_fred",
+            "ext_gjresearch",
             "ext_nyfed",
             "ext_treasury",
             "ext_worldbank",
@@ -817,6 +875,7 @@
             "ext_worldbank"
           ],
           "credential_sources": [
+            "ext_gjresearch",
             "tinysoft"
           ],
           "supports_qa": false
@@ -829,6 +888,7 @@
           "implemented_sources": [
             "akshare",
             "ext_fred",
+            "ext_gjresearch",
             "ext_nyfed",
             "ext_treasury",
             "ext_worldbank"
@@ -840,7 +900,9 @@
             "ext_treasury",
             "ext_worldbank"
           ],
-          "credential_sources": [],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
           "supports_qa": false
         },
         {
@@ -850,11 +912,13 @@
           "badge_label": "公开可用",
           "implemented_sources": [
             "ext_forexfactory",
-            "ext_official_schedule"
+            "ext_official_schedule",
+            "ext_trading_economics"
           ],
           "public_sources": [
             "ext_forexfactory",
-            "ext_official_schedule"
+            "ext_official_schedule",
+            "ext_trading_economics"
           ],
           "credential_sources": [],
           "supports_qa": false
@@ -875,15 +939,174 @@
           "implemented_sources": [
             "ext_daole",
             "ext_finance_mcp",
+            "ext_gjresearch",
             "mysql"
           ],
           "public_sources": [],
           "credential_sources": [
             "ext_daole",
             "ext_finance_mcp",
+            "ext_gjresearch",
             "mysql"
           ],
           "supports_qa": true
+        }
+      ]
+    },
+    {
+      "id": "derivatives_data",
+      "name": "衍生品与大宗商品",
+      "status": "available",
+      "tool_count": 6,
+      "tools": [
+        {
+          "name": "search_derivatives",
+          "capability": "derivatives_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_gjresearch",
+            "ext_global_commodity"
+          ],
+          "public_sources": [
+            "ext_global_commodity"
+          ],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
+          "supports_qa": false
+        },
+        {
+          "name": "get_futures_kline",
+          "capability": "derivatives_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_gjresearch",
+            "ext_global_commodity"
+          ],
+          "public_sources": [
+            "ext_global_commodity"
+          ],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
+          "supports_qa": false
+        },
+        {
+          "name": "get_futures_positions",
+          "capability": "derivatives_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_gjresearch",
+            "ext_global_commodity"
+          ],
+          "public_sources": [
+            "ext_global_commodity"
+          ],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
+          "supports_qa": false
+        },
+        {
+          "name": "get_option_chain",
+          "capability": "derivatives_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_gjresearch",
+            "ext_global_commodity"
+          ],
+          "public_sources": [
+            "ext_global_commodity"
+          ],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
+          "supports_qa": false
+        },
+        {
+          "name": "get_commodity_spot",
+          "capability": "derivatives_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_gjresearch",
+            "ext_global_commodity"
+          ],
+          "public_sources": [
+            "ext_global_commodity"
+          ],
+          "credential_sources": [
+            "ext_gjresearch"
+          ],
+          "supports_qa": false
+        },
+        {
+          "name": "get_commodity_fundamentals",
+          "capability": "derivatives_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_global_commodity"
+          ],
+          "public_sources": [
+            "ext_global_commodity"
+          ],
+          "credential_sources": [],
+          "supports_qa": false
+        }
+      ]
+    },
+    {
+      "id": "industry_alt_data",
+      "name": "产业链与另类数据",
+      "status": "available",
+      "tool_count": 3,
+      "tools": [
+        {
+          "name": "get_industry_chain_metrics",
+          "capability": "industry_alt_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_tech_industry"
+          ],
+          "public_sources": [
+            "ext_tech_industry"
+          ],
+          "credential_sources": [],
+          "supports_qa": false
+        },
+        {
+          "name": "get_prediction_market_odds",
+          "capability": "industry_alt_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_polymarket"
+          ],
+          "public_sources": [
+            "ext_polymarket"
+          ],
+          "credential_sources": [],
+          "supports_qa": false
+        },
+        {
+          "name": "get_global_fund_flows",
+          "capability": "industry_alt_data",
+          "availability": "available",
+          "badge_label": "公开可用",
+          "implemented_sources": [
+            "ext_ici_fund_flows"
+          ],
+          "public_sources": [
+            "ext_ici_fund_flows"
+          ],
+          "credential_sources": [],
+          "supports_qa": false
         }
       ]
     }

@@ -364,3 +364,6 @@ WeKnora 只读客户端发现既有四项工具，当前授权所选材料决定
 
 <!-- 2026-12-03 Phase 1 契约所有权、四态可用性与 OAuth 收敛 -->
 2026-12-03 7 域 52 工具契约与四态可用性派生权威迁至 `app/research_web/datahub/{domains,task_contracts,public_data}.py`（`available` 35、`credential_required` 11、`qa_only` 5、`planned` 1；`bond_data` 与 `analytics_data` 域状态为 `credential_required`）；入站 MCP 仅保留 7 个 `rwb_*` 协议配套工具，主 OAuth 范围收敛为 `["rwb.read", "rwb.data.configured"]`（`rwb.data.query` 仅保留作为历史兼容别名暴露 6 个工具，不能静默升权）。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：补齐 `capabilities/tools.py` 两新域属性并将 `llm_wiki`、`model_updater`、`research_skills`、`framework_evolution`、`quant_audit` 纳入能力分组管理。**

@@ -946,3 +946,6 @@ AlphaDesk 会话由 Host 管理任务状态和独立报告验收。进程重启�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对 `runtime/guard.mjs` 只读工具白名单补齐与入站 MCP 混合发现元工具接入，运行时执行与取消对账模型保持不变。**

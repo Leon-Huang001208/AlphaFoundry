@@ -1,0 +1,644 @@
+"""GJ-Research MCP upstream provider using DataHub's OS-owned credential store."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from core.observability import get_logger
+
+from ..store import StoreError
+from .connections import CredentialStoreError
+from .external_sources import inventory_rows
+from .providers import MAX_RESPONSE_BYTES, MAX_ROWS, ProviderError, Result
+
+log = get_logger(__name__)
+SOURCE = "ext_gjresearch"
+ENDPOINT = "https://gjquant.com.cn/gjresearch/mcp"
+META_TOOLS = frozenset({"capability_browse", "capability_describe", "capability_execute"})
+DEFAULT_BATCH_SIZE = 200
+MAX_GJ_BATCH_SIZE = 500
+REQUEST_TIMEOUT_SECONDS = 16
+VERIFY_TIMEOUT_SECONDS = 10
+DEFAULT_CATALOG_VERSION = "1-4535e14c963fb7277be3"
+DEFAULT_QUERY_VERSION = "1"
+
+_HK_CODE_PATTERN = re.compile(r"^(?:hk)?0*([0-9]{1,5})(?:\.HK)?$", re.IGNORECASE)
+_CN_CODE_PATTERN = re.compile(r"^(?:(sh|sz|bj))?([0-9]{6})(?:\.(SH|SZ|BJ))?$", re.IGNORECASE)
+
+
+def normalize_hk_code(value: object) -> str:
+    """Translate standard HK symbols (e.g. 00700.HK) to GJ-Research's hk0700 format."""
+    if not isinstance(value, str) or not value.strip():
+        raise ProviderError("gjresearch_hk_code_invalid")
+    match = _HK_CODE_PATTERN.fullmatch(value.strip())
+    if match is None:
+        raise ProviderError("gjresearch_hk_code_invalid")
+    digits = match.group(1)
+    padded = digits.zfill(4) if len(digits) <= 4 else digits
+    return f"hk{padded}"
+
+
+def normalize_cn_code(value: object) -> str:
+    """Normalize A-share/CN security code to 6-digit.EXCHANGE format."""
+    if not isinstance(value, str) or not value.strip():
+        raise ProviderError("gjresearch_cn_code_invalid")
+    match = _CN_CODE_PATTERN.fullmatch(value.strip())
+    if match is None:
+        raise ProviderError("gjresearch_cn_code_invalid")
+    prefix, digits, suffix = match.groups()
+    exchange = (suffix or prefix or "").upper()
+    if not exchange:
+        if digits.startswith("6"):
+            exchange = "SH"
+        elif digits.startswith(("0", "3")):
+            exchange = "SZ"
+        elif digits.startswith(("4", "8", "9")):
+            exchange = "BJ"
+        else:
+            raise ProviderError("gjresearch_cn_code_invalid")
+    return f"{digits}.{exchange}"
+
+
+def _compact_date(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ProviderError("gjresearch_date_invalid")
+    text = value.strip()
+    if re.fullmatch(r"[0-9]{8}", text):
+        return text
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+        return text.replace("-", "")
+    raise ProviderError("gjresearch_date_invalid")
+
+
+def _iso_date(value: object) -> str | None:
+    compact = _compact_date(value)
+    if compact is None:
+        return None
+    return f"{compact[:4]}-{compact[4:6]}-{compact[6:]}"
+
+
+def extract_mcp_payload(response: dict[str, Any]) -> dict[str, Any]:
+    """Extract and validate JSON payload from a GJ-Research MCP tool call."""
+    if not isinstance(response, dict):
+        raise ProviderError("gjresearch_payload_invalid")
+    if response.get("isError"):
+        raise ProviderError("gjresearch_tool_failed")
+    value = response.get("structuredContent")
+    if value is None:
+        texts = [
+            item["text"]
+            for item in response.get("content", [])
+            if isinstance(item, dict)
+            and item.get("type") == "text"
+            and isinstance(item.get("text"), str)
+        ]
+        if len(texts) != 1:
+            raise ProviderError("gjresearch_payload_invalid")
+        try:
+            value = json.loads(texts[0])
+        except ValueError as exc:
+            raise ProviderError("gjresearch_payload_invalid") from exc
+    if not isinstance(value, dict):
+        raise ProviderError("gjresearch_payload_invalid")
+    if value.get("ok") is False or value.get("error"):
+        error_obj = value.get("error")
+        code = error_obj.get("code") if isinstance(error_obj, dict) else str(error_obj or "")
+        if "DATA_ACCESS_DENIED" in str(code):
+            raise ProviderError("gjresearch_data_access_denied")
+        raise ProviderError("gjresearch_upstream_failed")
+    return value
+
+
+def _extract_rows(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], int | None, bool]:
+    """Normalize heterogeneous GJ-Research capability responses into row lists."""
+    data = payload.get("data", payload)
+    if isinstance(data, list):
+        rows = [item if isinstance(item, dict) else {"value": item} for item in data]
+        return rows, len(rows), True
+    if isinstance(data, dict):
+        for key in ("rows", "items", "records", "reports", "results", "tables", "capabilities"):
+            candidate = data.get(key)
+            if isinstance(candidate, list):
+                rows = [item if isinstance(item, dict) else {"value": item} for item in candidate]
+                total = data.get("total")
+                provider_total = total if isinstance(total, int) else len(rows)
+                continuation = data.get("continuation") or payload.get("execution", {}).get(
+                    "continuation"
+                )
+                complete = continuation is None and len(rows) >= provider_total
+                return rows, provider_total, complete
+        if (
+            "columns" in data
+            and "values" in data
+            and isinstance(data["columns"], list)
+            and isinstance(data["values"], list)
+        ):
+            columns = data["columns"]
+            values = data["values"]
+            if all(isinstance(col, str) for col in columns) and all(
+                isinstance(row, list) and len(row) == len(columns) for row in values
+            ):
+                rows = [dict(zip(columns, row, strict=True)) for row in values]
+                total = data.get("total")
+                provider_total = total if isinstance(total, int) else len(rows)
+                return rows, provider_total, len(rows) >= provider_total
+        return [data], 1, True
+    return [{"value": data}], 1, True
+
+
+def _build_capability_call(query: Any) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    """Map a DataHub BusinessQuery onto a GJ-Research MCP meta-tool call."""
+    params = dict(query.parameters or {})
+    cap = query.capability
+    limit = params.get("limit", DEFAULT_BATCH_SIZE)
+    if type(limit) is not int or not 1 <= limit <= MAX_ROWS:
+        limit = DEFAULT_BATCH_SIZE
+    bounded_batch = min(limit, MAX_GJ_BATCH_SIZE)
+
+    if cap == "external_data":
+        dataset = params.get("dataset", "catalog")
+        arguments = json.loads(params.get("arguments_json") or "{}")
+        if not isinstance(arguments, dict):
+            raise ProviderError("gjresearch_arguments_invalid")
+        if dataset in META_TOOLS:
+            return dataset, arguments, {"upstream_tool": dataset}
+        if dataset == "data_catalog":
+            return (
+                "capability_execute",
+                {
+                    "capability_id": "data.catalog",
+                    "capability_version": DEFAULT_CATALOG_VERSION,
+                    "arguments": arguments,
+                },
+                {"upstream_tool": "capability_execute", "upstream_capability": "data.catalog"},
+            )
+        if dataset == "data_query":
+            query_args = dict(arguments)
+            query_args.setdefault("batch_size", bounded_batch)
+            return (
+                "capability_execute",
+                {
+                    "capability_id": "data.query",
+                    "capability_version": DEFAULT_QUERY_VERSION,
+                    "arguments": query_args,
+                },
+                {"upstream_tool": "capability_execute", "upstream_capability": "data.query"},
+            )
+        raise ProviderError("gjresearch_dataset_unknown")
+
+    if cap == "market_bars":
+        asset = params.get("asset")
+        asset_type = params.get("asset_type", "stock")
+        start = _compact_date(params.get("start_date"))
+        end = _compact_date(params.get("end_date"))
+        if asset_type == "index" or (isinstance(asset, str) and asset.upper().endswith(".HI")):
+            table = "hk_eq_idx_daily_price"
+            code = str(asset).strip()
+        elif isinstance(asset, str) and (
+            asset.upper().endswith(".HK") or asset.lower().startswith("hk")
+        ):
+            table = "hk_eq_daily_price"
+            code = normalize_hk_code(asset)
+        else:
+            table = "cn_eq_daily_price"
+            code = normalize_cn_code(asset)
+        cap_args: dict[str, Any] = {
+            "action": "query",
+            "table": table,
+            "code": code,
+            "batch_size": bounded_batch,
+        }
+        if start:
+            cap_args["start_date"] = start
+        if end:
+            cap_args["end_date"] = end
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "table": table,
+            },
+        )
+
+    if cap == "financials":
+        asset = params.get("asset")
+        statements = params.get("statements") or []
+        stmt = statements[0] if isinstance(statements, list) and statements else "income_statement"
+        if isinstance(asset, str) and (
+            asset.upper().endswith(".HK") or asset.lower().startswith("hk")
+        ):
+            table_map = {
+                "income_statement": "hk_eq_income_statement",
+                "balance_sheet": "hk_eq_balance_sheet",
+                "cash_flow": "hk_eq_cash_flow",
+                "ratios": "hk_eq_financial_indicator",
+            }
+            table = table_map.get(str(stmt), "hk_eq_financial_indicator")
+            code = normalize_hk_code(asset)
+        else:
+            table_map = {
+                "income_statement": "cn_eq_income_statement",
+                "balance_sheet": "cn_eq_balance_sheet",
+                "cash_flow": "cn_eq_cash_flow",
+                "ratios": "cn_eq_financial_indicator",
+            }
+            table = table_map.get(str(stmt), "cn_eq_financial_indicator")
+            code = normalize_cn_code(asset)
+        cap_args = {"action": "query", "table": table, "code": code, "batch_size": bounded_batch}
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "table": table,
+            },
+        )
+
+    if cap == "bond_data":
+        dataset = str(params.get("dataset") or "bond_market_data")
+        code = params.get("asset") or params.get("code")
+        table_map = {
+            "bond_basicinfo": "cn_bond_description",
+            "bond_issuer_info": "cn_bond_issuer_info",
+            "bond_market_data": "cn_bond_treasury_valuation_cnbd",
+            "bond_financial_data": "cn_bond_issuer_financial",
+            "convertible_bond": "cn_cb_daily_valuation",
+            "yield_curve": "cn_bond_yield_curve_cnbd",
+        }
+        table = table_map.get(dataset, "cn_bond_treasury_valuation_cnbd")
+        cap_args = {"action": "query", "table": table, "batch_size": bounded_batch}
+        if isinstance(code, str) and code.strip():
+            cap_args["code"] = code.strip()
+        if params.get("start_date"):
+            cap_args["start_date"] = _compact_date(params["start_date"])
+        if params.get("end_date"):
+            cap_args["end_date"] = _compact_date(params["end_date"])
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "table": table,
+            },
+        )
+
+    if cap == "search_news":
+        cap_args = {"action": "query", "table": "cls_news", "batch_size": bounded_batch}
+        if params.get("start_date"):
+            cap_args["start_date"] = _iso_date(params["start_date"])
+        if params.get("end_date"):
+            cap_args["end_date"] = _iso_date(params["end_date"])
+        keyword = params.get("query") or params.get("keyword")
+        if isinstance(keyword, str) and keyword.strip():
+            cap_args["text_filters"] = {"CONTENT": keyword.strip()}
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "table": "cls_news",
+            },
+        )
+
+    if cap == "search_research":
+        dataset = str(params.get("dataset") or "report_search")
+        report_source = str(params.get("report_source") or "domestic")
+        if dataset == "report_read":
+            report_id = params.get("report_id")
+            if not isinstance(report_id, str) or not report_id.strip():
+                raise ProviderError("gjresearch_report_id_required")
+            cap_args = {
+                "action": "report_read",
+                "report_source": report_source,
+                "report_id": report_id.strip(),
+            }
+            return (
+                "capability_execute",
+                {"capability": "data.query", "arguments": cap_args},
+                {
+                    "upstream_tool": "capability_execute",
+                    "upstream_capability": "data.query",
+                    "action": "report_read",
+                    "report_source": report_source,
+                },
+            )
+        cap_args = {
+            "action": "report_search",
+            "report_source": report_source,
+            "batch_size": min(bounded_batch, 100),
+        }
+        if params.get("asset") or params.get("query"):
+            cap_args["query"] = str(params.get("asset") or params.get("query")).strip()
+        if params.get("start_date"):
+            cap_args["start_date"] = _iso_date(params["start_date"])
+        if params.get("end_date"):
+            cap_args["end_date"] = _iso_date(params["end_date"])
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "action": "report_search",
+                "report_source": report_source,
+            },
+        )
+
+    if cap == "factor_macro":
+        factor_name = params.get("factor")
+        if isinstance(factor_name, str) and factor_name.strip():
+            cap_args = {
+                "query_type": "factor",
+                "factor": factor_name.strip(),
+                "limit": bounded_batch,
+            }
+            if params.get("code") or params.get("asset"):
+                cap_args["code"] = normalize_cn_code(params.get("code") or params.get("asset"))
+            if params.get("start_date"):
+                cap_args["start_date"] = _compact_date(params["start_date"])
+            if params.get("end_date"):
+                cap_args["end_date"] = _compact_date(params["end_date"])
+            return (
+                "capability_execute",
+                {
+                    "capability_id": "data.query",
+                    "capability_version": DEFAULT_QUERY_VERSION,
+                    "arguments": cap_args,
+                },
+                {
+                    "upstream_tool": "capability_execute",
+                    "upstream_capability": "data.query",
+                    "data_source": "gjquant",
+                    "factor": factor_name.strip(),
+                },
+            )
+        series = params.get("series") or params.get("metric_ids")
+        table = (
+            "global_macro_data"
+            if str(series or "").lower().startswith(("us_", "global_"))
+            else "cn_macro_data"
+        )
+        cap_args = {"action": "query", "table": table, "batch_size": bounded_batch}
+        if series:
+            cap_args["code"] = series if isinstance(series, str) else str(series[0])
+        if params.get("start_date"):
+            cap_args["start_date"] = _compact_date(params["start_date"])
+        if params.get("end_date"):
+            cap_args["end_date"] = _compact_date(params["end_date"])
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "table": table,
+            },
+        )
+
+    if cap == "derivatives_data":
+        dataset = str(params.get("dataset") or "futures_kline")
+        table_map = {
+            "search_derivatives": "cn_fut_contract_info",
+            "futures_kline": "cn_fut_daily_price",
+            "futures_positions": "cn_fut_member_position",
+            "option_chain": "cn_option_daily_price",
+            "option_iv": "cn_option_implied_volatility",
+            "commodity_spot": "cn_gold_spot_daily_price",
+        }
+        table = table_map.get(dataset)
+        if table is None:
+            raise ProviderError("gjresearch_derivatives_dataset_unknown")
+        cap_args = {"action": "query", "table": table, "batch_size": bounded_batch}
+        code = params.get("asset") or params.get("code") or params.get("underlying")
+        if isinstance(code, str) and code.strip():
+            cap_args["code"] = code.strip()
+        if params.get("start_date"):
+            cap_args["start_date"] = _compact_date(params["start_date"])
+        if params.get("end_date"):
+            cap_args["end_date"] = _compact_date(params["end_date"])
+        if params.get("trade_date"):
+            cap_args["start_date"] = _compact_date(params["trade_date"])
+            cap_args["end_date"] = _compact_date(params["trade_date"])
+        return (
+            "capability_execute",
+            {"capability": "data.query", "arguments": cap_args},
+            {
+                "upstream_tool": "capability_execute",
+                "upstream_capability": "data.query",
+                "table": table,
+            },
+        )
+
+    raise ProviderError("gjresearch_capability_unsupported")
+
+
+async def _call_mcp(
+    token: str,
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    timeout: int = REQUEST_TIMEOUT_SECONDS,
+) -> tuple[dict[str, Any], bytes]:
+    async with (
+        asyncio.timeout(timeout),
+        httpx.AsyncClient(
+            transport=transport,
+            timeout=timeout,
+            trust_env=False,
+            follow_redirects=False,
+            headers={"Authorization": "Bearer " + token},
+        ) as http,
+        streamable_http_client(ENDPOINT, http_client=http) as (read, write),  # type: ignore[arg-type]
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        called = await session.call_tool(tool_name, arguments)
+        response = called.model_dump(mode="json", by_alias=True)
+    raw = json.dumps(response, ensure_ascii=False).encode("utf-8")
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise ProviderError("gjresearch_response_too_large")
+    return response, raw
+
+
+async def fetch(
+    query: Any,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    connections: Any = None,
+) -> Result:
+    """Execute a read-only GJ-Research MCP query with strict PIT and size gates."""
+    result = Result(provider_id=SOURCE, source_url=ENDPOINT)
+    if (
+        query.capability == "external_data"
+        and query.parameters.get("dataset", "catalog") == "catalog"
+    ):
+        result.rows = inventory_rows(SOURCE)
+        result.status = "snapshot"
+        result.limitations = ["catalog_not_live_data"]
+        return result
+
+    try:
+        if query.as_of is not None or query.purpose == "backtest" or query.required_semantics:
+            raise ProviderError("gjresearch_historical_semantics_unverified")
+        if connections is None:
+            raise ProviderError("gjresearch_credential_missing")
+        token = await asyncio.to_thread(connections.read_source_secret, SOURCE)
+        if not isinstance(token, str) or not token.strip():
+            raise ProviderError("gjresearch_credential_missing")
+
+        tool_name, arguments, meta = _build_capability_call(query)
+        response, raw = await _call_mcp(token, tool_name, arguments, transport=transport)
+        result.raw = [raw]
+        result.raw_bytes = len(raw)
+        result.pages_fetched = 1
+        payload = extract_mcp_payload(response)
+
+        if meta.get("action") == "report_read":
+            data = payload.get("data", payload)
+            status = data.get("status") if isinstance(data, dict) else None
+            content = data.get("content", "") if isinstance(data, dict) else ""
+            row = dict(data) if isinstance(data, dict) else {"content": str(data)}
+            result.rows = [row]
+            result.provider_total = 1
+            result.pagination_complete = True
+            if status == "empty" or not content:
+                result.status = "partial"
+                result.limitations.append("fulltext_empty_fallback_abstract")
+            else:
+                result.status = "snapshot"
+            result.metadata = {
+                "schema_version": "gjresearch-report-read-v1",
+                **meta,
+                "raw_format": "mcp_tool_result_json",
+                "historical_point_in_time": False,
+                "formal_backtest_eligible": False,
+            }
+            log.info(
+                "gjresearch_report_read_completed",
+                report_source=meta.get("report_source"),
+                status=result.status,
+            )
+            return result
+
+        rows, provider_total, complete = _extract_rows(payload)
+        limit = query.parameters.get("limit", DEFAULT_BATCH_SIZE)
+        if type(limit) is not int or not 1 <= limit <= MAX_ROWS:
+            limit = DEFAULT_BATCH_SIZE
+        result.rows = rows[:limit]
+        result.provider_total = provider_total
+        result.pagination_complete = complete and len(rows) <= limit
+        result.status = "snapshot" if result.rows else "empty"
+        result.limitations = [
+            "provider_native_fields",
+            "historical_pit_not_verified",
+        ]
+        if not result.pagination_complete:
+            result.limitations.append("remaining_provider_pages")
+        result.metadata = {
+            "schema_version": "gjresearch-mcp-v1",
+            **meta,
+            "raw_format": "mcp_tool_result_json",
+            "historical_point_in_time": False,
+            "formal_backtest_eligible": False,
+        }
+        log.info(
+            "gjresearch_query_completed",
+            capability=query.capability,
+            rows=len(result.rows),
+            status=result.status,
+        )
+    except asyncio.CancelledError:
+        log.info("gjresearch_query_cancelled", capability=query.capability)
+        raise
+    except (
+        ProviderError,
+        CredentialStoreError,
+        httpx.HTTPError,
+        TimeoutError,
+        ValueError,
+        TypeError,
+        ExceptionGroup,
+    ) as exc:
+        code = str(exc) if isinstance(exc, ProviderError) else "gjresearch_request_failed"
+        result.status = "failed"
+        result.limitations.append(code)
+        log.warning(
+            "gjresearch_query_failed",
+            capability=query.capability,
+            code=code,
+            error_type=type(exc).__name__,
+        )
+    return result
+
+
+async def verify_gjresearch_authorization(
+    connections: Any,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, Any]:
+    """Verify ext_gjresearch API key with bounded handshake and root catalog browse only."""
+    try:
+        if connections is None:
+            raise ProviderError("gjresearch_credential_missing")
+        token = await asyncio.to_thread(connections.read_source_secret, SOURCE)
+        if not isinstance(token, str) or not token.strip():
+            raise ProviderError("gjresearch_credential_missing")
+        async with (
+            asyncio.timeout(VERIFY_TIMEOUT_SECONDS),
+            httpx.AsyncClient(
+                transport=transport,
+                timeout=VERIFY_TIMEOUT_SECONDS,
+                trust_env=False,
+                follow_redirects=False,
+                headers={"Authorization": "Bearer " + token},
+            ) as http,
+            streamable_http_client(ENDPOINT, http_client=http) as (read, write),  # type: ignore[arg-type]
+            ClientSession(read, write) as session,
+        ):
+            await session.initialize()
+            listed = await session.list_tools()
+            tools = getattr(listed, "tools", None) or []
+            tool_names = {getattr(item, "name", "") for item in tools}
+            tool_count = len(tools)
+            if not META_TOOLS.issubset(tool_names):
+                raise ProviderError("gjresearch_meta_tools_missing")
+            called = await session.call_tool("capability_browse", {"path": "/", "recursive": False})
+            extract_mcp_payload(called.model_dump(mode="json", by_alias=True))
+    except (
+        ProviderError,
+        CredentialStoreError,
+        httpx.HTTPError,
+        TimeoutError,
+        ValueError,
+        TypeError,
+        ExceptionGroup,
+    ):
+        log.warning("gjresearch_verify_failed", source_id=SOURCE)
+        raise StoreError(
+            "国金金工 GJ-Research MCP 授权未验证，请核对 API Key 或网络连接",
+            "source_authorization_unverified",
+            409,
+        ) from None
+    log.info("gjresearch_authorization_verified", source_id=SOURCE, tool_count=tool_count)
+    return {
+        "status": "authenticated",
+        "source_id": SOURCE,
+        "checked_at": datetime.now(UTC).isoformat(),
+        "tool_count": tool_count,
+        "message": "国金金工 GJ-Research MCP 授权与目录握手验证通过（未下载业务数据）",
+    }

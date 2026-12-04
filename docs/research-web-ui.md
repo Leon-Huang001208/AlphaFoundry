@@ -1041,3 +1041,6 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 
 - `app/research_web/ui/progress-data.json` 同步 `33` 项投资大师统计并新增 `datahub-ssot-docs-unification-phase1` 进展条目；`docs/CHANGELOG.md` 自动生成区经 `node scripts/check_product_progress.mjs --write` 保持一致（前端壳层、路由与设置界面代码未作结构调整）。
 - 文档中心（`/api/research/documentation/`）同步展示「数据工具（DataHub Tools）」四态可用性徽章与「Skills（研究技能）」89 项内置能力包（75 项 Skill 含 33 位投资大师、4 项 Workflow、10 项 Method）逐项状态徽章，移除原先误导性的整页计算器停用横幅。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：连接管理页（`ui/connections.mjs`）新增 `ext_gjresearch` 外部数据源凭据与连通性卡片，未改动外壳层与路由拓扑。**

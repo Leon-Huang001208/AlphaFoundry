@@ -433,3 +433,6 @@ TRESEGUSM052N 是 IMF 月频美国不含黄金储备，不能用于上述名称�
 2026-11-26 紧急修复不涉及框架中心。
 
 2026-12-02 DataHub 七域统一与文档中心扩展不涉及框架中心：内嵌框架仍走原 `/frameworks-embed/` 同源 iframe，注册与数据快照隔离边界不变。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：新增 `framework_evolution` 模块集成 13 套清洗版投资框架、动态路由与 Wiki 蒸馏能力，与既有框架运行时兼容。**

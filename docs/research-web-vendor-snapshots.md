@@ -243,3 +243,6 @@ FinGPT 隔离验收使用既有授权和原件校验读取供应商快照。尚�
 
 <!-- 2026-11-30 DataHub Phase 4 & 5 边界复核 -->
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对 `ext_gjresearch` 仅作为非 PIT 实时扩展源接入，不改变既有厂商快照的 PIT 边界与留存规则。**

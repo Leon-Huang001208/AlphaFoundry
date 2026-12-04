@@ -1,8 +1,8 @@
 import { escapeHTML as e } from './markdown.mjs';
 
 const zhiqiuSources = new Set(['zhiqiu_reports', 'zhiqiu_wechat', 'zhiqiu_transcript']);
-const tokenLabels = { tinysoft: 'CJ_KEY', tushare: 'API Token', tavily: 'API Key', bing: 'API Key', ext_ths: 'iFinD Access Token 或包含 refresh_token 的 JSON', ext_daole: '道乐 SQL API Key', ext_tikhub: 'TikHub API Key', ext_cicc: '中金凭据 JSON（app_id、app_secret）', ext_finance_mcp: 'Finance MCP API Key' };
-const tokenFields = { tinysoft: 'token', tushare: 'token', tavily: 'api_key', bing: 'api_key', ext_ths: 'api_key', ext_daole: 'api_key', ext_tikhub: 'api_key', ext_cicc: 'api_key', ext_finance_mcp: 'api_key' };
+const tokenLabels = { tinysoft: 'CJ_KEY', tushare: 'API Token', tavily: 'API Key', bing: 'API Key', ext_ths: 'iFinD Access Token 或包含 refresh_token 的 JSON', ext_daole: '道乐 SQL API Key', ext_tikhub: 'TikHub API Key', ext_cicc: '中金凭据 JSON（app_id、app_secret）', ext_finance_mcp: 'Finance MCP API Key', ext_gjresearch: 'GJ-Research MCP API Key' };
+const tokenFields = { tinysoft: 'token', tushare: 'token', tavily: 'api_key', bing: 'api_key', ext_ths: 'api_key', ext_daole: 'api_key', ext_tikhub: 'api_key', ext_cicc: 'api_key', ext_finance_mcp: 'api_key', ext_gjresearch: 'api_key' };
 const statusText = {
   healthy: '正常', available: '可用', ready: '就绪', checking: '检测中',
   untested: '未检测', unverified: '未验证', unavailable: '不可用',
@@ -485,10 +485,10 @@ function renderToken(source, configuration, { busy = false } = {}) {
   const c = configuration || {};
   if (source.id === 'ext_ths') return `<p>Mac 使用同花顺官方 HTTP 接口。已有 Windows SDK 账号可先在超级命令“工具 → refresh_token 查询”或<a href="https://quantapi.10jqka.com.cn/gwstatic/static/ds_web/super-command-web/index.html#/AccountDetails" target="_blank" rel="noopener noreferrer">官方账号详情</a>查看现有值。先不要更新 token，以免影响其他环境。</p><form class="connection-config-form" data-connection-config="ext_ths" autocomplete="off">${field('现有 refresh_token','refresh_token','',{type:'password',hint:c.secret_configured?'（已保存，留空保留）':'',placeholder:'只在本机提交，不进入聊天或日志'})}<details><summary>已有 access_token / 兼容配置</summary>${field('Access Token 或凭据 JSON','api_key','',{type:'password'})}</details>${formActions(source,c,{metered:true})}<button class="button" type="button" data-verify-source-auth="ext_ths" ${busy ? 'disabled aria-busy="true"' : ''}>验证 HTTP 授权（不取数据）</button>${c.authorization_check?.status === 'authenticated' ? '<p role="status" class="notice success">HTTP 授权交换成功；尚未验证具体数据权限，未执行取数或更新 token。</p>' : ''}</form>`;
   const label = tokenLabels[source.id] || 'API Key';
-  const mcpVerify = source.id === 'ext_finance_mcp'
-    ? `<button class="button" type="button" data-verify-source-auth="ext_finance_mcp" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? '验证中…' : '验证 MCP 连接（不取数据）'}</button>${renderAuthorizationCheckBanner(c.authorization_check)}`
+  const mcpVerify = ['ext_finance_mcp', 'ext_gjresearch'].includes(source.id)
+    ? `<button class="button" type="button" data-verify-source-auth="${e(source.id)}" ${busy ? 'disabled aria-busy="true"' : ''}>${busy ? '验证中…' : '验证 MCP 连接（不取数据）'}</button>${renderAuthorizationCheckBanner(c.authorization_check)}`
     : '';
-  return `<form class="connection-config-form" data-connection-config="${e(source.id)}" autocomplete="off">${field(label, tokenFields[source.id], '', { type: 'password', hint: c.secret_configured ? '（已保存，留空保留）' : '（留空保留）', placeholder: '仅本次提交使用' })}${formActions(source, c, { metered: ['tushare', 'tavily', 'bing', 'ext_finance_mcp'].includes(source.id) })}${mcpVerify}</form>`;
+  return `<form class="connection-config-form" data-connection-config="${e(source.id)}" autocomplete="off">${field(label, tokenFields[source.id], '', { type: 'password', hint: c.secret_configured ? '（已保存，留空保留）' : '（留空保留）', placeholder: '仅本次提交使用' })}${formActions(source, c, { metered: ['tushare', 'tavily', 'bing', 'ext_finance_mcp', 'ext_gjresearch'].includes(source.id) })}${mcpVerify}</form>`;
 }
 
 function renderIntegration(platform) {

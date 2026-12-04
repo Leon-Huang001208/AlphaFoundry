@@ -243,6 +243,7 @@ get_stock_kline(
 | 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` | 美股 `.US` 日 K（`cboe`） | `date`, `open`, `high`, `low`, `close`, `volume` | 独立子进程（8–10s）；币种与 PIT 未认证。 |
 | 专用（`sina_recent`） | `ext_sina` | 公开接口 | 单股新浪近端日线样本 | 近端 `date`, `open`, `high`, `low`, `close`, `volume` | 仅单股近端样本；复权锚点未认证。 |
 | 专用（`tencent_qfq_recent`） | `ext_tencent` | 公开接口 | 单股腾讯近端前复权日线 | 腾讯 `qfqday` 原生列 | 仅单股近端样本；复权锚点未认证。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -456,6 +457,8 @@ get_stock_fundamentals(
 | 3 | `akshare` | 免费 + `akshare` SDK | A 股利润表与财务摘要 | 依 `manifest.fields` 声明 | 受上游公开接口限流影响。 |
 | 4 | `baostock` | 免费 + `baostock` SDK | 季末盈利能力与现金流比率 | `roeAvg`, `netProfit`, `MBRevenue` 等 | 现金流仅原生比率，不保证 PIT。 |
 | 问答（`question`） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 自然语言 `question` 问答（`alpha_query`） | 依上游问答返回 | 传 `question` 且未传 `statements` 时路由至 `alpha_query`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
+| 扩展 | `ext_sec_edgar` | 免费公开 HTTPS | SEC EDGAR 官方 10-K/10-Q/XBRL/13F | SEC 原始字段 | 非 PIT。 |
 
 ---
 
@@ -782,6 +785,8 @@ get_stock_financials(
 | 专用（`profitability`/`cash_flow`） | `baostock` | 免费 + `baostock` SDK | 季末盈利能力与现金流比率 | `roeAvg`, `netProfit`, `MBRevenue`, `CFOToOR` 等 | 现金流仅原生比率，不可当作元。 |
 | 独立（美股） | `openbb` | `RWB_OPENBB_PYTHON` | 美股 `.US` 四类基本面 | `equity_income`/`balance`/`cash`/`ratios` | 币种与 PIT 未认证；约 8–10s。 |
 | 专用 | `ext_eastmoney` | 免费公开接口 | `financial_highlights` | `REPORTDATE`、营收、归母净利、ROE | 每页最多 20 行。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
+| 扩展 | `ext_sec_edgar` | 免费公开 HTTPS | SEC EDGAR 官方 10-K/10-Q/XBRL/13F | SEC 原始字段 | 非 PIT。 |
 
 ---
 
@@ -2056,6 +2061,7 @@ get_index_kline(
 | 4（A 股指数） | `ext_finance_mcp` | 金融 MCP Bearer 令牌 | 沪深指数/市场日线（`market_bars`） | `date`, `open`, `high`, `low`, `close`, `volume` | 需配置金融 MCP 令牌。 |
 | 5（A 股指数） | `akshare` | 免费 + `akshare` SDK | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 受上游公开接口限流影响。 |
 | 6（A 股指数） | `baostock` | 免费 + `baostock` SDK | 沪深指数不复权日 K | `date`, `open`, `high`, `low`, `close`, `volume` | 偶发连接超时（12s 预算）。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -2448,6 +2454,7 @@ get_bond_basicinfo(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 债券基本档案（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -2512,6 +2519,7 @@ get_bond_issuer_info(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 发债主体基本资料（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -2576,6 +2584,7 @@ get_bond_market_data(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 债券行情与估值（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -2640,6 +2649,7 @@ get_bond_financial_data(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 发债主体财务数据（`bond_data`）及 `alpha_query` | 依上游债券接口返回 | `wind` 尚未接入 `bond_data`；未配置金融 MCP 令牌时 fail-closed 返回 `data_capability_unavailable`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -2769,6 +2779,9 @@ get_financial_news(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `cls` | 免费免配置 | 最近 1–100 条财联社实时电报快照 | `id`, `content`, `published_at`, `source_url`, `doc_type`, `source` | `query` 仅在本次拉取的最多 100 条快照内做本地过滤，非完整历史检索，不具备回测 PIT 资格。 |
+| 扩展 | `ext_fed_text` | 免费公开 HTTPS | 美联储与欧央行官方声明/演讲 RSS | 标题、链接、发布时间 | 非 PIT。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
+| 扩展 | `ext_rss_feeds` | 免费公开 HTTPS | 受白名单约束的公开财经/央行 RSS | 标题、链接、摘要 | 非 PIT。 |
 
 ---
 
@@ -2990,6 +3003,101 @@ search_research_reports(
 | 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | 岗底斯沪深 A 股内资研报（`gangtise_documents`） | `id`, `asset`, `title`, `document_date`, `published_at`, `publisher`, `summary`, `url` | 单次区间最多 31 天；无历史时点保证。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
+
+---
+
+### read_research_report
+
+```python
+read_research_report(
+    request_id: str,
+    report_id: str,
+    report_source: Literal['domestic', 'foreign'] = 'domestic',
+) -> dict
+```
+
+按研报编号读取国内研报全文 Markdown 或外资研报长摘要（通过 GJ-Research MCP）。具体数据源与凭据约束见下方「底层已接入数据源」。
+
+#### 输入参数（read_research_report）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `report_id` | `string` | 必填 | 长度 `1..160` | 研报唯一编号。 |
+| `report_source` | `string` | 可选，默认 `'domestic'` | 枚举：`domestic` / `foreign` | 国内研报或外资研报。 |
+
+#### 返回字段（read_research_report）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `content` | `string` | Markdown | 国内研报正文全文；外资研报正文为空时显式标记 `partial`。 |
+
+#### 调用示例（read_research_report）
+
+```json
+{
+  "name": "read_research_report",
+  "arguments": {
+    "request_id": "read-research-report-001",
+    "report_id": "849310980222",
+    "report_source": "domestic"
+  }
+}
+```
+
+#### 底层已接入数据源（read_research_report）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌（`credential_required`） | 国内研报全文 Markdown 与外资研报摘要 | `content`, `status`, `total_chars` | 部分外资研报仅提供长摘要无正文；非 PIT。 |
+
+---
+
+### get_earnings_transcript
+
+```python
+get_earnings_transcript(
+    request_id: str,
+    asset: str,
+    limit: int = 10,
+) -> dict
+```
+
+免密钥检索美股或港股上市公司业绩电话会纪要公开内容。具体数据源与凭据约束见下方「底层已接入数据源」。
+
+#### 输入参数（get_earnings_transcript）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset` | `string` | 必填 | 美股或港股代码（如 `AAPL.US` / `00700.HK`） | 目标股票代码。 |
+| `limit` | `integer` | 可选，默认 `10` | `1..50` | 返回条数上限。 |
+
+#### 返回字段（get_earnings_transcript）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `excerpt` | `string` | 文本 | 公开业绩电话会纪要列表或正文片段。 |
+
+#### 调用示例（get_earnings_transcript）
+
+```json
+{
+  "name": "get_earnings_transcript",
+  "arguments": {
+    "request_id": "get-earnings-transcript-001",
+    "asset": "AAPL.US",
+    "limit": 5
+  }
+}
+```
+
+#### 底层已接入数据源（get_earnings_transcript）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_earnings_transcripts` | 免费公开 HTTPS | 美股与港股公开业绩电话会纪要 | `source`, `url`, `excerpt` | 公开网页抓取，受上游页面结构变化影响；非 PIT。 |
 
 ---
 
@@ -3140,6 +3248,7 @@ get_economic_data(
 | 1（`series`） | `ext_worldbank` | 免费免 Key | 世界银行全球年度 CPI（`world_cpi`） | `date`, `value`, `country`, `indicator` | 固定 `WLD` / `FP.CPI.TOTL.ZG`。 |
 | 2（`factor_macro`） | `bea_archive` | 免费官方档案 | 2024Q2 美国实际 GDP 初值与二版 | `us_real_gdp_qoq_saar` | 限定历史截止区间，不代表终值。 |
 | 3（`factor_macro`） | `tinysoft` | `CJ_KEY` + `cjpy` | 沪深 A 股复权因子、上市日期（`factor_macro`） | 复权定义与指定日复权因子 | 仅封闭复权因子与上市日，**不支持 Wind EDB**（Wind `factor_macro` 未接入）。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 另可通过 `source` + `dataset` 显式调用 `external_sources.json` 中已登记的其他公开外部数据集（如 `ext_wgc`、`ext_spdr`、`ext_kapsarc`、`ext_wallstreetcn` 等）。
 
@@ -3199,6 +3308,7 @@ get_economic_series(
 | 专用（`us_sofr`） | `ext_nyfed` | 免费免 Key | 纽约联储 SOFR / SOFRAI | `effectiveDate`, `percentRate`, `volumeInBillions` | 单次最多 366 自然日。 |
 | 专用（`us_tga`） | `ext_treasury` | 免费免 Key | 美国财政部 TGA 现金余额 | `record_date`, `open_today_bal`, `close_today_bal`（百万美元） | 单页上限 100 行。 |
 | 专用（`world_cpi`） | `ext_worldbank` | 免费免 Key | 全球年度 CPI 通胀率 | `date`, `value`（%）, `country`, `indicator` | 固定 `WLD` / `FP.CPI.TOTL.ZG`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -3255,6 +3365,7 @@ get_economic_calendar(
 | --- | --- | --- | --- | --- | --- |
 | 1（`forexfactory`） | `ext_forexfactory` | 免费免配置 | 本周跨市场经济事件 | `date`, `scheduled_at`, `title`, `currency`, `impact`, `forecast`, `previous` | 仅本周排期，不含历史周或公布实际值。 |
 | 2（`official_schedule`） | `ext_official_schedule` | 免费免配置 | Fed FOMC / BLS CPI / BLS 就业官方日程 | `title`, `occurrence_start`, `occurrence_end`, `source_id` | 仅表示公开排期记录，不含实际发布正文。 |
+| 扩展 | `ext_trading_economics` | 免费公开 HTTPS | Trading Economics 财经日历 | 财经事件摘要 | 非 PIT。 |
 
 ---
 
@@ -3339,6 +3450,7 @@ get_financial_data(
 | 1（库表结构/只读表） | `mysql` | 已配置本机 MySQL 凭据（`credential_required`） | 用户授权 MySQL 数据库与单表 | 白名单 `columns`、排序与分页结果 | 严格参数化只读查询，禁止任意 SQL 字符串。 |
 | 2（问答/外部结构化） | `ext_finance_mcp` | 金融 MCP Bearer 令牌（`credential_required`） | `alpha_query` 问答或 `source="ext_finance_mcp"` | 依上游返回结构 | 未配置对应凭据时 fail-closed 返回 `data_capability_unavailable`。 |
 | 3（外部结构化） | `ext_daole` | Daole 外部凭据（`credential_required`） | `source="ext_daole"` 结构化取数 | 依上游返回结构 | 未配置对应凭据时 fail-closed 返回 `data_capability_unavailable`。 |
+| 扩展 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 国金金工 GJ-Research MCP（港股/中债可转债/衍生品/财联社历史新闻/研报全文） | 原生字段 | 非 PIT。 |
 
 ---
 
@@ -3381,9 +3493,510 @@ get_financial_data(
 
 ---
 
+## `derivatives_data` · 衍生品与大宗商品
+
+状态：`available` · 覆盖中国期货合约、日线与结算价、会员持仓与仓单、期权链与隐含波动率（IV），以及大宗商品现货与官方供需库存数据。
+
+| 工具 | 一句话用途 |
+| --- | --- |
+| `search_derivatives` | 搜索期货与期权合约、主力映射、到期日及行权价信息 |
+| `get_futures_kline` | 获取股指、国债或商品期货日线行情与结算价 |
+| `get_futures_positions` | 获取期货持仓、会员龙虎榜、仓单及基差数据 |
+| `get_option_chain` | 获取期权日行情、隐含波动率（IV）、希腊字母与 PCR 数据 |
+| `get_commodity_spot` | 获取大宗商品与黄金现货价格行情数据 |
+| `get_commodity_fundamentals` | 免密钥获取全球大宗商品官方价格指标、CFTC 持仓与供需库存数据 |
+
+### search_derivatives
+
+```python
+search_derivatives(
+    request_id: str,
+    asset_type: Literal['futures', 'options', 'all'] = 'all',
+    underlying: str | None = None,
+    exchange: str | None = None,
+    limit: int = 100,
+) -> dict
+```
+
+搜索期货与期权合约、主力映射、到期日及行权价信息。
+
+#### 输入参数（search_derivatives）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset_type` | `string` | 可选，默认 `'all'` | `'futures' \| 'options' \| 'all'` | 合约类别筛选。 |
+| `underlying` | `string \| null` | 可选，默认 `None` | 标的代码或品种代码 | 期货/期权标的代码。 |
+| `exchange` | `string \| null` | 可选，默认 `None` | 交易所代码 | 交易所筛选（如 `CFFEX`、`SHFE`）。 |
+| `limit` | `integer` | 可选，默认 `100` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（search_derivatives）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | 合约代码、交易所、到期日等字段定义。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（search_derivatives）
+
+```json
+{
+  "name": "search_derivatives",
+  "arguments": {
+    "request_id": "search-derivatives-001",
+    "asset_type": "futures",
+    "limit": 50
+  }
+}
+```
+
+#### 底层已接入数据源（search_derivatives）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 中国期货与期权合约目录 | 合约代码、交易所、到期日等原生字段 | 非 PIT。 |
+| 扩展 | `ext_global_commodity` | 免费公开 HTTPS | 世界银行/CFTC 大宗商品供需与库存 | 官方原始字段 | 非 PIT。 |
+
+---
+
+### get_futures_kline
+
+```python
+get_futures_kline(
+    request_id: str,
+    asset: str,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    limit: int = 200,
+) -> dict
+```
+
+获取股指、国债或商品期货日线行情与结算价。
+
+#### 输入参数（get_futures_kline）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset` | `string` | 必填 | 期货合约代码 | 如 `IF2612`、`AU2606`。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 起始日期。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 截止日期。 |
+| `limit` | `integer` | 可选，默认 `200` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（get_futures_kline）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | 开高低收、结算价、成交量、持仓量字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_futures_kline）
+
+```json
+{
+  "name": "get_futures_kline",
+  "arguments": {
+    "request_id": "get-futures-kline-001",
+    "asset": "IF2612",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30"
+  }
+}
+```
+
+#### 底层已接入数据源（get_futures_kline）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 中国期货日线与结算价 | 开高低收、结算价、成交量、持仓量 | 非 PIT。 |
+| 扩展 | `ext_global_commodity` | 免费公开 HTTPS | 世界银行/CFTC 大宗商品供需与库存 | 官方原始字段 | 非 PIT。 |
+
+---
+
+### get_futures_positions
+
+```python
+get_futures_positions(
+    request_id: str,
+    asset: str,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    limit: int = 200,
+) -> dict
+```
+
+获取期货持仓、会员龙虎榜、仓单及基差数据。
+
+#### 输入参数（get_futures_positions）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset` | `string` | 必填 | 期货合约或品种代码 | 如 `IF2612`。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 起始日期。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 截止日期。 |
+| `limit` | `integer` | 可选，默认 `200` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（get_futures_positions）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | 会员多空持仓、增减变化字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_futures_positions）
+
+```json
+{
+  "name": "get_futures_positions",
+  "arguments": {
+    "request_id": "get-futures-positions-001",
+    "asset": "IF2612",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30"
+  }
+}
+```
+
+#### 底层已接入数据源（get_futures_positions）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 期货会员持仓与龙虎榜 | 多空持仓、增减变化 | 非 PIT。 |
+| 扩展 | `ext_global_commodity` | 免费公开 HTTPS | 世界银行/CFTC 大宗商品供需与库存 | 官方原始字段 | 非 PIT。 |
+
+---
+
+### get_option_chain
+
+```python
+get_option_chain(
+    request_id: str,
+    underlying: str | None = None,
+    trade_date: str | None = None,
+    dataset: Literal['option_chain', 'option_iv'] = 'option_chain',
+    limit: int = 200,
+) -> dict
+```
+
+获取期权日行情、隐含波动率（IV）、希腊字母与 PCR 数据。
+
+#### 输入参数（get_option_chain）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `underlying` | `string \| null` | 可选，默认 `None` | 期权标的代码 | 如 `510050.SH`。 |
+| `trade_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 交易日截面。 |
+| `dataset` | `string` | 可选，默认 `'option_chain'` | `'option_chain' \| 'option_iv'` | 切片类型。 |
+| `limit` | `integer` | 可选，默认 `200` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（get_option_chain）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | 合约代码、收盘价、IV、希腊字母字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_option_chain）
+
+```json
+{
+  "name": "get_option_chain",
+  "arguments": {
+    "request_id": "get-option-chain-001",
+    "trade_date": "2026-11-27",
+    "dataset": "option_chain"
+  }
+}
+```
+
+#### 底层已接入数据源（get_option_chain）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 期权日行情与隐含波动率 | 合约代码、收盘价、IV、希腊字母 | 非 PIT。 |
+| 扩展 | `ext_global_commodity` | 免费公开 HTTPS | 世界银行/CFTC 大宗商品供需与库存 | 官方原始字段 | 非 PIT。 |
+
+---
+
+### get_commodity_spot
+
+```python
+get_commodity_spot(
+    request_id: str,
+    asset: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    limit: int = 200,
+) -> dict
+```
+
+获取大宗商品与黄金现货价格行情数据。
+
+#### 输入参数（get_commodity_spot）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `asset` | `string \| null` | 可选，默认 `None` | 现货合约代码 | 如 `AU9999`。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 起始日期。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 截止日期。 |
+| `limit` | `integer` | 可选，默认 `200` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（get_commodity_spot）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | 交易日、开高低收、成交量字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_commodity_spot）
+
+```json
+{
+  "name": "get_commodity_spot",
+  "arguments": {
+    "request_id": "get-commodity-spot-001",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30"
+  }
+}
+```
+
+#### 底层已接入数据源（get_commodity_spot）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_gjresearch` | GJ-Research MCP Bearer 令牌 | 黄金等现货行情 | 交易日、开高低收、成交量 | 非 PIT。 |
+| 扩展 | `ext_global_commodity` | 免费公开 HTTPS | 世界银行/CFTC 大宗商品供需与库存 | 官方原始字段 | 非 PIT。 |
+
+---
+
+### get_commodity_fundamentals
+
+```python
+get_commodity_fundamentals(
+    request_id: str,
+    dataset: Literal['worldbank_pink_sheet', 'cftc_disaggregated'] = 'worldbank_pink_sheet',
+    commodity: str | None = None,
+    indicator: str | None = None,
+    limit: int = 100,
+) -> dict
+```
+
+免密钥获取全球大宗商品官方价格指标、CFTC 持仓与供需库存数据。
+
+#### 输入参数（get_commodity_fundamentals）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `dataset` | `string` | 可选，默认 `'worldbank_pink_sheet'` | `'worldbank_pink_sheet' \| 'cftc_disaggregated'` | 官方数据集标识。 |
+| `commodity` | `string \| null` | 可选，默认 `None` | 品种关键词 | 如 `GOLD`、`CRUDE`。 |
+| `indicator` | `string \| null` | 可选，默认 `None` | 指标代码 | 世界银行或 CFTC 指标代码。 |
+| `limit` | `integer` | 可选，默认 `100` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（get_commodity_fundamentals）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | 官方大宗商品价格、持仓与供需字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_commodity_fundamentals）
+
+```json
+{
+  "name": "get_commodity_fundamentals",
+  "arguments": {
+    "request_id": "get-commodity-fundamentals-001",
+    "dataset": "cftc_disaggregated",
+    "commodity": "GOLD"
+  }
+}
+```
+
+#### 底层已接入数据源（get_commodity_fundamentals）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_global_commodity` | 免费公开 HTTPS | 世界银行 Pink Sheet 与 CFTC 持仓 | 官方原始 JSON 字段 | 非 PIT。 |
+
+---
+
+## `industry_alt_data` · 产业链与另类数据
+
+状态：`available` · 覆盖 AI 与半导体七层供应链景气度指标、Polymarket 预测市场事件概率及美国 ICI 基金资金流。
+
+| 工具 | 一句话用途 |
+| --- | --- |
+| `get_industry_chain_metrics` | 免密钥获取 AI 与半导体七层供应链及行业景气度中观指标 |
+| `get_prediction_market_odds` | 免密钥获取 Polymarket 预测市场事件概率与隐含预期 |
+| `get_global_fund_flows` | 免密钥获取美国 ICI 共同基金与 ETF 资金流公开统计 |
+
+### get_industry_chain_metrics
+
+```python
+get_industry_chain_metrics(
+    request_id: str,
+    metric: str = 'semi_ip',
+    start_date: str | None = None,
+    end_date: str | None = None,
+    limit: int = 200,
+) -> dict
+```
+
+免密钥获取 AI 与半导体七层供应链及行业景气度中观指标。
+
+#### 输入参数（get_industry_chain_metrics）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `metric` | `string` | 可选，默认 `'semi_ip'` | 产业链指标别名 | 如 `semi_ip`、`computer_orders`、`datacenter_power`。 |
+| `start_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 起始日期。 |
+| `end_date` | `string \| null` | 可选，默认 `None` | `YYYY-MM-DD` | 截止日期。 |
+| `limit` | `integer` | 可选，默认 `200` | `1..500` | 返回条数上限。 |
+
+#### 返回字段（get_industry_chain_metrics）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | `DATE` 及产业链指标原值字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_industry_chain_metrics）
+
+```json
+{
+  "name": "get_industry_chain_metrics",
+  "arguments": {
+    "request_id": "get-industry-chain-metrics-001",
+    "metric": "semi_ip"
+  }
+}
+```
+
+#### 底层已接入数据源（get_industry_chain_metrics）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_tech_industry` | 免费公开 HTTPS | FRED 科技产业链序列与 SEC 资本开支 | `DATE`、指标原值 | 非 PIT。 |
+
+---
+
+### get_prediction_market_odds
+
+```python
+get_prediction_market_odds(
+    request_id: str,
+    dataset: Literal['markets', 'events'] = 'markets',
+    category: str | None = None,
+    query: str | None = None,
+    limit: int = 50,
+) -> dict
+```
+
+免密钥获取 Polymarket 预测市场事件概率与隐含预期。
+
+#### 输入参数（get_prediction_market_odds）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `dataset` | `string` | 可选，默认 `'markets'` | `'markets' \| 'events'` | 市场或事件维度。 |
+| `category` | `string \| null` | 可选，默认 `None` | 分类关键词 | 如 `macro`、`geopolitics`。 |
+| `query` | `string \| null` | 可选，默认 `None` | 搜索词 | 关键词筛选。 |
+| `limit` | `integer` | 可选，默认 `50` | `1..200` | 返回条数上限。 |
+
+#### 返回字段（get_prediction_market_odds）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | `question`、`outcomePrices`、`volume` 等字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_prediction_market_odds）
+
+```json
+{
+  "name": "get_prediction_market_odds",
+  "arguments": {
+    "request_id": "get-prediction-market-odds-001",
+    "dataset": "markets",
+    "category": "macro"
+  }
+}
+```
+
+#### 底层已接入数据源（get_prediction_market_odds）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_polymarket` | 免费公开 HTTPS | Polymarket Gamma API 活跃市场与事件 | `question`, `outcomePrices`, `volume` | 仅反映市场预期概率；非 PIT。 |
+
+---
+
+### get_global_fund_flows
+
+```python
+get_global_fund_flows(
+    request_id: str,
+    dataset: Literal['weekly_flows'] = 'weekly_flows',
+    limit: int = 50,
+) -> dict
+```
+
+免密钥获取美国 ICI 共同基金与 ETF 资金流公开统计。
+
+#### 输入参数（get_global_fund_flows）
+
+| 参数名 | 类型 | 必填 / 默认值 | 输入格式与约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `request_id` | `string` | 必填 | 正则 `^[A-Za-z0-9_.:-]{1,64}$` | 幂等请求标识。 |
+| `dataset` | `string` | 可选，默认 `'weekly_flows'` | `'weekly_flows'` | 资金流统计切片。 |
+| `limit` | `integer` | 可选，默认 `50` | `1..200` | 返回条数上限。 |
+
+#### 返回字段（get_global_fund_flows）
+
+| 字段名 | 类型 | 单位 / 口径 | 说明 |
+| --- | --- | --- | --- |
+| `id` | `string` | 查询 ID | 经 DataHub 冻结后的查询标识。 |
+| `manifest.fields` | `object` | 依源声明 | `source`、`url`、`excerpt` 等字段元数据。 |
+| `as_of` / `retrieved_at` | `string \| null` | ISO 8601 | 观测日期与实际采集时间。 |
+
+#### 调用示例（get_global_fund_flows）
+
+```json
+{
+  "name": "get_global_fund_flows",
+  "arguments": {
+    "request_id": "get-global-fund-flows-001",
+    "dataset": "weekly_flows"
+  }
+}
+```
+
+#### 底层已接入数据源（get_global_fund_flows）
+
+| 优先级 | 来源 ID | 凭据 / 依赖 | 覆盖范围 | 实际提供的字段 | 已知限制 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ext_ici_fund_flows` | 免费公开 HTTPS | 美国 ICI 共同基金与 ETF 周度/月度资金流 | `source`, `url`, `excerpt` | 公开统计页抓取；非 PIT。 |
+
+---
+
 ## 入站 MCP 协议配套工具与 OAuth 权限分级
 
-入站 MCP（`/mcp`）对外暴露两级主 OAuth scope（不再在发现元数据中主动广告已废弃的 `rwb.data.query`；为保持已有授权兼容，服务端继续识别旧 `rwb.data.query` 别名用于 `rwb_datahub_status` / `rwb_datahub_cancel`，但旧 `rwb.data.query` 令牌不会静默升级为 `rwb.data.configured`）。除 52 个七域业务工具外，协议层固定提供以下 **7 个 `rwb_*` 配套工具**：
+入站 MCP（`/mcp`）对外暴露两级主 OAuth scope（不再在发现元数据中主动广告已废弃的 `rwb.data.query`；为保持已有授权兼容，服务端继续识别旧 `rwb.data.query` 别名用于 `rwb_datahub_status` / `rwb_datahub_cancel`，但旧 `rwb.data.query` 令牌不会静默升级为 `rwb.data.configured`）。除 63 个九域业务工具外，协议层固定提供以下 **10 个 `rwb_*` 配套工具**：
 
 | 工具 | 所需 Scope | 参数概要 | 返回与效果 |
 | --- | --- | --- | --- |
@@ -3391,9 +4004,12 @@ get_financial_data(
 | `rwb_datasets_list` | `rwb.read` | `context_id` | 列出指定授权上下文内已获准分享的冻结数据集 `object_id` 列表。 |
 | `rwb_dataset_read` | `rwb.read` | `context_id`、`dataset_id`、`offset=0`、`limit=100`、`view="rows"` | 读取已冻结行或 `manifest`（`limit` 最多 500），读取前校验原件与行文件 SHA-256。 |
 | `rwb_source_read` | `rwb.read` | `context_id`、`file_id`（可选）、`offset=0`、`limit=12000` | 省略 `file_id` 列批准原文；传入时读取已校验冻结 UTF-8 原文片段。 |
-| `rwb_datahub_catalog` | `rwb.read` + `rwb.data.configured` | 无参数 | 列出当前账号 `callable` 且 `allowed` 的来源、已实现绑定与 `business_domains` 七域目录（不调用供应商、不返回凭据）。 |
+| `rwb_datahub_catalog` | `rwb.read` + `rwb.data.configured` | 无参数 | 列出当前账号 `callable` 且 `allowed` 的来源、已实现绑定与 `business_domains` 九域目录（超预算时自动折叠 Schema 并指引 `rwb_datahub_describe_tool`）。 |
 | `rwb_datahub_status` | `rwb.read` + `rwb.data.configured`（兼容旧别名 `rwb.data.query`） | `query_id`、`offset=0`、`limit=100` | 读取当前授权查询状态与冻结结果分页；`status=completed` 仅代表执行结束，须单独核对 `data_success`、单位与缺失。 |
 | `rwb_datahub_cancel` | `rwb.read` + `rwb.data.configured`（兼容旧别名 `rwb.data.query`） | `query_id` | 取消当前授权的准确在途查询，保留已完成数据且不自动重取。 |
+| `rwb_datahub_browse_domains` | `rwb.read` + `rwb.data.configured` | `domain_id`（可选） | 按九域浏览精简业务目录与核心直出标记（混合发现模式）。 |
+| `rwb_datahub_describe_tool` | `rwb.read` + `rwb.data.configured` | `tool_name` | 按需获取单个业务工具的完整 JSON Schema 与所属域元数据。 |
+| `rwb_datahub_execute_tool` | `rwb.read` + `rwb.data.configured` | `tool_name`、`arguments` | 在相同 OAuth 与冻结快照门禁下按名称执行任意已注册业务工具。 |
 
 同一个 `request_id` 仅用于完全相同的输入参数；超时先查 `rwb_datahub_status`，不盲目重复提交。旧版 raw 查询入口已彻底移除。以下以 `rwb_dataset_read` 作为只读冻结档案读取契约样本：
 

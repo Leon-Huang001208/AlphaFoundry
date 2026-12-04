@@ -79,10 +79,10 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
     monkeypatch.setattr(module, "find_spec", lambda name: object() if name == "akshare" else None)
     catalog = build_catalog()
     assert catalog["summary"] == {
-        "capabilities": 20,
-        "sources": 72,
-        "callable_sources": 46,
-        "needs_configuration": 16,
+        "capabilities": 22,
+        "sources": 83,
+        "callable_sources": 56,
+        "needs_configuration": 17,
         "unavailable": 0,
     }
     ids = {source["id"] for source in catalog["sources"]}
@@ -134,7 +134,7 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
             )
         ],
     }
-    assert len(catalog["business_domains"]) == 7
+    assert len(catalog["business_domains"]) == 9
     assert {item["id"]: item["status"] for item in catalog["business_domains"]} == {
         "stock_data": "available",
         "fund_data": "available",
@@ -143,6 +143,8 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         "financial_docs": "available",
         "economic_data": "available",
         "analytics_data": "credential_required",
+        "derivatives_data": "available",
+        "industry_alt_data": "available",
     }
     wind = next(source for source in catalog["sources"] if source["id"] == "wind")
     assert wind["readiness"]["integration_completed"] is True
@@ -196,7 +198,7 @@ def test_catalog_contains_all_declared_sources_without_constructing_connectors(
         for item in catalog["capabilities"]
         if item["id"] in {"database_schema", "table_query"}
     } == {"database_schema": "", "table_query": "get_financial_data"}
-    assert sum(len(item["canonical_tools"]) for item in catalog["capabilities"]) == 52
+    assert sum(len(item["canonical_tools"]) for item in catalog["capabilities"]) == 63
 
 
 def test_provider_deadlines_are_unified_below_bridge_timeout():
@@ -858,7 +860,9 @@ def test_catalog_api_and_manual_probe_are_idempotent_and_sanitized(tmp_path, mon
         catalog = client.get("/api/research/data/catalog")
         assert catalog.status_code == 200
         assert external == []
-        assert client.get("/api/research/data/capabilities/search_news").json()["source_count"] == 7
+        assert (
+            client.get("/api/research/data/capabilities/search_news").json()["source_count"] == 10
+        )
         assert client.get("/api/research/data/sources/cls").json()["bindings"]
         headers = {"Idempotency-Key": "probe-cls-0001"}
         first = client.post("/api/research/data/sources/cls/probes", headers=headers)

@@ -37,6 +37,10 @@ async def fetch(
 ) -> Result:
     """Execute bond_data strictly via configured adapters; never fabricate vendor bond data."""
     source = query.source or "bond_data"
+    if source == "ext_gjresearch" and connections is not None:
+        from .providers_gjresearch import fetch as gjresearch_fetch
+
+        return await gjresearch_fetch(query, transport=transport, connections=connections)
     if source == "ext_finance_mcp" and connections is not None:
         from .providers_finance_mcp import fetch as finance_fetch
 

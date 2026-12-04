@@ -137,6 +137,15 @@ OPENBB_FINANCIAL_DATASETS: dict[str, str] = {
     "ratios": "equity_ratios",
 }
 _US_STOCK_ASSET = re.compile(r"^([A-Z][A-Z0-9.\-]{0,15})\.US$")
+_HK_STOCK_ASSET = re.compile(r"^0*([0-9]{1,5})\.HK$", re.IGNORECASE)
+
+
+def hk_stock_symbol(value: str) -> str | None:
+    """Recognize canonical Hong Kong equity symbols (e.g. 00700.HK)."""
+    match = _HK_STOCK_ASSET.fullmatch(value.strip()) if isinstance(value, str) else None
+    if match is None:
+        return None
+    return f"{match.group(1).zfill(5)}.HK"
 
 
 def us_stock_symbol(value: str) -> str | None:
@@ -638,7 +647,7 @@ class FinancialData(TaskArguments):
     order_by: list[TableOrder] | None = Field(default=None, max_length=5)
     offset: int = Field(default=0, ge=0, le=100000)
     limit: int = Field(default=100, ge=1, le=5000)
-    source: Literal["ext_finance_mcp", "ext_daole"] | None = None
+    source: Literal["ext_finance_mcp", "ext_daole", "ext_gjresearch"] | None = None
     dataset: str | None = Field(default=None, max_length=128)
     arguments_json: str | dict | None = Field(default=None, max_length=16384)
 
@@ -669,10 +678,92 @@ class StockNews(TaskArguments):
     limit: int = Field(default=10, ge=1, le=50)
 
 
+class ResearchReportRead(TaskArguments):
+    report_id: str = Field(min_length=1, max_length=160, description="研报唯一编号")
+    report_source: Literal["domestic", "foreign"] = Field(
+        default="domestic", description="国内研报 domestic（支持全文）或外资研报 foreign（摘要）"
+    )
+
+
+class SearchDerivatives(TaskArguments):
+    asset_type: Literal["futures", "options", "all"] = "all"
+    underlying: str | None = Field(default=None, max_length=64)
+    exchange: str | None = Field(default=None, max_length=32)
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class FuturesKline(TaskArguments):
+    asset: str = Field(min_length=1, max_length=64, description="期货合约代码或主力代码")
+    start_date: str | None = None
+    end_date: str | None = None
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class FuturesPositions(TaskArguments):
+    asset: str = Field(min_length=1, max_length=64, description="期货合约代码")
+    start_date: str | None = None
+    end_date: str | None = None
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class OptionChain(TaskArguments):
+    underlying: str | None = Field(default=None, max_length=64, description="期权标的或合约代码")
+    trade_date: str | None = Field(default=None, description="交易日 YYYY-MM-DD")
+    dataset: Literal["option_chain", "option_iv"] = "option_chain"
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class CommoditySpot(TaskArguments):
+    asset: str | None = Field(default=None, max_length=64, description="大宗商品或黄金现货代码")
+    start_date: str | None = None
+    end_date: str | None = None
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class EarningsTranscript(TaskArguments):
+    asset: str = Field(
+        min_length=1, max_length=32, description="美股或港股代码（如 AAPL.US / 00700.HK）"
+    )
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class CommodityFundamentals(TaskArguments):
+    dataset: Literal["worldbank_pink_sheet", "cftc_disaggregated"] = "worldbank_pink_sheet"
+    commodity: str | None = Field(default=None, max_length=64, description="商品名称或代码")
+    indicator: str | None = Field(default=None, max_length=64, description="官方指标编号")
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class IndustryChainMetrics(TaskArguments):
+    metric: str = Field(
+        default="semi_ip",
+        min_length=2,
+        max_length=40,
+        description="供应链指标键（如 semi_ip/computer_ip/elec_orders/semi_ppi/data_center_const 或 FRED 序列号）",
+    )
+    start_date: str | None = None
+    end_date: str | None = None
+    limit: int = Field(default=200, ge=1, le=500)
+
+
+class PredictionMarketOdds(TaskArguments):
+    dataset: Literal["markets", "events"] = "markets"
+    category: str | None = Field(
+        default=None, max_length=64, description="主题或标签（如 macro/fed/earnings）"
+    )
+    query: str | None = Field(default=None, max_length=120)
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class GlobalFundFlows(TaskArguments):
+    dataset: Literal["weekly_flows"] = "weekly_flows"
+    limit: int = Field(default=50, ge=1, le=200)
+
+
 class EconomicCalendar(TaskArguments):
     start_date: str | None = None
     end_date: str | None = None
-    scope: Literal["forexfactory", "official_schedule"] = "forexfactory"
+    scope: Literal["forexfactory", "official_schedule", "trading_economics"] = "forexfactory"
     source_id: Literal["fed_fomc", "bls_cpi", "bls_jobs"] | None = None
 
     @model_validator(mode="after")
@@ -680,7 +771,7 @@ class EconomicCalendar(TaskArguments):
         if self.scope == "forexfactory":
             if not self.start_date or not self.end_date:
                 raise ValueError("calendar_dates_required")
-        elif self.source_id is None:
+        elif self.scope == "official_schedule" and self.source_id is None:
             raise ValueError("official_schedule_source_id_required")
         return self
 
@@ -1030,6 +1121,18 @@ TASKS = {
             "按沪深 A 股与北京时间发布日查询岗底斯内资研报，范围最多31天，含机构及来源摘要。",
         ),
         (
+            "read_research_report",
+            "search_research",
+            ResearchReportRead,
+            "按研报编号读取国内研报全文 Markdown 或外资研报长摘要（通过 GJ-Research MCP）。",
+        ),
+        (
+            "get_earnings_transcript",
+            "search_research",
+            EarningsTranscript,
+            "免密钥检索美股或港股上市公司业绩电话会纪要公开内容。",
+        ),
+        (
             "get_intel_feed",
             "external_data",
             IntelFeed,
@@ -1060,6 +1163,62 @@ TASKS = {
             "table_query",
             FinancialData,
             "受严格参数校验约束的只读单表/库表结构查询、自然语言结构化取数或外部已配置分析数据。",
+        ),
+        # derivatives_data (5 tools)
+        (
+            "search_derivatives",
+            "derivatives_data",
+            SearchDerivatives,
+            "搜索期货与期权合约、主力映射、到期日及行权价信息。",
+        ),
+        (
+            "get_futures_kline",
+            "derivatives_data",
+            FuturesKline,
+            "获取股指、国债或商品期货日线行情与结算价。",
+        ),
+        (
+            "get_futures_positions",
+            "derivatives_data",
+            FuturesPositions,
+            "获取期货持仓、会员龙虎榜、仓单及基差数据。",
+        ),
+        (
+            "get_option_chain",
+            "derivatives_data",
+            OptionChain,
+            "获取期权日行情、隐含波动率（IV）、希腊字母与 PCR 数据。",
+        ),
+        (
+            "get_commodity_spot",
+            "derivatives_data",
+            CommoditySpot,
+            "获取大宗商品与黄金现货价格行情数据。",
+        ),
+        (
+            "get_commodity_fundamentals",
+            "derivatives_data",
+            CommodityFundamentals,
+            "免密钥获取全球大宗商品官方价格指标、CFTC 持仓与供需库存数据。",
+        ),
+        # industry_alt_data (3 tools)
+        (
+            "get_industry_chain_metrics",
+            "industry_alt_data",
+            IndustryChainMetrics,
+            "免密钥获取 AI 与半导体七层供应链及行业景气度中观指标。",
+        ),
+        (
+            "get_prediction_market_odds",
+            "industry_alt_data",
+            PredictionMarketOdds,
+            "免密钥获取 Polymarket 预测市场事件概率与隐含预期。",
+        ),
+        (
+            "get_global_fund_flows",
+            "industry_alt_data",
+            GlobalFundFlows,
+            "免密钥获取美国 ICI 共同基金与 ETF 资金流公开统计。",
         ),
     )
 }
@@ -1099,10 +1258,16 @@ _DIRECT_EXTERNAL_TOOL_SOURCES: dict[str, tuple[str, ...]] = {
     "get_stock_disclosure": ("ext_eastmoney",),
     "get_stock_news": ("ext_golddata",),
     "get_intel_feed": ("ext_golddata_intel",),
-    "get_economic_calendar": ("ext_forexfactory", "ext_official_schedule"),
+    "get_economic_calendar": ("ext_forexfactory", "ext_official_schedule", "ext_trading_economics"),
     "get_company_announcements": ("ext_finance_mcp",),
     "search_announcements": ("ext_finance_mcp",),
-    "search_research_reports": ("ext_finance_mcp",),
+    "search_research_reports": ("ext_finance_mcp", "ext_gjresearch"),
+    "read_research_report": ("ext_gjresearch",),
+    "get_earnings_transcript": ("ext_earnings_transcripts",),
+    "get_commodity_fundamentals": ("ext_global_commodity",),
+    "get_industry_chain_metrics": ("ext_tech_industry",),
+    "get_prediction_market_odds": ("ext_polymarket",),
+    "get_global_fund_flows": ("ext_ici_fund_flows",),
 }
 
 _FUND_TOOL_DATASETS: dict[str, frozenset[str]] = {
@@ -1252,7 +1417,7 @@ def _tool_implemented_sources(tool_name: str, static_catalog: dict) -> list[str]
         candidates = (
             capability_sources("table_query")
             | capability_sources("database_schema")
-            | {"ext_finance_mcp", "ext_daole"}
+            | {"ext_finance_mcp", "ext_daole", "ext_gjresearch"}
         )
         return sorted(candidates)
 
@@ -2308,6 +2473,32 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                 source=query.source,
             )
             return request_id, query
+        hk_ticker = hk_stock_symbol(target)
+        if hk_ticker is not None:
+            if start_val > end_val:
+                raise ValueError("invalid_date_range")
+            query = BusinessQuery(
+                capability="market_bars",
+                source="ext_gjresearch",
+                allow_fallback=False,
+                parameters={
+                    "asset": hk_ticker,
+                    "asset_type": "stock",
+                    "start_date": start_val,
+                    "end_date": end_val,
+                    "frequency": "daily",
+                    "adjustment": "none",
+                },
+                purpose="research",
+                quality="strict",
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
         freq = _normalize_period(values.get("period"))
         has_wind_only = freq != "daily" or any(k in values for k in ("aftime", "issusp", "afdate"))
         if has_wind_only:
@@ -2379,6 +2570,13 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                 allow_fallback=False,
                 parameters={"dataset": values["source_id"]},
             )
+        if scope == "trading_economics":
+            return request_id, BusinessQuery(
+                capability="external_data",
+                source="ext_trading_economics",
+                allow_fallback=False,
+                parameters={"dataset": "calendar"},
+            )
         if not start or not end:
             raise ValueError("calendar_dates_required")
         if (date.fromisoformat(end) - date.fromisoformat(start)).days >= 31:
@@ -2433,6 +2631,135 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
             },
         )
 
+    if name == "read_research_report":
+        query = BusinessQuery(
+            capability="search_research",
+            source="ext_gjresearch",
+            allow_fallback=False,
+            parameters={
+                "dataset": "report_read",
+                "report_id": values["report_id"],
+                "report_source": values.get("report_source", "domestic"),
+            },
+        )
+        log.info(
+            "mcp_business_query_validated",
+            tool=name,
+            capability=query.capability,
+            source=query.source,
+        )
+        return request_id, query
+
+    if name == "get_earnings_transcript":
+        query = BusinessQuery(
+            capability="search_research",
+            source="ext_earnings_transcripts",
+            allow_fallback=False,
+            parameters={"asset": values["asset"], "limit": values.get("limit", 10)},
+        )
+        log.info(
+            "mcp_business_query_validated",
+            tool=name,
+            capability=query.capability,
+            source=query.source,
+        )
+        return request_id, query
+
+    if capability == "derivatives_data":
+        if name == "get_commodity_fundamentals":
+            comm_params = {
+                key: value
+                for key, value in values.items()
+                if key in {"dataset", "commodity", "indicator", "limit"} and value is not None
+            }
+            query = BusinessQuery(
+                capability="derivatives_data",
+                source="ext_global_commodity",
+                allow_fallback=False,
+                parameters=comm_params,
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
+        dataset_map = {
+            "search_derivatives": "search_derivatives",
+            "get_futures_kline": "futures_kline",
+            "get_futures_positions": "futures_positions",
+            "get_option_chain": values.get("dataset", "option_chain"),
+            "get_commodity_spot": "commodity_spot",
+        }
+        deriv_params = {
+            key: value
+            for key, value in values.items()
+            if key
+            in {
+                "asset",
+                "code",
+                "underlying",
+                "asset_type",
+                "exchange",
+                "start_date",
+                "end_date",
+                "trade_date",
+                "limit",
+            }
+            and value is not None
+        }
+        deriv_params["dataset"] = dataset_map[name]
+        query = BusinessQuery(
+            capability="derivatives_data",
+            source="ext_gjresearch",
+            allow_fallback=False,
+            parameters=deriv_params,
+        )
+        log.info(
+            "mcp_business_query_validated",
+            tool=name,
+            capability=query.capability,
+            source=query.source,
+        )
+        return request_id, query
+
+    if capability == "industry_alt_data":
+        source_map = {
+            "get_industry_chain_metrics": "ext_tech_industry",
+            "get_prediction_market_odds": "ext_polymarket",
+            "get_global_fund_flows": "ext_ici_fund_flows",
+        }
+        alt_params = {
+            key: value
+            for key, value in values.items()
+            if key
+            in {
+                "dataset",
+                "metric",
+                "series",
+                "category",
+                "query",
+                "start_date",
+                "end_date",
+                "limit",
+            }
+            and value is not None
+        }
+        query = BusinessQuery(
+            capability="industry_alt_data",
+            source=source_map[name],
+            allow_fallback=False,
+            parameters=alt_params,
+        )
+        log.info(
+            "mcp_business_query_validated",
+            tool=name,
+            capability=query.capability,
+            source=query.source,
+        )
+        return request_id, query
+
     if capability == "financials":
         if values["dataset"] == "financial_highlights":
             if "period" in arguments or "periods" in values:
@@ -2469,6 +2796,25 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
                         }
                     ),
                 },
+                purpose="research",
+                quality="strict",
+            )
+            log.info(
+                "mcp_business_query_validated",
+                tool=name,
+                capability=query.capability,
+                source=query.source,
+            )
+            return request_id, query
+        hk_ticker = hk_stock_symbol(values["asset"])
+        if hk_ticker is not None:
+            dataset = values["dataset"]
+            stmt_list = [dataset] if dataset != "summary" else ["income_statement"]
+            query = BusinessQuery(
+                capability="financials",
+                source="ext_gjresearch",
+                allow_fallback=False,
+                parameters={"asset": hk_ticker, "statements": stmt_list},
                 purpose="research",
                 quality="strict",
             )
@@ -2539,10 +2885,84 @@ def business_query(name: str, arguments: dict) -> tuple[str, BusinessQuery]:
     )
 
 
+# Hybrid tool discovery (Phase 1 #9): high-frequency core tools stay directly
+# exposed while long-tail domain tools can be discovered and invoked on demand.
+CORE_EXPOSED_TOOLS: frozenset[str] = frozenset(
+    {
+        "search_assets",
+        "get_stock_kline",
+        "get_stock_quote",
+        "get_stock_financials",
+        "get_index_kline",
+        "get_fund_detail",
+        "get_bond_market_data",
+        "get_financial_news",
+        "search_research_reports",
+        "read_research_report",
+        "get_economic_series",
+        "get_futures_kline",
+        "get_industry_chain_metrics",
+    }
+)
+
+
+def browse_business_domains(domain_id: str | None = None) -> dict:
+    """Return compact domain and tool summaries for on-demand discovery."""
+    selected = (domain(domain_id),) if domain_id is not None else DOMAINS
+    items = []
+    for item in selected:
+        tools_summary = [
+            {
+                "name": tool_name,
+                "core_exposed": tool_name in CORE_EXPOSED_TOOLS,
+                "capability": TASKS[tool_name].capability,
+                "description": TASKS[tool_name].description,
+            }
+            for tool_name in item.tools
+            if tool_name in TASKS
+        ]
+        items.append(
+            {
+                "id": item.id,
+                "name": item.name,
+                "description": item.description,
+                "status": item.status,
+                "tool_count": len(tools_summary),
+                "tools": tools_summary,
+            }
+        )
+    return {
+        "mode": "hybrid_domain_discovery_v1",
+        "total_domains": len(DOMAINS),
+        "total_tools": len(TASKS),
+        "core_exposed_count": len(CORE_EXPOSED_TOOLS),
+        "domains": items,
+    }
+
+
+def describe_business_tool(tool_name: str) -> dict:
+    """Return full schema and domain metadata for one registered business tool."""
+    if tool_name not in TASKS:
+        raise KeyError("unknown_business_tool")
+    task = TASKS[tool_name]
+    owner_id = domain_of(tool_name)
+    schema = task.schema.model_json_schema()
+    schema["additionalProperties"] = False
+    return {
+        "name": tool_name,
+        "domain_id": owner_id,
+        "capability": task.capability,
+        "description": task.description,
+        "core_exposed": tool_name in CORE_EXPOSED_TOOLS,
+        "parameters": sorted(task.schema.model_fields),
+        "input_schema": schema,
+    }
+
+
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="DataHub 52-tool DSH runtime manifest exporter.")
+    parser = argparse.ArgumentParser(description="DataHub 63-tool DSH runtime manifest exporter.")
     parser.add_argument("--export-runtime", action="store_true", required=True)
     parser.add_argument("--output", type=Path, default=None)
     cli_args = parser.parse_args()

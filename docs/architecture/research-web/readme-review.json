@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "updated",
-  "summary": "根 README 已同步更新第四阶段（Phase 4）桌面端打包（src-tauri/、desktop/、scripts/desktop/、desktop-{verify,release}.yml）与历史 app/web/ 整体退役说明，明确当前产品为纯 Web-only Research Web，旧 app.api.main:app 仅保留 /health、/_version 与 /api/* 后端接口。",
-  "reason": "Phase 4 同步移除桌面端打包资产、app/web/ 剩余 22 个文件与 app/api/main.py 中的 GET / 和 /static 路由，并更新 package.json；按 .agents/project-constraints.mjs 的 readmeReview 契约复核并更新 README.md 中的当前交付面、历史功能与 Web-only 边界表述，安装命令与 Research Web 启动入口保持不变。"
+  "disposition": "unchanged",
+  "summary": "根 README 未受 GJ-Research MCP 接入、10 个免密钥公开数据源、9 域 63 工具 DataHub 扩展及生产力闭环/框架/量化审计子模块（Phase 1–4）影响，产品定位、安装命令与启动入口保持准确。",
+  "reason": "本次合并在既有 app/research_web/ 与 DataHub/MCP 边界内新增 ext_gjresearch 及 10 个免密钥公开数据源、扩展至 9 域 63 业务工具与 3 个混合发现元工具，并新增 finboard、llm_wiki、model_updater、research_skills、framework_evolution 与 quant_audit 独立子模块，未改变根 README 中的产品定位、安装命令（./setup-web.sh / setup-web.cmd）、启动方式或常规用户入口。"
 }

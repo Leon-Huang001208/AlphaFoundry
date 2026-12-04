@@ -118,6 +118,7 @@ export const RESEARCH_TOOLS = new Set([
   'rwb_list_automations', 'rwb_prepare_automation_update', 'rwb_run_automation', 'ask_user_question',
   ...DATAHUB_TOOLS,
   'rwb_query_latest_cls_news',
+  'rwb_datahub_browse_domains', 'rwb_datahub_describe_tool', 'rwb_datahub_execute_tool',
   'skill', 'web_search', 'subagent', 'send_message', 'interrupt_agent', 'list_agents', 'rwb_plugin_instructions', 'rwb_plugin_agent',
 ]);
 

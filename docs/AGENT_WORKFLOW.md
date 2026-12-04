@@ -925,3 +925,6 @@ DataHub 七域目录重构沿用原 MCP/DataHub 精确 lane：新 `scripts/mcp_d
 2026-11-27 OpenBB 固定美股日线 Provider 的新增源码、worker 与回归登记在既有 `mcp_datahub_only` 精确路径闭包，复用原 runner、job、权限和平台门，不新增执行通道。
 
 - 2026-12-03：WorkDisk 本地数据存储新增 5 份 `tests/research_web/test_local_store_*.py` 已登记至 `scripts/select_ci_pytest_shard.py` 与 `scripts/ci_scope.py`，沿既有分层 CI 门禁执行，不新增 workflow 或平台派发。
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：同步更新 `documentation_ci_scope.py` 与测试合同覆盖 9 域 63 工具，CI 分层与平台归属门禁保持不变。**

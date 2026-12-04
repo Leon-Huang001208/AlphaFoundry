@@ -4442,6 +4442,8 @@ Classes:
   - methods: __init__, _storage, authenticate, _latest_probes, admission_catalog, catalog, _record_execution_health, _latest_execution_health, _fetch_with_execution_health, connection_center, directory_fingerprint, asset_directory, _asset_directory, source_configuration_digest, catalog_capability, catalog_source, start_probe, _probe, _mark_probe_terminal, _prune_probes, probe, run_probe, restore_probe_statuses, detail, summaries, copy_for_upgrade, copy_selected, list, rows, short, _authorize_query, _can_plan_wind_gaps, _warehouse_read, _local_store_read, _execute_business, execute_tool, query_system, _cached_system_index_snapshot, query, _wait_query, collect_report_weekly, _report_weekly_run_context, register_report_weekly_inputs, _query, cancel, close
 
 Functions:
+- `summarize_large_result`
+  - Return full rows when small, or snapshot path + bounded sample when large.
 - `_trim_sample_strings`
 - `bounded_sample`
   - Bound the model-facing sample; complete rows stay in rows.json.
@@ -5418,6 +5420,47 @@ Functions:
   - Execute BusinessQuery(capability='fund_data') cleanly via Eastmoney Fund or fail closed.
 
 
+## `app/research_web/datahub/providers_gjresearch.py`
+
+Module docstring:
+> GJ-Research MCP upstream provider using DataHub's OS-owned credential store.
+
+Imports:
+- `__future__`
+- `asyncio`
+- `connections`
+- `core.observability`
+- `datetime`
+- `external_sources`
+- `httpx`
+- `json`
+- `mcp`
+- `mcp.client.streamable_http`
+- `providers`
+- `re`
+- `store`
+- `typing`
+
+Functions:
+- `normalize_hk_code`
+  - Translate standard HK symbols (e.g. 00700.HK) to GJ-Research's hk0700 format.
+- `normalize_cn_code`
+  - Normalize A-share/CN security code to 6-digit.EXCHANGE format.
+- `_compact_date`
+- `_iso_date`
+- `extract_mcp_payload`
+  - Extract and validate JSON payload from a GJ-Research MCP tool call.
+- `_extract_rows`
+  - Normalize heterogeneous GJ-Research capability responses into row lists.
+- `_build_capability_call`
+  - Map a DataHub BusinessQuery onto a GJ-Research MCP meta-tool call.
+- `_call_mcp`
+- `fetch`
+  - Execute a read-only GJ-Research MCP query with strict PIT and size gates.
+- `verify_gjresearch_authorization`
+  - Verify ext_gjresearch API key with bounded handshake and root catalog browse only.
+
+
 ## `app/research_web/datahub/providers_global_indices.py`
 
 Module docstring:
@@ -5709,6 +5752,36 @@ Functions:
 - `public_request`
 - `project_news`
 - `project_calendar`
+
+
+## `app/research_web/datahub/providers_public_phase2.py`
+
+Module docstring:
+> Keyless public overseas, tech-chain, commodity, and dashboard external providers (Phase 2).
+
+Imports:
+- `__future__`
+- `asyncio`
+- `core.observability`
+- `csv`
+- `external_sources`
+- `httpx`
+- `io`
+- `json`
+- `providers`
+- `re`
+- `typing`
+- `urllib.parse`
+- `xml.etree.ElementTree`
+
+Functions:
+- `normalize_cik`
+- `validate_public_https_url`
+- `_parse_rss_xml`
+- `_parse_csv_rows`
+- `_build_request`
+- `fetch`
+  - Fetch bounded read-only data from allowlisted keyless public sources.
 
 
 ## `app/research_web/datahub/providers_reference_evidence.py`
@@ -6334,6 +6407,17 @@ Classes:
   - methods: require_valid_analytics_target
 - `StockDocuments`
 - `StockNews`
+- `ResearchReportRead`
+- `SearchDerivatives`
+- `FuturesKline`
+- `FuturesPositions`
+- `OptionChain`
+- `CommoditySpot`
+- `EarningsTranscript`
+- `CommodityFundamentals`
+- `IndustryChainMetrics`
+- `PredictionMarketOdds`
+- `GlobalFundFlows`
 - `EconomicCalendar`
   - methods: validate_calendar_scope
 - `SearchAssets`
@@ -6346,6 +6430,8 @@ Functions:
 - `_single_windcode`
 - `_normalize_date`
 - `_normalize_period`
+- `hk_stock_symbol`
+  - Recognize canonical Hong Kong equity symbols (e.g. 00700.HK).
 - `us_stock_symbol`
   - Return bare US ticker when asset uses explicit ``.US`` suffix, else None.
 - `stock_identity`
@@ -6377,6 +6463,10 @@ Functions:
   - Validate and normalize market_activity windows, filling 30-day default for events.
 - `_economic_series_query`
 - `business_query`
+- `browse_business_domains`
+  - Return compact domain and tool summaries for on-demand discovery.
+- `describe_business_tool`
+  - Return full schema and domain metadata for one registered business tool.
 
 
 ## `app/research_web/datahub/warehouse.py`
@@ -7695,6 +7785,67 @@ Functions:
 - `fail`
 
 
+## `app/research_web/finboard/__init__.py`
+
+Module docstring:
+> Topic dashboard builder powered by ResearchWorkbench DataHub snapshots and local datasets.
+
+Imports:
+- `engine`
+- `providers`
+
+
+## `app/research_web/finboard/engine.py`
+
+Module docstring:
+> Self-contained financial topic dashboard builder with visual and prose quality gates.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `html`
+- `json`
+- `typing`
+
+Classes:
+- `DashboardCard`
+- `DashboardChart`
+- `DashboardSpec`
+- `DashboardAuditResult`
+
+Functions:
+- `audit_dashboard`
+  - Run visual density/attribution (hallmark) and prose clarity (humanizer) gates.
+- `build_dashboard_html`
+  - Render an escaped, standalone HTML dashboard referencing DataHub provenance.
+
+
+## `app/research_web/finboard/providers.py`
+
+Module docstring:
+> DataHub snapshot and local CSV/JSON providers for topic dashboards.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `core.observability`
+- `csv`
+- `dataclasses`
+- `json`
+- `pathlib`
+- `typing`
+
+Classes:
+- `SnapshotPayload`
+- `RwbDataHubProvider`
+  - Consume immutable DataHub snapshot files or call a DataHub executor.
+  - methods: __init__, load_snapshot_dir, execute_tool
+- `LocalDatasetProvider`
+  - Read local CSV or JSON datasets for offline dashboard prototyping.
+  - methods: load_file
+
+
 ## `app/research_web/fingpt_retirement.py`
 
 Module docstring:
@@ -7712,6 +7863,42 @@ Imports:
 Functions:
 - `_remove_exclusive`
 - `retire_fingpt_history`
+
+
+## `app/research_web/framework_evolution/__init__.py`
+
+Module docstring:
+> Dynamic research framework router, patch/major evolution, and wiki distillation.
+
+Imports:
+- `registry`
+
+
+## `app/research_web/framework_evolution/registry.py`
+
+Module docstring:
+> 13 cleaned investment frameworks with dynamic routing, patch/major evolution, and wiki distillation.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `json`
+- `pathlib`
+- `typing`
+
+Classes:
+- `ResearchFramework`
+
+Functions:
+- `route_frameworks`
+  - Dynamically select 1-3 best matching research frameworks for a user question.
+- `_bump_version`
+- `evolve_framework`
+  - Create a new versioned framework snapshot without overwriting prior versions.
+- `distill_framework_from_wiki`
+  - Distill a reusable framework directly from owned llm_wiki pages.
 
 
 ## `app/research_web/frameworks/__init__.py`
@@ -8954,6 +9141,50 @@ Functions:
 - `_budget_parent`
   - Pin nodes, not mutable directory timestamps, while writers wait on lock.
 - `main`
+
+
+## `app/research_web/llm_wiki/__init__.py`
+
+Module docstring:
+> Obsidian-compatible incremental research wiki compiler bridging WeKnora and DataHub.
+
+Imports:
+- `vault`
+
+
+## `app/research_web/llm_wiki/vault.py`
+
+Module docstring:
+> Three-layer Obsidian-compatible research wiki: inbox -> raw -> wiki with strict audit.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `json`
+- `pathlib`
+- `re`
+- `shutil`
+- `typing`
+
+Classes:
+- `VaultAuditReport`
+
+Functions:
+- `_utc_now`
+- `_safe_slug`
+- `init_vault`
+  - Initialize inbox/raw/wiki layers and root control files without overwriting existing files.
+- `_append_log`
+- `ingest_weknora_source`
+  - Copy an immutable original into inbox/ and emit its 1:1 derived raw/ Markdown note.
+- `ingest_datahub_snapshot`
+  - Project an immutable DataHub snapshot into raw/数据快照/ with full provenance.
+- `compile_wiki_page`
+  - Create or incrementally update a wiki page without silently overwriting prior views.
+- `audit_vault`
+  - Read-only consistency audit across inbox/, raw/, and wiki/.
 
 
 ## `app/research_web/local_integrations/__init__.py`
@@ -11461,6 +11692,48 @@ Classes:
   - methods: model_profile_registry, model_profile_identity, assert_session_model_profile, require_model_profiles_idle, model_profile_referenced, _store_model_profiles, list_model_profiles, _sync_profile_flags, save_model_profile, activate_model_profile, archive_model_profile
 
 
+## `app/research_web/model_updater/__init__.py`
+
+Module docstring:
+> Excel financial model updater and Excel relay bridge.
+
+Imports:
+- `updater`
+
+
+## `app/research_web/model_updater/updater.py`
+
+Module docstring:
+> Safe Excel financial model updater with formula protection and Excel relay recalculation.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `hashlib`
+- `httpx`
+- `openpyxl`
+- `pathlib`
+- `typing`
+- `urllib.parse`
+
+Classes:
+- `AssumptionUpdate`
+- `CellChangeRecord`
+- `WorkbookAuditReport`
+- `ExcelRelayClient`
+  - Delegate workbook recalculation (including Wind Excel formulas) to RWB Excel relay.
+  - methods: __init__, recalculate_workbook
+
+Functions:
+- `repair_gbk_filename`
+  - Repair CP437-decoded GBK filenames commonly produced by Windows ZIP archives.
+- `apply_assumption_updates`
+  - Update assumption cells in an Excel workbook while protecting formula cells.
+- `audit_workbook_formulas`
+  - Scan workbook for Excel error tokens, Wind plugin formulas, and optional balance checks.
+
+
 ## `app/research_web/multiuser/__init__.py`
 
 Module docstring:
@@ -12574,6 +12847,43 @@ Classes:
 Functions:
 - `_tool`
 - `_source`
+
+
+## `app/research_web/quant_audit/__init__.py`
+
+Module docstring:
+> Independent-context R1-R10 quantitative compliance audit and single-release OOS gate.
+
+Imports:
+- `gate`
+
+
+## `app/research_web/quant_audit/gate.py`
+
+Module docstring:
+> R1-R10 compliance audit gate and single-release OOS guard (inspired by auto-quant).
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `datetime`
+- `json`
+- `pathlib`
+- `typing`
+
+Classes:
+- `OosAlreadyReleasedError`
+  - Raised when an agent attempts to re-read or repeatedly tune against OOS results.
+- `StrategySpec`
+- `StrategyAuditReport`
+- `OosReleaseGate`
+  - Persistently enforce single-release OOS evaluation only after R1-R10 audit passes.
+  - methods: __init__, _read_ledger, release_oos_once
+
+Functions:
+- `audit_strategy_spec`
+  - Evaluate R1-R10 anti-overfitting and data-integrity gates in an independent context.
 
 
 ## `app/research_web/report_documents.py`
@@ -13708,6 +14018,100 @@ Functions:
   - Resolve a download against Host-owned hashes, never a model manifest.
 - `check_quality`
   - Authenticated native check, with one durable repair authorization per task.
+
+
+## `app/research_web/research_skills/__init__.py`
+
+Module docstring:
+> Vertical research skills refactored onto ResearchWorkbench DataHub contracts.
+
+Imports:
+- `announcements_lhb`
+- `investment_masters`
+- `kb_classify`
+- `wyckoff`
+
+
+## `app/research_web/research_skills/announcements_lhb.py`
+
+Module docstring:
+> Announcement materiality filter and Dragon-Tiger List (LHB) breakdown on RWB DataHub rows.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `typing`
+
+Classes:
+- `AnnouncementFilterResult`
+- `LhbSummary`
+
+Functions:
+- `filter_important_announcements`
+  - Filter material corporate disclosures from RWB DataHub announcement rows.
+- `analyze_lhb_rows`
+  - Aggregate net buy and top buy/sell seats from RWB DataHub billboard rows.
+
+
+## `app/research_web/research_skills/investment_masters.py`
+
+Module docstring:
+> 4-school 10-master weighted equity evaluation consuming RWB DataHub A-share/HK metrics.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `typing`
+
+Classes:
+- `MasterEvaluation`
+
+Functions:
+- `_clamp`
+- `evaluate_with_investment_masters`
+  - Score an A-share or HK equity across 4 schools / 10 masters using DataHub metrics.
+
+
+## `app/research_web/research_skills/kb_classify.py`
+
+Module docstring:
+> Research text classification and CITIC/SW industry tagging via RWB industry snapshots.
+
+Imports:
+- `__future__`
+- `collections.abc`
+- `core.observability`
+- `dataclasses`
+- `re`
+
+Classes:
+- `ClassificationResult`
+
+Functions:
+- `classify_research_text`
+  - Classify research text and map codes to industries using an RWB lookup callback.
+
+
+## `app/research_web/research_skills/wyckoff.py`
+
+Module docstring:
+> Wyckoff price-volume event detector consuming RWB DataHub OHLCV bars.
+
+Imports:
+- `__future__`
+- `core.observability`
+- `dataclasses`
+- `typing`
+
+Classes:
+- `WyckoffEvent`
+
+Functions:
+- `_num`
+- `detect_wyckoff_events`
+  - Detect core Wyckoff events (SC, BC, Spring, Upthrust, SOS, SOW) on RWB OHLCV rows.
 
 
 ## `app/research_web/research_web_numeric.py`

@@ -345,3 +345,6 @@ MCP/DataHub 精确 lane 的路径选择器。本次不执行 FinGPT 三组比较
 2026-11-27 OpenBB 固定美股日线 Provider 不参与 FinGPT 对比链，未改变其来源冻结、模型调用或比较合同。
 
 <!-- 2026-12-03: verification-workflow sync note — local_store test modules registered in scripts/select_ci_pytest_shard.py and scripts/ci_scope.py; FinGPT comparison contract unchanged. -->
+
+<!-- sync-note -->
+> **2026-12-03（GJ-Research Phase 1–4）：核对垂直技能重构、13 套投资框架动态路由及独立上下文 R1–R10 量化审计门禁，与既有对比基线保持一致。**
