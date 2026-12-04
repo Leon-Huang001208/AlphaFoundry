@@ -33,27 +33,36 @@
 
 ## 快速安装与启动
 
-从干净 checkout 执行统一安装入口（自动校验 Python / Node 运行时并准备项目隔离环境，不依赖全局包）：
+默认无参数启动使用 **Native** 运行时；也可显式选择 **Docker** 运行时（切换运行时若已有在运行实例，可加 `--stop-current`）：
+
+- Native：需要本机可用的 Python / Node 运行时，自动建立项目隔离环境。
+- Docker：需要 Docker Desktop（或兼容容器运行时），无需宿主 Python/Node。
+
+### Native 模式（默认）
 
 ```bash
-# macOS / Linux
-./setup-web.sh
-
-# Windows
-setup-web.cmd
-
-# 跨平台 Python 入口
-python scripts/setup_web.py
+./setup-web.sh --runtime native
+./rwb web start
+./rwb web doctor --json
 ```
 
-安装完成后启动或诊断本地服务：
+```bat
+setup-web.cmd --runtime native
+rwb.cmd web start
+rwb.cmd web doctor --json
+```
+
+### Docker 模式（可选）
 
 ```bash
-rwb web start
-rwb web doctor --json
+./setup-web.sh --runtime docker --stop-current
 ```
 
-完整安装前提、固定制品、私网多用户模式与 macOS 常驻部署说明见 [Research Web 一键本地安装](docs/research-web-installation.md)。
+```bat
+setup-web.cmd --runtime docker --stop-current
+```
+
+跨平台 Python 入口：`python scripts/setup_web.py`。完整安装前提、固定制品、私网多用户模式与 macOS 常驻部署说明见 [Research Web 一键本地安装](docs/research-web-installation.md)。
 
 ## 项目文档与架构入口
 
