@@ -8,6 +8,7 @@ import { SecondarySidebar, type SecondarySidebarProps } from './SecondarySidebar
 import { AssetWorkspace } from './AssetWorkspace';
 import { AccountHistoryWorkspace } from './AccountHistoryWorkspace';
 import { FinGPTWorkspace } from './FinGPTWorkspace';
+import { HarnessBridgeWidget } from './HarnessBridgeWidget';
 import { IntelWorkspace } from './IntelWorkspace';
 import { MarketWorkspace } from './MarketWorkspace';
 import { OperationsWorkspace } from './OperationsWorkspace';
@@ -295,6 +296,7 @@ function Workbench({
         <LegacyMarkup markup={overlays} />
       ) : null}
       {!settings && appearance && createPortal(<AppearanceSettings {...appearance} />, settingsHost)}
+      <HarnessBridgeWidget />
     </>
   );
 }

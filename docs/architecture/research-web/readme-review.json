@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受 Batch 1 前端导航瘦身、空壳与硬编码外部情报 Tab 清理及单用户降级提示改动影响，产品定位、安装命令与启动入口保持准确。",
-  "reason": "本次改动仅收敛 app/research_web/ui 与 ui_frontend 的主导航结构、移除前端空壳 Tab 与硬编码公网 IP 拼接、补齐单用户路由回退与壳层降级横幅，并归档原外部站底层数据源清单，未改变根 README 中的产品定位、安装脚本（./setup-web.sh / setup-web.cmd）或启动方式。"
+  "summary": "根 README 未受 Batch 3 前端框架深浅色同步、Operations 原生 Markdown 预览与右下角外部 Harness 悬浮桥接组件影响，产品定位、安装命令与启动入口保持准确。",
+  "reason": "本次改动仅在 app/research_web/frameworks/embeds 与 ui_frontend 内部补齐 7 个框架主题同步、替换 Operations 报告 iframe 为 SafeMarkdown 并新增纯前端右下角外部 Harness 桥接悬浮组件，未改变根 README 中的产品定位、安装脚本或启动方式。"
 }

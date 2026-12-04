@@ -471,6 +471,13 @@ function FrameworkDetailView({
               title={detail.name}
               loading="eager"
               allow="fullscreen"
+              onLoad={() => {
+                const theme = document.documentElement.dataset.theme || 'light';
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: 'rwb:theme', theme },
+                  window.location.origin,
+                );
+              }}
             />
           ) : (
             <StateView variant="error" title="框架嵌入地址无效">

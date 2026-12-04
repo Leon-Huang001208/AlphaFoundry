@@ -1,5 +1,7 @@
 # Research Web 前端
 
+> **2026-12-04 Batch 3 呈现统一与外部 Harness 悬浮桥接**：为 7 个缺失深浅色同步的内置研究框架（`bond-framework`、`elnino`、`fund-track-selection`、`gold-cycle`、`inference-chips-42`、`memory-chips-60`、`model-hardware-chain`）补齐 `rwb:theme` 桥接与 `data-theme` 样式；`OperationsWorkspace.tsx` 移除 `<iframe sandbox="">` 改用原生 `SafeMarkdown` 渲染完整 `.md` 报告；在 `workbench.tsx` 挂载右下角全局悬浮 `HarnessBridgeWidget`，自动捕获当前页面与标的上下文，按 5+6 研究所分组派单给外部编排器（Paperclip / Webhook）或一键复制结构化任务单。
+
 > **2026-12-04 Batch 1 前端信息架构瘦身与假入口清理**：主导航 `PRIMARY_NAVIGATION` 收口为 6 个高频核心入口（市场看板、资产终端、情报中心、逻辑与指标看板、量化与策略、研究所与能力），将「运行与用量」「研发进展」收进设置二级导航；移除纯空壳 `#/intel/events` 与前端硬编码 `http://47.92.168.126` 外部情报 Tab，默认落入 `#/intel/discovery`，未就绪的独立外部服务（Hot / AI 资讯）默认不在导航占坑；单用户模式下访问 `#/account` 自动回退 `#/settings/general`；`shell-dist` 缺失时在降级页顶部展示显式警告横幅，停止静默降级。原外部情报站底层 34 个公开源与 9 个社媒账号清单已归档于 [vibe-research-extracted-sources.md](manual/vibe-research-extracted-sources.md)。
 
 文档中心的「技能参考 → 投资大师 · 国外」收录威廉·欧奈尔 CAN SLIM 研究视角。页面搜索支持中英文姓名和 CAN SLIM。能力中心从内置种子发布同一 Skill，选择后按会话冻结版本读取方法和案例。
