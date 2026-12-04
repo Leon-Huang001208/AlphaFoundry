@@ -1,5 +1,7 @@
 # Research Web 前端
 
+> **2026-12-04 导航精简、T3 Code 风格设置重构与文档同步**：左侧一级导航精简为 2 字标签（`搜索 / 市场 / 资产 / 情报 / 逻辑 / 策略 / 能力`）；移除顶栏 `backdrop-filter` 对 fixed 包含块的劫持并将 `.search-popover` 改为视口居中定位；设置侧边栏升级为 T3 Code 风格浅灰分组侧栏（内置搜索框与 `/` 快捷键、纯白高亮激活态），右侧采用顶部面包屑 + 居中单栏白底分组卡片与细分隔线横向条目；「架构文档」更名为「项目文档」并合并至「通用」设置下；「已授权应用」（`/mcp/applications`）从账号菜单移除独立入口并归并至账号页与「通用」设置（保留后端撤销路由）；「模型服务」清理 FinGPT/Claw 旧定位，明确与 Paperclip 外部编排控制面的只读状态映射边界；进入 `#/progress` 后侧边栏始终保留单一「研发进展」入口，页内保留「进展概览 / 更新日志」Tab 切换。
+
 > **2026-12-04 Batch 4 资产终端 7 维共振与逻辑情景推演沙盒**：在 `AssetWorkspace.tsx` 挂接 `StockResonancePanel.tsx`，为 K 线区增加形态与择时图层开关（`rwb:chart-overlays`）并在标的页新增基本面/景气度/资金/政策/情绪/量化技术/系统性风险 7 维独立核验面板与 Markdown 简报复制；在 `SimulationWorkspace.tsx` 框架总览页新增 `ThesisSandboxPanel.tsx`（Living Thesis 逻辑推演与情景沙盒），支持 3 档情景概率校验、关键指标状态追踪与失效底线管理。
 
 > **2026-12-04 Batch 3 呈现统一与外部 Harness 悬浮桥接**：为 7 个缺失深浅色同步的内置研究框架（`bond-framework`、`elnino`、`fund-track-selection`、`gold-cycle`、`inference-chips-42`、`memory-chips-60`、`model-hardware-chain`）补齐 `rwb:theme` 桥接与 `data-theme` 样式；`OperationsWorkspace.tsx` 移除 `<iframe sandbox="">` 改用原生 `SafeMarkdown` 渲染完整 `.md` 报告；在 `workbench.tsx` 挂载右下角全局悬浮 `HarnessBridgeWidget`，自动捕获当前页面与标的上下文，按 5+6 研究所分组派单给外部编排器（Paperclip / Webhook）或一键复制结构化任务单。

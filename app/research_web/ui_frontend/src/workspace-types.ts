@@ -2202,6 +2202,7 @@ export interface AccountHistoryWorkspaceProps {
       id: string;
       username: string;
       role: 'admin' | 'user' | string;
+      mcp_readonly_enabled?: boolean;
     } | null;
   } | null;
   onHistoryFilterChange?: (query: string) => void;

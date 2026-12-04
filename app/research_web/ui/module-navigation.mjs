@@ -27,21 +27,28 @@ export function moduleTitle(route) {
 export function secondaryEntries(route = {}, { account = null, canManageNews = true, settingsSection = '', hotReady = false, aihotReady = false } = {}) {
   const key = moduleKey(route);
   let rows = [], selected = '';
-  if (route.page === 'progress') {
-    selected = route.progressTab || 'overview';
-    rows = [
-      ...settingsSections.filter(s => !s.adminOnly || account?.role === 'admin').map(s => [s.id, s.label, `#/settings/${s.id}`]),
-      ['operations', '运行与用量', '#/operations'],
-      ['overview', '研发进展 · 概览', progressHref(route, { tab: 'overview', item: '', month: '' })],
-      ['changelog', '研发进展 · 更新日志', progressHref(route, { tab: 'changelog', item: '', month: '' })],
+  if (route.page === 'progress' || key === 'settings') {
+    const settingsRows = [
+      ...settingsSections
+        .filter(s => !s.adminOnly || account?.role === 'admin')
+        .map(s => [s.id, s.label, `#/settings/${s.id}`, s.group || '', s.icon || 'settings']),
+      ['operations', '运行与用量', '#/operations', '运行时与协作', 'activity'],
+      ['progress', '研发进展', '#/progress', '项目', 'milestones'],
     ];
-  } else if (key === 'settings') {
-    rows = [
-      ...settingsSections.filter(s => !s.adminOnly || account?.role === 'admin').map(s => [s.id, s.label, `#/settings/${s.id}`]),
-      ['operations', '运行与用量', '#/operations'],
-      ['progress', '研发进展', '#/progress'],
-    ];
-    selected = route.page === 'operations' ? 'operations' : (settingsSection || route.settingsSection || 'general');
+    const requested = route.page === 'progress'
+      ? 'progress'
+      : route.page === 'operations'
+        ? 'operations'
+        : (settingsSection || route.settingsSection || 'general');
+    selected = settingsRows.some(([id]) => id === requested) ? requested : 'general';
+    return settingsRows.map(([id, label, href, group, iconName]) => ({
+      id,
+      label,
+      href,
+      group,
+      icon: iconName,
+      active: id === selected,
+    }));
   } else if (key === 'assets') {
     rows = assetTabs.map(row => [...row]);
     selected = activeAssetTab(route);

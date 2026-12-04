@@ -33,7 +33,7 @@ export interface PageContextSnapshot {
 }
 
 export function readPageContext(hashValue = ''): PageContextSnapshot {
-  const raw = hashValue || (typeof window !== 'undefined' ? window.location.hash : '');
+  const raw = hashValue || (typeof window !== 'undefined' ? window.location?.hash || '' : '');
   const [pathPart, queryPart = ''] = raw.replace(/^#\/?/, '').split('?');
   const [moduleSegment = 'market', subSegment = ''] = pathPart.split('/');
   const params = new URLSearchParams(queryPart);

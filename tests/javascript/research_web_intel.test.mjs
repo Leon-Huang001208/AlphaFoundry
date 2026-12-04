@@ -15,7 +15,7 @@ test('one research intelligence entry preserves external tabs and frozen Hot dee
   assert.equal(route.hotView, 'briefs');
   assert.equal(route.hotEventId, id);
   const rail = renderPrimaryRail({ page: 'intel' });
-  assert.equal((rail.match(/title="情报中心"/g) || []).length, 1);
+  assert.equal((rail.match(/title="情报"/g) || []).length, 1);
   assert.doesNotMatch(rail, /title="热点与事件"|title="资讯雷达"/);
   const hot = renderHotWorkspace(createHotController({ api: {} }).state);
   assert.match(hot, /研究情报/);

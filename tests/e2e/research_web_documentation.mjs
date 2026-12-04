@@ -34,10 +34,9 @@ try {
     if(response.url().includes('/documentation/')) receipt.requests.push({path:new URL(response.url()).pathname,status:response.status(),site:response.request().headers()['sec-fetch-site']});
   });
   const page = await context.newPage();
-  await page.goto(`${origin.origin}/?acceptance=docs#/settings`);
-  await page.getByRole('navigation',{name:'设置分类',exact:true}).getByRole('link',{name:'架构文档',exact:true}).click();
+  await page.goto(`${origin.origin}/?acceptance=docs#/settings/general`);
   await page.screenshot({path:path.join(output,'settings-documentation.png'),fullPage:true});
-  const link = page.getByRole('link',{name:'打开架构文档 ↗',exact:true});
+  const link = page.getByRole('link',{name:'打开项目文档 ↗',exact:true});
   await link.waitFor();
   assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
   const popupPromise=context.waitForEvent('page'); await link.click();

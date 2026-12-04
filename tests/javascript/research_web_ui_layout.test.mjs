@@ -26,7 +26,7 @@ test('product shell keeps the compact product navigation, real recent work and s
   const skills = [{ id: 'company-research', name: '公司研究', description: '基于资料完成公司研究' }];
   const html = shell.renderSidebar({ page: 'fingpt', sessionId: null, sessions, skills, collapsed: false });
   const rail = shell.renderPrimaryRail({ page: 'fingpt' });
-  for (const expected of ['市场看板', '资产终端', '情报中心', '研究所与能力', '设置']) assert.match(rail, new RegExp(expected));
+  for (const expected of ['市场', '资产', '情报', '能力', '设置']) assert.match(rail, new RegExp(expected));
   assert.doesNotMatch(rail, /研究历史|data-new/);
   assert.doesNotMatch(rail, /data-collapse-sidebar/);
   assert.match(html, /data-collapse-sidebar/);
@@ -174,7 +174,7 @@ test('primary rail stays independent while only the secondary session sidebar co
   const secondary = shell.renderSidebar({ page: 'fingpt', sessions: [], collapsed: true });
   assert.match(rail, /primary-rail/);
   assert.match(rail, /data-toggle-sidebar/);
-  assert.match(rail, /市场看板/);
+  assert.match(rail, /市场/);
   assert.doesNotMatch(rail, /data-new|研究历史/);
   assert.match(secondary, /secondary-sidebar/);
   assert.match(secondary, /data-new/);
