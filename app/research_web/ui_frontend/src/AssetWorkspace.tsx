@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Badge, Button, GlassCard, GlassSurface, StateView, StatusBanner, type Tone } from './components';
 import { ShellIcon } from './icons';
+import { KlineOverlayToolbar, StockResonancePanel } from './StockResonancePanel';
 import type {
   AssetTopicBlock,
   AssetWorkspaceProps,
@@ -755,6 +756,7 @@ export function AssetWorkspace(props: AssetWorkspaceProps) {
           ) : null}
 
           <GlassSurface className="rwb-card asset-chart-card">
+            <KlineOverlayToolbar symbol={symbol} />
             <div className="asset-chart-slot" data-asset-chart-slot="" />
           </GlassSurface>
 
@@ -872,6 +874,8 @@ export function AssetWorkspace(props: AssetWorkspaceProps) {
           </div>
 
           <div className="asset-research-slot" data-asset-research-slot="" />
+
+          <StockResonancePanel symbol={symbol} assetName={assetName || title} />
 
           <details className="asset-personal-details" data-asset-personal="" open={personalNotes.length > 0 || alerts.length > 0}>
             <summary>个人研究 · 自选、笔记与提醒（{personalNotes.length}）</summary>

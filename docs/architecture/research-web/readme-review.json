@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "disposition": "unchanged",
-  "summary": "根 README 未受 Batch 3 前端框架深浅色同步、Operations 原生 Markdown 预览与右下角外部 Harness 悬浮桥接组件影响，产品定位、安装命令与启动入口保持准确。",
-  "reason": "本次改动仅在 app/research_web/frameworks/embeds 与 ui_frontend 内部补齐 7 个框架主题同步、替换 Operations 报告 iframe 为 SafeMarkdown 并新增纯前端右下角外部 Harness 桥接悬浮组件，未改变根 README 中的产品定位、安装脚本或启动方式。"
+  "summary": "根 README 未受 Batch 4 新增原子研究 Skill、资产终端 7 维共振/K 线图层开关与逻辑情景推演沙盒影响，产品定位、安装命令与启动入口保持准确。",
+  "reason": "本次改动仅新增 stock-resonance-analysis 与 multifactor-rotation-framework 两个内置研究 Skill，并在现有资产终端与逻辑与指标看板内新增独立 React 面板组件，未改变根 README 中的产品定位、安装脚本或启动方式。"
 }

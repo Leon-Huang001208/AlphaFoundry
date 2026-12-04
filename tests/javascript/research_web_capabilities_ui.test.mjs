@@ -233,7 +233,9 @@ test('capability center renders every built-in Skill and disables receipt-gated 
     'flows-positioning-analysis',
     'market-game-theory',
     'market-microstructure-analysis',
+    'multifactor-rotation-framework',
     'political-policy-analysis',
+    'stock-resonance-analysis',
   ];
   const coreIDs = builtinResearchSkills
     .filter(item => !investors.includes(item) && !ownedIDs.includes(item.id))

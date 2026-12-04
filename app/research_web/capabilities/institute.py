@@ -125,9 +125,11 @@ SKILL_INSTITUTE_MAP: dict[str, str] = {
     "etf-flow-monitor": "quant",
     "platform-breakout": "quant",
     "chanlun": "quant",
+    "multifactor-rotation-framework": "quant",
     # 公共研究底座（跨行业通用的公司/行业/财报/研报/资料/框架能力）
     "document-reading": "common",
     "company-research": "common",
+    "stock-resonance-analysis": "common",
     "industry-research": "common",
     "industry-chain-research": "common",
     "earnings-consensus-research": "common",

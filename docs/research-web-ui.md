@@ -1,5 +1,7 @@
 # Research Web 前端
 
+> **2026-12-04 Batch 4 资产终端 7 维共振与逻辑情景推演沙盒**：在 `AssetWorkspace.tsx` 挂接 `StockResonancePanel.tsx`，为 K 线区增加形态与择时图层开关（`rwb:chart-overlays`）并在标的页新增基本面/景气度/资金/政策/情绪/量化技术/系统性风险 7 维独立核验面板与 Markdown 简报复制；在 `SimulationWorkspace.tsx` 框架总览页新增 `ThesisSandboxPanel.tsx`（Living Thesis 逻辑推演与情景沙盒），支持 3 档情景概率校验、关键指标状态追踪与失效底线管理。
+
 > **2026-12-04 Batch 3 呈现统一与外部 Harness 悬浮桥接**：为 7 个缺失深浅色同步的内置研究框架（`bond-framework`、`elnino`、`fund-track-selection`、`gold-cycle`、`inference-chips-42`、`memory-chips-60`、`model-hardware-chain`）补齐 `rwb:theme` 桥接与 `data-theme` 样式；`OperationsWorkspace.tsx` 移除 `<iframe sandbox="">` 改用原生 `SafeMarkdown` 渲染完整 `.md` 报告；在 `workbench.tsx` 挂载右下角全局悬浮 `HarnessBridgeWidget`，自动捕获当前页面与标的上下文，按 5+6 研究所分组派单给外部编排器（Paperclip / Webhook）或一键复制结构化任务单。
 
 > **2026-12-04 Batch 2 研究所能力目录投影同步**：`/api/research/capabilities` 现返回 `institute_groups`（5 总量 + 6 产业 + 公共底座 + 买方大师视角库共 13 组）及逐项 `catalog_visibility`（`public`/`internal`），供前端「研究所与能力」视图与外部编排器按部门消费；所有 33 位投资大师视角统一第三人称口径。

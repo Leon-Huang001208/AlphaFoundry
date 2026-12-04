@@ -1,5 +1,7 @@
 # Research Web 能力包与版本
 
+> **2026-12-04 Batch 4 原子研究 Skill 补齐**：新增 `stock-resonance-analysis`（归属 `common`，按基本面/景气度/资金筹码/政策催化/情绪题材/量化技术/系统性风险七维拆解个股投资逻辑与共振结构）与 `multifactor-rotation-framework`（归属 `quant`，整合风格轮动、行业景气拥挤度四象限、多因子轮动与 ETF 配置罗盘维度），并同步登记至 `seeds.py` 与 `institute.py`。
+
 > **2026-12-04 Batch 2 研究所分组（5 总量 + 6 产业 + 公共底座 + 33 大师视角）与一致性收敛**：新增 `app/research_web/capabilities/institute.py`，在 `CapabilityCatalog.summary` 与 `list()` 中向所有内置能力投影 `institute_group`、`institute_group_label`、`institute_division` 与 `catalog_visibility`（将 9 项 `research-pack-*`、3 项 `owned-*`、4 项空壳 Workflow 与 10 项推理方法标记为 `internal`，保持底层合同与历史版本兼容）；补齐 `industry-research` 漏报的 `get_stock_financials` 并移除正文不存在的 `web_fetch` 提及；全部 33 位投资大师视角统一为第三人称研究框架口径并补充只读 DataHub 取数指引。
 
 > **2026-12-03 Phase 2 52 工具收敛**：`capabilities/tools.py`、`seeds.py` 与 `catalog.py` 全面收敛至 `TASKS` 52 个规范七域工具（`SELECTABLE` 为 `research_run_script`、`research_document_operation`、`web_search` 与 52 项规范工具，其中 `planned` 态 `get_fund_price_indicators` 保持 `selectable=False`）。`models.py::data_preflight` 对 52 工具、`rwb_query_latest_cls_news` 与历史 `datahub_*` 保持同一 `data_contract_missing` 门控（22 项未声明契约内置 Skill 仍为 `unverified`）；`CapabilityCatalog._migrate_datahub_canonical_tools` 按 Skill 先于 Workflow 顺序迁移内置旧 `datahub_*` 依赖并重绑失效步骤版本，`automation/service.py` 与 `service.py` 拒绝新建旧 `datahub_*` 工具但兼容已保存 SHA256 锁定任务与历史会话的只读重放。
