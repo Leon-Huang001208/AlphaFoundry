@@ -392,3 +392,5 @@ FinGPT 验收的 DataHub 预算判定发生在既有查询入口。已完成的�
 
 <!-- sync-note -->
 > **2026-12-03（GJ-Research Phase 1–4）：核对 `ext_gjresearch`、`ext_sec_edgar` 等新增外部源纳入统一 DataHub 协调器，未改变协调器调度与熔断契约。**
+
+> **2026-12-04（ext_gjresearch 实盘校准）：providers_gjresearch.py 新增 capability_describe 动态 capability_version 缓存与重刷、data.table_detail 公开字段自动解析缓存、payload.result 解包及 321 表真实期货/宏观表名对齐，已于 macOS 本机实测验证。**
