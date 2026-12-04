@@ -999,6 +999,21 @@ test('MarketWorkspace renders all 6 views, handles date/drawer/detail/replay act
       });
       await flush();
       assert.equal(container.querySelector('.market-page').getAttribute('data-market-view'), view);
+      if (view === 'quotes' || view === 'calendar') {
+        const scrollWrap = container.querySelector('.market-table-scroll');
+        assert.ok(scrollWrap, `${view} must render .market-table-scroll`);
+        assert.equal(scrollWrap.getAttribute('tabindex'), '0');
+        assert.equal(scrollWrap.getAttribute('role'), 'region');
+        assert.equal(
+          scrollWrap.getAttribute('aria-label'),
+          view === 'quotes' ? '实时行情表' : '财经日历列表',
+        );
+        const headers = scrollWrap.querySelectorAll('thead th');
+        assert.ok(headers.length > 0);
+        for (const th of headers) {
+          assert.equal(th.getAttribute('scope'), 'col');
+        }
+      }
     }
   } finally {
     env.cleanup();
@@ -1370,6 +1385,14 @@ test('MarketWorkspace and AssetWorkspace block unsafe hrefs (//, javascript:, da
     });
     await flush();
     assert.equal(container.querySelector('[data-asset-handoff="fingpt"]').getAttribute('href'), '#/fingpt');
+    const assetScrollWrap = container.querySelector('.market-table-scroll');
+    assert.ok(assetScrollWrap, 'AssetTable must render .market-table-scroll');
+    assert.equal(assetScrollWrap.getAttribute('tabindex'), '0');
+    assert.equal(assetScrollWrap.getAttribute('role'), 'region');
+    assert.equal(assetScrollWrap.getAttribute('aria-label'), '安全表格');
+    for (const th of assetScrollWrap.querySelectorAll('thead th')) {
+      assert.equal(th.getAttribute('scope'), 'col');
+    }
     const assetTblLinks = container.querySelectorAll('.market-row-link');
     assert.equal(assetTblLinks.length, 1);
     assert.equal(assetTblLinks[0].getAttribute('href'), 'https://example.com/row');

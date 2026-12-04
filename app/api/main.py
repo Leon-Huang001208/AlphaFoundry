@@ -20,16 +20,10 @@ setup_logging()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.responses import Response
-from starlette.types import Scope
 
 from app.api.configuration_security import (
     APPLICATION_CORS_ORIGINS,
-    CONFIGURATION_CSRF_META_PLACEHOLDER,
-    CONFIGURATION_CSRF_TOKEN,
     CONFIGURATION_TRUSTED_HOSTS,
     parse_cors_origins,
     parse_trusted_hosts,
@@ -311,8 +305,8 @@ from app.api.routes import (
     dashboard,
     decision_console,
     event_ingestion,
-    fingpt,
     factors,
+    fingpt,
     funds,
     governance,
     graph,
@@ -415,46 +409,8 @@ app.include_router(wind.router)
 app.include_router(system.router)
 app.include_router(realtime.router)
 
-# ─── 静态文件 ────────────────────────────────────────────
-_web_dir = Path(__file__).resolve().parent.parent / "web"
-_static_dir = _web_dir / "static"
-_templates_dir = _web_dir / "templates"
 
-
-class NoCacheStaticFiles(StaticFiles):
-    """让桌面 WebView 始终重新获取前端资源，避免缓存旧代码。"""
-
-    async def get_response(self, path: str, scope: Scope) -> Response:
-        response = await super().get_response(path, scope)
-        if path.endswith((".js", ".css")):
-            response.headers["Cache-Control"] = "no-store, max-age=0"
-            response.headers["Pragma"] = "no-cache"
-            response.headers["Expires"] = "0"
-        return response
-
-
-app.mount("/static", NoCacheStaticFiles(directory=str(_static_dir)), name="static")
-
-
-# ─── 首页 & 健康检查 ───────────────────────────────────
-
-
-@app.get("/", response_class=HTMLResponse)
-async def index() -> HTMLResponse:
-    """首页 - 交互式 Web 前端"""
-    index_path = _templates_dir / "index.html"
-    html = index_path.read_text(encoding="utf-8").replace(
-        CONFIGURATION_CSRF_META_PLACEHOLDER,
-        CONFIGURATION_CSRF_TOKEN,
-    )
-    return HTMLResponse(
-        html,
-        headers={
-            "Cache-Control": "no-store, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
-    )
+# ─── 版本 & 健康检查 ─────────────────────────────────────
 
 
 @app.get("/_version")

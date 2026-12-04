@@ -533,8 +533,20 @@ def test_native_auto_skill_resources_are_snapshotted_before_plain_send(api):
         for row in service.capabilities.list("skill")["items"]
         if row["category"].startswith("投资大师 · ")
     }
+    market_analysis = {
+        "crowd-psychology-analysis",
+        "behavioral-finance-analysis",
+        "market-game-theory",
+        "market-microstructure-analysis",
+        "flows-positioning-analysis",
+        "expectation-gap-analysis",
+        "political-policy-analysis",
+        "cross-market-comparison",
+    }
     assert len(investors) == 33
-    assert actual_nonpack == original_nonpack | owned | investors
+    assert actual_nonpack == original_nonpack | owned | investors | market_analysis
+    for cid in market_analysis:
+        assert (root / "resources/capabilities" / cid / "1/SKILL.md").is_file()
     for cid in investors:
         assert (root / "resources/capabilities" / cid / "1/references/casebook.md").is_file()
     for row in catalog:

@@ -1,19 +1,19 @@
 ---
 name: ui-iterate
-description: Use when refining an existing app/web component's visual or interaction states without changing its public API
+description: Use when refining an existing Research Web UI component's visual or interaction states without changing its public API
 ---
 
 # UI Iteration
 
-在已有组件上做一项可验证的局部 UI 改动；不把视觉调整扩展为重设计。
+在已有 Research Web 组件上做一项可验证的局部 UI 改动；不把视觉调整扩展为重设计。
 
 ## 先建立边界
 
-1. 阅读根目录 `AGENTS.md`、`docs/frontend/FRONTEND_WORKFLOW.md` 与 `docs/frontend/COMPONENT_RULES.md`。
+1. 阅读根目录 `AGENTS.md`、`docs/research-web-ui.md`、`docs/frontend/FRONTEND_WORKFLOW.md` 与 `docs/frontend/COMPONENT_RULES.md`。
 2. 找到现有组件、调用点、selector 与状态样式的来源；先复用已有约定，不能凭猜测新增平行实现。
 3. 列出并冻结外部可见的输入与 DOM 表面：属性、参数、`data-*`、事件、ARIA、selector 和外部样式契约。除非获得明确授权，不得破坏这些契约。
 
-先按目标路由确定权威源码：当前 Research Web 使用 `app/research_web/ui/`；旧兼容工作台使用 `app/web/`。不得把其中一套的组件、状态或样式契约套到另一套。`FRONTEND_WORKFLOW.md` 的 Recommended Stack 仅是未来方向，不授权且禁止据此框架迁移；没有用户明确授权，不得引入 Next.js、React、Vite、Storybook、shadcn 或 Tailwind，也不得重构现有原生 Web。
+目标权威源码统一为 Research Web 前端：`app/research_web/ui_frontend/`（React 19 + TypeScript + CSS token 样式，编译至 `ui/shell-dist/`）与 `app/research_web/ui/`（桥接投影与 `.mjs` 控制器）。历史 `app/web/` 已于 2026-12-03 整体退役，不再维护或回写。没有用户明确授权，不得引入未批准的新前端依赖或打破既有组件边界。
 
 ## 状态矩阵与最小实现
 

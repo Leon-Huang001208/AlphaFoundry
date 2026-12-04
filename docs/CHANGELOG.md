@@ -40,6 +40,8 @@
 
 ### Changed
 
+- 2026-12-03：完成 Research Web UI 第四阶段高密度表格键盘可达性与窄屏布局收敛（R1）：为 `workspace-utils.tsx`（`SafeMarkdown`）、`MarketWorkspace.tsx`（`DataTable` 及 6 处调用）、`AssetWorkspace.tsx`（`AssetTable` 及 2 处调用）与 `OperationsWorkspace.tsx`（`已确认日程`）补齐 `.market-table-scroll` 的 `tabIndex={0}`、`role="region"`、语义化 `aria-label` 与 `<th scope="col">`；在 `styles/shell.css` 新增 `.market-table-scroll:focus-visible`（`var(--focus)`）焦点环及 `.rwb-card > header` / `.rwb-card-actions` 换行与 `min-width: 0; max-width: 100%` 约束，消除 `390x844` 窄视口下 `#/settings/general` 与表格容器横向溢出。
+
 - 2026-12-03：完成历史 `app/web/` 第二阶段退场（32 -> 22 个文件：17 JS + 5 模板/静态资源），删除 10 个归档与过渡 JS 模块并清理 `templates/index.html` 与 `static/js/app.js` 对应引用与 DOM 容器；通用设置外发请求统一走 `core.mjs` `api.request` 同源身份头，移动端（`<=1050px`）导航抽屉不再覆盖已同步的桌面 `railMode` 偏好。
 
 - 2026-12-02：将 `app/research_web/ui/` 视觉系统由旧 Codex 暖灰风格切换为受 T3 Code 移动端启发的冷色磨砂通透工作台，并抽离 `shell-bridge.mjs` 等 6 个独立前端控制器以保持 `app.mjs` 静态体积预算与既有业务模块插槽兼容。
@@ -72,6 +74,8 @@
 - 2026-09-14 至 2026-09-16：加入 Gold／Dollar 研究框架、Method 层和 CPU 有界研究 Skill；框架定义和快照保持领域专用。
 
 ### Removed
+
+- 2026-12-03：完成第四阶段桌面端与历史旧入口 `app/web/` 整体退役（R2）：移除 `app/web/` 剩余全部 22 个文件（`22 -> 0`，原 34 文件全部退场），从 `app/api/main.py` 移除 `NoCacheStaticFiles`、`/static` 静态挂载与 `GET /` 模板路由（保留 `/_version`、`/health` 与 `/api/*` 后端接口，访问 `/` 与 `/static/*` 返回 `404`）；同步移除 `src-tauri/`、`desktop/`、`scripts/desktop/`、`scripts/run_asset_search_e2e.sh`、`.github/workflows/desktop-{verify,release}.yml`、`pnpm-lock.yaml` 与 23 个历史静态/桌面测试文件，并清理 `package.json`/`package-lock.json`/`scripts/ci_scope.py`（移除 `skip` 模式）/`scripts/check_doc_sync.py`（移除 `app/web/` 规则）/ `.agents/` 中的已退役桌面引用。
 
 - 2026-12-02：盘点历史兼容入口 `app/web/` 全部 34 个文件后，删除 2 个零引用 Class A 死文件（`app/web/static/script.js` 与 `app/web/static/js/closed-loop.js`），保留其余 32 个仍被 `app/api/main.py`、桌面 sidecar 与回归测试使用的文件并补充退场路线与静态交付回归测试。
 

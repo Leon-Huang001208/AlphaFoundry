@@ -271,7 +271,6 @@ jobs:
             fi
           done
           RWB_TEST_PYTHON="$PWD/.venv/bin/python" node --test "${contracts[@]}" \
-            tests/javascript/legacy_fingpt_cutover.test.mjs \
             tests/javascript/docker_runtime_contract.test.mjs \
             tests/javascript/incremental_validation_skill.test.mjs \
             tests/javascript/merged_platform_blueprint.test.mjs \
@@ -356,7 +355,7 @@ jobs:
             exit 1
           fi
           case "$CI_MODE:$CI_LANES" in
-            'skip:[]'|'docs_only:[]')
+            'docs_only:[]')
               if [ "$CI_CONTRACTS_RESULT" != "skipped" ] && [ "$CI_CONTRACTS_RESULT" != "success" ]; then
                 echo "::error::Skipped contract gate received unexpected contracts result ($CI_CONTRACTS_RESULT)"
                 exit 1

@@ -602,7 +602,7 @@ function ClawViewsSection({ props }: { props: OperationsWorkspaceProps }) {
         {renderNoticeStack(props.notices, props.error, props.message)}
 
         <GlassCard title="已确认日程">
-          <div className="market-table-scroll">
+          <div className="market-table-scroll" tabIndex={0} role="region" aria-label="已确认日程">
             <table className="market-table rwb-data-table">
               <thead>
                 <tr>

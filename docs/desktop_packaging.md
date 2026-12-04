@@ -1,4 +1,10 @@
-# Research Workbench Desktop Packaging
+# Research Workbench Desktop Packaging（已于 2026-12-03 正式退役）
+
+> **正式退役声明（2026-12-03，Phase 4）**：经用户明确授权，Tauri 桌面壳、桌面 sidecar 及全部桌面端打包资产（`src-tauri/`、`desktop/`、`scripts/desktop/`、`.github/workflows/desktop-verify.yml`、`.github/workflows/desktop-release.yml`、`pnpm-lock.yaml` 与 `package.json` 中的 `desktop:*`/`tauri` 脚本及 `@tauri-apps/*` 依赖）已于 **2026-12-03** 在第四阶段收官任务（`ui-phase4-retirement-20261203`）中**正式退场并从仓库移除**。当前产品为 **Web-only Research Web**（入口 `app.research_web.main:app`、`./setup-web.sh`、`./rwb web`）。`core/settings/` 中保留 `RESEARCH_DESKTOP_DATA_DIR` 兼容回退与历史配置读取能力，但桌面安装包构建、sidecar 与桌面端 CI 已全面停止；本文档仅作为退役说明与历史上下文保留（保留文件路径以满足约束清单）。
+
+---
+
+以下内容为 2026-12-03 退役前的历史桌面打包设计参考，相关源码目录与 workflow 均已从仓库移除：
 
 2026-10-23 Huaan weekly Excel work remains a Web Workflow task. Its shared Wind
 adapter adds Mac PID compatibility and `existing_app_only` task-owned workbooks;
@@ -8,9 +14,7 @@ transport comparison does not verify all calendars, Windows, Linux or installers
 The verification Router still conservatively selects desktop gates for this shared
 path; retain those gates and their NOT_RUN status rather than claim desktop CI.
 
-Research Workbench is moving toward a Tauri desktop shell while keeping the current FastAPI Web Workbench intact.
-
-> **Current phase (2026-09-09): Web-only.** Desktop packaging is preserved but not part of normal product iteration acceptance. Web-only changes do not build sidecars, Tauri bundles, or installers and do not run native desktop CI. Desktop validation resumes only for an explicitly requested desktop task or a change to a desktop-owned path.
+> **Historical note (superseded on 2026-12-03)**: Prior to Phase 4 retirement, Research Workbench kept a Tauri desktop shell alongside the legacy `app.api.main:app` UI (`GET /` / `/static`, also retired on 2026-12-03).
 
 原 #100 的 Wind adapter 公式/类型维护及专用单测已从当前 Web 候选拆出，保留原始 Git 提交与待验补丁。
 本候选不包含该桌面敏感路径变更，也不认证真实 Wind、sidecar 或桌面安装；待独立验证后再交付。

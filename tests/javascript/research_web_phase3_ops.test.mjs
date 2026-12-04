@@ -871,9 +871,19 @@ test('Phase 3 M4b TSX sources & CSS enforce zero dangerouslySetInnerHTML, zero L
     'data-operations-range',
     'data-operations-refresh',
     'sanitizeHref',
+    'tabIndex={0}',
+    'role="region"',
+    'aria-label="已确认日程"',
+    'scope="col"',
   ]) {
     assert.ok(opsSrc.includes(attr), `OperationsWorkspace.tsx must contain ${attr}`);
   }
+  const shellCssRaw = read('app/research_web/ui_frontend/src/styles/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(
+    shellCssRaw,
+    /\.market-table-scroll:focus-visible\s*\{[^}]*outline:\s*2px\s+solid\s+var\(--focus\);/,
+    'shell.css must define .market-table-scroll:focus-visible with var(--focus)',
+  );
 
   const progSrc = read('app/research_web/ui_frontend/src/ProgressWorkspace.tsx');
   for (const attr of [

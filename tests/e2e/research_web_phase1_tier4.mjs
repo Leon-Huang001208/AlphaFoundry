@@ -29,9 +29,6 @@ import {
   waitForShellReady,
 } from './research_web_phase1_helpers.mjs';
 
-const RETIRED_CLOSED_LOOP = 'closed-loop' + '.js';
-const RETIRED_SCRIPT = 'script' + '.js';
-
 export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrowser = null } = {}) {
   const out = await createOutputDir({ keepArtifacts, label: 'tier4' });
   const browser = sharedBrowser || (await launchBrowser());
@@ -143,9 +140,14 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           assert.equal(excelDisableRes.status, 200, `Expected 200 disabling local:excel_app consent, got ${excelDisableRes.status}`);
 
           await page.goto(`${modeB.origin}/#/settings/data?connection=ext_finance_mcp`, { waitUntil: 'domcontentloaded' });
+          await waitForShellReady(page);
           await page.fill('[data-connection-config="ext_finance_mcp"] input[name="api_key"]', 'mcp-analyst-secret-123');
           await page.click('[data-connection-config="ext_finance_mcp"] button[type="submit"]');
-          await page.waitForFunction(() => !document.body.innerText.includes('mcp-analyst-secret-123'));
+          await page.waitForFunction(
+            () =>
+              document.body.innerText.includes('配置已保存') &&
+              !document.body.innerText.includes('mcp-analyst-secret-123'),
+          );
 
           page.once('dialog', (d) => d.accept());
           await page.click('[data-integration-consent="ext_finance_mcp"]');
@@ -162,6 +164,9 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           await page.waitForSelector('[data-warehouse-initialize]');
           await page.reload({ waitUntil: 'domcontentloaded' });
           await waitForShellReady(page);
+          await page.waitForFunction(
+            () => document.querySelector('[data-warehouse-profile] input[name="database"]')?.value === 'rwb_market_modeb',
+          );
           assert.equal(
             await page.inputValue('[data-warehouse-profile] input[name="database"]'),
             'rwb_market_modeb',
@@ -177,7 +182,9 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           // Operations summary on Mode B
           await page.goto(`${modeB.origin}/#/operations`, { waitUntil: 'domcontentloaded' });
           await waitForShellReady(page);
-          await page.waitForSelector('.operations-section');
+          await page.waitForSelector(
+            '[data-rwb-react-operations="true"] .rwb-ops-metrics-grid, [data-rwb-react-operations="true"] .rwb-state[data-variant="empty"]',
+          );
           const opsModeBText = await page.locator('#main').innerText();
           assert.ok(opsModeBText.trim().length > 0, 'Mode B #/operations must render non-empty metrics');
 
@@ -263,7 +270,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           assert.ok(contrast && contrast.ratio >= 4.5);
 
           await page.goto(`${modeAOrigin}/#/operations`, { waitUntil: 'domcontentloaded' });
-          await page.waitForSelector('.operations-section');
+          await page.waitForSelector('[data-rwb-react-operations="true"] .rwb-ops-metrics-grid');
           await assertContained(page, 'T4-04 operations');
 
           await page.goto(`${modeAOrigin}/#/settings/channels`, { waitUntil: 'domcontentloaded' });
@@ -339,15 +346,21 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
       }),
     );
 
-    // T4-06: Release Readiness, Legacy Sidecar & Governance Audit
+    // T4-06: Release Readiness, Retired Entry Check & Governance Audit
     results.push(
-      await runCase('T4-06', { feature: 'F1/F6/F7', tier: 'T4', name: 'Release Readiness, Legacy Sidecar & Governance Audit' }, async () => {
+      await runCase('T4-06', { feature: 'F1/F6/F7', tier: 'T4', name: 'Release Readiness, Retired Entry Check & Governance Audit' }, async () => {
         // Budgets
         assert.ok(fs.statSync(path.join(UI_ROOT, 'index.html')).size <= MAX_TEXT_DELIVERY_BYTES);
         assert.ok(fs.statSync(path.join(UI_ROOT, 'app.mjs')).size <= MAX_TEXT_DELIVERY_BYTES);
-        // Class A absent
-        assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app/web/static/js', RETIRED_CLOSED_LOOP)), false);
-        assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app/web/static', RETIRED_SCRIPT)), false);
+        // Retired legacy UI & desktop directories absent
+        for (const absentDir of [
+          path.join(REPO_ROOT, 'app', 'web'),
+          path.join(REPO_ROOT, 'src' + '-tauri'),
+          path.join(REPO_ROOT, 'desktop'),
+          path.join(REPO_ROOT, 'scripts', 'desktop'),
+        ]) {
+          assert.equal(fs.existsSync(absentDir), false, `Retired directory still exists: ${absentDir}`);
+        }
         // Mode B runtime + resident
         if (modeB) {
           const rt = await fetch(`${modeB.origin}/api/research/runtime`);
@@ -356,7 +369,7 @@ export async function runTier4({ mode = 'all', keepArtifacts = false, sharedBrow
           const res = await fetch(`${modeB.origin}/api/research/resident`);
           assert.equal(res.status, 200);
         }
-        // Legacy sidecar /health + shell_assets_diagnostic
+        // Backend API /health & /_version active while legacy / & /static retired + shell_assets_diagnostic
         const pyCheck = await runSubprocess(pyExe, [
           '-c',
           `from pathlib import Path
@@ -366,10 +379,30 @@ from app.research_web.shell_assets import shell_assets_diagnostic
 assert shell_assets_diagnostic(Path('app/research_web'))['assets_ready'] is True
 c = TestClient(app)
 assert c.get('/health').status_code == 200
+assert c.get('/_version').status_code == 200
+assert c.get('/').status_code == 404
+assert c.get('/static/js/app.js').status_code == 404
 print('ok')`,
         ]);
         assert.equal(pyCheck.code, 0, pyCheck.stderr);
-        const cliDoctor = await runSubprocess(pyExe, ['-m', 'app.cli.main', 'web', 'doctor', '--json']);
+        const doctorRoot = fs.realpathSync(out.dir);
+        fs.chmodSync(doctorRoot, 0o700);
+        const doctorHome = path.join(doctorRoot, 'doctor-home');
+        const doctorData = path.join(doctorRoot, 'doctor-data');
+        fs.mkdirSync(doctorHome, { recursive: true, mode: 0o700 });
+        fs.mkdirSync(doctorData, { recursive: true, mode: 0o700 });
+        fs.chmodSync(doctorHome, 0o700);
+        fs.chmodSync(doctorData, 0o700);
+        const isolatedEnv = {
+          ...process.env,
+          HOME: process.env.RESEARCH_WEB_DATA_DIR ? process.env.HOME : doctorHome,
+          XDG_DATA_HOME: process.env.XDG_DATA_HOME || path.join(doctorHome, '.local', 'share'),
+          RESEARCH_WEB_DATA_DIR: process.env.RESEARCH_WEB_DATA_DIR || doctorData,
+          RESEARCH_DATA_HOME: process.env.RESEARCH_DATA_HOME || doctorData,
+        };
+        const cliDoctor = await runSubprocess(pyExe, ['-m', 'app.cli.main', 'web', 'doctor', '--json'], {
+          env: isolatedEnv,
+        });
         assert.equal(cliDoctor.code, 0, `${cliDoctor.stdout}\n${cliDoctor.stderr}`);
         const doctorJson = JSON.parse(cliDoctor.stdout);
         assert.equal(doctorJson.schema_version, 2);

@@ -39,6 +39,8 @@
 }
 
 .rwb-card, .glass-card {
+  min-width: 0;
+  max-width: 100%;
   background: var(--glass-card, var(--surface));
   color: var(--text);
   border: 1px solid var(--glass-edge, var(--line));
@@ -60,6 +62,7 @@
 
 .rwb-card > header, .rwb-dialog-surface > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
@@ -74,9 +77,11 @@
 
 .rwb-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .rwb-card h2, .rwb-dialog h2 {
@@ -1342,6 +1347,7 @@
 [data-rwb-react-market="true"] .rwb-card,
 .fingpt-workspace > *,
 .asset-observation-page > *,
+.asset-observation-page .asset-topic-blocks > *,
 .asset-workbench-page > * {
   min-width: 0;
   max-width: 100%;
@@ -1425,10 +1431,16 @@
 
 /* High-readability data tables on solid surface */
 .market-table-scroll {
+  max-width: 100%;
   overflow-x: auto;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--surface);
+}
+
+.market-table-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .market-table {

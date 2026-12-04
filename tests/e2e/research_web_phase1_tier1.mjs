@@ -31,9 +31,6 @@ import {
   waitForShellReady,
 } from './research_web_phase1_helpers.mjs';
 
-const RETIRED_CLOSED_LOOP = 'closed-loop' + '.js';
-const RETIRED_SCRIPT = 'script' + '.js';
-
 function sha256File(filePath) {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(filePath));
@@ -1051,7 +1048,7 @@ with tempfile.TemporaryDirectory() as d:
           // Operations
           await page.goto(`${modeAOrigin}/#/operations`, { waitUntil: 'domcontentloaded' });
           await waitForShellReady(page);
-          await page.waitForSelector('.operations-section');
+          await page.waitForSelector('[data-rwb-react-operations="true"] .rwb-ops-metrics-grid');
           assert.ok((await page.locator('#main').innerText()).includes('12,450'));
 
           // Discovery status in multiuser mode
@@ -1090,32 +1087,56 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     // =========================================================================
-    // F6: Legacy app/web/ Inventory & Class A Dead-Code Cleanup (5 cases)
+    // F6: Phase 4 Complete Retirement of Legacy Web UI & Desktop Assets (5 cases)
     // =========================================================================
     results.push(
-      await runCase('T1-F6-01', { feature: 'F6', tier: 'T1', name: 'Class A Files Removed' }, async () => {
-        assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app/web/static/js', RETIRED_CLOSED_LOOP)), false);
-        assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app/web/static', RETIRED_SCRIPT)), false);
+      await runCase('T1-F6-01', { feature: 'F6', tier: 'T1', name: 'Retired Legacy Web & Desktop Directories Removed' }, async () => {
+        const retiredDirs = [
+          path.join(REPO_ROOT, 'app', 'web'),
+          path.join(REPO_ROOT, 'src' + '-tauri'),
+          path.join(REPO_ROOT, 'desktop'),
+          path.join(REPO_ROOT, 'scripts', 'desktop'),
+          path.join(REPO_ROOT, 'pnpm' + '-lock.yaml'),
+        ];
+        for (const target of retiredDirs) {
+          assert.equal(fs.existsSync(target), false, `Retired path must not exist: ${path.relative(REPO_ROOT, target)}`);
+        }
       }),
     );
 
     results.push(
-      await runCase('T1-F6-02', { feature: 'F6', tier: 'T1', name: 'Zero Dangling References to Removed Files' }, async () => {
-        const scanRoots = ['app/web', 'app/api', 'app/research_web', 'tests'];
-        const selfFile = path.resolve(REPO_ROOT, 'tests/e2e/research_web_phase1_tier1.mjs');
-        const testApiFile = path.resolve(REPO_ROOT, 'tests/unit/test_api.py');
+      await runCase('T1-F6-02', { feature: 'F6', tier: 'T1', name: 'Zero Dangling References to Retired Assets' }, async () => {
+        const scanRoots = ['app/api', 'app/research_web', 'scripts', 'tests'];
+        const excludedFiles = new Set([
+          path.resolve(REPO_ROOT, 'tests/e2e/alphafoundry_fixture.mjs'),
+          path.resolve(REPO_ROOT, 'tests/javascript/incremental_validation_skill.test.mjs'),
+        ]);
+        const retiredTokens = [
+          'NoCacheStatic' + 'Files',
+          'desktop_' + 'shell',
+          'legacy_fingpt_' + 'cutover.test',
+          'asset_search_playwright_' + 'core',
+          'verify-placeholder-' + 'test',
+          'app/' + 'web',
+          'src-' + 'tauri',
+          'scripts/' + 'desktop',
+          'desktop-' + 'verify',
+          'desktop-' + 'release',
+          'pnpm-' + 'lock',
+        ];
         const hits = [];
         const walk = (dir) => {
+          if (!fs.existsSync(dir)) return;
           for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
             if (['__pycache__', 'node_modules', 'shell-dist', 'qa-dist'].includes(entry.name)) continue;
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) walk(full);
             else if (/\.(py|js|mjs|ts|tsx|html|css|sh)$/.test(entry.name)) {
               const resolved = path.resolve(full);
-              if (resolved === selfFile || resolved === testApiFile) continue;
+              if (excludedFiles.has(resolved)) continue;
               const content = fs.readFileSync(full, 'utf8');
-              for (const needle of [RETIRED_CLOSED_LOOP, RETIRED_SCRIPT]) {
-                if (new RegExp(`(?<![A-Za-z0-9_-])${needle.replace('.', '\\.')}(?![A-Za-z0-9_-])`).test(content)) {
+              for (const needle of retiredTokens) {
+                if (content.includes(needle)) {
                   hits.push(`${path.relative(REPO_ROOT, full)}:${needle}`);
                 }
               }
@@ -1128,58 +1149,52 @@ with tempfile.TemporaryDirectory() as d:
     );
 
     results.push(
-      await runCase('T1-F6-03', { feature: 'F6', tier: 'T1', name: 'Class B Desktop Sidecar Entry (app/api/main.py) Intact' }, async () => {
+      await runCase('T1-F6-03', { feature: 'F6', tier: 'T1', name: 'API Entry (app/api/main.py) Serves /health & /_version and Retires / & /static' }, async () => {
         const check = await runSubprocess(pyExe, [
           '-c',
-          `import re
-from pathlib import Path
-from fastapi.testclient import TestClient
+          `from fastapi.testclient import TestClient
 from app.api.main import app
 
 client = TestClient(app)
 h = client.get('/health')
 assert h.status_code == 200 and h.json()['status'] == 'ok'
-idx = client.get('/')
-assert idx.status_code == 200 and 'Research Workbench' in idx.text
-refs = re.findall(r'<(?:link|script|img)\\b[^>]*?\\b(?:href|src)="(/static/[^"?#]+)', idx.text)
-assert refs, 'no /static/ refs in app/web/templates/index.html'
-for ref in refs:
-    r = client.get(ref)
-    assert r.status_code == 200, f'{ref} -> {r.status_code}'
-print('ok', len(refs))`,
+v = client.get('/_version')
+assert v.status_code == 200 and 'startup_ts' in v.json()
+assert client.get('/').status_code == 404
+assert client.get('/static/js/app.js').status_code == 404
+print('ok')`,
         ]);
         assert.equal(check.code, 0, `${check.stdout}\n${check.stderr}`);
       }),
     );
 
     results.push(
-      await runCase('T1-F6-04', { feature: 'F6', tier: 'T1', name: 'Legacy app/web/ Unit Contract Suite Passes' }, async () => {
+      await runCase('T1-F6-04', { feature: 'F6', tier: 'T1', name: 'Retired Route & CI Scope Unit Contract Suites Pass' }, async () => {
         const pyRes = await runSubprocess(pyExe, [
           '-m',
           'pytest',
           '-q',
-          'tests/unit/test_live_monitor_ui_static.py',
-          'tests/unit/test_resource_monitor_frontend_static.py',
-          'tests/unit/test_navigation_curation_static.py',
-          'tests/unit/test_research_workbench_frontend.py',
+          'tests/unit/test_api.py',
+          'tests/unit/test_ci_scope.py',
         ]);
         assert.equal(pyRes.code, 0, `${pyRes.stdout}\n${pyRes.stderr}`);
-        const jsRes = await runSubprocess('node', ['--test', 'tests/javascript/legacy_fingpt_cutover.test.mjs']);
-        assert.equal(jsRes.code, 0, `${jsRes.stdout}\n${jsRes.stderr}`);
       }),
     );
 
     results.push(
-      await runCase('T1-F6-05', { feature: 'F6', tier: 'T1', name: 'Desktop Packaging Boundary Untouched' }, async () => {
-        const baseSha = await resolveMergeBase();
-        const diff = await runSubprocess('git', ['diff', '--name-only', `${baseSha}...HEAD`]);
-        assert.equal(diff.code, 0, diff.stderr);
-        const touched = diff.stdout
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .filter((f) => /^(src-tauri|desktop|scripts\/desktop|services\/desktop_platform)\//.test(f));
-        assert.deepEqual(touched, [], `Desktop boundary touched: ${touched.join(', ')}`);
+      await runCase('T1-F6-05', { feature: 'F6', tier: 'T1', name: 'Desktop Workflows, Scripts & Dependencies Completely Retired' }, async () => {
+        for (const wf of ['desktop' + '-verify.yml', 'desktop' + '-release.yml']) {
+          assert.equal(fs.existsSync(path.join(REPO_ROOT, '.github/workflows', wf)), false, `Retired workflow still present: ${wf}`);
+        }
+        const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+        assert.equal(pkg.name, 'research-workbench');
+        const desktopScripts = Object.keys(pkg.scripts || {}).filter((k) => k === 'tauri' || k.startsWith('desktop:'));
+        assert.deepEqual(desktopScripts, [], `Unexpected desktop scripts in package.json: ${desktopScripts.join(', ')}`);
+        const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+        const tauriDeps = Object.keys(deps).filter((k) => k.startsWith('@tauri-apps/'));
+        assert.deepEqual(tauriDeps, [], `Unexpected Tauri deps in package.json: ${tauriDeps.join(', ')}`);
+        const docSyncSource = fs.readFileSync(path.join(REPO_ROOT, 'scripts/check_doc_sync.py'), 'utf8');
+        assert.equal(docSyncSource.includes('app/' + 'web'), false, 'check_doc_sync.py must not retain retired app web rule');
       }),
     );
 
@@ -1196,11 +1211,14 @@ print('ok', len(refs))`,
     );
 
     results.push(
-      await runCase('T1-F7-02', { feature: 'F7', tier: 'T1', name: 'docs/modules/app_web.md Inventory & Retirement Roadmap' }, async () => {
+      await runCase('T1-F7-02', { feature: 'F7', tier: 'T1', name: 'docs/modules/app_web.md Phase 4 Complete Retirement Record' }, async () => {
         const doc = fs.readFileSync(path.join(REPO_ROOT, 'docs/modules/app_web.md'), 'utf8');
-        assert.ok(doc.includes('Class A') && doc.includes('Class B'), 'Must document Class A/B/C inventory');
-        assert.ok(doc.includes(RETIRED_CLOSED_LOOP) && doc.includes(RETIRED_SCRIPT), 'Must document deleted Class A files');
-        assert.ok(doc.includes('app/api/main.py'), 'Must document Class B serving');
+        assert.ok(doc.includes('已整体退役'), 'app_web.md must record complete retirement (已整体退役)');
+        assert.ok(doc.includes('Phase 4'), 'app_web.md must document Phase 4 retirement');
+        assert.ok(doc.includes('22 -> 0'), 'app_web.md must record 22 -> 0 final file removal');
+        assert.ok(doc.includes('2026-12-03'), 'app_web.md must record retirement date 2026-12-03');
+        assert.ok(doc.includes('app/api/main.py'), 'app_web.md must record app/api/main.py UI route retirement');
+        assert.equal(fs.existsSync(path.join(REPO_ROOT, 'app', 'web')), false, 'Retired app web directory must be absent');
       }),
     );
 

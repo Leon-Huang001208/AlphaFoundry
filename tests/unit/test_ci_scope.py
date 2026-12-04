@@ -19,20 +19,14 @@ UI_JS = "app/research_web/ui/app.mjs"
 DOC = "docs/research-web-ui.md"
 
 
-def test_desktop_only_changes_route_to_skip() -> None:
-    decision = ci_scope.classify_scope(
-        ["src-tauri/src/main.rs", "docs/desktop_packaging.md", "scripts/desktop/build_sidecar.py"],
-        "pull_request",
-    )
-    assert decision.mode == "skip"
-    assert decision.lanes == ()
-    assert decision.targeted_tests == []
-    assert decision.run_js is False
-
-
 def test_supporting_docs_route_to_docs_only() -> None:
     decision = ci_scope.classify_scope(
-        [DOC, ".ai/reports/2026-12-01-ci-gate-overhaul.md", "README.md"],
+        [
+            DOC,
+            "docs/desktop_packaging.md",
+            ".ai/reports/2026-12-01-ci-gate-overhaul.md",
+            "README.md",
+        ],
         "pull_request",
     )
     assert decision.mode == "docs_only"
@@ -122,7 +116,7 @@ def test_high_risk_unknown_and_empty_changes_use_full_suite(paths: list[str]) ->
 
 @pytest.mark.parametrize("event", ["push", "workflow_dispatch", "schedule", ""])
 def test_only_pull_requests_can_narrow_scope(event: str) -> None:
-    for paths in ([LEAF], [DOC], [UI_JS], ["src-tauri/Cargo.toml"]):
+    for paths in ([LEAF], [DOC], [UI_JS], ["setup-web.sh"]):
         decision = ci_scope.classify_scope(paths, event)
         assert decision.mode == "full"
         assert decision.lanes == ci_scope.FULL_LANES
