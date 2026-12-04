@@ -1,5 +1,7 @@
 # 安全边界与验证方法
 
+股市分析 Skill 的内置证据规范与博弈模型卡按版本固化。外部行情和公告仍按会话授权及来源口径验证。
+
 `rwb resident deploy` 与 `WebServiceManager` 强化了本地交付安全边界：源码目录须通过干净工作树与已验收身份核验，发布槽位目录以 `0o700` 权限克隆并将 `.rwb-release.json` 写入槽位局部 `.git/info/exclude`，所有 `Phase 2` 切换强制持有 `supervisor.lock` 与 `admission.lock`、校验 `<home>/resident/deploy-journal.json` 状态并在失败时自动回滚至 `<home>/previous`；同时保留未授权操作上下文下的 `test_resident_fingpt_cannot_restart_outside_its_operator_context` 拒绝约束及空 `weknora_origin`/`weknora_oauth_origin` 拒绝入库规则。
 
 隔离文档返回首页时浏览器标记 cross-site，Strict 会话 Cookie 可能不随首跳发送。仅无 Origin 的

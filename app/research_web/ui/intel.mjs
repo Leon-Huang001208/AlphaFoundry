@@ -10,8 +10,7 @@ const text = value => typeof value === 'string' || typeof value === 'number' ? S
 export const validStockCode = value => /^[0-9]{6}$/.test(value);
 export function intelURL(value) {
   if (typeof value !== 'string') return null;
-  const url = value.startsWith('/vibe-research/') ? `http://47.92.168.126${value}` : value;
-  const safe = safeURL(url);
+  const safe = safeURL(value);
   return safe && /^https?:\/\//.test(safe) ? safe : null;
 }
 const sourceLabel = (value, fallback = '公开来源') => /^[A-Za-z]:/.test(text(value)) ? '研报资料' : (text(value) || fallback);
@@ -129,9 +128,10 @@ export function createIntelController({ fetcher = (...args) => fetch(...args), o
       if (ticket === generation) { current.loading = false; onChange(); }
     }
   }
+  const knownControllerTabs = new Set(['timeline', 'overview', 'research-reports', 'investment-news', 'wsc', 'social', 'events']);
   async function activate(tab) {
     cancel();
-    const nextTab = intelTabs.some(item => item[0] === tab) ? tab : 'overview';
+    const nextTab = knownControllerTabs.has(tab) ? tab : 'overview';
     if (state.tab !== nextTab) { state.query = ''; state.group = 'all'; state.category = 'all'; state.platform = 'all'; state.account = 'all'; }
     state.tab = nextTab;
     state.detail = null; state.detailId = ''; state.detailError = ''; state.limit = 20;

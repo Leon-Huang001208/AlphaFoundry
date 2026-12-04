@@ -12,6 +12,8 @@
 
 [完整技能分类](manual/pages/reference-skills.md) · [使用示例](manual/pages/guide-skills.md)
 
+八个股市分析 Skill 可在市场、研究框架或事件与政策分类下独立选择。各自接受问题与资料，输出事前情景或盘中更新。额外行情、公告等资料沿用当前会话授权。共享观察记录和模拟用法见[股市分析 Skill 联用](manual/pages/market-analysis-workflows.md)。
+
 已登记 Fed RSS 跟踪使用原 Automation 和 FinGPT 工具，未安装新 Skill 或插件。其正式摘要清单只接收本轮可信公告的文件来源 ID，标题、日期、链接与摘要由 SDK 呈现；普通财务报告仍使用原观测与计算接口。冻结资料工具支持同快照行偏移续读，明确手动修复只用于已终态运行，不授予未知重放或外部投递权限。
 
 G2B 为现有 Docker 管理器增加冻结制品、独立 stage 验收、显式晋级与回退；不会产生新的用户 Skill 或默认发布权限。研究、Automation、报告和原生 resident 原有能力保持；生产切换需真实部署结果，源码整合不表示已上线。

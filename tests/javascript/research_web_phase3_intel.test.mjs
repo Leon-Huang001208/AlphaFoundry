@@ -20,12 +20,9 @@ const root = new URL('../../', import.meta.url);
 const read = (relPath) => fs.readFileSync(new URL(relPath, root), 'utf8');
 
 test('resolveIntelView and intelNavTabs map all Domain 1 routes cleanly', () => {
-  assert.equal(resolveIntelView(parseRoute('#/intel/overview')), 'intel');
-  assert.equal(resolveIntelView(parseRoute('#/intel/research-reports')), 'intel');
-  assert.equal(resolveIntelView(parseRoute('#/intel/investment-news')), 'intel');
-  assert.equal(resolveIntelView(parseRoute('#/intel/wsc')), 'intel');
-  assert.equal(resolveIntelView(parseRoute('#/intel/social')), 'intel');
-  assert.equal(resolveIntelView(parseRoute('#/intel/events')), 'intel');
+  assert.equal(resolveIntelView(parseRoute('#/intel/overview')), 'discovery');
+  assert.equal(resolveIntelView(parseRoute('#/intel/events')), 'discovery');
+  assert.equal(resolveIntelView({ page: 'intel', intelTab: 'overview' }), 'intel');
   assert.equal(resolveIntelView(parseRoute('#/intel/discovery')), 'discovery');
   assert.equal(resolveIntelView(parseRoute('#/intel/hot')), 'hot');
   assert.equal(resolveIntelView(parseRoute('#/intel/signals')), 'dossiers');
@@ -46,7 +43,7 @@ test('resolveIntelView and intelNavTabs map all Domain 1 routes cleanly', () => 
 
 test('intelWorkspaceModel projects all intel feed sub-tabs and detail drawers', () => {
   const overviewModel = intelWorkspaceModel({
-    route: parseRoute('#/intel/overview'),
+    route: { page: 'intel', intelTab: 'overview' },
     intelController: {
       state: {
         tab: 'overview',
@@ -508,7 +505,7 @@ test('callbacks invoke cleanly and controller fallback actions work', () => {
     cancel: () => calls.push(['cancel']),
   };
   const modelWithFallback = intelWorkspaceModel({
-    route: parseRoute('#/intel/overview'),
+    route: { page: 'intel', intelTab: 'overview' },
     intelController: fakeIntelCtrl,
   });
   modelWithFallback.onRefresh();

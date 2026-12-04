@@ -1527,7 +1527,8 @@ function render() {
     const secondary = sidebar();
     const context = hasContext || contextOpen ? contextPanel() : '';
     const backdrop = (sidebarOpen && !preserveFinGPT) || contextOpen ? '<button class="mobile-backdrop" data-close-drawers aria-label="关闭面板"></button>' : '';
-    const markup = `<div class="${className}">${topbar}<div class="navigation-column">${renderPrimaryRail(rail)}${secondary}</div><main id="main" tabindex="-1"><div class="page-content">${page}</div></main>${context}</div>${backdrop}${overlays}`;
+    const fallbackBanner = '<div class="notice warning" role="alert" data-shell-fallback-banner="1">现代前端壳层资产（shell-dist）未就绪，当前处于旧版降级模式，请先执行前端构建后刷新页面。</div>';
+    const markup = `<div class="${className}">${topbar}<div class="navigation-column">${renderPrimaryRail(rail)}${secondary}</div><main id="main" tabindex="-1"><div class="page-content">${fallbackBanner}${page}</div></main>${context}</div>${backdrop}${overlays}`;
     paintFinGPTShell(root, markup, preserveFinGPT);
   });
   paintQA();
@@ -1975,6 +1976,10 @@ async function showRoute() {
     location.hash = legacyTarget;
   }
   let requestedRoute = parseRoute(location.hash);
+  if (requestedRoute.page === 'account' && !globalThis.__RWB_ACCOUNT__) {
+    history.replaceState(null, '', '#/settings/general');
+    requestedRoute = parseRoute(location.hash);
+  }
   if (nativeFinGPT() && requestedRoute.page === 'fingpt' && requestedRoute.projectId && requestedRoute.clawView !== 'projects') {
     history.replaceState(null, '', `#/qa?project=${encodeURIComponent(requestedRoute.projectId)}`);
     requestedRoute = parseRoute(location.hash);

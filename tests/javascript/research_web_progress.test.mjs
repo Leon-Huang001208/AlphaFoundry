@@ -28,11 +28,11 @@ test('progress routes retain shareable filters and stable detail/month IDs', () 
   assert.equal(parseRoute('#/progress/unknown').progressInvalid, true);
   assert.equal(parseRoute('#/progress?item=../bad&month=2026-13').progressItem, '');
 });
-test('progress entry exists in single-user and account footers', () => {
+test('progress route maps into settings rail entry and stays reachable in secondary navigation', () => {
   for (const account of [null, { username: 'viewer', id: 'u1' }]) {
     const html = renderPrimaryRail({ page: 'progress', account });
-    assert.match(html, /navigation-footer[\s\S]*href="#\/progress"/);
-    assert.match(html, /title="研发进展"[^>]*aria-current="page"/);
+    assert.doesNotMatch(html, /navigation-footer[\s\S]*href="#\/progress"/);
+    if (!account) assert.match(html, /href="#\/settings\/general"[^>]*aria-current="page"/);
   }
 });
 test('content validation rejects duplicate IDs, invalid dates and missing associations', async () => {

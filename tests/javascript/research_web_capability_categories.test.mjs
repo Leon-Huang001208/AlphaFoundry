@@ -41,7 +41,7 @@ test('unified skill search and picker preserve legacy method selection semantics
 test('timer navigation reuses the existing plans without a new scheduler', () => {
   assert.equal(parseRoute('#/automations').capabilityView, 'plans');
   const rail = renderPrimaryRail({ page: 'skills', capabilityView: 'plans' });
-  assert.match(rail, /href="#\/automations" class="rail-link active"/);
+  assert.match(rail, /href="#\/skills" class="rail-link active"/);
   assert.match(renderCapabilityWorkspace({ view: 'plans' }), /<h2>定时任务<\/h2>/);
 });
 

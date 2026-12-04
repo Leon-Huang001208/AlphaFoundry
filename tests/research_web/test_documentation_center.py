@@ -294,7 +294,7 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
     source = (ROOT / "docs/manual/skill-reference.md").read_text()
     entries = json.loads(source.split("```json\n", 1)[1].rsplit("```", 1)[0])
     packages = seed_packages()
-    assert len(packages) == 89
+    assert len(packages) == 97
     assert entries.keys() == {cid for cid, _ in packages}
     empty_catalog = {"sources": [], "bindings": []}
     missing_contract_cids = set()
@@ -348,8 +348,9 @@ def test_skill_categories_open_from_index_sidebar_search_and_direct_reader():
 
     parent = "reference-skills.html"
     index = (ARTIFACTS / parent).read_text()
-    assert "75 项，其中投资大师 33 项" in index
-    assert "89 项" in index
+    skill_count = sum(entry["kind"] == "skill" for entry in entries.values())
+    assert f"{skill_count} 项，其中投资大师 33 项" in index
+    assert f"{len(entries)} 项" in index
     assert "Workflow（4 项）" in index
     assert "Method（10 项）" in index
     assert {

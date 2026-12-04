@@ -1,24 +1,14 @@
 /* Shared presentation metadata; routes and permissions remain authoritative. */
 export const PRIMARY_NAVIGATION = [
-  { page: 'fingpt', glyph: 'chat', title: 'FinGPT', href: '#/fingpt' },
-  { page: 'claw', glyph: 'layers', title: 'Claw', href: '#/claw' },
-  { page: 'reports', glyph: 'document', title: '报告生产', href: '#/reports' },
-  { page: 'research-bots', glyph: 'robot', title: 'Research Bot', href: '#/research-bots' },
-  { page: 'market', glyph: 'globe', title: '全市场概览', href: '#/market' },
-  { page: 'assets', glyph: 'candles', title: '资产观察', href: '#/assets' },
-  { page: 'intel', glyph: 'radar', title: '研究情报', href: '#/intel/overview' },
-  { page: 'aihot', glyph: 'newspaper', title: 'AI 资讯', href: '#/aihot/daily' },
-  { page: 'frameworks', glyph: 'network', title: '研究框架', href: '#/frameworks' },
-  { page: 'simulation', glyph: 'flask', title: '策略模拟', href: '#/simulation/etf' },
-  { page: 'skills', glyph: 'grid', title: '能力中心', href: '#/skills' },
-  { page: 'automations', glyph: 'calendarClock', title: '定时任务', href: '#/automations' },
-  { page: 'operations', glyph: 'gauge', title: '运行与用量', href: '#/operations' },
+  { page: 'market', glyph: 'globe', title: '市场看板', href: '#/market' },
+  { page: 'assets', glyph: 'candles', title: '资产终端', href: '#/assets' },
+  { page: 'intel', glyph: 'radar', title: '情报中心', href: '#/intel/discovery' },
+  { page: 'frameworks', glyph: 'network', title: '逻辑与指标看板', href: '#/frameworks' },
+  { page: 'simulation', glyph: 'flask', title: '量化与策略', href: '#/simulation/etf' },
+  { page: 'skills', glyph: 'grid', title: '研究所与能力', href: '#/skills' },
 ];
 
-export const QA_NAVIGATION = [
-  { page: 'qa', glyph: 'chat', title: 'FinGPT', href: '#/qa' },
-  { page: 'specialist', glyph: 'listChecks', title: '专业协作', href: '#/specialist' },
-];
+export const QA_NAVIGATION = [];
 
 export const settingsSections = Object.freeze([
   { id: 'general', label: '通用', eyebrow: 'GENERAL', description: '管理当前账号与浏览器的显示偏好。' },
@@ -33,9 +23,6 @@ export const settingsSections = Object.freeze([
 
 export const intelTabs = [
   ['timeline', '事件时间线'],
-  ['overview', '事件总览'], ['research-reports', '研究报告'],
-  ['investment-news', 'Investment News'], ['wsc', '见闻快讯'],
-  ['social', '社交媒体监控'], ['events', '事件概率'],
 ];
 
 export const assetTabs = [

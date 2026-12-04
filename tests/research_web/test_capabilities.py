@@ -998,6 +998,14 @@ def test_offline_seed_catalog_tools_and_workflows_without_session(api, monkeypat
         "公司资料核验",
         "新闻事实与条件传导",
         "调研材料准备",
+        "群体心理与叙事传播",
+        "行为金融与决策偏差",
+        "市场博弈论",
+        "市场微观结构",
+        "资金流与仓位约束",
+        "预期差与事件定价",
+        "政治与政策分析",
+        "跨市场比较",
     }
     assert all(r["source"] == "builtin" and r["version"] == 1 for r in rows)
     workflows = client.get("/api/research/workflows").json()["items"]

@@ -2,6 +2,8 @@
 
 > **2026-12-03 Phase 2 DSH 52 工具收敛与状态投影**：内部 DSH 运行时（`runtime/public-data.mjs`、`guard.mjs`、`research-tools.mjs`、`launch_runtime.py`）与 HTTP/MCP/`./rwb data` CLI 统一注册同一套 **52 个 Wind 七域规范业务工具**（通过 `datahub-tools-schema.json` 的 DSH 子集投影加载，不再注册旧 `datahub_*` 主动工具），`live_acceptance_control` 与 `guard.mjs` 验收工具切换为 `get_fund_detail`；`projection.py` 同步识别 52 工具与 `rwb_query_latest_cls_news` 以准确投影失败状态，`automation/service.py` 拒绝新建旧 `datahub_*` 工具但保留已锁定 SHA256 任务的只读启用/重放。
 
+股市分析 Skill 支持事件推演和盘中更新。会话按现有能力版本保留分析指令和参考资源，新增证据沿该会话的现有路径读取。
+
 Mac mini 常驻更新支持经 `rwb resident {deploy,rollback,recover,status}` 在线预构建 `<home>/releases/<sha8>-<ts>/`（`Phase 1`），再于 `supervisor.lock`、`admission.lock`、`deploy-journal.json` 与活跃运行空闲检查门控下完成原子切换与自愈回滚（`Phase 2`）；`admission.py` 与 `automation/service.py` 同步识别 `deploy-journal.json` 与 `transaction.json` 围栏，不取消或误放行活跃研究会话。
 
 macOS 沙箱准备阶段为冷启动的 `otool` 链接检查预留最多 15 秒。Python 启动探测仍为 5 秒，链接检查超时会记日志并拒绝运行。DSH 监督时限单列准备和收尾时间，脚本执行时限和文件授权沿用现有约束。

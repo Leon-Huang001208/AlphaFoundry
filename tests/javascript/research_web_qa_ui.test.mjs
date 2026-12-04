@@ -11,27 +11,20 @@ const qa = { id: 'qa', mode: 'fingpt', research_mode: 'deep', execution_engine: 
 const specialist = { id: 'specialist', mode: 'fingpt', research_mode: 'specialist', execution_engine: 'dsh' };
 const claw = { id: 'claw', mode: 'claw' };
 
-test('activation replaces the rail and hides retired FinGPT history while retaining professional collaboration', () => {
+test('activation hides retired FinGPT history while primary rail stays focused on core modules', () => {
   assert.equal(qaEnabled(undefined), false);
-  assert.match(renderPrimaryRail(), /href="#\/fingpt"/);
   assert.equal(qaEnabled({ execution_engine: 'alphadesk' }), true);
   const rail = renderPrimaryRail({ route: { page: 'qa' }, qaEnabled: true });
-  assert.match(rail, /href="#\/qa".*?aria-current="page"/);
-  assert.match(rail, /FinGPT/);
-  assert.match(rail, /href="#\/specialist"/);
-  assert.doesNotMatch(rail, /href="#\/fingpt"/);
+  assert.doesNotMatch(rail, /href="#\/fingpt"|href="#\/qa"|href="#\/specialist"/);
+  assert.match(rail, /href="#\/market"/);
   assert.deepEqual(visibleResearchSessions([legacy, qa, specialist, claw], true), [qa, specialist, claw]);
 });
 
-test('FinGPT and Research Bot retain their independent navigation access rules', () => {
+test('primary rail keeps retired FinGPT and Research Bot out of top-level navigation', () => {
   const qaOptions = { route: { page: 'qa' }, qaEnabled: true };
   const available = { research_bot: { configuration: 'available' } };
-  const disabled = { research_bot: { configuration: 'disabled_automation' } };
   const native = renderPrimaryRail({ ...qaOptions, runtime: available });
-  assert.match(native, /href="#\/qa"/);
-  assert.match(native, /href="#\/research-bots"/);
-  assert.doesNotMatch(renderPrimaryRail({ ...qaOptions, runtime: disabled }), /href="#\/research-bots"/);
-  assert.doesNotMatch(renderPrimaryRail({ ...qaOptions, runtime: available, account: { id: 'tenant' } }), /href="#\/research-bots"/);
+  assert.doesNotMatch(native, /href="#\/qa"|href="#\/research-bots"/);
 });
 
 test('legacy links resolve to the new chat or the correct accessible session', () => {
