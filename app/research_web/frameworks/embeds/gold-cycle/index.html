@@ -12,6 +12,32 @@
     />
     <script type="module" crossorigin src="/frameworks-embed/gold-cycle/assets/index-DxhkML1y.js"></script>
     <link rel="stylesheet" crossorigin href="/frameworks-embed/gold-cycle/assets/index-w44_WfrZ.css">
+    <style id="rwb-embed-theme">
+      html[data-theme="dark"] { color-scheme: dark; background: #0f1318; filter: invert(0.92) hue-rotate(180deg); }
+      html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dark"] canvas, html[data-theme="dark"] svg { filter: invert(1) hue-rotate(180deg); }
+      html[data-theme="light"] { color-scheme: light; }
+    </style>
+    <script id="rwb-embed-theme-sync">
+      (function () {
+        function apply(mode) {
+          var resolved = mode === 'dark' || mode === 'light' ? mode : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.setAttribute('data-theme', resolved);
+        }
+        try {
+          var params = new URLSearchParams(location.search);
+          var initial = params.get('theme');
+          if (initial) apply(initial);
+          else if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
+            var parentTheme = window.parent.document.documentElement.dataset.theme;
+            if (parentTheme) apply(parentTheme);
+          }
+        } catch (_) {}
+        window.addEventListener('message', function (ev) {
+          if (ev.origin !== location.origin || !ev.data || ev.data.type !== 'rwb:theme') return;
+          apply(ev.data.theme);
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

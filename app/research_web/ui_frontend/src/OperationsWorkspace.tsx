@@ -33,6 +33,37 @@ function noticeTone(tone: WorkspaceNoticeTone): Tone {
   return tone === 'error' ? 'danger' : tone;
 }
 
+function InlineMarkdownReport({ name, url }: { name: string; url: string }) {
+  const [content, setContent] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleToggle = (event: React.SyntheticEvent<HTMLDetailsElement>) => {
+    if (!event.currentTarget.open || content !== null || loading) return;
+    setLoading(true);
+    setError('');
+    fetch(url, { credentials: 'same-origin' })
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.text();
+      })
+      .then((text) => setContent(text))
+      .catch((err) => setError(err instanceof Error ? err.message : '报告正文加载失败'))
+      .finally(() => setLoading(false));
+  };
+
+  return (
+    <details className="rwb-ops-details" onToggle={handleToggle}>
+      <summary>完整报告 · {name}</summary>
+      <div className="rwb-inline-md-report" data-inline-markdown-report="1">
+        {loading ? <p className="muted small">正在加载报告正文…</p> : null}
+        {error ? <p className="muted small">加载失败：{error}</p> : null}
+        {content !== null ? <SafeMarkdown content={content} /> : null}
+      </div>
+    </details>
+  );
+}
+
 function renderNoticeStack(notices?: WorkspaceNotice[], error?: string | null, message?: string | null) {
   return (
     <>
@@ -746,17 +777,7 @@ function ClawViewsSection({ props }: { props: OperationsWorkspaceProps }) {
                                 <span>{f.name}</span>
                               )}
                               {isInlineMd && safePreviewUrl ? (
-                                <details className="rwb-ops-details">
-                                  <summary>完整报告 · {f.name}</summary>
-                                  <iframe
-                                    className="rwb-claw-report-frame"
-                                    title={`${f.name} 完整报告`}
-                                    src={safePreviewUrl}
-                                    sandbox=""
-                                    referrerPolicy="no-referrer"
-                                    loading="lazy"
-                                  />
-                                </details>
+                                <InlineMarkdownReport name={f.name} url={safePreviewUrl} />
                               ) : null}
                             </div>
                           );
