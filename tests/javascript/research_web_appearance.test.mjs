@@ -255,7 +255,8 @@ test('frosted-glass desktop and mobile chrome preserves opaque research canvas a
   const tokensCss = await readFile(new URL('tokens.css', ui), 'utf8');
   assert.match(appearanceCss, /#app \.app-shell #main \{ background: var\(--canvas\); \}/);
   assert.match(appearanceCss, /#app \.app-shell \.primary-rail \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
-  assert.match(appearanceCss, /#app \.app-shell \.secondary-sidebar, #app \.app-shell \.context-panel, #app \.app-shell \.topbar \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
+  assert.match(appearanceCss, /#app \.app-shell \.secondary-sidebar, #app \.app-shell \.context-panel \{[^}]*-webkit-backdrop-filter: var\(--glass-filter\);[^}]*backdrop-filter: var\(--glass-filter\);/s);
+  assert.match(appearanceCss, /#app \.app-shell \.topbar \{[^}]*-webkit-backdrop-filter: none;[^}]*backdrop-filter: none;/s);
   assert.match(appearanceCss, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
   assert.ok(
     appearanceCss.lastIndexOf('@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))') >
