@@ -12,6 +12,7 @@ import {
   StatusBanner,
   ToggleSwitch,
 } from './components';
+import { hasShellIcon, ShellIcon } from './icons';
 import './styles/t3-style-settings.css';
 
 export type SettingsSectionId =
@@ -27,6 +28,8 @@ export type SettingsSectionId =
 export interface SettingsSectionMeta {
   id: SettingsSectionId;
   label: string;
+  group?: string;
+  icon?: string;
   eyebrow: string;
   description: string;
   adminOnly?: boolean;
@@ -506,112 +509,157 @@ function GeneralSettingsTab({
   const runtimeRefreshBlocked =
     runtimeRefreshErrorStatus === 403 || runtimeRefreshErrorCode === 'server_capability_disabled';
 
+  const fieldDescriptions: Record<string, string> = {
+    glass: '控制侧栏与浮层材质风格，推荐使用克制通透或纯色表面。',
+    motion: '减少界面过渡动画以提升低功耗或专注阅读体验。',
+    density: '调整卡片、表格与表单的留白间距。',
+  };
+
   return (
     <div className="rwb-settings-stack">
-      <div className="workbench-appearance">
-        <GlassCard
-          title="外观"
-          subtitle="支持当前账号服务端同步，离线或未登录时自动回退保存在本机。"
-          className="settings-card appearance-settings"
-          elevated
-          actions={
+      <div className="workbench-appearance rwb-t3-group">
+        <div className="rwb-t3-group-header">
+          <h2 className="rwb-t3-group-title">外观</h2>
+          <div className="rwb-card-actions">
             <Badge
               tone={syncTone}
+              size="sm"
               className="rwb-appearance-sync"
               data-appearance-sync-status={appearanceSync?.status || 'local'}
             >
               {syncLabel}
             </Badge>
-          }
-          footer={
             <Button variant="ghost" size="sm" data-appearance-reset="" onClick={handleReset}>
               恢复默认外观
             </Button>
-          }
-        >
-          {resetMessage ? (
-            <StatusBanner
-              tone="success"
-              className="rwb-settings-banner"
-              onDismiss={() => setResetMessage('')}
-            >
-              {resetMessage}
-            </StatusBanner>
-          ) : null}
-          <fieldset className="appearance-picker">
-            <legend>主题</legend>
-            <div className="appearance-options">
-              {THEME_OPTIONS.map(([value, label]) => (
-                <label className="appearance-option" key={value}>
-                  <input
-                    type="radio"
-                    name="appearance-theme"
-                    value={value}
-                    data-theme-option=""
-                    checked={appearance.themePreference === value}
-                    onChange={() => updateTheme(value)}
-                  />
-                  <span className={`theme-preview ${value}`} aria-hidden="true">
-                    <i />
-                    <b />
-                    <em />
-                  </span>
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          </div>
+        </div>
 
-          <div className="appearance-preferences">
-            {appearanceFields.map(({ name, label, choices }) => (
-              <Field key={name} id={`appearance-${name}`} label={label}>
-                {(attributes) => (
-                  <Select
-                    {...attributes}
-                    data-appearance-option={name}
-                    value={appearance[name]}
-                    onChange={(event) => updateDimension(name, event.target.value)}
+        {resetMessage ? (
+          <StatusBanner
+            tone="success"
+            className="rwb-settings-banner"
+            onDismiss={() => setResetMessage('')}
+          >
+            {resetMessage}
+          </StatusBanner>
+        ) : null}
+
+        <div className="rwb-t3-card appearance-settings">
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">主题模式</span>
+              <span className="rwb-t3-row-desc">
+                选择浅色、深色或自动跟随系统外观；支持当前账号服务端同步。
+              </span>
+            </div>
+            <div className="rwb-t3-row-control">
+              <div className="rwb-t3-theme-radios" role="radiogroup" aria-label="主题模式">
+                {THEME_OPTIONS.map(([value, label]) => (
+                  <label
+                    key={value}
+                    className={`rwb-t3-theme-radio${appearance.themePreference === value ? ' is-active' : ''}`}
                   >
-                    {choices.map(([value, title]) => (
-                      <option key={value} value={value}>
-                        {title}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            ))}
+                    <input
+                      type="radio"
+                      name="appearance-theme"
+                      value={value}
+                      data-theme-option=""
+                      checked={appearance.themePreference === value}
+                      onChange={() => updateTheme(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
 
-          <div className="rwb-ux-controls">
-            <SegmentedControl
-              label="字体缩放"
-              size="sm"
-              options={FONT_SCALE_OPTIONS}
-              value={appearance.fontScale}
-              onChange={(value) => updateDimension('fontScale', value)}
-            />
-            <SegmentedControl
-              label="主导航栏模式"
-              size="sm"
-              options={RAIL_MODE_OPTIONS}
-              value={appearance.railMode}
-              onChange={(value) => updateDimension('railMode', value)}
-            />
-            <div className="rwb-ux-toggles">
+          {appearanceFields.map(({ name, label, choices }) => (
+            <div className="rwb-t3-row" key={name}>
+              <div className="rwb-t3-row-copy">
+                <label className="rwb-t3-row-title" htmlFor={`appearance-${name}`}>
+                  {label}
+                </label>
+                <span className="rwb-t3-row-desc">
+                  {fieldDescriptions[name] || '调整当前浏览器的显示偏好。'}
+                </span>
+              </div>
+              <div className="rwb-t3-row-control">
+                <Select
+                  id={`appearance-${name}`}
+                  data-appearance-option={name}
+                  value={appearance[name]}
+                  onChange={(event) => updateDimension(name, event.target.value)}
+                >
+                  {choices.map(([value, title]) => (
+                    <option key={value} value={value}>
+                      {title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          ))}
+
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">字体缩放</span>
+              <span className="rwb-t3-row-desc">调整全局正文与表格数据的阅读字号比例。</span>
+            </div>
+            <div className="rwb-t3-row-control">
+              <SegmentedControl
+                label="字体缩放"
+                size="sm"
+                options={FONT_SCALE_OPTIONS}
+                value={appearance.fontScale}
+                onChange={(value) => updateDimension('fontScale', value)}
+              />
+            </div>
+          </div>
+
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">主导航栏模式</span>
+              <span className="rwb-t3-row-desc">控制左侧一级导航栏展开宽度与紧凑图标模式。</span>
+            </div>
+            <div className="rwb-t3-row-control">
+              <SegmentedControl
+                label="主导航栏模式"
+                size="sm"
+                options={RAIL_MODE_OPTIONS}
+                value={appearance.railMode}
+                onChange={(value) => updateDimension('railMode', value)}
+              />
+            </div>
+          </div>
+
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">高对比度模式</span>
+              <span className="rwb-t3-row-desc">增强边框描边、次要文本与表面对比度。</span>
+            </div>
+            <div className="rwb-t3-row-control">
               <ToggleSwitch
                 id="ux-contrast-toggle"
-                label="高对比度模式"
-                description="增强边框描边、次要文本与磨砂底色对比度。"
+                label=""
                 checked={appearance.contrast === 'high'}
                 onChange={(event) =>
                   updateDimension('contrast', event.target.checked ? 'high' : 'standard')
                 }
               />
+            </div>
+          </div>
+
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">减少界面动效</span>
+              <span className="rwb-t3-row-desc">停用弹性与过渡动画，配合系统减少动效设置。</span>
+            </div>
+            <div className="rwb-t3-row-control">
               <ToggleSwitch
                 id="ux-motion-toggle"
-                label="减少界面动效"
-                description="停用弹性与过渡动画，配合系统减少动效设置。"
+                label=""
                 checked={appearance.motion === 'reduced'}
                 onChange={(event) =>
                   updateDimension('motion', event.target.checked ? 'reduced' : 'system')
@@ -619,7 +667,7 @@ function GeneralSettingsTab({
               />
             </div>
           </div>
-        </GlassCard>
+        </div>
       </div>
 
       <GlassCard
@@ -2333,128 +2381,247 @@ export function SettingsWorkbench({
   const activeId = activeMeta?.id || 'general';
   const showTabbit = !localCategory || ['all', 'browsers'].includes(localCategory);
 
-  return (
-    <div className="settings-layout rwb-t3-settings-shell">
-      <nav className="settings-navigation" aria-label="设置分类">
-        <span className="settings-navigation-label">设置</span>
-        {visibleSections.map((item) => {
-          const isActive = item.id === activeId;
-          return (
-            <a
-              key={item.id}
-              href={`#/settings/${item.id}`}
-              className={`settings-navigation-link ${isActive ? 'active' : ''}`.trim()}
-              aria-current={isActive ? 'page' : undefined}
-            >
-              {item.label}
-            </a>
-          );
-        })}
-      </nav>
+  const [navFilter, setNavFilter] = useState('');
+  const navSearchRef = useRef<HTMLInputElement | null>(null);
 
-      <section className="settings-page" data-settings-section={activeId}>
-        {activeMeta ? (
+  const closeSettingsModal = () => {
+    if (globalThis.location) {
+      globalThis.location.hash = '#/market';
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeSettingsModal();
+        return;
+      }
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        navSearchRef.current?.focus();
+      }
+    };
+    globalThis.addEventListener?.('keydown', onKeyDown);
+    return () => globalThis.removeEventListener?.('keydown', onKeyDown);
+  }, []);
+
+  const navItems: Array<{ id: string; label: string; href: string; group: string; icon: string; active: boolean }> = [
+    ...visibleSections.map((item) => ({
+      id: item.id,
+      label: item.label,
+      href: `#/settings/${item.id}`,
+      group: item.group || '',
+      icon: item.icon || 'settings',
+      active: item.id === activeId,
+    })),
+    { id: 'operations', label: '运行与用量', href: '#/operations', group: '运行时与协作', icon: 'activity', active: false },
+    { id: 'progress', label: '研发进展', href: '#/progress', group: '项目', icon: 'milestones', active: false },
+  ];
+
+  const query = navFilter.trim().toLowerCase();
+  const filteredNavItems = query
+    ? navItems.filter(
+        (item) =>
+          item.label.toLowerCase().includes(query) ||
+          item.group.toLowerCase().includes(query),
+      )
+    : navItems;
+
+  const groupedNav: Array<{ group: string; items: typeof navItems }> = [];
+  for (const item of filteredNavItems) {
+    const last = groupedNav[groupedNav.length - 1];
+    if (last && last.group === item.group) {
+      last.items.push(item);
+    } else {
+      groupedNav.push({ group: item.group, items: [item] });
+    }
+  }
+
+  return (
+    <div
+      className="settings-layout rwb-settings-modal-backdrop"
+      data-settings-modal-backdrop=""
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeSettingsModal();
+      }}
+    >
+      <div
+        className="rwb-settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="设置"
+        data-settings-modal=""
+      >
+        <aside className="rwb-settings-modal-rail">
+          <label className="rwb-settings-modal-search">
+            <ShellIcon name="search" />
+            <input
+              ref={navSearchRef}
+              type="search"
+              value={navFilter}
+              placeholder="搜索"
+              aria-label="搜索设置项"
+              data-settings-sidebar-search=""
+              onChange={(e) => setNavFilter(e.currentTarget.value)}
+            />
+            <kbd className="rwb-settings-sidebar-kbd" aria-hidden="true">/</kbd>
+          </label>
+
+          <nav className="settings-navigation rwb-settings-modal-nav" aria-label="设置分类">
+            {groupedNav.length > 0 ? (
+              groupedNav.map((grp) => (
+                <div key={grp.group || '__top__'} className="rwb-settings-sidebar-group">
+                  {grp.group ? (
+                    <span className="rwb-settings-sidebar-group-title">{grp.group}</span>
+                  ) : null}
+                  {grp.items.map((item) => {
+                    const iconName = hasShellIcon(item.icon) ? item.icon : 'settings';
+                    return (
+                      <a
+                        key={item.id}
+                        href={item.href}
+                        className={`settings-navigation-link rwb-settings-modal-nav-link ${item.active ? 'active' : ''}`.trim()}
+                        aria-current={item.active ? 'page' : undefined}
+                      >
+                        <ShellIcon name={iconName} />
+                        <span>{item.label}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              ))
+            ) : (
+              <p className="small muted">未找到匹配的设置项</p>
+            )}
+          </nav>
+        </aside>
+
+        <section className="settings-page rwb-settings-modal-main" data-settings-section={activeId}>
           <header className="settings-page-header rwb-t3-settings-topbar">
             <div className="rwb-t3-breadcrumb" aria-label="设置位置">
               <span>设置</span>
               <span aria-hidden="true">/</span>
-              <strong>{activeMeta.label}</strong>
+              <strong>{activeMeta?.label || '通用'}</strong>
             </div>
-            {activeMeta.refreshable ? (
-              <Button size="sm" variant="secondary" data-refresh="" pending={busy}>
-                {['data', 'local'].includes(activeMeta.id) ? '重新检测全部' : '刷新状态'}
-              </Button>
-            ) : null}
+            <div className="rwb-t3-topbar-actions">
+              {activeMeta?.refreshable ? (
+                <Button size="sm" variant="secondary" data-refresh="" pending={busy}>
+                  {['data', 'local'].includes(activeMeta.id) ? '重新检测全部' : '刷新状态'}
+                </Button>
+              ) : null}
+              <button
+                type="button"
+                className="rwb-t3-close-btn"
+                data-settings-close=""
+                aria-label="关闭设置"
+                title="关闭设置 (Esc)"
+                onClick={closeSettingsModal}
+              >
+                <ShellIcon name="close" />
+              </button>
+            </div>
           </header>
-        ) : null}
 
-        <div className="rwb-t3-settings-content">
-          {activeMeta?.description ? (
-            <p className="rwb-t3-section-intro">{activeMeta.description}</p>
-          ) : null}
+          <div className="rwb-t3-settings-scroll">
+            <div className="rwb-t3-settings-content">
+              {activeMeta?.description ? (
+                <p className="rwb-t3-section-intro">{activeMeta.description}</p>
+              ) : null}
 
-          {activeId === 'general' ? (
-            <GeneralSettingsTab
-              account={account}
-              appearanceFields={appearanceFields}
-              appearanceSync={appearanceSync}
-              onUpdateAppearance={onUpdateAppearance}
-              discoveryTracking={discoveryTracking}
-              onRefreshDiscoveryTracking={onRefreshDiscoveryTracking}
-              onControlDiscoveryTracking={onControlDiscoveryTracking}
-              runtime={runtime}
-              runtimeRefreshedAt={runtimeRefreshedAt}
-              runtimeRefreshPending={runtimeRefreshPending}
-              runtimeRefreshError={runtimeRefreshError}
-              runtimeRefreshErrorCode={runtimeRefreshErrorCode}
-              runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
-              onRefreshRuntime={onRefreshRuntime}
-            />
-          ) : null}
+              {activeId === 'general' ? (
+                <GeneralSettingsTab
+                  account={account}
+                  appearanceFields={appearanceFields}
+                  appearanceSync={appearanceSync}
+                  onUpdateAppearance={onUpdateAppearance}
+                  discoveryTracking={discoveryTracking}
+                  onRefreshDiscoveryTracking={onRefreshDiscoveryTracking}
+                  onControlDiscoveryTracking={onControlDiscoveryTracking}
+                  runtime={runtime}
+                  runtimeRefreshedAt={runtimeRefreshedAt}
+                  runtimeRefreshPending={runtimeRefreshPending}
+                  runtimeRefreshError={runtimeRefreshError}
+                  runtimeRefreshErrorCode={runtimeRefreshErrorCode}
+                  runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
+                  onRefreshRuntime={onRefreshRuntime}
+                />
+              ) : null}
 
-          {activeId === 'users' ? (
-            <div data-account-management-slot="" className="rwb-island-host" />
-          ) : null}
+              {activeId === 'users' ? (
+                <div data-account-management-slot="" className="rwb-island-host" />
+              ) : null}
 
-          {activeId === 'model' ? (
-            <ModelSettingsTab
-              runtime={runtime}
-              runtimeLabel={runtimeLabel}
-              runtimeError={runtimeError}
-              runtimeErrorCode={runtimeErrorCode}
-              runtimeErrorStatus={runtimeErrorStatus}
-              runtimeRefreshedAt={runtimeRefreshedAt}
-              runtimeRefreshPending={runtimeRefreshPending}
-              runtimeRefreshError={runtimeRefreshError}
-              runtimeRefreshErrorCode={runtimeRefreshErrorCode}
-              runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
-              onRefreshRuntime={onRefreshRuntime}
-              busy={busy}
-            />
-          ) : null}
-
-          {activeId === 'data' ? (
-            <div className="rwb-settings-stack rwb-t3-group" data-settings-data-group="">
-              <div className="rwb-t3-group-header">
-                <h2 className="rwb-t3-group-title">研究仓、知识库与数据源连接</h2>
-              </div>
-              <ReplaceWithIslandHost attrName="data-research-warehouse-root" />
-              <ReplaceWithIslandHost attrName="data-research-knowledge-root" />
-              <HtmlIslandHost html={connectionsHtml} />
-            </div>
-          ) : null}
-
-          {activeId === 'local' ? (
-            <div className="rwb-settings-stack">
-              <HtmlIslandHost html={localIntegrationsHtml} />
-              {showTabbit ? (
-                <TabbitCliCard
-                  tabbit={tabbit}
-                  error={tabbitError}
-                  errorCode={tabbitErrorCode}
-                  errorStatus={tabbitErrorStatus}
+              {activeId === 'model' ? (
+                <ModelSettingsTab
+                  runtime={runtime}
+                  runtimeLabel={runtimeLabel}
+                  runtimeError={runtimeError}
+                  runtimeErrorCode={runtimeErrorCode}
+                  runtimeErrorStatus={runtimeErrorStatus}
+                  runtimeRefreshedAt={runtimeRefreshedAt}
+                  runtimeRefreshPending={runtimeRefreshPending}
+                  runtimeRefreshError={runtimeRefreshError}
+                  runtimeRefreshErrorCode={runtimeRefreshErrorCode}
+                  runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
+                  onRefreshRuntime={onRefreshRuntime}
                   busy={busy}
                 />
               ) : null}
-            </div>
-          ) : null}
 
-          {activeId === 'channels' ? (
-            <div className="rwb-t3-group" data-settings-channels-group="">
-              <ChannelsAndPreferencesTab
-                deliveryChannels={deliveryChannels}
-                onSaveDeliveryChannel={onSaveDeliveryChannel}
-                onDeleteDeliveryChannel={onDeleteDeliveryChannel}
-                onTestDeliveryChannel={onTestDeliveryChannel}
-                chartPreferences={chartPreferences}
-                onSaveChartPreferences={onSaveChartPreferences}
-              />
-            </div>
-          ) : null}
+              {activeId === 'data' ? (
+                <div className="rwb-settings-stack rwb-t3-group" data-settings-data-group="">
+                  <div className="rwb-t3-group-header">
+                    <h2 className="rwb-t3-group-title">研究仓、知识库与数据源连接</h2>
+                  </div>
+                  <ReplaceWithIslandHost attrName="data-research-warehouse-root" />
+                  <ReplaceWithIslandHost attrName="data-research-knowledge-root" />
+                  <HtmlIslandHost html={connectionsHtml} />
+                </div>
+              ) : null}
 
-          {activeId === 'hot' ? <HtmlIslandHost html={hotHtml} /> : null}
-        </div>
-      </section>
+              {activeId === 'local' ? (
+                <div className="rwb-settings-stack">
+                  <HtmlIslandHost html={localIntegrationsHtml} />
+                  {showTabbit ? (
+                    <TabbitCliCard
+                      tabbit={tabbit}
+                      error={tabbitError}
+                      errorCode={tabbitErrorCode}
+                      errorStatus={tabbitErrorStatus}
+                      busy={busy}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {activeId === 'channels' ? (
+                <div className="rwb-t3-group" data-settings-channels-group="">
+                  <ChannelsAndPreferencesTab
+                    deliveryChannels={deliveryChannels}
+                    onSaveDeliveryChannel={onSaveDeliveryChannel}
+                    onDeleteDeliveryChannel={onDeleteDeliveryChannel}
+                    onTestDeliveryChannel={onTestDeliveryChannel}
+                    chartPreferences={chartPreferences}
+                    onSaveChartPreferences={onSaveChartPreferences}
+                  />
+                </div>
+              ) : null}
+
+              {activeId === 'hot' ? <HtmlIslandHost html={hotHtml} /> : null}
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

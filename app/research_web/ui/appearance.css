@@ -1,33 +1,33 @@
 /* T3-Code-inspired frosted-glass workbench appearance. Business selectors & brand assets stay intact. */
 :root {
-  --canvas: #f6f8fc; --surface: #ffffff; --sidebar: #edf2f9;
-  --text: #101828; --muted: #445063; --placeholder: #5c677a;
-  --line: #dfe5f0; --control-line: #cbd5e4; --hover: #e6ecf6; --selected: #dce6f7;
-  --blue: #175cd3; --blue-soft: #eaf1fd; --navy: #101828; --gold: #445063;
-  --action: #182235; --on-action: #ffffff; --action-hover: #27354f; --action-pressed: #0e1522;
-  --disabled: #eaecf0; --disabled-text: #5c677a; --focus: #2e6ce6;
+  --canvas: #ffffff; --surface: #ffffff; --sidebar: #f7f7f8;
+  --text: #18181b; --muted: #71717a; --placeholder: #a1a1aa;
+  --line: #e4e4e7; --control-line: #d4d4d8; --hover: #efeff1; --selected: #ffffff;
+  --blue: #2563eb; --blue-soft: #eff6ff; --navy: #18181b; --gold: #52525b;
+  --action: #18181b; --on-action: #ffffff; --action-hover: #27272a; --action-pressed: #09090b;
+  --disabled: #f4f4f5; --disabled-text: #a1a1aa; --focus: #3b82f6;
   --danger: #b42318; --danger-bg: #fef3f2; --danger-line: #fecdca;
   --green: #067647; --success-bg: #ecfdf3; --success-line: #abefc6;
   --warning: #934f06; --warning-bg: #fffaeb; --warning-line: #fedf89;
-  --shadow: 0 var(--space-1) var(--space-5) #0f172a12; --backdrop: #0b122052;
-  --preview-light-bg: #eef3fa; --preview-light-rail: #e1e8f5; --preview-light-bar: #a9b8d0; --preview-light-card: #ffffff;
-  --preview-dark-bg: #111827; --preview-dark-rail: #0b101b; --preview-dark-bar: #5b6b84; --preview-dark-card: #1a2333;
+  --shadow: 0 var(--space-1) var(--space-4) #09090b0f; --backdrop: #09090b40;
+  --preview-light-bg: #f7f7f8; --preview-light-rail: #efeff1; --preview-light-bar: #d4d4d8; --preview-light-card: #ffffff;
+  --preview-dark-bg: #111113; --preview-dark-rail: #161619; --preview-dark-bar: #3f3f46; --preview-dark-card: #1c1c20;
   /* Aliases referenced by ported modules and chart fallbacks. */
   --accent: var(--blue); --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: calc(var(--text-lg) * var(--glass-font-scale, 1));
 }
 :root[data-theme='dark'] {
-  --canvas: #0d121b; --surface: #151c28; --sidebar: #0a0e16;
-  --text: #eef3fb; --muted: #a3b0c4; --placeholder: #8c99ae;
-  --line: #232d3f; --control-line: #334157; --hover: #1b2434; --selected: #212d42;
-  --blue: #6ea8fe; --blue-soft: #182a45; --navy: #1b2434; --gold: #eef3fb;
-  --action: #e6edf9; --on-action: #0d121b; --action-hover: #ffffff; --action-pressed: #cbd7eb;
-  --disabled: #1f2735; --disabled-text: #8b97ab; --focus: #7cb3ff;
+  --canvas: #0f0f11; --surface: #161619; --sidebar: #131316;
+  --text: #f4f4f5; --muted: #a1a1aa; --placeholder: #71717a;
+  --line: #27272a; --control-line: #3f3f46; --hover: #1f1f23; --selected: #27272a;
+  --blue: #60a5fa; --blue-soft: #1e293b; --navy: #1f1f23; --gold: #e4e4e7;
+  --action: #f4f4f5; --on-action: #0f0f11; --action-hover: #ffffff; --action-pressed: #d4d4d8;
+  --disabled: #1f1f23; --disabled-text: #71717a; --focus: #60a5fa;
   --danger: #fda29b; --danger-bg: #361c1e; --danger-line: #6b2d30;
   --green: #6ce9a6; --success-bg: #132e22; --success-line: #22543d;
   --warning: #fec84b; --warning-bg: #332512; --warning-line: #61451d;
-  --shadow: 0 var(--space-1-5) var(--space-6) #00000040; --backdrop: #04070d99;
+  --shadow: 0 var(--space-1-5) var(--space-6) #00000040; --backdrop: #00000080;
 }
 body { background: var(--canvas); color: var(--text); }
 ::selection { background: var(--selected); color: var(--text); }
