@@ -316,7 +316,8 @@
     ],
     "required_tools": [
       "research_run_script",
-      "get_financial_news"
+      "get_financial_news",
+      "get_stock_financials"
     ],
     "default_formats": [
       "docx",

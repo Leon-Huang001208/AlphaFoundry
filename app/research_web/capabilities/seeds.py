@@ -60,7 +60,7 @@ SKILL_SPECS = (
         "category": "行业",
         "scenarios": ["行业研究"],
         "default_formats": ["docx", "html", "xlsx"],
-        "required_tools": ["research_run_script", "get_financial_news"],
+        "required_tools": ["research_run_script", "get_financial_news", "get_stock_financials"],
         "evidence_protocol": False,
     },
     {

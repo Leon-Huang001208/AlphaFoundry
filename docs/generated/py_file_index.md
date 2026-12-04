@@ -3720,6 +3720,7 @@ Imports:
 - `importlib.machinery`
 - `importlib.metadata`
 - `inspect`
+- `institute`
 - `io`
 - `json`
 - `math`
@@ -3739,8 +3740,7 @@ Imports:
 - `time`
 - `tools`
 - `uuid`
-- `yaml`
-- ... 1 more
+- ... 2 more
 
 Classes:
 - `CapabilityCatalog`
@@ -3752,6 +3752,20 @@ Functions:
 - `_descriptor_function`
 - `_optional_function_fingerprint`
 - `_is_host_process_entry`
+
+
+## `app/research_web/capabilities/institute.py`
+
+Module docstring:
+> Institute taxonomy (5 Macro/Strategy/Quant + 6 Industry + Common + 33 Investors) and visibility.
+
+Imports:
+- `__future__`
+- `typing`
+
+Functions:
+- `resolve_institute_metadata`
+  - Return canonical institute group and catalog visibility metadata for a built-in package.
 
 
 ## `app/research_web/capabilities/methods.py`
