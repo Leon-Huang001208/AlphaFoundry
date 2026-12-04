@@ -4,11 +4,12 @@ import { parseRoute } from '../../app/research_web/ui/core.mjs';
 import { PRIMARY_NAVIGATION, moduleKey, secondaryEntries, createModulePreferences, renderModuleSidebar, closesSecondaryDrawer, focusModuleSelection, trapSecondaryFocus } from '../../app/research_web/ui/module-navigation.mjs';
 import { icon, hasIcon } from '../../app/research_web/ui/icons.mjs';
 
-test('primary navigation uses valid, independently recognizable glyphs', () => {
+test('primary navigation uses valid, independently recognizable glyphs and concise labels (<= 3 chars)', () => {
   const all = [...PRIMARY_NAVIGATION, { glyph: 'milestones' }, { glyph: 'settings' }];
   assert.equal(new Set(all.map(item => item.glyph)).size, all.length);
   assert.equal(new Set(all.map(item => icon(item.glyph))).size, all.length);
   for (const item of all) assert.equal(hasIcon(item.glyph), true);
+  for (const item of PRIMARY_NAVIGATION) assert.ok(Array.from(item.title).length <= 3, item.title);
   assert.equal(hasIcon('not-a-real-icon'), false);
 });
 test('every canonical business module has secondary navigation and a current destination', () => {
@@ -41,11 +42,11 @@ test('market sidebar preserves discoverable destinations when duplicate inner ta
     assert.equal((html.match(/<a href=/g) || []).length, destinations.length);
   }
 });
-test('progress navigation preserves compatible filters and clears incompatible detail/month', () => {
+test('progress route keeps a single progress sidebar entry without splitting overview/changelog', () => {
   const items = secondaryEntries(parseRoute('#/progress?status=developing&module=产品体验&item=feature-id&month=2026-11'));
-  const target = parseRoute(items.find(x => x.id === 'changelog').href);
-  assert.equal(target.progressTab, 'changelog'); assert.equal(target.progressModule, '产品体验');
-  assert.equal(target.progressItem, ''); assert.equal(target.progressMonth, '');
+  const progressItems = items.filter(x => x.id === 'progress' || x.id === 'overview' || x.id === 'changelog');
+  assert.deepEqual(progressItems.map(x => [x.id, x.label, x.active]), [['progress', '研发进展', true]]);
+  assert.equal(items.some(x => x.id === 'docs'), false);
 });
 test('permissions and plain text do not expose admin destinations', () => {
   assert(!secondaryEntries(parseRoute('#/settings/general'), { account: {role:'user'} }).some(x => x.href === '#/settings/users'));

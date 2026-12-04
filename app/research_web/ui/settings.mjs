@@ -91,7 +91,7 @@ function renderGeneralSettings() {
 }
 
 function renderDocumentationSettings() {
-  return '<section class="settings-card"><h2>文档中心</h2><p class="muted">快速开始、任务指南、接口参考和架构说明。</p><a class="button" href="/api/research/documentation/index.html" target="_blank" rel="noopener noreferrer">打开 RWB 文档 ↗</a></section>';
+  return '<section class="settings-card"><h2>项目文档</h2><p class="muted">快速开始、任务指南、接口参考、技能目录与 Paperclip 协作架构说明。</p><a class="button" href="/api/research/documentation/index.html" target="_blank" rel="noopener noreferrer">打开项目文档 ↗</a></section>';
 }
 
 function renderTabbitSettings(tabbit, busy, tabbitError = '') {
@@ -140,8 +140,7 @@ function renderSettingsBody(options) {
     });
   }
   if (section === 'channels') return '<section class="settings-card"><h2>渠道与偏好</h2><p class="muted">集中管理外发交付渠道与账号级资产图表默认偏好。</p></section>';
-  if (section === 'docs') return renderDocumentationSettings();
-  return options.reactAppearance ? '<div data-workbench-appearance></div>' : renderGeneralSettings();
+  return (options.reactAppearance ? '<div data-workbench-appearance></div>' : renderGeneralSettings()) + renderDocumentationSettings();
 }
 
 export function renderSettingsPage(options = {}) {

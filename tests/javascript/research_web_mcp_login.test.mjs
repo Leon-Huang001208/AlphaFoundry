@@ -42,23 +42,28 @@ test('disabled or rejected return target uses normal root; failed login never na
   assert.equal(failed.logs[0][0], 'account_login_failed');
 });
 
-test('authorized applications link appears only for explicit enabled gateway flag', () => {
+test('authorized applications link is removed from account menu and consolidated into account/settings', async () => {
   const user = { username: 'synthetic', role: 'user' };
-  for (const flag of [undefined, false, 'true']) assert.equal(renderAccountMenu({ ...user, mcp_readonly_enabled: flag }).includes('/mcp/applications'), false);
-  assert.equal(renderAccountMenu({ ...user, mcp_readonly_enabled: true }).includes('href="/mcp/applications"'), true);
+  for (const flag of [undefined, false, 'true', true]) {
+    assert.equal(renderAccountMenu({ ...user, mcp_readonly_enabled: flag }).includes('/mcp/applications'), false);
+  }
+  const { accountHistoryWorkspaceModel } = await import('../../app/research_web/ui/ops-bridge.mjs');
+  assert.equal(accountHistoryWorkspaceModel({ section: 'account', account: { ...user, mcp_readonly_enabled: true } }).account.user.mcp_readonly_enabled, true);
+  assert.equal(accountHistoryWorkspaceModel({ section: 'account', account: { ...user, mcp_readonly_enabled: false } }).account.user.mcp_readonly_enabled, false);
 });
 
-test('server bootstrap preserves only exact enabled flag for the modern account menu', async () => {
+test('server bootstrap preserves exact enabled flag on window account without injecting menu link', async () => {
   const bootstrap = readFileSync(new URL('../../app/research_web/ui/server/session.mjs', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace("await import('/static/app.mjs');", '');
   for (const flag of [true, false, undefined, 'true']) {
     const context = { window: { fetch: async () => ({ ok: true, json: async () => ({ user: { id: 'synthetic', username: '<user>', role: 'user', mcp_readonly_enabled: flag } }) }), EventSource: class {} }, document: { documentElement: { dataset: {} }, createElement: () => ({}), head: { append() {} }, body: {}, querySelector: () => null }, MutationObserver: class { observe() {} }, mountLegacyAccountMenu() {}, mountLegacyAccountWorkspace() {}, safeLog() {}, location: {}, URL, Request };
     await vm.runInNewContext(`(async()=>{${bootstrap}})()`, context);
-    assert.equal(renderAccountMenu(context.__RWB_ACCOUNT__).includes('/mcp/applications'), flag === true);
+    assert.equal(renderAccountMenu(context.__RWB_ACCOUNT__).includes('/mcp/applications'), false);
+    assert.equal(context.__RWB_ACCOUNT__.mcp_readonly_enabled === true, flag === true);
     assert.equal(renderAccountMenu(context.__RWB_ACCOUNT__).includes('<user>'), false);
   }
 });
 
-test('existing legacy menu adds and removes application action across identity updates without duplicate observers', () => {
+test('existing legacy menu strips legacy application links across identity updates without duplicate observers', () => {
   let observers = 0, reconcile, identity, links = [];
   const makeIdentity = html => ({ html, matches: () => true, replaceWith(next) { identity = next; }, focus() {} });
   identity = makeIdentity('old account');
@@ -68,16 +73,16 @@ test('existing legacy menu adds and removes application action across identity u
   const root = { dataset: {} };
   const Observer = class { constructor(fn) { reconcile = fn; observers++; } observe() {} };
   const mount = user => mountLegacyAccountMenu({ root, user, document, Observer });
+  links.push({ href: '/mcp/applications', remove() { links = []; } });
   mount({ id: 'first', username: 'First', role: 'user', mcp_readonly_enabled: true });
   reconcile();
-  assert.equal(links.length, 1);
-  assert.equal(links[0].href, '/mcp/applications');
+  assert.equal(links.length, 0);
   mount({ id: 'second', username: '<Second>', role: 'user', mcp_readonly_enabled: false });
   assert.equal(links.length, 0);
   assert.ok(identity.html.includes('&lt;Second&gt;'));
   assert.equal(identity.html.includes('First'), false);
   mount({ id: 'third', username: 'Third', role: 'user', mcp_readonly_enabled: true });
   reconcile();
-  assert.equal(links.length, 1);
+  assert.equal(links.length, 0);
   assert.equal(observers, 1);
 });

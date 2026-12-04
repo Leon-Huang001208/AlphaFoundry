@@ -12,6 +12,7 @@ import {
   StatusBanner,
   ToggleSwitch,
 } from './components';
+import './styles/t3-style-settings.css';
 
 export type SettingsSectionId =
   | 'general'
@@ -164,7 +165,7 @@ export interface RuntimeDiagnosticData {
 export interface SettingsWorkbenchProps {
   section: SettingsSectionId;
   sections: SettingsSectionMeta[];
-  account: { username?: string; role?: string; primary?: boolean } | null;
+  account: { username?: string; role?: string; primary?: boolean; mcp_readonly_enabled?: boolean } | null;
   busy: boolean;
   appearanceFields: AppearanceChoice[];
   appearanceSync?: AppearanceSyncState;
@@ -779,6 +780,55 @@ function GeneralSettingsTab({
           </div>
         ) : null}
       </GlassCard>
+
+      <div className="rwb-t3-group" data-settings-project-docs="">
+        <div className="rwb-t3-group-header">
+          <h2 className="rwb-t3-group-title">项目文档</h2>
+        </div>
+        <div className="rwb-t3-card">
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">项目文档中心</span>
+              <span className="rwb-t3-row-desc">
+                查看当前架构说明、DataHub 数据源、API 接口、技能目录与 Paperclip 外部编排协作文档。
+              </span>
+            </div>
+            <div className="rwb-t3-row-control">
+              <a
+                className="rwb-button"
+                data-variant="primary"
+                data-size="sm"
+                href="/api/research/documentation/index.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                打开项目文档 ↗
+              </a>
+            </div>
+          </div>
+          {account ? (
+            <div className="rwb-t3-row" data-settings-authorized-apps="">
+              <div className="rwb-t3-row-copy">
+                <span className="rwb-t3-row-title">已授权应用</span>
+                <span className="rwb-t3-row-desc">
+                  管理已获准通过只读 MCP 访问当前账号的外部应用，支持随时撤销授权。
+                </span>
+              </div>
+              <div className="rwb-t3-row-control">
+                {account.mcp_readonly_enabled === true ? (
+                  <a className="rwb-button" data-variant="secondary" data-size="sm" href="/mcp/applications">
+                    管理已授权应用 ↗
+                  </a>
+                ) : (
+                  <a className="rwb-button" data-variant="secondary" data-size="sm" href="#/account">
+                    前往账号页查看
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
@@ -843,11 +893,71 @@ function ModelSettingsTab({
   const runtimeRefreshBlocked =
     runtimeRefreshErrorStatus === 403 || runtimeRefreshErrorCode === 'server_capability_disabled';
 
+  let paperclipEndpoint = '';
+  try {
+    const rawBridge = globalThis.localStorage?.getItem('rwb.harness.bridge.v1');
+    if (rawBridge) {
+      const parsed = JSON.parse(rawBridge) as { endpoint?: string };
+      const url = String(parsed?.endpoint || '').trim();
+      if (/^https?:\/\//i.test(url)) paperclipEndpoint = url;
+    }
+  } catch {
+    paperclipEndpoint = '';
+  }
+
   return (
     <div className="rwb-settings-stack">
+      <div className="rwb-t3-group" data-paperclip-control-plane="">
+        <div className="rwb-t3-group-header">
+          <h2 className="rwb-t3-group-title">Paperclip 外部编排与 Agent 管理</h2>
+          <Badge tone="info" size="sm">职责分离</Badge>
+        </div>
+        <div className="rwb-t3-card">
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">由 Paperclip 原生界面统一管理</span>
+              <span className="rwb-t3-row-desc">
+                Research Workbench 不再内嵌对话式 Agent 工作台，也不在本页重复配置 Agent 身份、Skill、插件或模型路由；请直接在 Paperclip 控制面管理并由右下角悬浮桥接窗一键派单。
+              </span>
+            </div>
+            <div className="rwb-t3-row-control">
+              {paperclipEndpoint ? (
+                <a
+                  className="rwb-button"
+                  data-variant="primary"
+                  data-size="sm"
+                  href={paperclipEndpoint}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  打开 Paperclip ↗
+                </a>
+              ) : (
+                <Badge tone="neutral" size="sm">未配置外链</Badge>
+              )}
+            </div>
+          </div>
+          <div className="rwb-t3-row">
+            <div className="rwb-t3-row-copy">
+              <span className="rwb-t3-row-title">当前桥接地址</span>
+              <span className="rwb-t3-row-desc">
+                {paperclipEndpoint
+                  ? paperclipEndpoint
+                  : '尚未在右下角悬浮桥接窗配置 Paperclip / Webhook 地址，当前可使用「复制结构化任务单」协作。'}
+              </span>
+            </div>
+            <div className="rwb-t3-row-control">
+              <a className="rwb-button" data-variant="secondary" data-size="sm" href="#/skills">
+                查看能力目录
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <GlassCard
-        title="Research Runtime 诊断"
-        subtitle="实时展示研究执行引擎、模型连接、凭据存储与能力开关。"
+        title="外部运行时只读状态映射"
+        subtitle="实时读取底层运行时连接、模型绑定与凭据存储状态（只读映射，不在 RWB 中重复配置 Agent）。"
         className="settings-card rwb-runtime-diagnostics"
         elevated
         actions={
@@ -2215,13 +2325,16 @@ export function SettingsWorkbench({
   chartPreferences,
   onSaveChartPreferences,
 }: SettingsWorkbenchProps) {
-  const visibleSections = sections.filter((item) => !item.adminOnly || account?.role === 'admin');
-  const activeMeta = visibleSections.find((item) => item.id === section) || visibleSections[0];
+  const visibleSections = sections.filter(
+    (item) => item.id !== 'docs' && (!item.adminOnly || account?.role === 'admin'),
+  );
+  const normalizedSection = section === 'docs' ? 'general' : section;
+  const activeMeta = visibleSections.find((item) => item.id === normalizedSection) || visibleSections[0];
   const activeId = activeMeta?.id || 'general';
   const showTabbit = !localCategory || ['all', 'browsers'].includes(localCategory);
 
   return (
-    <div className="settings-layout">
+    <div className="settings-layout rwb-t3-settings-shell">
       <nav className="settings-navigation" aria-label="设置分类">
         <span className="settings-navigation-label">设置</span>
         {visibleSections.map((item) => {
@@ -2240,121 +2353,107 @@ export function SettingsWorkbench({
       </nav>
 
       <section className="settings-page" data-settings-section={activeId}>
-        {activeId !== 'model' && activeMeta ? (
-          <header className="settings-page-header">
-            <div>
-              <p className="eyebrow">{activeMeta.eyebrow}</p>
-              <h1>{activeMeta.label}</h1>
-              <p className="muted">{activeMeta.description}</p>
+        {activeMeta ? (
+          <header className="settings-page-header rwb-t3-settings-topbar">
+            <div className="rwb-t3-breadcrumb" aria-label="设置位置">
+              <span>设置</span>
+              <span aria-hidden="true">/</span>
+              <strong>{activeMeta.label}</strong>
             </div>
             {activeMeta.refreshable ? (
-              <Button variant="secondary" data-refresh="" pending={busy}>
+              <Button size="sm" variant="secondary" data-refresh="" pending={busy}>
                 {['data', 'local'].includes(activeMeta.id) ? '重新检测全部' : '刷新状态'}
               </Button>
             ) : null}
           </header>
         ) : null}
 
-        {activeId === 'general' ? (
-          <GeneralSettingsTab
-            account={account}
-            appearanceFields={appearanceFields}
-            appearanceSync={appearanceSync}
-            onUpdateAppearance={onUpdateAppearance}
-            discoveryTracking={discoveryTracking}
-            onRefreshDiscoveryTracking={onRefreshDiscoveryTracking}
-            onControlDiscoveryTracking={onControlDiscoveryTracking}
-            runtime={runtime}
-            runtimeRefreshedAt={runtimeRefreshedAt}
-            runtimeRefreshPending={runtimeRefreshPending}
-            runtimeRefreshError={runtimeRefreshError}
-            runtimeRefreshErrorCode={runtimeRefreshErrorCode}
-            runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
-            onRefreshRuntime={onRefreshRuntime}
-          />
-        ) : null}
+        <div className="rwb-t3-settings-content">
+          {activeMeta?.description ? (
+            <p className="rwb-t3-section-intro">{activeMeta.description}</p>
+          ) : null}
 
-        {activeId === 'users' ? (
-          <div data-account-management-slot="" className="rwb-island-host" />
-        ) : null}
+          {activeId === 'general' ? (
+            <GeneralSettingsTab
+              account={account}
+              appearanceFields={appearanceFields}
+              appearanceSync={appearanceSync}
+              onUpdateAppearance={onUpdateAppearance}
+              discoveryTracking={discoveryTracking}
+              onRefreshDiscoveryTracking={onRefreshDiscoveryTracking}
+              onControlDiscoveryTracking={onControlDiscoveryTracking}
+              runtime={runtime}
+              runtimeRefreshedAt={runtimeRefreshedAt}
+              runtimeRefreshPending={runtimeRefreshPending}
+              runtimeRefreshError={runtimeRefreshError}
+              runtimeRefreshErrorCode={runtimeRefreshErrorCode}
+              runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
+              onRefreshRuntime={onRefreshRuntime}
+            />
+          ) : null}
 
-        {activeId === 'model' ? (
-          <ModelSettingsTab
-            runtime={runtime}
-            runtimeLabel={runtimeLabel}
-            runtimeError={runtimeError}
-            runtimeErrorCode={runtimeErrorCode}
-            runtimeErrorStatus={runtimeErrorStatus}
-            runtimeRefreshedAt={runtimeRefreshedAt}
-            runtimeRefreshPending={runtimeRefreshPending}
-            runtimeRefreshError={runtimeRefreshError}
-            runtimeRefreshErrorCode={runtimeRefreshErrorCode}
-            runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
-            onRefreshRuntime={onRefreshRuntime}
-            busy={busy}
-          />
-        ) : null}
+          {activeId === 'users' ? (
+            <div data-account-management-slot="" className="rwb-island-host" />
+          ) : null}
 
-        {activeId === 'data' ? (
-          <div className="rwb-settings-stack">
-            <ReplaceWithIslandHost attrName="data-research-warehouse-root" />
-            <ReplaceWithIslandHost attrName="data-research-knowledge-root" />
-            <HtmlIslandHost html={connectionsHtml} />
-          </div>
-        ) : null}
+          {activeId === 'model' ? (
+            <ModelSettingsTab
+              runtime={runtime}
+              runtimeLabel={runtimeLabel}
+              runtimeError={runtimeError}
+              runtimeErrorCode={runtimeErrorCode}
+              runtimeErrorStatus={runtimeErrorStatus}
+              runtimeRefreshedAt={runtimeRefreshedAt}
+              runtimeRefreshPending={runtimeRefreshPending}
+              runtimeRefreshError={runtimeRefreshError}
+              runtimeRefreshErrorCode={runtimeRefreshErrorCode}
+              runtimeRefreshErrorStatus={runtimeRefreshErrorStatus}
+              onRefreshRuntime={onRefreshRuntime}
+              busy={busy}
+            />
+          ) : null}
 
-        {activeId === 'local' ? (
-          <div className="rwb-settings-stack">
-            <HtmlIslandHost html={localIntegrationsHtml} />
-            {showTabbit ? (
-              <TabbitCliCard
-                tabbit={tabbit}
-                error={tabbitError}
-                errorCode={tabbitErrorCode}
-                errorStatus={tabbitErrorStatus}
-                busy={busy}
-              />
-            ) : null}
-          </div>
-        ) : null}
-
-        {activeId === 'channels' ? (
-          <ChannelsAndPreferencesTab
-            deliveryChannels={deliveryChannels}
-            onSaveDeliveryChannel={onSaveDeliveryChannel}
-            onDeleteDeliveryChannel={onDeleteDeliveryChannel}
-            onTestDeliveryChannel={onTestDeliveryChannel}
-            chartPreferences={chartPreferences}
-            onSaveChartPreferences={onSaveChartPreferences}
-          />
-        ) : null}
-
-        {activeId === 'hot' ? <HtmlIslandHost html={hotHtml} /> : null}
-
-        {activeId === 'docs' ? (
-          <GlassCard
-            title="文档中心"
-            subtitle="快速开始、任务指南、接口参考和架构说明。"
-            className="settings-card"
-            elevated
-          >
-            <p className="muted">
-              当前工作台已完成核心壳层、磨砂玻璃设计系统与设置工作台组件化；尚待确认的后端扩展项见文档{' '}
-              <code>docs/research-web-ui-phase1-pending.md</code>。
-            </p>
-            <div className="button-row">
-              <a
-                className="rwb-button"
-                data-variant="primary"
-                href="/api/research/documentation/index.html"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                打开 RWB 文档 ↗
-              </a>
+          {activeId === 'data' ? (
+            <div className="rwb-settings-stack rwb-t3-group" data-settings-data-group="">
+              <div className="rwb-t3-group-header">
+                <h2 className="rwb-t3-group-title">研究仓、知识库与数据源连接</h2>
+              </div>
+              <ReplaceWithIslandHost attrName="data-research-warehouse-root" />
+              <ReplaceWithIslandHost attrName="data-research-knowledge-root" />
+              <HtmlIslandHost html={connectionsHtml} />
             </div>
-          </GlassCard>
-        ) : null}
+          ) : null}
+
+          {activeId === 'local' ? (
+            <div className="rwb-settings-stack">
+              <HtmlIslandHost html={localIntegrationsHtml} />
+              {showTabbit ? (
+                <TabbitCliCard
+                  tabbit={tabbit}
+                  error={tabbitError}
+                  errorCode={tabbitErrorCode}
+                  errorStatus={tabbitErrorStatus}
+                  busy={busy}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeId === 'channels' ? (
+            <div className="rwb-t3-group" data-settings-channels-group="">
+              <ChannelsAndPreferencesTab
+                deliveryChannels={deliveryChannels}
+                onSaveDeliveryChannel={onSaveDeliveryChannel}
+                onDeleteDeliveryChannel={onDeleteDeliveryChannel}
+                onTestDeliveryChannel={onTestDeliveryChannel}
+                chartPreferences={chartPreferences}
+                onSaveChartPreferences={onSaveChartPreferences}
+              />
+            </div>
+          ) : null}
+
+          {activeId === 'hot' ? <HtmlIslandHost html={hotHtml} /> : null}
+        </div>
       </section>
     </div>
   );

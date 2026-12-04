@@ -1,10 +1,13 @@
-import type { CSSProperties } from 'react';
-import { ShellIcon } from './icons';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { hasShellIcon, ShellIcon } from './icons';
+import './styles/t3-style-settings.css';
 
 export interface ModuleSidebarLink {
   id?: string;
   href: string;
   label: string;
+  group?: string;
+  icon?: string;
   active: boolean;
 }
 
@@ -293,10 +296,57 @@ function ProjectRow({
 
 function ModuleSecondarySidebar(props: ModuleSidebarProps) {
   const hidden = props.collapsed && !props.mobileOpen;
+  const isGroupedSettings = props.links.some((link) => Boolean(link.group || link.icon));
+  const [filterText, setFilterText] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isGroupedSettings || hidden) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    globalThis.addEventListener?.('keydown', onKeyDown);
+    return () => globalThis.removeEventListener?.('keydown', onKeyDown);
+  }, [isGroupedSettings, hidden]);
+
+  const query = filterText.trim().toLowerCase();
+  const visibleLinks = query
+    ? props.links.filter(
+        (link) =>
+          link.label.toLowerCase().includes(query) ||
+          (link.group || '').toLowerCase().includes(query),
+      )
+    : props.links;
+
+  const groupedSections: Array<{ group: string; items: ModuleSidebarLink[] }> = [];
+  if (isGroupedSettings) {
+    for (const link of visibleLinks) {
+      const groupName = link.group || '';
+      const last = groupedSections[groupedSections.length - 1];
+      if (last && last.group === groupName) {
+        last.items.push(link);
+      } else {
+        groupedSections.push({ group: groupName, items: [link] });
+      }
+    }
+  }
+
   return (
     <aside
       id="module-secondary-navigation"
-      className={`sidebar secondary-sidebar module-sidebar ${props.collapsed ? 'collapsed' : ''} ${props.mobileOpen ? 'mobile-open' : ''}`.trim()}
+      className={`sidebar secondary-sidebar module-sidebar ${isGroupedSettings ? 'rwb-settings-sidebar' : ''} ${props.collapsed ? 'collapsed' : ''} ${props.mobileOpen ? 'mobile-open' : ''}`.trim()}
       aria-label={props.ariaLabel}
       inert={hidden ? true : undefined}
       aria-hidden={hidden ? 'true' : undefined}
@@ -314,19 +364,61 @@ function ModuleSecondarySidebar(props: ModuleSidebarProps) {
           <ShellIcon name="sidebar" />
         </button>
       </header>
+      {isGroupedSettings ? (
+        <label className="rwb-settings-sidebar-search">
+          <ShellIcon name="search" />
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={filterText}
+            placeholder="搜索设置…"
+            aria-label="搜索设置项"
+            data-settings-sidebar-search=""
+            onChange={(e) => setFilterText(e.currentTarget.value)}
+          />
+          <kbd className="rwb-settings-sidebar-kbd" aria-hidden="true">/</kbd>
+        </label>
+      ) : null}
       <nav
         className={props.listClassName ? `module-links ${props.listClassName}` : 'module-links'}
         aria-label={props.navAriaLabel}
       >
-        {props.links.map((link) => (
-          <a
-            key={`${link.href}::${link.label}`}
-            href={link.href}
-            aria-current={link.active ? 'page' : undefined}
-          >
-            {link.label}
-          </a>
-        ))}
+        {isGroupedSettings ? (
+          groupedSections.length > 0 ? (
+            groupedSections.map((section) => (
+              <div key={section.group || '__top__'} className="rwb-settings-sidebar-group">
+                {section.group ? (
+                  <span className="rwb-settings-sidebar-group-title">{section.group}</span>
+                ) : null}
+                {section.items.map((link) => {
+                  const iconName = link.icon && hasShellIcon(link.icon) ? link.icon : 'settings';
+                  return (
+                    <a
+                      key={`${link.href}::${link.label}`}
+                      href={link.href}
+                      aria-current={link.active ? 'page' : undefined}
+                    >
+                      <ShellIcon name={iconName} />
+                      <span>{link.label}</span>
+                    </a>
+                  );
+                })}
+              </div>
+            ))
+          ) : (
+            <p className="small muted">未找到匹配的设置项</p>
+          )
+        ) : (
+          props.links.map((link) => (
+            <a
+              key={`${link.href}::${link.label}`}
+              href={link.href}
+              aria-current={link.active ? 'page' : undefined}
+            >
+              {link.label}
+            </a>
+          ))
+        )}
         {props.emptyText ? <p className="small muted">{props.emptyText}</p> : null}
       </nav>
     </aside>

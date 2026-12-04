@@ -1667,7 +1667,7 @@ test('R1 createWorkbench mounts FinGPTWorkspace, MarketWorkspace, AssetWorkspace
       page: '',
       market: {
         marketView: 'dashboard',
-        title: '市场看板',
+        title: '市场',
         indices: [
           {
             code: '000001.SH',

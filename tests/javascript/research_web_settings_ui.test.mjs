@@ -114,17 +114,23 @@ test('settings renders exactly one active body and marks one category current', 
     model: 'data-model-profiles-root',
     data: 'data-connection-scope="data"',
     local: 'data-local-integrations-console',
-    docs: '/api/research/documentation/index.html',
   };
   for (const section of Object.keys(signatures)) {
     const html = renderSettingsPage({ ...baseOptions, route: parseRoute(`#/settings/${section}`), hash: `#/settings/${section}` });
     assert.equal((html.match(/aria-current="page"/g) || []).length, 1, section);
     assert.match(html, new RegExp(`data-settings-section="${section}"`));
     assert.match(html, new RegExp(signatures[section]));
+    if (section === 'general') {
+      assert.match(html, /\/api\/research\/documentation\/index\.html/);
+      assert.doesNotMatch(html, /href="#\/settings\/docs"/);
+    }
     for (const [other, signature] of Object.entries(signatures)) {
       if (other !== section) assert.doesNotMatch(html, new RegExp(signature), `${section} must not render ${other}`);
     }
   }
+  const legacyDocsHtml = renderSettingsPage({ ...baseOptions, route: parseRoute('#/settings/docs'), hash: '#/settings/docs' });
+  assert.match(legacyDocsHtml, /data-settings-section="general"/);
+  assert.match(legacyDocsHtml, /\/api\/research\/documentation\/index\.html/);
 });
 
 test('only live settings sections render scoped refresh controls', () => {

@@ -336,6 +336,23 @@ function AccountSection({ props }: { props: AccountHistoryWorkspaceProps }) {
             <p className="muted">退出登录不会停止正在运行的研究。</p>
           </GlassCard>
 
+          <GlassCard title="已授权应用" data-account-authorized-apps="">
+            <p>
+              管理已授予当前账号只读 MCP 或 DataHub 访问权限的外部客户端，支持随时撤销单个授权。
+            </p>
+            <div className="button-row">
+              {user.mcp_readonly_enabled === true ? (
+                <a className="rwb-button" data-variant="secondary" href="/mcp/applications">
+                  管理已授权应用 ↗
+                </a>
+              ) : (
+                <span className="muted small">
+                  当前未开启入站只读 MCP；开启后可在此管理并撤销已授权应用。
+                </span>
+              )}
+            </div>
+          </GlassCard>
+
           <p className="account-help muted small">
             账号由管理员创建。如需修改账号或重置密码，请联系管理员。
           </p>

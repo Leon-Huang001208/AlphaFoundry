@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "disposition": "unchanged",
-  "summary": "根 README 未受 Batch 4 新增原子研究 Skill、资产终端 7 维共振/K 线图层开关与逻辑情景推演沙盒影响，产品定位、安装命令与启动入口保持准确。",
-  "reason": "本次改动仅新增 stock-resonance-analysis 与 multifactor-rotation-framework 两个内置研究 Skill，并在现有资产终端与逻辑与指标看板内新增独立 React 面板组件，未改变根 README 中的产品定位、安装脚本或启动方式。"
+  "disposition": "updated",
+  "summary": "已按当前真实架构重构根目录 README.md：精简为项目定位、6 大核心模块与设置中心概览、DataHub 与 Paperclip 外部编排协作、快速安装/启动与文档入口，彻底清理过时的 FinGPT/Claw 内嵌定位及冗长历史 PR 流水段落。",
+  "reason": "配合前端导航精简（2 字一级导航）、T3 Code 风格设置中心重构、架构文档更名合并为通用下的项目文档，以及不再内嵌 FinGPT/Claw 改为由 Paperclip 统一管理 Agent 的现役架构，同步刷新根目录 README.md 使其与当前产品保持一致。"
 }

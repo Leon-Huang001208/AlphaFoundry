@@ -1,5 +1,7 @@
 # 部署与模块职责
 
+> **2026-12-04 现役前端架构与 Paperclip 职责边界**：主导航收口为 6 个 2 字核心入口（市场 / 资产 / 情报 / 逻辑 / 策略 / 能力），设置中心采用 T3 Code 风格分组侧栏与单栏白底卡片布局；「架构文档」更名为「项目文档」并合并入「通用」设置；「已授权应用」（`/mcp/applications`）保留后端撤销路由并归并至账号页与「通用」设置；RWB 不再内嵌 FinGPT / Claw，「模型服务」仅保留与 Paperclip 外部编排器及底层运行时的只读状态映射，不在 RWB 侧重复配置 Agent；`#/progress` 在设置侧边栏固定保留单一「研发进展」入口。
+
 八个股市分析 Skill 作为 Web 内置内容经能力种子加载，复用现有研究运行时。
 
 Mac mini 本地常驻系统支持 `<home>/releases/<sha8>-<ts>/` 不可变槽位部署与 `<home>/current`/`previous` 原子符号链接切换：`rwb resident {deploy,rollback,recover,status}` 将运维开关统一收敛到 `<home>/resident/service.json` 并同步到 `install/manifest.json` 与 `server/resident.json`，`WebServiceManager`、`/api/research/resident`、`LegacyBinding` 与 `gateway.py` 通过 `.rwb-release.json`、`current` 与 `deploy-journal.json` 协同完成版本识别与维护围栏。

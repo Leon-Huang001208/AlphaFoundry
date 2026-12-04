@@ -473,7 +473,7 @@ body { line-height: 1.5; }
 .sidebar-collapsed .new-research span { display: none; }
 .topbar { padding: 0 30px; border-bottom: 0; }
 .runtime-status { font-size: 11px; }
-.search-popover { position: fixed; left: max(16px, calc(50vw - 260px)); top: 70px; width: min(520px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--control-line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); z-index: 60; }
+.search-popover { position: fixed; left: 50%; right: auto; top: 72px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); margin: 0; padding: 12px; border: 1px solid var(--control-line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); z-index: 60; }
 .topbar .search-popover .global-search { display: flex; position: relative; inset: auto; width: 100%; padding: 0; background: transparent; border: 0; }
 .search-popover .global-search input { flex: 1; min-width: 0; }
 .search-popover .global-results { width: 100%; }
@@ -1849,13 +1849,19 @@ a.framework-card:hover, a.framework-card:focus-visible { border-color: var(--con
   backdrop-filter: var(--glass-filter);
   transition: background-color var(--glass-motion) var(--glass-ease), border-color var(--glass-motion) var(--glass-ease), backdrop-filter var(--glass-motion) var(--glass-ease);
 }
-#app .app-shell .secondary-sidebar, #app .app-shell .context-panel, #app .app-shell .topbar {
+#app .app-shell .secondary-sidebar, #app .app-shell .context-panel {
   background: var(--glass-panel);
   border-color: var(--glass-edge);
   box-shadow: var(--glass-highlight);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   transition: background-color var(--glass-motion) var(--glass-ease), border-color var(--glass-motion) var(--glass-ease), backdrop-filter var(--glass-motion) var(--glass-ease);
+}
+#app .app-shell .topbar {
+  background: var(--surface);
+  border-color: var(--line);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 #app .app-shell .search-popover,
 #app .app-shell .global-results,

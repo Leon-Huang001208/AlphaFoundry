@@ -754,6 +754,7 @@ export function accountHistoryWorkspaceModel({
               id: safeText(account.id || globalThis.__RWB_USER_ID__ || ''),
               username: safeText(account.username || '账号'),
               role: safeText(account.role || 'user'),
+              mcp_readonly_enabled: account.mcp_readonly_enabled === true,
             }
           : null,
       },
