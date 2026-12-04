@@ -225,8 +225,22 @@ test('capability center renders every built-in Skill and disables receipt-gated 
   const investors = builtinResearchSkills.filter(item => item.category.startsWith('投资大师 · '));
   assert.equal(investors.filter(item => item.category === '投资大师 · 国内').length, 9);
   assert.equal(investors.filter(item => item.category === '投资大师 · 国外').length, 24);
-  assert.deepEqual(builtinResearchSkills.filter(item => !investors.includes(item) && !ownedIDs.includes(item.id)).map(item => item.id).sort(), fixture.baseline_skill_ids);
-  assert.equal(builtinResearchSkills.length, fixture.expected_skill_count + investors.length);
+  const marketAnalysisIDs = [
+    'behavioral-finance-analysis',
+    'cross-market-comparison',
+    'crowd-psychology-analysis',
+    'expectation-gap-analysis',
+    'flows-positioning-analysis',
+    'market-game-theory',
+    'market-microstructure-analysis',
+    'political-policy-analysis',
+  ];
+  const coreIDs = builtinResearchSkills
+    .filter(item => !investors.includes(item) && !ownedIDs.includes(item.id))
+    .map(item => item.id)
+    .sort();
+  assert.deepEqual(coreIDs, [...fixture.baseline_skill_ids, ...marketAnalysisIDs].sort());
+  assert.equal(builtinResearchSkills.length, fixture.expected_skill_count + investors.length + marketAnalysisIDs.length);
   assert.equal(new Set(builtinResearchSkills.map(item => item.id)).size, builtinResearchSkills.length);
   assert.equal(builtinResearchSkills.every(item => item.kind === 'skill' && item.builtin), true);
   const receiptGated = new Set(fixture.receipt_gated);

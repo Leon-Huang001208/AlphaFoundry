@@ -2,6 +2,8 @@
 
 > **2026-12-03 Phase 2 52 工具与 UI 守卫同步**：`capabilities/tools.py` 从 `datahub-tools-schema.json` + `guard.mjs` 投影全部 52 个规范七域工具（`get_fund_price_indicators` 因 `planned` 保持 `selectable=False`），`rwb_query_latest_cls_news` 改为依赖 `get_financial_news`；`models.py::data_preflight` 对 52 工具、`rwb_query_latest_cls_news` 与历史 `datahub_*` 统一执行 `data_contract_missing` 预检；`datahub/catalog.py` 通过 `CAPABILITY_PRIMARY_TOOL` 与 `canonical_tools` 绑定主工具（`database_schema` 为 `""`，`data-catalog.mjs` / `capability-workspace.mjs` / `capability-actions.mjs` 禁用空 `tool_id` 加入草稿）。
 
+八个股市分析 Skill 分别注册，沿现有发布和快照链冻结各自的指令、证据规范及适用参考资料。
+
 投资大师 Skill 从 `app/research_web/skills/investor-perspectives/` 进入既有种子发布。目录复用不可变版本、会话快照和 DSH 只读脚本范围。原稿第一人称内容作为方法资料，RWB 按具名公开视角开展研究。目录一次读取种子供初始化和历史迁移共用。
 
 Docker 发布属于管理员管理能力，经原 release 入口使用，不增加研究 Agent 工具授权或 Docker socket 权限。发布维护为现有执行链的生命周期门，不产生新 Skill、数据库或研究模型。
@@ -360,7 +362,7 @@ WeKnora 只读客户端发现既有四项工具，当前授权所选材料决定
 2026-11-30 DataHub Phase 4 & 5 将 `ext_finance_mcp` 在 `market_bars` 优先级上调至免费源之前（priority=3），新增 `index_data` 的 `get_index_kline`（复用 `akshare` 指数日线），并在 `get_economic_series` 扩展接入 `us_sofr`/`us_tga`/`world_cpi`（复用 `ext_nyfed`/`ext_treasury`/`ext_worldbank`）；未改变既有存储、权限或运行拓扑，详见 `.ai/reports/2026-11-30-datahub-phase4-5.md`。
 
 <!-- 2026-12-01 测试夹具模板克隆优化 -->
-2026-12-01 `CapabilityCatalog._from_template_clone` 仅在 `tests/research_web/conftest.py` 受控夹具条件下（全新 `capabilities/` 目录且无 `seed_packages` / `pack_packages` / `runtime_identity` / `importlib.metadata` / `ast.walk` / `CapabilityCatalog` 方法 monkeypatch）将已完整构建的 session 模板深拷贝至测试临时目录，跳过重复的内置能力包哈希、AST 与迁移重建（当前基线含 89 项内置包：75 项 `skill` 含 33 位投资大师、4 项 `workflow`、10 项 `method`，其中 22 项处于 `data_contract_missing`）；生产构造路径 `CapabilityCatalog.__init__` 及全部安全校验保持 100% 不变。
+2026-12-01 `CapabilityCatalog._from_template_clone` 仅在 `tests/research_web/conftest.py` 受控夹具条件下（全新 `capabilities/` 目录且无 `seed_packages` / `pack_packages` / `runtime_identity` / `importlib.metadata` / `ast.walk` / `CapabilityCatalog` 方法 monkeypatch）将已完整构建的 session 模板深拷贝至测试临时目录，跳过重复的内置能力包哈希、AST 与迁移重建（当前基线含 97 项内置包：83 项 `skill` 含 33 位投资大师、4 项 `workflow`、10 项 `method`，其中 22 项处于 `data_contract_missing`）；生产构造路径 `CapabilityCatalog.__init__` 及全部安全校验保持 100% 不变。
 
 <!-- 2026-12-03 Phase 1 契约所有权、四态可用性与 OAuth 收敛 -->
 2026-12-03 7 域 52 工具契约与四态可用性派生权威迁至 `app/research_web/datahub/{domains,task_contracts,public_data}.py`（`available` 35、`credential_required` 11、`qa_only` 5、`planned` 1；`bond_data` 与 `analytics_data` 域状态为 `credential_required`）；入站 MCP 仅保留 7 个 `rwb_*` 协议配套工具，主 OAuth 范围收敛为 `["rwb.read", "rwb.data.configured"]`（`rwb.data.query` 仅保留作为历史兼容别名暴露 6 个工具，不能静默升权）。

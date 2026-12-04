@@ -4,6 +4,8 @@
 
 `POST /api/research/internal/data/business-query` 新增 `InternalToolQuery`（按 `tool_name` + `arguments` 路由至 `DataHub.execute_tool` 并传递 `refresh`/`source`/`allow_fallback`/`purpose`/`quality`/`as_of` 覆盖），与公开 HTTP（`/api/research/data/tools*`）、入站 MCP（`/mcp`）及 `./rwb data` CLI 共用同一 7 域 52 工具契约；`NativeSearchActivity` 同步接纳规范检索工具（`web_search`、`search_research_reports`、`search_announcements`、`get_financial_news`、`get_stock_news`、`get_intel_feed`）及历史只读别名。`ResearchService` 与 `automation/service.py` 在新建/更新提交严格执行 `SELECTABLE`（拒绝新增旧 `datahub_*`），同时兼容已持久化会话、幂等重放与锁定 Automation 的只读延续；未新增公开 HTTP 路由，OpenAPI 保持 454 个操作。
 
+八个股市分析 Skill 由既有能力列表返回，研究消息仍使用现有 `capability_id` 和 `capability_version` 选择相应方法。
+
 ## 常驻状态与网关健康解耦（2026-12-02）
 
 `/api/research/resident` 与网关 `/api/server/health` 同步支持 `deploy-journal.json` 维护状态与 `<home>/resident/service.json` 配置读取；`revision` 按 `RESEARCH_RESIDENT_REVISION` -> `.rwb-release.json` -> `install/manifest.json` -> 活跃常驻槽位 Git `HEAD` 顺序解析，避免在 Web 子进程环境变量中强行注入 `RESEARCH_RESIDENT_REVISION`。`LegacyBinding` 与 `multiuser/resident.py` 在发现 `<home>/current` 时优先解析当前槽位、读取 `service.json` 并按配置绑定私有网关端口，同时保持现有代理路由集合不变。

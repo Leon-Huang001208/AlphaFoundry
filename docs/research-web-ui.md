@@ -4,6 +4,8 @@
 
 > **2026-12-03 Phase 2 能力与数据目录空 `tool_id` 守卫**：`data-catalog.mjs`、`capability-workspace.mjs` 与 `capability-actions.mjs` 统一校验 `Boolean(item.tool_id)`；对无对应 DSH 业务工具的能力（如 `database_schema`，`CAPABILITY_PRIMARY_TOOL["database_schema"] == ""`）隐藏空 `<code></code>` 标签并禁用「放入研究草稿」操作，防止空工具名注入草稿。
 
+能力中心可在市场、研究框架和事件与政策分类中找到八个股市分析 Skill。文档中心支持按方法名或博弈模型搜索。
+
 > **2026-12-02 常驻状态与维护提示兼容**：`/api/research/resident` 与 Automation 围栏同步读取 `<home>/resident/service.json`、`.rwb-release.json` 与 `deploy-journal.json` 返回 `revision`、`maintenance` 与 `alphadesk_qa`，前端页面与交互流程保持不变。
 
 基金、指数与其他研究台查询若引用了已失效的旧会话，首次请求会在受理前返回专用错误。页面重新创建当前账号的查询会话并重试一次，历史快照继续由原会话权限控制。
@@ -1040,7 +1042,7 @@ submit 监听器原有 434 行、26 个分支。七个表单批量抽离为两�
 ### DataHub 契约归位与文档中心 SSOT 同步（2026-12-03，Phase 1）
 
 - `app/research_web/ui/progress-data.json` 同步 `33` 项投资大师统计并新增 `datahub-ssot-docs-unification-phase1` 进展条目；`docs/CHANGELOG.md` 自动生成区经 `node scripts/check_product_progress.mjs --write` 保持一致（前端壳层、路由与设置界面代码未作结构调整）。
-- 文档中心（`/api/research/documentation/`）同步展示「数据工具（DataHub Tools）」四态可用性徽章与「Skills（研究技能）」89 项内置能力包（75 项 Skill 含 33 位投资大师、4 项 Workflow、10 项 Method）逐项状态徽章，移除原先误导性的整页计算器停用横幅。
+- 文档中心（`/api/research/documentation/`）同步展示「数据工具（DataHub Tools）」四态可用性徽章与「Skills（研究技能）」97 项内置能力包（83 项 Skill 含 33 位投资大师、4 项 Workflow、10 项 Method）逐项状态徽章，移除原先误导性的整页计算器停用横幅。
 
 <!-- sync-note -->
 > **2026-12-03（GJ-Research Phase 1–4）：连接管理页（`ui/connections.mjs`）新增 `ext_gjresearch` 外部数据源凭据与连通性卡片，未改动外壳层与路由拓扑。**
