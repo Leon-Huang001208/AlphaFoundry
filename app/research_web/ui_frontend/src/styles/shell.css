@@ -1748,22 +1748,22 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill, 99rem);
   border: 1px solid var(--line);
   background: var(--accent, var(--primary, var(--surface)));
-  color: var(--accent-contrast, #fff);
+  color: var(--accent-contrast, var(--surface));
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-md, 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18));
 }
 
 .rwb-harness-drawer {
   width: min(24rem, calc(100vw - 2rem));
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg, 0.75rem);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--shadow-lg, 0 1rem 2.5rem rgba(0, 0, 0, 0.24));
   overflow: hidden;
 }
 
